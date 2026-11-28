@@ -147,6 +147,18 @@ test('crudos: cargo de $100 por tara desde el 28/nov; antes $3.50 por kilo', () 
   assert.equal(g.normalizarCargoTara('abc'), null)
 })
 
+test('crudos sin kilos: estimado por tara de 19 (20 kg venta, 19 kg costo, $100 por tara)', () => {
+  const e = g.estimarCrudoPorTara({ costoKg: 135, pesoVenta: 20, pesoCosto: 19, cargo: { modo: 'tara', porUnidad: 100 }, precios: [110, 110, 0, 120] })
+  assert.equal(e.costoTara, 19 * 135 + 100) // 2,665
+  assert.equal(e.costoPorKgVendido, 2665 / 20) // 133.25
+  assert.deepEqual(e.porPrecio.map(p => p.precio), [110, 120])
+  assert.equal(e.porPrecio[0].porTara, 2200 - 2665)
+  assert.equal(e.porPrecio[1].porKg, 120 - 133.25)
+  // Cargo viejo por kilo: 19 × (135 + 3.5)
+  assert.equal(g.estimarCrudoPorTara({ costoKg: 135, pesoVenta: 20, pesoCosto: 19, cargo: { modo: 'kg', porUnidad: 3.5 }, precios: [] }).costoTara, 19 * 138.5)
+  assert.equal(g.estimarCrudoPorTara({ costoKg: 0, pesoVenta: 20, pesoCosto: 19, cargo: null, precios: [110] }), null)
+})
+
 test('precio de maquila ponderado de las líneas del embarque', () => {
   assert.equal(g.precioMaquilaPonderado([{ kilos: 100, precio: 21 }, { kilos: 100, precio: 23 }]), 22)
   assert.equal(g.precioMaquilaPonderado([{ kilos: 0, precio: 21 }]), 0)

@@ -473,12 +473,14 @@
                 <div v-for="fila in filasVentaCrudo(talla)" :key="fila.clave" class="crudo-fila">
                   <span class="crudo-fila-cliente">{{ fila.cliente }}</span>
                   <span class="crudo-fila-cuenta">
-                    {{ formatearNumero(fila.kilos) }} kg × ${{ formatearPrecioVenta(fila.precio) }}
+                    <template v-if="!fila.precio"><span class="crudo-sin-precio">⚠️ sin precio</span></template>
+                    <template v-else-if="fila.kilos > 0">{{ formatearNumero(fila.kilos) }} kg × ${{ formatearPrecioVenta(fila.precio) }}</template>
+                    <template v-else>${{ formatearPrecioVenta(fila.precio) }} /kg</template>
                     <span v-if="fila.individual" class="crudo-fuente" title="Precio escrito en el renglón del crudo">📝</span>
                   </span>
-                  <span class="crudo-fila-monto">{{ dineroConSigno(fila.subtotal) }}</span>
+                  <span class="crudo-fila-monto">{{ fila.kilos > 0 && fila.precio ? dineroConSigno(fila.subtotal) : '—' }}</span>
                 </div>
-                <div class="crudo-fila crudo-fila-total">
+                <div v-if="!gananciasCalculadasCrudos[talla].sinKilos" class="crudo-fila crudo-fila-total">
                   <span class="crudo-fila-cliente">Total</span>
                   <span class="crudo-fila-cuenta">{{ formatearNumero(gananciasCalculadasCrudos[talla].totalKilos) }} kg</span>
                   <span class="crudo-fila-monto">{{ dineroConSigno(gananciasCalculadasCrudos[talla].ventaTotal) }}</span>
@@ -488,6 +490,17 @@
               <!-- Costo: kilos de costo × costo por kilo -->
               <div class="crudo-bloque crudo-bloque-costo">
                 <div class="crudo-bloque-titulo">Costo</div>
+                <template v-if="gananciasCalculadasCrudos[talla].sinKilos">
+                  <div class="crudo-fila">
+                    <span class="crudo-fila-cuenta">Costo por kilo</span>
+                    <span class="crudo-fila-monto">${{ formatearPrecioVenta(gananciasCalculadasCrudos[talla].costoSinSobrecosto) }}</span>
+                  </div>
+                  <div class="crudo-fila crudo-fila-cargo">
+                    <span class="crudo-fila-cuenta">+ cargo de crudo</span>
+                    <span class="crudo-fila-monto">{{ textoCargoUnitario(gananciasCalculadasCrudos[talla].cargoCrudo) }}</span>
+                  </div>
+                </template>
+                <template v-else>
                 <div class="crudo-fila">
                   <span class="crudo-fila-cuenta">
                     {{ formatearNumero(gananciasCalculadasCrudos[talla].totalKilosCosto) }} kg × ${{ formatearPrecioVenta(gananciasCalculadasCrudos[talla].costoSinSobrecosto) }}
@@ -504,6 +517,7 @@
                   <span class="crudo-fila-cuenta">Costo total</span>
                   <span class="crudo-fila-monto">{{ dineroConSigno(gananciasCalculadasCrudos[talla].costoTotal) }}</span>
                 </div>
+                </template>
                 <button
                   type="button"
                   class="costo-fuente-badge costo-fuente-btn"
@@ -522,8 +536,38 @@
                 </p>
               </div>
 
+              <!-- Sin kilos todavía: estimado por tara -->
+              <div
+                v-if="gananciasCalculadasCrudos[talla].sinKilos"
+                class="crudo-bloque crudo-bloque-ganancia crudo-estimado"
+                :class="claseEstimadoCrudo(gananciasCalculadasCrudos[talla].estimado)"
+              >
+                <div class="crudo-estimado-titulo">Sin kilos pesados todavía</div>
+                <template v-if="gananciasCalculadasCrudos[talla].estimado">
+                  <div class="crudo-ganancia-cuenta">
+                    Una tara de 19: {{ gananciasCalculadasCrudos[talla].pesoTaraCosto }} kg × ${{ formatearPrecioVenta(gananciasCalculadasCrudos[talla].costoSinSobrecosto) }}
+                    {{ textoCargoEnTara(gananciasCalculadasCrudos[talla].cargoCrudo) }} = {{ dineroConSigno(gananciasCalculadasCrudos[talla].estimado.costoTara) }}
+                    ÷ {{ gananciasCalculadasCrudos[talla].pesoTaraVenta }} kg vendidos
+                    = <strong>{{ dineroDecimalesConSigno(gananciasCalculadasCrudos[talla].estimado.costoPorKgVendido) }}/kg</strong>
+                  </div>
+                  <div
+                    v-for="e in gananciasCalculadasCrudos[talla].estimado.porPrecio"
+                    :key="e.precio"
+                    class="crudo-estimado-fila"
+                    :class="e.porKg < 0 ? 'negativo' : 'positivo'"
+                  >
+                    <span>A ${{ formatearPrecioVenta(e.precio) }}</span>
+                    <strong>{{ dineroDecimalesConSigno(e.porKg) }}/kg</strong>
+                    <span>{{ dineroConSigno(e.porTara) }} por tara</span>
+                  </div>
+                  <p v-if="!gananciasCalculadasCrudos[talla].estimado.porPrecio.length" class="crudo-nota">Ponle precio para ver la ganancia estimada.</p>
+                </template>
+                <p v-else class="crudo-nota">Agrega el costo (✏️) para estimar la ganancia.</p>
+              </div>
+
               <!-- Resultado: venta - costo -->
               <div
+                v-else
                 class="crudo-bloque crudo-bloque-ganancia"
                 :class="{
                   'crudo-ganancia-positiva': gananciasCalculadasCrudos[talla].gananciaTotal > 0,
@@ -925,6 +969,7 @@ import { obtenerGrupoPreciosPorNombre } from '@/utils/preciosAliasCatalogo';
 import {
   calcularCargoCrudo,
   normalizarCargoTara,
+  estimarCrudoPorTara,
   resolverPrecioCatalogo,
   precioVentaDeProducto,
   calcularGananciaLimpio,
@@ -3618,6 +3663,8 @@ export default {
       if (!this.embarqueData || !this.embarqueData.clientes) return null;
       
       const detallesPorCliente = [];
+      // Todas las líneas de la talla, también sin kilos o sin precio (esqueleto).
+      const lineasVenta = [];
       let hayPreciosIndividuales = false;
 
       // Costo de la talla (manual > catálogo > guardado) + sobrecosto de crudo
@@ -3664,6 +3711,13 @@ export default {
                       }
                     }
                     
+                    lineasVenta.push({
+                      cliente: cliente.nombre,
+                      kilos: kilosVentaItem > 0 ? kilosVentaItem : 0,
+                      precioVenta: precioAUsar || 0,
+                      fuentePrecio
+                    });
+
                     if (precioAUsar && kilosVentaItem > 0) {
                       detallesPorCliente.push({
                         cliente: cliente.nombre,
@@ -3686,7 +3740,46 @@ export default {
       // Ganancia por cliente con su propio precio; el costo (pagado por los
       // kilos de costo) se reparte por kilo vendido y la suma da el total.
       const calculo = calcularGananciaCrudo(detallesPorCliente, costoBase, totalKilosCosto, cargoCrudo.total);
-      if (!calculo) return null;
+      if (!calculo) {
+        // Esqueleto del embarque: hay renglones de la talla pero sin kilos con
+        // precio. Se muestra el costo y la ganancia estimada por tara.
+        if (!lineasVenta.length) return null;
+        const precios = lineasVenta.map(l => l.precioVenta).filter(p => p > 0);
+        const pesoTaraVenta = Number(this.pesoTaraVenta) || 0;
+        const pesoTaraCosto = Number(this.pesoTaraCosto) || 0;
+        const cargoUnitario = this.cargoCrudoDeTalla({ totalTaras: 1, totalKilos: 1 });
+        return {
+          talla,
+          sinKilos: true,
+          totalKilos: 0,
+          totalKilosCosto: Math.round(totalKilosCosto),
+          precioVenta: precios.length ? Math.max(...precios) : 0,
+          costoBase,
+          costoSinSobrecosto: costoBase,
+          costoProducto: 0,
+          cargoCrudo: { ...cargoUnitario, unidades: 0, total: 0 },
+          costoFuente: resueltoCosto ? resueltoCosto.fuente : null,
+          costoFuenteTexto: describirFuenteCosto(resueltoCosto),
+          costoTotal: 0,
+          ventaTotal: 0,
+          totalTaras: tarasData[talla]?.totalTaras || 0,
+          pesoTaraVenta,
+          pesoTaraCosto,
+          estimado: estimarCrudoPorTara({
+            costoKg: costoBase,
+            pesoVenta: pesoTaraVenta,
+            pesoCosto: pesoTaraCosto,
+            cargo: cargoUnitario,
+            precios
+          }),
+          gananciaUnitaria: 0,
+          gananciaTotal: 0,
+          hayPreciosIndividuales,
+          detallesPorCliente: [],
+          lineasVenta,
+          fechaCalculo: this.toLocalYMD(new Date())
+        };
+      }
 
       return {
         talla: talla,
@@ -3710,6 +3803,7 @@ export default {
         gananciaTotal: Math.round(calculo.gananciaTotal),
         hayPreciosIndividuales: hayPreciosIndividuales,
         detallesPorCliente: calculo.detalles,
+        lineasVenta,
         fechaCalculo: this.toLocalYMD(new Date())
       };
     },
@@ -4266,7 +4360,7 @@ export default {
 
       // Filtrar ganancias de crudos solo para tallas que tengan análisis activado
       const gananciasVisiblesCrudos = Object.entries(this.gananciasCalculadasCrudos)
-        .filter(([talla]) => this.analizarGananciaCrudos[talla])
+        .filter(([talla, ganancia]) => this.analizarGananciaCrudos[talla] && !ganancia?.sinKilos)
         .reduce((acc, [talla, ganancia]) => {
           acc[talla] = ganancia;
           return acc;
@@ -4582,6 +4676,36 @@ export default {
         : `${this.formatearNumero(cargo.unidades)} kg × $${this.formatearPrecioConDecimales(cargo.porUnidad)} crudo`;
     },
 
+    // "$100 por tara" o "$3.50 por kg"
+    textoCargoUnitario(cargo) {
+      if (!cargo) return '';
+      return cargo.modo === 'tara'
+        ? `$${this.formatearPrecioVenta(cargo.porUnidad)} por tara`
+        : `$${this.formatearPrecioConDecimales(cargo.porUnidad)} por kg`;
+    },
+
+    // Cargo dentro de la cuenta de una tara: "+ $100" o "+ 19 kg × $3.50"
+    textoCargoEnTara(cargo) {
+      if (!cargo) return '';
+      return cargo.modo === 'tara'
+        ? `+ $${this.formatearPrecioVenta(cargo.porUnidad)}`
+        : `+ ${this.pesoTaraCosto} kg × $${this.formatearPrecioConDecimales(cargo.porUnidad)}`;
+    },
+
+    // $ con signo y centavos solo si los tiene ("-$23.25")
+    dineroDecimalesConSigno(valor) {
+      const n = Math.round((Number(valor) || 0) * 100) / 100;
+      return `${n < 0 ? '-' : ''}$${this.formatearPrecioVenta(Math.abs(n))}`;
+    },
+
+    claseEstimadoCrudo(estimado) {
+      const lista = estimado?.porPrecio || [];
+      if (!lista.length) return '';
+      if (lista.every(e => e.porKg < 0)) return 'crudo-ganancia-negativa';
+      if (lista.every(e => e.porKg > 0)) return 'crudo-ganancia-positiva';
+      return '';
+    },
+
     // $ con el signo antes ("-$2,157"), sin decimales.
     dineroConSigno(valor) {
       const n = Math.round(Number(valor) || 0);
@@ -4591,7 +4715,8 @@ export default {
     // Renglones de venta de una talla de crudo: por cliente y precio.
     filasVentaCrudo(talla) {
       const grupos = new Map();
-      (this.gananciasCalculadasCrudos[talla]?.detallesPorCliente || []).forEach(d => {
+      const ganancia = this.gananciasCalculadasCrudos[talla] || {};
+      (ganancia.lineasVenta || ganancia.detallesPorCliente || []).forEach(d => {
         const precio = Number(d.precioVenta) || 0;
         const clave = `${d.cliente}__${precio}`;
         if (!grupos.has(clave)) {
@@ -6887,6 +7012,22 @@ button.costo-fuente-btn:focus-visible { border-color: currentColor; outline: non
 .crudo-fila-total { margin-top: 4px; padding-top: 6px; border-top: 2px solid #1f2a44; font-weight: 800; }
 .crudo-fila-total .crudo-fila-cliente { color: #1f2a44; }
 .crudo-fila-cargo .crudo-fila-cuenta { color: #b45309; }
+.crudo-sin-precio { color: #b45309; font-weight: 700; }
+.crudo-estimado-titulo { margin-bottom: 4px; color: #4a5a6a; font-size: .8rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.crudo-estimado .crudo-ganancia-cuenta { line-height: 1.45; }
+.crudo-estimado-fila {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-top: 6px;
+  color: #4a5a6a;
+  font-size: .85rem;
+}
+.crudo-estimado-fila strong { font-size: 1.25rem; }
+.crudo-estimado-fila.positivo strong { color: #1b7f3b; }
+.crudo-estimado-fila.negativo strong { color: #c0392b; }
 .crudo-bloque-costo .crudo-fila-total { margin-bottom: 6px; }
 .crudo-fuente { font-size: .8rem; cursor: help; }
 .crudo-nota { margin: 6px 0 0; color: #6c7a89; font-size: .75rem; line-height: 1.35; }

@@ -361,6 +361,33 @@ export function calcularGananciaCrudo(detalles, costoKg, kilosCosto, cargoFijo =
   };
 }
 
+/**
+ * Estimado de una tara de crudo antes de pesar (esqueleto del embarque):
+ * una tara de 19 cuenta `pesoVenta` kg para la venta y `pesoCosto` kg para el
+ * costo, más el cargo de crudo (por tara o $/kg).
+ * @param {{costoKg:number, pesoVenta:number, pesoCosto:number, cargo:{modo:string, porUnidad:number}, precios:number[]}} datos
+ */
+export function estimarCrudoPorTara({ costoKg, pesoVenta, pesoCosto, cargo, precios }) {
+  const venta = numero(pesoVenta);
+  const costoKgBase = numero(costoKg);
+  if (!(venta > 0) || !(costoKgBase > 0)) return null;
+  const kgCosto = numero(pesoCosto);
+  const porUnidad = numero(cargo && cargo.porUnidad);
+  const cargoTara = cargo && cargo.modo === 'tara' ? porUnidad : kgCosto * porUnidad;
+  const costoTara = kgCosto * costoKgBase + cargoTara;
+  const costoPorKgVendido = costoTara / venta;
+  const unicos = Array.from(new Set((precios || []).map(numero).filter(p => p > 0))).sort((a, b) => a - b);
+  return {
+    costoTara,
+    costoPorKgVendido,
+    porPrecio: unicos.map(precio => ({
+      precio,
+      porKg: precio - costoPorKgVendido,
+      porTara: precio * venta - costoTara
+    }))
+  };
+}
+
 /** Precio de maquila ponderado por kilos de las líneas (0 si no hay). */
 export function precioMaquilaPonderado(lineas) {
   let kilos = 0;

@@ -108,6 +108,8 @@ Reglas únicas en `src/utils/gananciasRendimientos.js` (pruebas:
 - Crudos: costo = kilos de costo × costo de la medida + cargo de crudo (`calcularCargoCrudo`):
   taras × $100 desde el 28/nov/2026 (editable por embarque en "Pesos", campo `cargoTaraCrudo`);
   embarques anteriores sin cargo guardado siguen con $3.50 por kilo. La ganancia por cliente usa su propio precio.
+  Sin kilos (esqueleto): la tarjeta muestra precios y costo con el estimado por tara
+  (`estimarCrudoPorTara`); esas tallas no van a la hoja del PDF.
 - Maquila Ozuna: precio vacío usa el de las líneas del embarque; esas medidas no
   prenden "Analizar ganancia" por default (se contaría doble).
 - Editar precio desde "Precio por cliente" (modal en Rendimientos): solo este embarque
