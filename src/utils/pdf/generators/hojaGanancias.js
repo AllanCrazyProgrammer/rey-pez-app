@@ -173,12 +173,8 @@ function columnaKilos({ vendidos, refri, total, principal = null }, { sinPrecio 
     return [
       { text: f.cliente || '', fontSize: 8, color: GRIS, noWrap: true, margin: [0, 2, 0, 0] },
       { text: valor, alignment: 'right', noWrap: true },
-      // Precio de cada cliente en verde; si es distinto al principal va en
-      // óvalo, como lo marca el papá. En renglón propio para que el texto
-      // quede centrado en su óvalo aunque la columna sea más ancha.
-      f.precioDistinto
-        ? enRenglon(ovalo(precioTexto(f.precio), { ancho: anchoOvalo(precioTexto(f.precio), 9, 10), alto: 15, fontSize: 9, bold: true, color: VERDE, grosor: 0.8 }))
-        : { text: num(f.precio) > 0 ? precioTexto(f.precio) : '', fontSize: 9, bold: true, color: VERDE, noWrap: true, margin: [5, 2, 0, 0] }
+      // Precio de cada cliente en verde, sin óvalo.
+      { text: num(f.precio) > 0 ? precioTexto(f.precio) : '', fontSize: 9, bold: true, color: VERDE, noWrap: true, margin: [5, 2, 0, 0] }
     ];
   });
   // Total: precio único, o promedio ponderado por kilos con "prom".

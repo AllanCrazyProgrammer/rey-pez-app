@@ -126,7 +126,8 @@ Reglas únicas en `src/utils/gananciasRendimientos.js` (pruebas:
   edita, el guardado cree que no hubo cambios y no escribe.
 - PDF de Rendimientos, hoja "Análisis de ganancia": `src/utils/pdf/generators/hojaGanancias.js`
   (forma del cuaderno del papá: un recuadro por medida en cuadrícula de 2 columnas, ganancia/kg,
-  total y costo final en óvalo, kilos por cliente con "bolsas × .65", precio distinto en óvalo,
+  total y costo final en óvalo, kilos y precio de cada cliente (sin óvalo) con "bolsas × .65",
+  "prom" en el total si hay varios precios, costo: kilos crudo × costo ÷ kg embarcados,
   y resumen Limpios/Maquila/Crudos/Total). Usa lo ya calculado por la pantalla (`kilosCrudo`,
   `rendimientoUsado`, `proveedorCosto`, `costoExtraAplicado` en cada ganancia). Pruebas:
   `node --test tests/hoja-ganancias-pdf.test.cjs` (genera el PDF real con pdfmake).
