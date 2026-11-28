@@ -466,81 +466,77 @@
             </div>
             
             <!-- Información de ganancia -->
-            <div v-if="gananciasCalculadasCrudos[talla] && analizarGananciaCrudos[talla]" class="crudo-ganancia-info">
-              <div class="crudo-ganancia-detalles">
-                <div class="ganancia-item">
-                  <span class="label">Total Kilos:</span>
-                  <span class="valor">{{ formatearNumero(gananciasCalculadasCrudos[talla].totalKilos) }} kg</span>
-                </div>
-                <div class="ganancia-item">
-                  <span class="label">Precio Promedio:</span>
-                  <div class="precio-container">
-                    <span class="valor precio-venta">${{ formatearPrecio(gananciasCalculadasCrudos[talla].precioVenta) }}</span>
-                    <span v-if="gananciasCalculadasCrudos[talla].hayPreciosIndividuales" 
-                          class="precio-individual-badge"
-                          title="Incluye precios individuales">
-                      📝 Individual
-                    </span>
-                    <span v-else class="precio-sistema-badge" title="Precio del sistema">
-                      🌐 Sistema
-                    </span>
-                  </div>
-                </div>
-                <div class="ganancia-item">
-                  <span class="label">Costo/kg:</span>
-                  <div class="costo-final-container">
-                    <span class="valor costo-base">${{ formatearPrecioConDecimales(gananciasCalculadasCrudos[talla].costoBase) }}</span>
-                    <button
-                      type="button"
-                      class="costo-fuente-badge costo-fuente-btn"
-                      :class="'costo-fuente-' + (gananciasCalculadasCrudos[talla].costoFuente || 'ninguno')"
-                      :title="`${gananciasCalculadasCrudos[talla].costoFuenteTexto} + $${gananciasCalculadasCrudos[talla].sobrecostoKg} de crudo · tocar para cambiar el costo`"
-                      @click="abrirEdicionCosto(talla, 'crudo')"
-                    >{{ gananciasCalculadasCrudos[talla].costoFuente ? gananciasCalculadasCrudos[talla].costoFuenteTexto : 'Sin costo · agregar' }} + ${{ gananciasCalculadasCrudos[talla].sobrecostoKg }} ✏️</button>
-                  </div>
-                </div>
-                <div class="ganancia-item">
-                  <span class="label">Ganancia/kg:</span>
-                  <span class="valor ganancia-unitaria" 
-                        :class="{ 
-                          'ganancia-positiva': gananciasCalculadasCrudos[talla].gananciaUnitaria > 0,
-                          'ganancia-negativa': gananciasCalculadasCrudos[talla].gananciaUnitaria < 0
-                        }">
-                    ${{ formatearPrecio(gananciasCalculadasCrudos[talla].gananciaUnitaria) }}
+            <div v-if="gananciasCalculadasCrudos[talla] && analizarGananciaCrudos[talla]" class="crudo-ganancia-info crudo-analisis">
+              <!-- Venta: lo que pagan los clientes -->
+              <div class="crudo-bloque crudo-bloque-venta">
+                <div class="crudo-bloque-titulo">Venta</div>
+                <div v-for="fila in filasVentaCrudo(talla)" :key="fila.clave" class="crudo-fila">
+                  <span class="crudo-fila-cliente">{{ fila.cliente }}</span>
+                  <span class="crudo-fila-cuenta">
+                    {{ formatearNumero(fila.kilos) }} kg × ${{ formatearPrecioVenta(fila.precio) }}
+                    <span v-if="fila.individual" class="crudo-fuente" title="Precio escrito en el renglón del crudo">📝</span>
                   </span>
+                  <span class="crudo-fila-monto">{{ dineroConSigno(fila.subtotal) }}</span>
                 </div>
-                <div class="ganancia-item ganancia-total-item">
-                  <span class="label">Ganancia Total:</span>
-                  <span class="valor ganancia-total"
-                        :class="{ 
-                          'ganancia-positiva': gananciasCalculadasCrudos[talla].gananciaTotal > 0,
-                          'ganancia-negativa': gananciasCalculadasCrudos[talla].gananciaTotal < 0
-                        }">
-                    ${{ formatearPrecio(gananciasCalculadasCrudos[talla].gananciaTotal) }}
-                  </span>
-                </div>
-                
-                <!-- Detalles por cliente (solo si hay precios diferentes) -->
-                <div v-if="deberMostrarDetallePorCliente(talla)" class="detalles-clientes">
-                  <h5>Detalle por Cliente:</h5>
-                  <div v-for="detalle in gananciasCalculadasCrudos[talla].detallesPorCliente" :key="detalle.cliente" class="detalle-cliente">
-                    <span class="cliente-nombre">{{ detalle.cliente }}:</span>
-                    <span class="cliente-kilos">{{ formatearNumero(detalle.kilos) }}kg</span>
-                    <span class="cliente-precio">${{ formatearPrecio(detalle.precioVenta) }}</span>
-                    <span class="cliente-ganancia" :class="{ 
-                      'ganancia-positiva': detalle.gananciaTotal > 0,
-                      'ganancia-negativa': detalle.gananciaTotal < 0
-                    }">
-                      ${{ formatearPrecio(detalle.gananciaTotal) }}
-                    </span>
-                    <span class="fuente-precio" :title="'Fuente del precio: ' + detalle.fuentePrecio">
-                      {{ detalle.fuentePrecio === 'individual' ? '📝' : detalle.fuentePrecio === 'sistema-especifico' ? '📌' : '🌐' }}
-                    </span>
-                  </div>
+                <div class="crudo-fila crudo-fila-total">
+                  <span class="crudo-fila-cliente">Total</span>
+                  <span class="crudo-fila-cuenta">{{ formatearNumero(gananciasCalculadasCrudos[talla].totalKilos) }} kg</span>
+                  <span class="crudo-fila-monto">{{ dineroConSigno(gananciasCalculadasCrudos[talla].ventaTotal) }}</span>
                 </div>
               </div>
+
+              <!-- Costo: kilos de costo × costo por kilo -->
+              <div class="crudo-bloque crudo-bloque-costo">
+                <div class="crudo-bloque-titulo">Costo</div>
+                <div class="crudo-fila">
+                  <span class="crudo-fila-cuenta">
+                    {{ formatearNumero(gananciasCalculadasCrudos[talla].totalKilosCosto) }} kg × ${{ formatearPrecioConDecimales(gananciasCalculadasCrudos[talla].costoBase) }}
+                  </span>
+                  <span class="crudo-fila-monto">{{ dineroConSigno(gananciasCalculadasCrudos[talla].costoTotal) }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="costo-fuente-badge costo-fuente-btn"
+                  :class="'costo-fuente-' + (gananciasCalculadasCrudos[talla].costoFuente || 'ninguno')"
+                  :title="`${gananciasCalculadasCrudos[talla].costoFuenteTexto} · tocar para cambiar el costo`"
+                  @click="abrirEdicionCosto(talla, 'crudo')"
+                >{{ gananciasCalculadasCrudos[talla].costoFuente
+                  ? `${gananciasCalculadasCrudos[talla].costoFuenteTexto} $${formatearPrecioVenta(gananciasCalculadasCrudos[talla].costoSinSobrecosto)} + $${gananciasCalculadasCrudos[talla].sobrecostoKg} crudo`
+                  : 'Sin costo · agregar' }} ✏️</button>
+                <p
+                  v-if="gananciasCalculadasCrudos[talla].pesoTaraVenta !== gananciasCalculadasCrudos[talla].pesoTaraCosto"
+                  class="crudo-nota"
+                >
+                  Las taras de 19 cuentan {{ gananciasCalculadasCrudos[talla].pesoTaraVenta }} kg para la venta y
+                  {{ gananciasCalculadasCrudos[talla].pesoTaraCosto }} kg para el costo (botón "Pesos").
+                </p>
+              </div>
+
+              <!-- Resultado: venta - costo -->
+              <div
+                class="crudo-bloque crudo-bloque-ganancia"
+                :class="{
+                  'crudo-ganancia-positiva': gananciasCalculadasCrudos[talla].gananciaTotal > 0,
+                  'crudo-ganancia-negativa': gananciasCalculadasCrudos[talla].gananciaTotal < 0
+                }"
+              >
+                <div class="crudo-ganancia-cuenta">
+                  {{ dineroConSigno(gananciasCalculadasCrudos[talla].ventaTotal) }} − {{ dineroConSigno(gananciasCalculadasCrudos[talla].costoTotal) }}
+                </div>
+                <div class="crudo-ganancia-total">
+                  <span>Ganancia</span>
+                  <strong>{{ dineroConSigno(gananciasCalculadasCrudos[talla].gananciaTotal) }}</strong>
+                </div>
+                <div class="crudo-ganancia-kg">
+                  {{ dineroConSigno(gananciasCalculadasCrudos[talla].gananciaUnitaria) }} por kg vendido
+                </div>
+                <p v-if="gananciasCalculadasCrudos[talla].gananciaTotal < 0" class="crudo-nota crudo-nota-perdida">
+                  El costo por kilo (${{ formatearPrecioConDecimales(gananciasCalculadasCrudos[talla].costoBase) }}) es mayor que el precio
+                  (${{ formatearPrecioVenta(gananciasCalculadasCrudos[talla].precioVenta) }}). Revisa el costo o el precio.
+                </p>
+              </div>
             </div>
-            
+
             <!-- Mensaje cuando no hay análisis activado -->
             <div v-else-if="!analizarGananciaCrudos[talla]" class="sin-analisis-crudo">
               <p class="aviso-sin-analisis">Activar análisis de ganancia para ver detalles</p>
@@ -3664,6 +3660,11 @@ export default {
         costoFuente: resueltoCosto ? resueltoCosto.fuente : null,
         costoFuenteTexto: describirFuenteCosto(resueltoCosto),
         costoTotal: Math.round(calculo.totalCosto),
+        // Para mostrar la cuenta completa en la tarjeta: venta - costo.
+        ventaTotal: Math.round(calculo.ventas),
+        totalTaras: tarasData[talla]?.totalTaras || 0,
+        pesoTaraVenta: Number(this.pesoTaraVenta) || 0,
+        pesoTaraCosto: Number(this.pesoTaraCosto) || 0,
         gananciaUnitaria: Math.round(calculo.gananciaUnitaria),
         gananciaTotal: Math.round(calculo.gananciaTotal),
         hayPreciosIndividuales: hayPreciosIndividuales,
@@ -4506,22 +4507,6 @@ export default {
       this.calcularGanancias();
     },
 
-    // Determinar si se debe mostrar el detalle por cliente
-    deberMostrarDetallePorCliente(talla) {
-      const gananciaCrudo = this.gananciasCalculadasCrudos[talla];
-      if (!gananciaCrudo || !gananciaCrudo.detallesPorCliente) return false;
-      
-      // Solo mostrar si hay más de un cliente
-      if (gananciaCrudo.detallesPorCliente.length <= 1) return false;
-      
-      // Verificar si hay precios diferentes entre los clientes
-      const precios = gananciaCrudo.detallesPorCliente.map(detalle => detalle.precioVenta);
-      const preciosUnicos = new Set(precios);
-      
-      // Solo mostrar detalle si hay precios diferentes
-      return preciosUnicos.size > 1;
-    },
-
     // Calcular ganancia de maquila para una medida
     formatearPrecioVenta(precio) {
       const n = Number(precio) || 0;
@@ -4536,6 +4521,28 @@ export default {
     // Solo lo vendido: el renglón "refri" no cuenta.
     sumarKilosDetalle(detalles) {
       return (detalles || []).reduce((total, d) => total + (d.noCuenta ? 0 : (Number(d.totalEmbarcado) || 0)), 0);
+    },
+
+    // $ con el signo antes ("-$2,157"), sin decimales.
+    dineroConSigno(valor) {
+      const n = Math.round(Number(valor) || 0);
+      return `${n < 0 ? '-' : ''}$${this.formatearPrecio(Math.abs(n))}`;
+    },
+
+    // Renglones de venta de una talla de crudo: por cliente y precio.
+    filasVentaCrudo(talla) {
+      const grupos = new Map();
+      (this.gananciasCalculadasCrudos[talla]?.detallesPorCliente || []).forEach(d => {
+        const precio = Number(d.precioVenta) || 0;
+        const clave = `${d.cliente}__${precio}`;
+        if (!grupos.has(clave)) {
+          grupos.set(clave, { clave, cliente: d.cliente, precio, kilos: 0, individual: false });
+        }
+        const grupo = grupos.get(clave);
+        grupo.kilos += Number(d.kilos) || 0;
+        if (d.fuentePrecio === 'individual') grupo.individual = true;
+      });
+      return Array.from(grupos.values()).map(g => ({ ...g, subtotal: g.kilos * g.precio }));
     },
 
     textoOrigenCorto(origen) {
@@ -6789,6 +6796,46 @@ button.costo-fuente-btn:focus-visible { border-color: currentColor; outline: non
 .rendimiento-ganancia-ref small { display: block; color: #5b7088; }
 
 .costo-pendiente { color: #b45309; font-size: .85rem; font-weight: 700; font-style: italic; }
+
+/* Tarjeta de crudo: venta, costo y ganancia como cuenta */
+.crudo-analisis { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.crudo-bloque {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #dde5ee;
+  border-radius: 12px;
+  background: #fff;
+}
+.crudo-bloque-titulo { margin-bottom: 6px; font-size: .78rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.crudo-bloque-venta .crudo-bloque-titulo { color: #1b7f3b; }
+.crudo-bloque-costo .crudo-bloque-titulo { color: #b7860b; }
+.crudo-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 0;
+  font-size: .9rem;
+}
+.crudo-bloque-costo .crudo-fila { grid-template-columns: minmax(0, 1fr) auto; }
+.crudo-fila-cliente { overflow: hidden; color: #4a5a6a; text-overflow: ellipsis; white-space: nowrap; }
+.crudo-fila-cuenta { color: #2c3e50; white-space: nowrap; }
+.crudo-fila-monto { min-width: 72px; color: #1f2a44; font-weight: 700; text-align: right; white-space: nowrap; }
+.crudo-fila-total { margin-top: 4px; padding-top: 6px; border-top: 2px solid #1f2a44; font-weight: 800; }
+.crudo-fila-total .crudo-fila-cliente { color: #1f2a44; }
+.crudo-fuente { font-size: .8rem; cursor: help; }
+.crudo-nota { margin: 6px 0 0; color: #6c7a89; font-size: .75rem; line-height: 1.35; }
+.crudo-nota-perdida { color: #b91c1c; font-weight: 600; }
+.crudo-bloque-ganancia { text-align: center; background: #f4f7fb; }
+.crudo-ganancia-cuenta { color: #4a5a6a; font-size: .9rem; }
+.crudo-ganancia-total { display: flex; justify-content: center; align-items: baseline; gap: 10px; margin-top: 2px; }
+.crudo-ganancia-total span { color: #4a5a6a; font-weight: 700; }
+.crudo-ganancia-total strong { font-size: 1.6rem; }
+.crudo-ganancia-kg { color: #6c7a89; font-size: .8rem; }
+.crudo-ganancia-positiva { border-color: #a7dcb9; background: #eefaf2; }
+.crudo-ganancia-positiva .crudo-ganancia-total strong { color: #1b7f3b; }
+.crudo-ganancia-negativa { border-color: #f3b3b3; background: #fff1f1; }
+.crudo-ganancia-negativa .crudo-ganancia-total strong { color: #c0392b; }
 
 .toggle-costo-extra {
   display: inline-flex;
