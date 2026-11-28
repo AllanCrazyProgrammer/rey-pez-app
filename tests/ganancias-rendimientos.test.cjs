@@ -343,3 +343,18 @@ test('líneas en bolsas (c/h2o): el desglose guarda "bolsas × neto"', () => {
   assert.equal(otilio.totalEmbarcado, 68)
   assert.ok(!('factoresBolsa' in joselito))
 })
+
+test('esqueleto sin kilos: los clientes salen con 0 kg para editar precios', () => {
+  const r = g.calcularGananciaLimpio([
+    { cliente: 'Catarro', kilos: 0, precio: 185, origen: 'general' },
+    { cliente: 'Otilio', kilos: 0, precio: 180, origen: 'especifico' },
+    { cliente: 'Nuevo', kilos: 0, precio: null }
+  ], 18)
+  assert.ok(r, 'hay análisis aunque no haya kilos')
+  assert.equal(r.detallesPorCliente.length, 3)
+  assert.ok(r.detallesPorCliente.every(d => d.totalEmbarcado === 0 && d.gananciaTotal === 0))
+  assert.equal(r.detallesPorCliente[2].origen, 'sin-precio')
+  assert.equal(r.gananciaTotal, 0)
+  assert.equal(r.kilosSinPrecio, 0, 'sin kilos no hay aviso de kilos sin precio')
+  assert.equal(r.precioVenta, 185)
+})

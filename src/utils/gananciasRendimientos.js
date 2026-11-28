@@ -143,12 +143,13 @@ export function calcularGananciaLimpio(lineas, costoFinal) {
   const clientesSinPrecio = new Set();
 
   (lineas || []).forEach(linea => {
-    const kilos = numero(linea.kilos);
-    if (!(kilos > 0)) return;
+    const kilos = Math.max(0, numero(linea.kilos));
     const noCuenta = esClienteRefri(linea.cliente);
     const precio = Number(linea.precio);
     const tienePrecio = precio > 0;
-    if (!tienePrecio && !noCuenta) {
+    // Línea aún sin pesar (esqueleto del embarque): se muestra con 0 kg para
+    // poder revisar y editar su precio antes de tener kilos.
+    if (!tienePrecio && !noCuenta && kilos > 0) {
       kilosSinPrecio += kilos;
       clientesSinPrecio.add(linea.cliente);
       return;
@@ -158,7 +159,7 @@ export function calcularGananciaLimpio(lineas, costoFinal) {
       grupos.set(clave, {
         cliente: linea.cliente,
         precioVenta: tienePrecio ? precio : 0,
-        origen: linea.origen || 'general',
+        origen: linea.origen || (tienePrecio ? 'general' : 'sin-precio'),
         fechaPrecio: linea.fecha || '',
         desdeEmbarque: Boolean(linea.desdeEmbarque),
         noCuenta,
@@ -207,7 +208,12 @@ export function calcularGananciaLimpio(lineas, costoFinal) {
     ventas += d.precioVenta * d.totalEmbarcado;
   });
 
-  const precioPromedio = kilosConPrecio > 0 ? ventas / kilosConPrecio : 0;
+  // Sin kilos todavía: el precio de referencia es el más alto entre los
+  // clientes con precio (no hay kilos para ponderar).
+  const preciosSinKilos = vendidos.map(d => d.precioVenta).filter(p => p > 0);
+  const precioPromedio = kilosConPrecio > 0
+    ? ventas / kilosConPrecio
+    : (preciosSinKilos.length ? Math.max(...preciosSinKilos) : 0);
   const gananciaTotal = vendidos.reduce((total, d) => total + d.gananciaTotal, 0);
   const precios = new Set(vendidos.map(d => d.precioVenta));
   const clientesConEspecifico = [...new Set(
@@ -218,7 +224,7 @@ export function calcularGananciaLimpio(lineas, costoFinal) {
   return {
     precioVenta: Math.round(precioPromedio * 100) / 100,
     costoFinal: Math.round(costo),
-    gananciaUnitaria: kilosConPrecio > 0 ? Math.round((precioPromedio - costo) * 100) / 100 : 0,
+    gananciaUnitaria: precioPromedio > 0 ? Math.round((precioPromedio - costo) * 100) / 100 : 0,
     gananciaTotal,
     totalEmbarcado: Math.round(kilosConPrecio),
     kilosSinPrecio: Math.round(kilosSinPrecio * 10) / 10,

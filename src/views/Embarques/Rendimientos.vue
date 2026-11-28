@@ -312,7 +312,8 @@
                 <div class="ganancia-item">
                   <span class="label">Costo Final:</span>
                   <div class="costo-final-container">
-                    <span class="valor costo-final">${{ formatearPrecio(gananciasCalculadas[medida].costoFinal) }}</span>
+                    <span v-if="gananciasCalculadas[medida].sinRendimiento" class="valor costo-final costo-pendiente" title="Falta capturar kilos en crudo (o rendimiento) para calcular el costo final">pendiente (sin rendimiento)</span>
+                    <span v-else class="valor costo-final">${{ formatearPrecio(gananciasCalculadas[medida].costoFinal) }}</span>
                     <label class="toggle-costo-extra" :class="{ activo: debeAplicarCostoExtra(medida) }">
                       <input
                         type="checkbox"
@@ -325,7 +326,8 @@
                 </div>
                 <div class="ganancia-item">
                   <span class="label">Ganancia/kg:</span>
-                  <span class="valor ganancia-unitaria" 
+                  <span v-if="gananciasCalculadas[medida].sinRendimiento" class="valor costo-pendiente">pendiente</span>
+                  <span v-else class="valor ganancia-unitaria" 
                         :class="{ 
                           'ganancia-positiva': gananciasCalculadas[medida].gananciaUnitaria > 0,
                           'ganancia-negativa': gananciasCalculadas[medida].gananciaUnitaria < 0
@@ -3397,6 +3399,8 @@ export default {
         // Kilos con los que se saca el rendimiento (total embarcado sin decimales).
         resultadoCalculo.kilosEmbarcadosRendimiento = this.medidaBaseRefri(medida) ? null : Math.floor(Number(this.obtenerTotalEmbarcado(medida)) || 0);
         resultadoCalculo.rendimientoUsado = Math.round((Number(rendGanancia.valor) || 0) * 100) / 100;
+        // Esqueleto sin kilos en crudo / rendimiento: costo final aún no se sabe.
+        resultadoCalculo.sinRendimiento = !(resultadoCalculo.rendimientoUsado > 0);
         resultadoCalculo.rendimientoTexto = rendGanancia.texto;
         resultadoCalculo.costoExtraAplicado = this.debeAplicarCostoExtra(medida) ? normalizarCostoExtra(this.embarqueData?.costoExtra) : 0;
         ganancias[medida] = resultadoCalculo;
@@ -3500,7 +3504,9 @@ export default {
           const kilos = producto.tipo === 'c/h20'
             ? this.calcularTotalBolsas(producto) * (parseFloat(producto.camaronNeto) || 0.65)
             : this.calcularTotalKilos(producto);
-          if (kilos > 0) lineas.push({ cliente, kilos, producto });
+          // También las líneas sin pesar (0 kg): con el esqueleto del
+          // embarque ya se pueden revisar precios y costos.
+          lineas.push({ cliente, kilos: kilos > 0 ? kilos : 0, producto });
         });
       });
       return lineas;
@@ -4523,7 +4529,7 @@ export default {
     },
 
     iconoOrigenPrecio(origen) {
-      return { manual: '✋', especifico: '📌', general: '🌐' }[origen] || '🌐';
+      return { manual: '✋', especifico: '📌', general: '🌐', 'sin-precio': '⚠️' }[origen] || '🌐';
     },
 
     // Suma de kilos del desglose "Precio por cliente" (renglón Total).
@@ -4533,7 +4539,7 @@ export default {
     },
 
     textoOrigenCorto(origen) {
-      return { manual: 'manual', especifico: 'del cliente', general: 'general' }[origen] || 'general';
+      return { manual: 'manual', especifico: 'del cliente', general: 'general', 'sin-precio': 'sin precio' }[origen] || 'general';
     },
 
     // Las medidas de maquila de Ozuna no se editan aquí: su precio es la
@@ -4708,7 +4714,8 @@ export default {
       const textos = {
         manual: 'Precio capturado a mano en el embarque',
         especifico: 'Precio específico del cliente',
-        general: 'Precio general'
+        general: 'Precio general',
+        'sin-precio': 'Sin precio: toca para ponerle uno'
       };
       const base = textos[detalle.origen] || 'Precio general';
       const donde = detalle.desdeEmbarque ? ' (línea del embarque)' : ' (catálogo de precios)';
@@ -6780,6 +6787,8 @@ button.costo-fuente-btn:focus-visible { border-color: currentColor; outline: non
 }
 .rendimiento-ganancia-ref strong { font-size: 1.05rem; }
 .rendimiento-ganancia-ref small { display: block; color: #5b7088; }
+
+.costo-pendiente { color: #b45309; font-size: .85rem; font-weight: 700; font-style: italic; }
 
 .toggle-costo-extra {
   display: inline-flex;
