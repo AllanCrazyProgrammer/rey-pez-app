@@ -38,6 +38,8 @@ export const CAMPOS_RENDIMIENTOS = [
   'precioMaquila',
   'pesoTaraCosto',
   'pesoTaraVenta',
+  // $ por tara de crudo (modal "Pesos").
+  'cargoTaraCrudo',
   'nombresMedidasPersonalizados',
   'notaRendimientos',
   'totalGanancias',

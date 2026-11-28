@@ -105,7 +105,9 @@ Reglas únicas en `src/utils/gananciasRendimientos.js` (pruebas:
 - Medidas refri ("71/90 refri"): rendimiento = el de la medida base en el embarque del día
   anterior (`rendimientoRefriAnterior`); la tarjeta lo muestra y oculta el rendimiento manual.
   Solo si no hubo base el día anterior (o sin internet) se pide el rendimiento manual.
-- Crudos: mismo costo + $3.50/kg; la ganancia por cliente usa su propio precio.
+- Crudos: costo = kilos de costo × costo de la medida + cargo de crudo (`calcularCargoCrudo`):
+  taras × $100 desde el 28/nov/2026 (editable por embarque en "Pesos", campo `cargoTaraCrudo`);
+  embarques anteriores sin cargo guardado siguen con $3.50 por kilo. La ganancia por cliente usa su propio precio.
 - Maquila Ozuna: precio vacío usa el de las líneas del embarque; esas medidas no
   prenden "Analizar ganancia" por default (se contaría doble).
 - Editar precio desde "Precio por cliente" (modal en Rendimientos): solo este embarque

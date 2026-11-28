@@ -188,3 +188,16 @@ test('costo: división del crudo entre los kilos embarcados', () => {
   assert.match(texto, /= \$121\.18 \/kg/) // 43,260 / 357
   assert.match(texto, /\$103 × 1\.18 \+ \$18 extra/)
 })
+
+test('crudo: costo del producto + taras × cargo por tara', () => {
+  const texto = JSON.stringify(h.generarHojaGanancias({
+    gananciasCrudos: { 'Med c/c': { totalKilos: 100, totalKilosCosto: 95, costoBase: 140.26, costoSinSobrecosto: 135, costoFuente: 'catalogo',
+      cargoCrudo: { modo: 'tara', porUnidad: 100, unidades: 5, total: 500 }, gananciaTotal: -2325,
+      detallesPorCliente: [{ cliente: 'Otilio', kilos: 100, precioVenta: 110 }] } }
+  }))
+  assert.match(texto, /95 kg × \$135/)
+  assert.match(texto, /\+ 5 taras × \$100/)
+  assert.match(texto, /= \$13,325/)
+  assert.match(texto, /= \$133\.25 \/kg/) // 13,325 / 100 vendidos
+  assert.doesNotMatch(texto, /de crudo/)
+})

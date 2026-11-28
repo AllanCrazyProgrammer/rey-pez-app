@@ -23,6 +23,36 @@
 export const COSTO_EXTRA_DEFAULT = 18;
 export const SOBRECOSTO_CRUDO_KG = 3.5;
 
+// CARGO DE CRUDO: desde el 28/nov/2026 se cobra por tara ($100 por tara,
+// editable por embarque en "Pesos"). Los embarques anteriores sin cargo
+// guardado siguen con el cargo viejo de $3.50 por kilo de costo.
+export const CARGO_TARA_CRUDO_DEFAULT = 100;
+export const FECHA_CARGO_POR_TARA = '2026-11-28';
+
+/** Cargo por tara guardado en el embarque, o null si no hay uno válido. */
+export function normalizarCargoTara(valor) {
+  if (valor === null || valor === undefined || valor === '') return null;
+  const n = Number(valor);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/**
+ * Cargo de crudo de una talla.
+ * @returns {{modo:'tara'|'kg', porUnidad:number, unidades:number, total:number}}
+ */
+export function calcularCargoCrudo({ cargoTara, fecha, taras, kilosCosto }) {
+  const guardado = normalizarCargoTara(cargoTara);
+  const porTara = guardado !== null
+    ? guardado
+    : (String(fecha || '') >= FECHA_CARGO_POR_TARA ? CARGO_TARA_CRUDO_DEFAULT : null);
+  if (porTara !== null) {
+    const unidades = numero(taras);
+    return { modo: 'tara', porUnidad: porTara, unidades, total: unidades * porTara };
+  }
+  const unidades = numero(kilosCosto);
+  return { modo: 'kg', porUnidad: SOBRECOSTO_CRUDO_KG, unidades, total: unidades * SOBRECOSTO_CRUDO_KG };
+}
+
 const numero = (valor) => {
   const n = Number(valor);
   return Number.isFinite(n) ? n : 0;
@@ -306,15 +336,16 @@ export function calcularCostoFinalKg({ costo, rendimiento, aplicarExtra = false,
  * y se reparte por kilo vendido, así la ganancia de cada cliente refleja su
  * propio precio y la suma da exactamente el total.
  * @param {Array<{cliente:string, kilos:number, precioVenta:number}>} detalles
- * @param {number} costoKg costo por kg ya con el sobrecosto de crudo
+ * @param {number} costoKg costo por kg
  * @param {number} kilosCosto kilos sobre los que se paga el costo
+ * @param {number} [cargoFijo] cargo de crudo ya calculado (taras × cargo)
  */
-export function calcularGananciaCrudo(detalles, costoKg, kilosCosto) {
+export function calcularGananciaCrudo(detalles, costoKg, kilosCosto, cargoFijo = 0) {
   const lista = (detalles || []).filter(d => numero(d.kilos) > 0 && numero(d.precioVenta) > 0);
   const kilosVenta = lista.reduce((s, d) => s + numero(d.kilos), 0);
   if (kilosVenta === 0) return null;
   const ventas = lista.reduce((s, d) => s + numero(d.kilos) * numero(d.precioVenta), 0);
-  const totalCosto = numero(costoKg) * numero(kilosCosto);
+  const totalCosto = numero(costoKg) * numero(kilosCosto) + numero(cargoFijo);
   const costoPorKgVendido = totalCosto / kilosVenta;
   return {
     totalKilos: kilosVenta,

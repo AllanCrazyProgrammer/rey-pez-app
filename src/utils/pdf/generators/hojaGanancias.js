@@ -346,7 +346,22 @@ function cajaCrudo(talla, g) {
   const sinCosto = esSinCosto(g, g.costoSinSobrecosto);
   // Ganancia por kilo vendido al precio principal: el costo se reparte por
   // kilo vendido (kilos costo × costo / kilos vendidos), como en la pantalla.
-  const costoPorKgVendido = num(g.totalKilos) > 0 ? (kilosCosto * costoKg) / num(g.totalKilos) : costoKg;
+  // Con cargo de crudo (taras × $ o kg × $3.50): costo del producto + cargo.
+  const cargo = g.cargoCrudo && typeof g.cargoCrudo === 'object' ? g.cargoCrudo : null;
+  const costoTotal = cargo ? num(g.costoSinSobrecosto) * kilosCosto + num(cargo.total) : kilosCosto * costoKg;
+  const costoPorKgVendido = num(g.totalKilos) > 0 ? costoTotal / num(g.totalKilos) : costoKg;
+  const lineasCosto = cargo
+    ? [
+      { text: `${kilosTexto(kilosCosto)} kg × ${precioTexto(g.costoSinSobrecosto)}`, fontSize: 10, color: TINTA },
+      {
+        text: cargo.modo === 'tara'
+          ? `+ ${kilosTexto(cargo.unidades)} ${num(cargo.unidades) === 1 ? 'tara' : 'taras'} × ${precioTexto(cargo.porUnidad)}`
+          : `+ ${kilosTexto(cargo.unidades)} kg × ${precioTexto(cargo.porUnidad)} crudo`,
+        fontSize: 10,
+        color: TINTA
+      }
+    ]
+    : [{ text: `${kilosTexto(kilosCosto)} kg × ${precioTexto(costoKg)}`, fontSize: 10, color: TINTA }];
   const izquierda = [
     ...gananciaPorKilo(
       Math.round((precioBase - costoPorKgVendido) * 100) / 100,
@@ -355,8 +370,8 @@ function cajaCrudo(talla, g) {
     ),
     totalEnOvalo(g.gananciaTotal, { sinCosto }),
     etiquetaCosto(),
-    { text: `${kilosTexto(kilosCosto)} kg × ${precioTexto(costoKg)}`, fontSize: 10, color: TINTA },
-    { text: `= ${dinero(kilosCosto * costoKg)}`, fontSize: 10, color: TINTA }
+    ...lineasCosto,
+    { text: `= ${dinero(costoTotal)}`, fontSize: 10, color: TINTA }
   ];
   if (num(g.totalKilos) > 0) {
     izquierda.push(
@@ -364,7 +379,7 @@ function cajaCrudo(talla, g) {
       { text: `= ${precioTexto(Math.round(costoPorKgVendido * 100) / 100)} /kg`, fontSize: 10, color: TINTA }
     );
   }
-  if (num(g.sobrecostoKg) > 0) {
+  if (!cargo && num(g.sobrecostoKg) > 0) {
     izquierda.push({
       text: `costo ${precioTexto(g.costoSinSobrecosto)} + ${precioTexto(g.sobrecostoKg)} de crudo`,
       fontSize: 7.5,

@@ -130,6 +130,23 @@ test('crudos: ganancia por cliente con su propio precio y suma exacta', () => {
   assert.equal(g.calcularGananciaCrudo([], 80, 10), null)
 })
 
+test('crudos: cargo de $100 por tara desde el 28/nov; antes $3.50 por kilo', () => {
+  // Med c/c: 5 taras, 95 kg de costo a $135, 100 kg vendidos a $110
+  const cargo = g.calcularCargoCrudo({ fecha: '2026-11-28', taras: 5, kilosCosto: 95 })
+  assert.deepEqual(cargo, { modo: 'tara', porUnidad: 100, unidades: 5, total: 500 })
+  const r = g.calcularGananciaCrudo([{ cliente: 'Otilio', kilos: 100, precioVenta: 110 }], 135, 95, cargo.total)
+  assert.equal(r.totalCosto, 13325)
+  assert.equal(r.gananciaTotal, -2325)
+  // Embarque viejo sin cargo guardado: $3.50 por kilo de costo
+  assert.deepEqual(g.calcularCargoCrudo({ fecha: '2026-11-25', taras: 5, kilosCosto: 95 }),
+    { modo: 'kg', porUnidad: 3.5, unidades: 95, total: 332.5 })
+  // Cargo guardado en el embarque gana (también en días viejos); 0 es válido
+  assert.equal(g.calcularCargoCrudo({ cargoTara: 120, fecha: '2026-11-25', taras: 5 }).total, 600)
+  assert.equal(g.calcularCargoCrudo({ cargoTara: 0, fecha: '2026-11-30', taras: 5 }).total, 0)
+  assert.equal(g.calcularCargoCrudo({ cargoTara: '', fecha: '2026-11-30', taras: 2 }).total, 200)
+  assert.equal(g.normalizarCargoTara('abc'), null)
+})
+
 test('precio de maquila ponderado de las líneas del embarque', () => {
   assert.equal(g.precioMaquilaPonderado([{ kilos: 100, precio: 21 }, { kilos: 100, precio: 23 }]), 22)
   assert.equal(g.precioMaquilaPonderado([{ kilos: 0, precio: 21 }]), 0)
