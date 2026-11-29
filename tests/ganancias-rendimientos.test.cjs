@@ -130,21 +130,70 @@ test('crudos: ganancia por cliente con su propio precio y suma exacta', () => {
   assert.equal(g.calcularGananciaCrudo([], 80, 10), null)
 })
 
-test('crudos: cargo de $100 por tara desde el 28/nov; antes $3.50 por kilo', () => {
-  // Med c/c: 5 taras, 95 kg de costo a $135, 100 kg vendidos a $110
-  const cargo = g.calcularCargoCrudo({ fecha: '2026-11-28', taras: 5, kilosCosto: 95 })
-  assert.deepEqual(cargo, { modo: 'tara', porUnidad: 100, unidades: 5, total: 500 })
-  const r = g.calcularGananciaCrudo([{ cliente: 'Otilio', kilos: 100, precioVenta: 110 }], 135, 95, cargo.total)
-  assert.equal(r.totalCosto, 13325)
-  assert.equal(r.gananciaTotal, -2325)
+test('crudos: desde el 28/nov el cargo es el flete por tara, como la Cuenta de Fletes', () => {
+  const joselito = { id: 1, nombre: 'Joselito' }
+  const lorena = { id: 5, nombre: 'Veronica', nombreNotas: 'Lorena' }
+  const catarro = { id: 2, nombre: 'Catarro' }
+  const otilio = { nombre: 'Otilio' }
+  const ozuna = { nombre: 'Ozuna' }
+  const cargo = g.calcularCargoCrudo({
+    fecha: '2026-11-28',
+    tarasPorCliente: [
+      { cliente: joselito, taras: 4 }, { cliente: joselito, taras: 1 },
+      { cliente: lorena, taras: 2 }, { cliente: catarro, taras: 3 },
+      { cliente: otilio, taras: 1 }, { cliente: ozuna, taras: 6 }
+    ]
+  })
+  assert.equal(cargo.modo, 'fletes')
+  assert.equal(cargo.unidades, 17)
+  assert.equal(cargo.total, 5 * 80 + 2 * 80 - 3 * 20 - 1 * 20 + 0) // 480
+  assert.deepEqual(cargo.desglose.map(d => [d.cliente, d.taras, d.porTara]),
+    [['Joselito', 5, 80], ['Veronica', 2, 80], ['Catarro', 3, -20], ['Otilio', 1, -20], ['Ozuna', 6, 0]])
+  // Med c/c: 5 taras de Otilio, 95 kg de costo a $135, 100 kg vendidos a $110
+  const c2 = g.calcularCargoCrudo({ fecha: '2026-11-28', tarasPorCliente: [{ cliente: otilio, taras: 5 }] })
+  const r = g.calcularGananciaCrudo([{ cliente: 'Otilio', kilos: 100, precioVenta: 110 }], 135, 95, c2.total)
+  assert.equal(r.totalCosto, 12825 - 100)
+  // Embarque no enviado a México: no se paga flete
+  assert.equal(g.calcularCargoCrudo({ fecha: '2026-11-28', noEnviadoMexico: true, tarasPorCliente: [{ cliente: joselito, taras: 5 }] }).total, 0)
   // Embarque viejo sin cargo guardado: $3.50 por kilo de costo
   assert.deepEqual(g.calcularCargoCrudo({ fecha: '2026-11-25', taras: 5, kilosCosto: 95 }),
     { modo: 'kg', porUnidad: 3.5, unidades: 95, total: 332.5 })
   // Cargo guardado en el embarque gana (también en días viejos); 0 es válido
   assert.equal(g.calcularCargoCrudo({ cargoTara: 120, fecha: '2026-11-25', taras: 5 }).total, 600)
   assert.equal(g.calcularCargoCrudo({ cargoTara: 0, fecha: '2026-11-30', taras: 5 }).total, 0)
-  assert.equal(g.calcularCargoCrudo({ cargoTara: '', fecha: '2026-11-30', taras: 2 }).total, 200)
+  assert.equal(g.calcularCargoCrudo({ cargoTara: '', fecha: '2026-11-30', taras: 2 }).modo, 'fletes')
   assert.equal(g.normalizarCargoTara('abc'), null)
+})
+
+test('crudos: tarifa de flete por cliente y fecha (mismas fechas que la Cuenta de Fletes)', () => {
+  const joselito = { nombre: 'Joselito' }
+  const catarro = { nombre: 'Catarro' }
+  assert.equal(g.tarifaFleteTaraCrudo(joselito, '2026-05-10'), 60)
+  assert.equal(g.tarifaFleteTaraCrudo(joselito, '2026-05-11'), 80)
+  assert.equal(g.tarifaFleteTaraCrudo({ nombre: 'Lorena' }, '2026-11-28'), 80)
+  assert.equal(g.tarifaFleteTaraCrudo(catarro, '2026-06-14'), 0)
+  assert.equal(g.tarifaFleteTaraCrudo(catarro, '2026-06-15'), -20)
+  assert.equal(g.tarifaFleteTaraCrudo({ nombre: 'Ozuna' }, '2026-11-28'), 0)
+  assert.equal(g.tarifaFleteTaraCrudo(joselito, '2026-11-28', { noEnviadoMexico: true }), 0)
+})
+
+test('crudos: la fecha del cargo se normaliza (Timestamp, Date, ISO con hora)', () => {
+  // Antes se comparaba String(fecha): un Timestamp o Date viejo caía en el cargo nuevo.
+  const viejoTs = { seconds: Math.floor(new Date(2026, 4, 10).getTime() / 1000), nanoseconds: 0 }
+  assert.equal(g.calcularCargoCrudo({ fecha: viejoTs, taras: 5, kilosCosto: 95 }).modo, 'kg')
+  assert.equal(g.calcularCargoCrudo({ fecha: new Date(2025, 0, 1), taras: 5, kilosCosto: 95 }).modo, 'kg')
+  const nuevoTs = { seconds: Math.floor(new Date(2026, 10, 29).getTime() / 1000), nanoseconds: 0 }
+  assert.equal(g.calcularCargoCrudo({ fecha: nuevoTs, tarasPorCliente: [{ cliente: { nombre: 'Joselito' }, taras: 5 }] }).total, 400)
+  assert.equal(g.calcularCargoCrudo({ fecha: '2026-11-28T18:00:00', taras: 1 }).modo, 'fletes')
+  // Sin fecha: cargo viejo por kilo
+  assert.equal(g.calcularCargoCrudo({ fecha: null, taras: 1, kilosCosto: 19 }).modo, 'kg')
+})
+
+test('crudos: taras y kilos de costo de un renglón (19 → peso de costo, sobrantes cuentan tara)', () => {
+  assert.deepEqual(g.tarasYKilosCostoCrudo({ taras: '5-19', sobrante: '1-8' }, 19), { taras: 6, kilos: 103 })
+  assert.deepEqual(g.tarasYKilosCostoCrudo({ taras: '5-19', sobrante: '1-19', sobrante2: '2-10' }, 18), { taras: 8, kilos: 128 })
+  assert.deepEqual(g.tarasYKilosCostoCrudo({ taras: '3-20' }, 19), { taras: 3, kilos: 60 })
+  assert.deepEqual(g.tarasYKilosCostoCrudo({}, 19), { taras: 0, kilos: 0 })
 })
 
 test('crudos sin kilos: estimado por tara de 19 (20 kg venta, 19 kg costo, $100 por tara)', () => {
@@ -157,6 +206,13 @@ test('crudos sin kilos: estimado por tara de 19 (20 kg venta, 19 kg costo, $100 
   // Cargo viejo por kilo: 19 × (135 + 3.5)
   assert.equal(g.estimarCrudoPorTara({ costoKg: 135, pesoVenta: 20, pesoCosto: 19, cargo: { modo: 'kg', porUnidad: 3.5 }, precios: [] }).costoTara, 19 * 138.5)
   assert.equal(g.estimarCrudoPorTara({ costoKg: 0, pesoVenta: 20, pesoCosto: 19, cargo: null, precios: [110] }), null)
+  // Modo fletes: cada precio con el flete de su cliente
+  const f = g.estimarCrudoPorTara({ costoKg: 135, pesoVenta: 20, pesoCosto: 19, cargo: { modo: 'fletes' },
+    precios: [{ precio: 140, cargoTara: 80, cliente: 'Joselito' }, { precio: 140, cargoTara: -20, cliente: 'Catarro' }, { precio: 140, cargoTara: 80, cliente: 'Lorena' }] })
+  assert.equal(f.costoTara, 19 * 135)
+  assert.deepEqual(f.porPrecio.map(p => [p.precio, p.cargoTara, p.clientes.join(',')]), [[140, -20, 'Catarro'], [140, 80, 'Joselito,Lorena']])
+  assert.equal(f.porPrecio[1].porTara, 2800 - (2565 + 80))
+  assert.equal(f.porPrecio[0].porKg, 140 - (2565 - 20) / 20)
 })
 
 test('precio de maquila ponderado de las líneas del embarque', () => {

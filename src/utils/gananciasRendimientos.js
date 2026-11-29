@@ -23,11 +23,48 @@
 export const COSTO_EXTRA_DEFAULT = 18;
 export const SOBRECOSTO_CRUDO_KG = 3.5;
 
-// CARGO DE CRUDO: desde el 28/nov/2026 se cobra por tara ($100 por tara,
-// editable por embarque en "Pesos"). Los embarques anteriores sin cargo
+// CARGO DE CRUDO: desde el 28/nov/2026 es lo que se le paga al chofer
+// (Porro / Caminante) por cada tara de crudo, con las mismas reglas que la
+// Cuenta de Fletes (src/views/Embarques/components/CuentaFletes/cuentaFletesUtils.js):
+//   - Joselito y Lorena: $80 por tara desde el 11/may/2026 ($60 antes).
+//   - Catarro y Otilio: se le descuentan $20 por tara desde el 15/jun/2026.
+//   - Los demás clientes: $0. Un embarque "no enviado a México": $0.
+//   - Cada sobrante cuenta como una tara.
+// Un cargo por tara guardado en el embarque ("Pesos") reemplaza la regla
+// para todas las taras. Los embarques anteriores al 28/nov sin cargo
 // guardado siguen con el cargo viejo de $3.50 por kilo de costo.
-export const CARGO_TARA_CRUDO_DEFAULT = 100;
 export const FECHA_CARGO_POR_TARA = '2026-11-28';
+export const FLETE_TARA_CRUDO = 60;
+export const FLETE_TARA_CRUDO_NUEVO = 80;
+export const FECHA_FLETE_TARA_NUEVO = '2026-05-11';
+export const DESCUENTO_FLETE_CRUDO_CATARRO_OTILIO = 20;
+export const FECHA_DESCUENTO_CATARRO_OTILIO = '2026-06-15';
+
+const textoPlano = (valor) => (valor || '').toString()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** Grupo del cliente en la Cuenta de Fletes: 'paga' | 'descuento' | null. */
+export function grupoFleteCliente(cliente) {
+  if (!cliente) return null;
+  const id = cliente.id !== undefined && cliente.id !== null ? String(cliente.id) : '';
+  const nombre = textoPlano(cliente.nombre);
+  const nombreNotas = textoPlano(cliente.nombreNotas);
+  if (id === '1' || nombre === 'joselito') return 'paga';
+  if (id === '5' || nombre === 'veronica' || nombre === 'lorena' || nombreNotas === 'lorena') return 'paga';
+  if (id === '2' || nombre === 'catarro') return 'descuento';
+  if (id === '3' || nombre === 'otilio') return 'descuento';
+  return null;
+}
+
+/** $ por tara de crudo de ese cliente según la Cuenta de Fletes (puede ser negativo). */
+export function tarifaFleteTaraCrudo(cliente, fecha, { noEnviadoMexico = false } = {}) {
+  if (noEnviadoMexico) return 0;
+  const f = fechaYMD(fecha);
+  const grupo = grupoFleteCliente(cliente);
+  if (grupo === 'paga') return f && f >= FECHA_FLETE_TARA_NUEVO ? FLETE_TARA_CRUDO_NUEVO : FLETE_TARA_CRUDO;
+  if (grupo === 'descuento') return f && f >= FECHA_DESCUENTO_CATARRO_OTILIO ? -DESCUENTO_FLETE_CRUDO_CATARRO_OTILIO : 0;
+  return 0;
+}
 
 /** Cargo por tara guardado en el embarque, o null si no hay uno válido. */
 export function normalizarCargoTara(valor) {
@@ -36,21 +73,72 @@ export function normalizarCargoTara(valor) {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+/** Qué cargo aplica al embarque: 'tara' (guardado), 'fletes' o 'kg' (viejo). */
+export function modoCargoCrudo({ cargoTara, fecha }) {
+  if (normalizarCargoTara(cargoTara) !== null) return 'tara';
+  // La fecha puede venir como 'YYYY-MM-DD', Timestamp de Firestore o Date;
+  // compararla como texto sin normalizar mandaba embarques viejos al cargo nuevo.
+  const f = fechaYMD(fecha);
+  return f && f >= FECHA_CARGO_POR_TARA ? 'fletes' : 'kg';
+}
+
 /**
  * Cargo de crudo de una talla.
- * @returns {{modo:'tara'|'kg', porUnidad:number, unidades:number, total:number}}
+ * @param {object} p
+ * @param {Array<{cliente:object, taras:number}>} [p.tarasPorCliente] taras por cliente (modo fletes)
+ * @returns {{modo:'tara'|'fletes'|'kg', porUnidad:number, unidades:number, total:number,
+ *   desglose?:Array<{cliente:string, taras:number, porTara:number, total:number}>}}
  */
-export function calcularCargoCrudo({ cargoTara, fecha, taras, kilosCosto }) {
-  const guardado = normalizarCargoTara(cargoTara);
-  const porTara = guardado !== null
-    ? guardado
-    : (String(fecha || '') >= FECHA_CARGO_POR_TARA ? CARGO_TARA_CRUDO_DEFAULT : null);
-  if (porTara !== null) {
+export function calcularCargoCrudo({ cargoTara, fecha, taras, kilosCosto, tarasPorCliente = [], noEnviadoMexico = false }) {
+  const modo = modoCargoCrudo({ cargoTara, fecha });
+  if (modo === 'tara') {
+    const porTara = normalizarCargoTara(cargoTara);
     const unidades = numero(taras);
-    return { modo: 'tara', porUnidad: porTara, unidades, total: unidades * porTara };
+    return { modo, porUnidad: porTara, unidades, total: unidades * porTara };
+  }
+  if (modo === 'fletes') {
+    const porCliente = new Map();
+    (tarasPorCliente || []).forEach(({ cliente, taras: t }) => {
+      const nombre = (cliente && cliente.nombre) || 'Sin cliente';
+      if (!porCliente.has(nombre)) {
+        porCliente.set(nombre, { cliente: nombre, taras: 0, porTara: tarifaFleteTaraCrudo(cliente, fecha, { noEnviadoMexico }), total: 0 });
+      }
+      porCliente.get(nombre).taras += numero(t);
+    });
+    const desglose = Array.from(porCliente.values()).map(d => ({ ...d, total: d.taras * d.porTara }));
+    const unidades = desglose.reduce((s, d) => s + d.taras, 0);
+    const total = desglose.reduce((s, d) => s + d.total, 0);
+    return { modo, porUnidad: unidades > 0 ? total / unidades : 0, unidades, total, desglose };
   }
   const unidades = numero(kilosCosto);
   return { modo: 'kg', porUnidad: SOBRECOSTO_CRUDO_KG, unidades, total: unidades * SOBRECOSTO_CRUDO_KG };
+}
+
+/**
+ * Taras y kilos de COSTO de un renglón de crudo (taras + hasta 2 sobrantes).
+ * Formato "cantidad-peso"; una tara de 19 cuenta `pesoTaraCosto` kg.
+ * Cada sobrante cuenta como una tara (igual que en la Cuenta de Fletes).
+ */
+export function tarasYKilosCostoCrudo(item, pesoTaraCosto = 19) {
+  let taras = 0;
+  let kilos = 0;
+  ['taras', 'sobrante', 'sobrante2'].forEach(campo => {
+    const valor = item && item[campo];
+    if (!valor) return;
+    const m = /^(\d+)-(\d+)$/.exec(valor);
+    if (m) {
+      const cantidad = parseInt(m[1], 10) || 0;
+      let peso = parseInt(m[2], 10) || 0;
+      if (peso === 19) peso = numero(pesoTaraCosto);
+      taras += cantidad;
+      kilos += cantidad * peso;
+    } else {
+      const [cantidad, peso] = String(valor).split('-').map(Number);
+      taras += cantidad || 0;
+      kilos += (cantidad || 0) * (peso || 0);
+    }
+  });
+  return { taras, kilos };
 }
 
 const numero = (valor) => {
@@ -373,19 +461,36 @@ export function estimarCrudoPorTara({ costoKg, pesoVenta, pesoCosto, cargo, prec
   if (!(venta > 0) || !(costoKgBase > 0)) return null;
   const kgCosto = numero(pesoCosto);
   const porUnidad = numero(cargo && cargo.porUnidad);
-  const cargoTara = cargo && cargo.modo === 'tara' ? porUnidad : kgCosto * porUnidad;
+  // Modo fletes: el cargo depende del cliente y viene en cada precio
+  // ({precio, cargoTara, cliente}); la tara base va sin cargo.
+  const cargoTara = !cargo || cargo.modo === 'fletes' ? 0
+    : (cargo.modo === 'tara' ? porUnidad : kgCosto * porUnidad);
   const costoTara = kgCosto * costoKgBase + cargoTara;
   const costoPorKgVendido = costoTara / venta;
-  const unicos = Array.from(new Set((precios || []).map(numero).filter(p => p > 0))).sort((a, b) => a - b);
-  return {
-    costoTara,
-    costoPorKgVendido,
-    porPrecio: unicos.map(precio => ({
-      precio,
-      porKg: precio - costoPorKgVendido,
-      porTara: precio * venta - costoTara
-    }))
-  };
+  const filas = new Map();
+  (precios || []).forEach(p => {
+    const esObjeto = p && typeof p === 'object';
+    const precio = numero(esObjeto ? p.precio : p);
+    if (!(precio > 0)) return;
+    const cargoFila = esObjeto && cargo && cargo.modo === 'fletes' ? numero(p.cargoTara) : null;
+    const clave = `${precio}__${cargoFila}`;
+    if (!filas.has(clave)) filas.set(clave, { precio, cargoTara: cargoFila, clientes: [] });
+    const cliente = esObjeto && p.cliente;
+    if (cliente && !filas.get(clave).clientes.includes(cliente)) filas.get(clave).clientes.push(cliente);
+  });
+  const porPrecio = Array.from(filas.values())
+    .sort((x, y) => x.precio - y.precio || numero(x.cargoTara) - numero(y.cargoTara))
+    .map(f => {
+      const costoFila = costoTara + numero(f.cargoTara);
+      return {
+        precio: f.precio,
+        cargoTara: f.cargoTara,
+        clientes: f.clientes,
+        porKg: f.precio - costoFila / venta,
+        porTara: f.precio * venta - costoFila
+      };
+    });
+  return { costoTara, costoPorKgVendido, porPrecio };
 }
 
 /** Precio de maquila ponderado por kilos de las líneas (0 si no hay). */

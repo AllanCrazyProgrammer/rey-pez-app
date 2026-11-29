@@ -201,3 +201,19 @@ test('crudo: costo del producto + taras × cargo por tara', () => {
   assert.match(texto, /= \$133\.25 \/kg/) // 13,325 / 100 vendidos
   assert.doesNotMatch(texto, /de crudo/)
 })
+
+test('crudo: cargo como fletes, un renglón por cliente con flete', () => {
+  const texto = JSON.stringify(h.generarHojaGanancias({
+    gananciasCrudos: { 'Med c/c': { totalKilos: 100, totalKilosCosto: 95, costoBase: 138.79, costoSinSobrecosto: 135, costoFuente: 'catalogo',
+      cargoCrudo: { modo: 'fletes', unidades: 5, total: 260, desglose: [
+        { cliente: 'Joselito', taras: 4, porTara: 80, total: 320 },
+        { cliente: 'Catarro', taras: 3, porTara: -20, total: -60 },
+        { cliente: 'Ozuna', taras: 2, porTara: 0, total: 0 }] },
+      gananciaTotal: -1085,
+      detallesPorCliente: [{ cliente: 'Joselito', kilos: 100, precioVenta: 130 }] } }
+  }))
+  assert.match(texto, /\+ Joselito 4 taras × \$80 flete/)
+  assert.match(texto, /- Catarro 3 taras × \$20 flete/)
+  assert.doesNotMatch(texto, /Ozuna 2 taras/)
+  assert.match(texto, /= \$13,085/) // 95 × 135 + 260
+})

@@ -485,6 +485,10 @@
                   <span class="crudo-fila-cuenta">{{ formatearNumero(gananciasCalculadasCrudos[talla].totalKilos) }} kg</span>
                   <span class="crudo-fila-monto">{{ dineroConSigno(gananciasCalculadasCrudos[talla].ventaTotal) }}</span>
                 </div>
+                <p v-if="gananciasCalculadasCrudos[talla].kilosSinPrecio > 0" class="aviso-sin-precio aviso-kilos-sin-precio">
+                  ⚠️ {{ formatearNumero(gananciasCalculadasCrudos[talla].kilosSinPrecio) }} kg sin precio no entran en la ganancia
+                  ({{ gananciasCalculadasCrudos[talla].clientesSinPrecio.join(', ') }}): ni en la venta ni en el costo.
+                </p>
               </div>
 
               <!-- Costo: kilos de costo × costo por kilo -->
@@ -549,14 +553,20 @@
                     {{ textoCargoEnTara(gananciasCalculadasCrudos[talla].cargoCrudo) }} = {{ dineroConSigno(gananciasCalculadasCrudos[talla].estimado.costoTara) }}
                     ÷ {{ gananciasCalculadasCrudos[talla].pesoTaraVenta }} kg vendidos
                     = <strong>{{ dineroDecimalesConSigno(gananciasCalculadasCrudos[talla].estimado.costoPorKgVendido) }}/kg</strong>
+                    <template v-if="gananciasCalculadasCrudos[talla].cargoCrudo.modo === 'fletes'">, más el flete por tara de cada cliente</template>
                   </div>
                   <div
                     v-for="e in gananciasCalculadasCrudos[talla].estimado.porPrecio"
-                    :key="e.precio"
+                    :key="e.precio + '_' + e.cargoTara"
                     class="crudo-estimado-fila"
                     :class="e.porKg < 0 ? 'negativo' : 'positivo'"
                   >
-                    <span>A ${{ formatearPrecioVenta(e.precio) }}</span>
+                    <span>
+                      A ${{ formatearPrecioVenta(e.precio) }}
+                      <small v-if="e.cargoTara !== null && e.cargoTara !== undefined" class="crudo-estimado-flete">
+                        {{ e.clientes.join(', ') }} · flete {{ dineroDecimalesConSigno(e.cargoTara) }}
+                      </small>
+                    </span>
                     <strong>{{ dineroDecimalesConSigno(e.porKg) }}/kg</strong>
                     <span>{{ dineroConSigno(e.porTara) }} por tara</span>
                   </div>
@@ -730,12 +740,12 @@
               v-model="cargoTaraCrudo"
               min="0"
               step="any"
-              :placeholder="cargoTaraCrudoDefault === null ? '3.50 por kg' : String(cargoTaraCrudoDefault)"
+              :placeholder="cargoTaraCrudoDefault === 'kg' ? '3.50 por kg' : 'como fletes'"
             >
             <small class="config-help">
-              Se suma al costo de crudos: taras × cargo.
-              <template v-if="cargoTaraCrudoDefault === null">Vacío = $3.50 por kilo (como antes del 28/nov).</template>
-              <template v-else>Vacío = ${{ cargoTaraCrudoDefault }}.</template>
+              Se suma al costo de crudos: taras × cargo (cada sobrante cuenta como tara).
+              <template v-if="cargoTaraCrudoDefault === 'kg'">Vacío = $3.50 por kilo (como antes del 28/nov).</template>
+              <template v-else>Vacío = lo que se paga de flete por tara de crudo: $80 Joselito y Lorena, -$20 Catarro y Otilio, $0 los demás.</template>
             </small>
           </div>
         </div>
@@ -968,6 +978,9 @@ import { normalizarNombreProductoPrecio, obtenerClavesBusquedaMedida, normalizar
 import { obtenerGrupoPreciosPorNombre } from '@/utils/preciosAliasCatalogo';
 import {
   calcularCargoCrudo,
+  modoCargoCrudo,
+  tarifaFleteTaraCrudo,
+  tarasYKilosCostoCrudo,
   normalizarCargoTara,
   estimarCrudoPorTara,
   resolverPrecioCatalogo,
@@ -1127,10 +1140,9 @@ export default {
     enLinea() {
       return typeof navigator === 'undefined' ? true : navigator.onLine;
     },
-    // Cargo por tara cuando el embarque no tiene uno guardado (null = $3.50/kg viejo).
+    // Cargo que aplica si el embarque no tiene uno guardado: 'fletes' o 'kg' (viejo).
     cargoTaraCrudoDefault() {
-      const cargo = calcularCargoCrudo({ fecha: this.embarqueData?.fecha, taras: 1, kilosCosto: 0 });
-      return cargo.modo === 'tara' ? cargo.porUnidad : null;
+      return modoCargoCrudo({ fecha: this.embarqueData?.fecha });
     },
     costoExtraEfectivo() {
       return normalizarCostoExtra(this.embarqueData?.costoExtra);
@@ -1955,81 +1967,16 @@ export default {
                       tarasPorMedida[medida] = {
                         totalTaras: 0,
                         totalKilos: 0,
+                        tarasPorCliente: [],
                         detalles: []
                       };
                     }
                   
-                  let tarasItem = 0;
-                  let kilosItem = 0;
-                  
-                  // Procesar taras principales
-                  if (item.taras) {
-                    const formatoGuion = /^(\d+)-(\d+)$/.exec(item.taras);
-                    if (formatoGuion) {
-                      const cantidad = parseInt(formatoGuion[1]) || 0;
-                      let peso = parseInt(formatoGuion[2]) || 0;
-                      
-                      // Si el peso es 19, usar el peso configurado para costos
-                      if (peso === 19) {
-                        peso = this.pesoTaraCosto;
-                      }
-                      
-                      tarasItem += cantidad;
-                      kilosItem += cantidad * peso;
-                    } else {
-                      // Formato original si no coincide con el patrón
-                      const [cantidad, peso] = item.taras.split('-').map(Number);
-                      tarasItem += cantidad || 0;
-                      kilosItem += (cantidad || 0) * (peso || 0);
-                    }
-                  }
-                  
-                  // Procesar sobrantes
-                  if (item.sobrante) {
-                    const formatoGuion = /^(\d+)-(\d+)$/.exec(item.sobrante);
-                    if (formatoGuion) {
-                      const cantidadSobrante = parseInt(formatoGuion[1]) || 0;
-                      let pesoSobrante = parseInt(formatoGuion[2]) || 0;
-                      
-                      // Si el peso es 19, usar el peso configurado para costos
-                      if (pesoSobrante === 19) {
-                        pesoSobrante = this.pesoTaraCosto;
-                      }
-                      
-                      tarasItem += cantidadSobrante;
-                      kilosItem += cantidadSobrante * pesoSobrante;
-                    } else {
-                      // Formato original si no coincide con el patrón
-                      const [cantidadSobrante, pesoSobrante] = item.sobrante.split('-').map(Number);
-                      tarasItem += cantidadSobrante || 0;
-                      kilosItem += (cantidadSobrante || 0) * (pesoSobrante || 0);
-                    }
-                  }
-
-                  // Procesar segundo sobrante
-                  if (item.sobrante2) {
-                    const formatoGuion2 = /^(\d+)-(\d+)$/.exec(item.sobrante2);
-                    if (formatoGuion2) {
-                      const cantidadSobrante2 = parseInt(formatoGuion2[1]) || 0;
-                      let pesoSobrante2 = parseInt(formatoGuion2[2]) || 0;
-
-                      // Si el peso es 19, usar el peso configurado para costos
-                      if (pesoSobrante2 === 19) {
-                        pesoSobrante2 = this.pesoTaraCosto;
-                      }
-
-                      tarasItem += cantidadSobrante2;
-                      kilosItem += cantidadSobrante2 * pesoSobrante2;
-                    } else {
-                      // Formato original si no coincide con el patrón
-                      const [cantidadSobrante2, pesoSobrante2] = item.sobrante2.split('-').map(Number);
-                      tarasItem += cantidadSobrante2 || 0;
-                      kilosItem += (cantidadSobrante2 || 0) * (pesoSobrante2 || 0);
-                    }
-                  }
+                  const { taras: tarasItem, kilos: kilosItem } = tarasYKilosCostoCrudo(item, this.pesoTaraCosto);
 
                   tarasPorMedida[medida].totalTaras += tarasItem;
                   tarasPorMedida[medida].totalKilos += kilosItem;
+                  tarasPorMedida[medida].tarasPorCliente.push({ cliente, taras: tarasItem });
 
                     // Agregar detalles para debugging
                     if (tarasItem > 0) {
@@ -3671,11 +3618,17 @@ export default {
       const resueltoCosto = this.resolverCostoBaseSync(talla);
       const costoBase = resueltoCosto ? resueltoCosto.costo : 0;
 
-      // Obtener los kilos de costo para esta talla
+      // Kilos y taras de costo de la talla. Solo cuentan los renglones con
+      // precio: los kilos sin precio no entran en la ganancia (como en limpios),
+      // ni en la venta ni en el costo ni en el cargo por tara.
       const tarasData = this.calcularTarasCrudosPorMedida();
-      const totalKilosCosto = tarasData[talla]?.totalKilos || 0;
-      // Cargo de crudo: taras × $ por tara (o $3.50/kg en embarques viejos)
-      const cargoCrudo = this.cargoCrudoDeTalla(tarasData[talla]);
+      let totalKilosCosto = 0;
+      let totalTarasCosto = 0;
+      let kilosSinPrecio = 0;
+      const clientesSinPrecio = [];
+      const tarasPorClienteCosto = [];
+      // Renglones de la talla con su cliente (para el flete en el estimado).
+      const preciosEstimado = [];
       
       // Iterar por todos los clientes y sus crudos
       this.embarqueData.clientes.forEach(cliente => {
@@ -3711,6 +3664,14 @@ export default {
                       }
                     }
                     
+                    if (precioAUsar) {
+                      preciosEstimado.push({
+                        precio: precioAUsar,
+                        cargoTara: tarifaFleteTaraCrudo(cliente, fechaEmbarque, { noEnviadoMexico: this.embarqueData.noEnviadoMexico === true }),
+                        cliente: cliente.nombre
+                      });
+                    }
+
                     lineasVenta.push({
                       cliente: cliente.nombre,
                       kilos: kilosVentaItem > 0 ? kilosVentaItem : 0,
@@ -3718,7 +3679,16 @@ export default {
                       fuentePrecio
                     });
 
+                    if (!precioAUsar && kilosVentaItem > 0) {
+                      kilosSinPrecio += kilosVentaItem;
+                      if (!clientesSinPrecio.includes(cliente.nombre)) clientesSinPrecio.push(cliente.nombre);
+                    }
+
                     if (precioAUsar && kilosVentaItem > 0) {
+                      const costoItem = tarasYKilosCostoCrudo(item, this.pesoTaraCosto);
+                      totalKilosCosto += costoItem.kilos;
+                      totalTarasCosto += costoItem.taras;
+                      tarasPorClienteCosto.push({ cliente, taras: costoItem.taras });
                       detallesPorCliente.push({
                         cliente: cliente.nombre,
                         kilos: kilosVentaItem,
@@ -3737,6 +3707,14 @@ export default {
         }
       });
       
+      // Cargo de crudo: flete por tara de cada cliente (como la Cuenta de
+      // Fletes), un $ por tara guardado, o $3.50/kg en embarques viejos.
+      const cargoCrudo = this.cargoCrudoDeTalla({
+        totalTaras: totalTarasCosto,
+        totalKilos: totalKilosCosto,
+        tarasPorCliente: tarasPorClienteCosto
+      });
+
       // Ganancia por cliente con su propio precio; el costo (pagado por los
       // kilos de costo) se reparte por kilo vendido y la suma da el total.
       const calculo = calcularGananciaCrudo(detallesPorCliente, costoBase, totalKilosCosto, cargoCrudo.total);
@@ -3747,17 +3725,26 @@ export default {
         const precios = lineasVenta.map(l => l.precioVenta).filter(p => p > 0);
         const pesoTaraVenta = Number(this.pesoTaraVenta) || 0;
         const pesoTaraCosto = Number(this.pesoTaraCosto) || 0;
-        const cargoUnitario = this.cargoCrudoDeTalla({ totalTaras: 1, totalKilos: 1 });
+        // Una tara de cada cliente de la talla: su flete por tara.
+        const clientesTalla = [];
+        this.embarqueData.clientes.forEach(c => {
+          if ((c.crudos || []).some(cr => (cr?.items || []).some(it => it.talla === talla && (c.nombre !== 'Ozuna' || it.esVenta)))) {
+            clientesTalla.push({ cliente: c, taras: 1 });
+          }
+        });
+        const cargoUnitario = this.cargoCrudoDeTalla({ totalTaras: 1, totalKilos: 1, tarasPorCliente: clientesTalla });
         return {
           talla,
           sinKilos: true,
           totalKilos: 0,
-          totalKilosCosto: Math.round(totalKilosCosto),
+          totalKilosCosto: Math.round(tarasData[talla]?.totalKilos || 0),
+          kilosSinPrecio: Math.round(kilosSinPrecio),
+          clientesSinPrecio,
           precioVenta: precios.length ? Math.max(...precios) : 0,
           costoBase,
           costoSinSobrecosto: costoBase,
           costoProducto: 0,
-          cargoCrudo: { ...cargoUnitario, unidades: 0, total: 0 },
+          cargoCrudo: { ...cargoUnitario, unidades: 0, total: 0, unitario: true },
           costoFuente: resueltoCosto ? resueltoCosto.fuente : null,
           costoFuenteTexto: describirFuenteCosto(resueltoCosto),
           costoTotal: 0,
@@ -3770,7 +3757,7 @@ export default {
             pesoVenta: pesoTaraVenta,
             pesoCosto: pesoTaraCosto,
             cargo: cargoUnitario,
-            precios
+            precios: preciosEstimado
           }),
           gananciaUnitaria: 0,
           gananciaTotal: 0,
@@ -3796,7 +3783,9 @@ export default {
         costoTotal: Math.round(calculo.totalCosto),
         // Para mostrar la cuenta completa en la tarjeta: venta - costo.
         ventaTotal: Math.round(calculo.ventas),
-        totalTaras: tarasData[talla]?.totalTaras || 0,
+        totalTaras: totalTarasCosto,
+        kilosSinPrecio: Math.round(kilosSinPrecio),
+        clientesSinPrecio,
         pesoTaraVenta: Number(this.pesoTaraVenta) || 0,
         pesoTaraCosto: Number(this.pesoTaraCosto) || 0,
         gananciaUnitaria: Math.round(calculo.gananciaUnitaria),
@@ -4665,12 +4654,26 @@ export default {
         cargoTara: this.cargoTaraCrudo,
         fecha: this.embarqueData?.fecha,
         taras: datos?.totalTaras || 0,
-        kilosCosto: datos?.totalKilos || 0
+        kilosCosto: datos?.totalKilos || 0,
+        tarasPorCliente: datos?.tarasPorCliente || [],
+        noEnviadoMexico: this.embarqueData?.noEnviadoMexico === true
       });
+    },
+
+    // "Joselito 5 taras × $80 · Catarro 3 taras × -$20" (solo las que pagan algo)
+    textoDesgloseFletes(cargo, { unitario = false } = {}) {
+      const lista = (cargo?.desglose || []).filter(d => unitario || d.taras > 0);
+      const conCargo = lista.filter(d => d.porTara !== 0);
+      if (!conCargo.length) return unitario ? '$0 de flete por tara' : 'flete $0';
+      return conCargo.map(d => unitario
+        ? `${d.cliente} ${this.dineroDecimalesConSigno(d.porTara)}`
+        : `${d.cliente} ${this.formatearNumero(d.taras)} ${d.taras === 1 ? 'tara' : 'taras'} × ${this.dineroDecimalesConSigno(d.porTara)}`
+      ).join(' · ') + (unitario ? ' por tara' : '');
     },
 
     textoCargoCrudo(cargo) {
       if (!cargo) return '';
+      if (cargo.modo === 'fletes') return `flete: ${this.textoDesgloseFletes(cargo)}`;
       return cargo.modo === 'tara'
         ? `${this.formatearNumero(cargo.unidades)} ${cargo.unidades === 1 ? 'tara' : 'taras'} × $${this.formatearPrecioVenta(cargo.porUnidad)}`
         : `${this.formatearNumero(cargo.unidades)} kg × $${this.formatearPrecioConDecimales(cargo.porUnidad)} crudo`;
@@ -4679,6 +4682,7 @@ export default {
     // "$100 por tara" o "$3.50 por kg"
     textoCargoUnitario(cargo) {
       if (!cargo) return '';
+      if (cargo.modo === 'fletes') return this.textoDesgloseFletes(cargo, { unitario: true });
       return cargo.modo === 'tara'
         ? `$${this.formatearPrecioVenta(cargo.porUnidad)} por tara`
         : `$${this.formatearPrecioConDecimales(cargo.porUnidad)} por kg`;
@@ -4687,6 +4691,7 @@ export default {
     // Cargo dentro de la cuenta de una tara: "+ $100" o "+ 19 kg × $3.50"
     textoCargoEnTara(cargo) {
       if (!cargo) return '';
+      if (cargo.modo === 'fletes') return '';
       return cargo.modo === 'tara'
         ? `+ $${this.formatearPrecioVenta(cargo.porUnidad)}`
         : `+ ${this.pesoTaraCosto} kg × $${this.formatearPrecioConDecimales(cargo.porUnidad)}`;
@@ -7026,6 +7031,7 @@ button.costo-fuente-btn:focus-visible { border-color: currentColor; outline: non
   font-size: .85rem;
 }
 .crudo-estimado-fila strong { font-size: 1.25rem; }
+.crudo-estimado-flete { display: block; color: #6b7a89; font-size: .72rem; }
 .crudo-estimado-fila.positivo strong { color: #1b7f3b; }
 .crudo-estimado-fila.negativo strong { color: #c0392b; }
 .crudo-bloque-costo .crudo-fila-total { margin-bottom: 6px; }

@@ -338,6 +338,22 @@ function cajaMaquila(nombre, g) {
   return contenidoCaja(encabezadoCaja(nombre, 'maquila'), izquierda, derecha);
 }
 
+// Renglones del cargo de crudo: flete por cliente, $ por tara o $3.50 por kg.
+function lineasCargoCrudo(cargo) {
+  const linea = (text) => ({ text, fontSize: 10, color: TINTA });
+  if (cargo.modo === 'fletes') {
+    const conCargo = (cargo.desglose || []).filter(d => num(d.taras) > 0 && num(d.porTara) !== 0);
+    if (!conCargo.length) return [linea('+ flete $0')];
+    return conCargo.map(d => {
+      const signo = num(d.porTara) < 0 ? '-' : '+';
+      return linea(`${signo} ${d.cliente} ${kilosTexto(d.taras)} ${num(d.taras) === 1 ? 'tara' : 'taras'} × ${precioTexto(Math.abs(num(d.porTara)))} flete`);
+    });
+  }
+  return [linea(cargo.modo === 'tara'
+    ? `+ ${kilosTexto(cargo.unidades)} ${num(cargo.unidades) === 1 ? 'tara' : 'taras'} × ${precioTexto(cargo.porUnidad)}`
+    : `+ ${kilosTexto(cargo.unidades)} kg × ${precioTexto(cargo.porUnidad)} crudo`)];
+}
+
 function cajaCrudo(talla, g) {
   const filas = filasCrudo(g);
   const costoKg = num(g.costoBase);
@@ -353,13 +369,7 @@ function cajaCrudo(talla, g) {
   const lineasCosto = cargo
     ? [
       { text: `${kilosTexto(kilosCosto)} kg × ${precioTexto(g.costoSinSobrecosto)}`, fontSize: 10, color: TINTA },
-      {
-        text: cargo.modo === 'tara'
-          ? `+ ${kilosTexto(cargo.unidades)} ${num(cargo.unidades) === 1 ? 'tara' : 'taras'} × ${precioTexto(cargo.porUnidad)}`
-          : `+ ${kilosTexto(cargo.unidades)} kg × ${precioTexto(cargo.porUnidad)} crudo`,
-        fontSize: 10,
-        color: TINTA
-      }
+      ...lineasCargoCrudo(cargo)
     ]
     : [{ text: `${kilosTexto(kilosCosto)} kg × ${precioTexto(costoKg)}`, fontSize: 10, color: TINTA }];
   const izquierda = [
