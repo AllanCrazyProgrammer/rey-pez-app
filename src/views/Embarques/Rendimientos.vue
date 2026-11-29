@@ -531,6 +531,13 @@
                 >{{ gananciasCalculadasCrudos[talla].costoFuente
                   ? `${gananciasCalculadasCrudos[talla].costoFuenteTexto} $${formatearPrecioVenta(gananciasCalculadasCrudos[talla].costoSinSobrecosto)}`
                   : 'Sin costo · agregar' }} ✏️</button>
+                <button
+                  type="button"
+                  class="btn-barco-costo"
+                  :class="{ elegido: gananciasCalculadasCrudos[talla].barcoCosto }"
+                  title="Elegir el barco del inventario de crudos y su costo"
+                  @click="abrirEdicionCosto(talla, 'crudo')"
+                >🚢 {{ gananciasCalculadasCrudos[talla].barcoCosto ? `Barco: ${gananciasCalculadasCrudos[talla].barcoCosto.barco}` : 'Elegir barco y costo del inventario' }}</button>
                 <p
                   v-if="gananciasCalculadasCrudos[talla].pesoTaraVenta !== gananciasCalculadasCrudos[talla].pesoTaraCosto"
                   class="crudo-nota"
@@ -846,6 +853,77 @@
           {{ edicionCosto.medida }} usa el costo de {{ edicionCosto.clave }}.
         </p>
 
+        <!-- Crudos: barco-costo desde el inventario de crudos -->
+        <div v-if="edicionCosto.inventario" class="inventario-crudo">
+          <p class="editar-precio-label">🚢 Inventario de crudos · {{ edicionCosto.clave }} al {{ formatearFecha(edicionCosto.fecha) }}</p>
+          <p v-if="edicionCosto.inventario.cargando" class="editar-precio-nota">Leyendo el inventario de crudos…</p>
+          <p v-else-if="edicionCosto.inventario.error" class="editar-precio-error">{{ edicionCosto.inventario.error }}</p>
+          <template v-else>
+            <p class="inventario-crudo-barcos">
+              <template v-if="edicionCosto.inventario.barcos.length">
+                Escrito en el embarque:
+                <strong v-for="(b, i) in edicionCosto.inventario.barcos" :key="b.barco">{{ i ? ', ' : '' }}{{ b.barco }} ({{ formatearNumero(b.kilos) }} kg)</strong>
+              </template>
+              <template v-else>El embarque no tiene barco escrito en {{ edicionCosto.clave }}.</template>
+            </p>
+            <p v-if="edicionCosto.inventario.motivo" class="inventario-crudo-motivo" :class="{ ok: edicionCosto.inventario.sugerida }">
+              {{ edicionCosto.inventario.sugerida ? '✅ Sugerido' : 'ℹ️' }} · {{ edicionCosto.inventario.motivo }}
+            </p>
+            <input
+              v-if="edicionCosto.inventario.opciones.length"
+              v-model="edicionCosto.inventario.filtro"
+              type="search"
+              class="editar-precio-input inventario-crudo-buscar"
+              placeholder="Buscar en el inventario: barco o producto (ej. pac gde maria)"
+            >
+            <div v-if="opcionesInventarioVisibles.length" class="editar-precio-opciones inventario-crudo-opciones">
+              <button
+                v-for="op in opcionesInventarioVisibles"
+                :key="claveOpcionInventario(op)"
+                type="button"
+                class="editar-precio-opcion opcion-inventario"
+                :class="{ activa: opcionInventarioElegida(op), sugerida: op.sugerida, 'sin-existencia': op.kilosDisponibles <= 0 }"
+                :disabled="edicionCosto.guardando"
+                @click="elegirOpcionInventarioCrudo(op)"
+              >
+                <span>
+                  <strong>
+                    {{ op.barco }} · {{ op.producto }} · {{ textoPrecioOpcionInventario(op) }}
+                    <em v-if="op.sugerida" class="badge-sugerido">Sugerido</em>
+                    <em v-else-if="op.puntaje > 0" class="badge-coincide">Barco del embarque</em>
+                  </strong>
+                  <small>
+                    {{ formatearNumero(op.kilosDisponibles) }} kg en existencia de {{ formatearNumero(op.kilosEntrada) }} kg ·
+                    {{ textoEntradaOpcionInventario(op) }}
+                    <template v-if="opcionInventarioElegida(op)"> · elegido</template>
+                  </small>
+                </span>
+              </button>
+            </div>
+            <p v-else-if="edicionCosto.inventario.opciones.length" class="editar-precio-nota">Nada del inventario coincide con la búsqueda.</p>
+            <p v-else class="editar-precio-nota">No hay crudos en el inventario a esa fecha.</p>
+            <button
+              v-if="!String(edicionCosto.inventario.filtro || '').trim() && opcionesInventarioVisibles.length < edicionCosto.inventario.opciones.length"
+              type="button"
+              class="btn-ver-inventario"
+              @click="edicionCosto.inventario.verTodo = true"
+            >Ver todo el inventario ({{ edicionCosto.inventario.opciones.length }} lotes)</button>
+            <button
+              v-if="edicionCosto.inventario.promedio"
+              type="button"
+              class="editar-precio-opcion opcion-inventario opcion-promedio"
+              :class="{ activa: edicionCosto.barcoElegido && edicionCosto.barcoElegido.promedio }"
+              :disabled="edicionCosto.guardando"
+              @click="elegirPromedioInventarioCrudo"
+            >
+              <span>
+                <strong>Promedio por kilos enviados · {{ textoPrecioOpcionInventario(edicionCosto.inventario.promedio) }}</strong>
+                <small>{{ textoPartesPromedio(edicionCosto.inventario.promedio) }}</small>
+              </span>
+            </button>
+          </template>
+        </div>
+
         <template v-if="edicionCosto.proveedores.length > 1">
           <p class="editar-precio-label">Proveedor ({{ edicionCosto.proveedores.length }} en el catálogo)</p>
           <div class="editar-precio-opciones">
@@ -868,7 +946,7 @@
           <p class="editar-precio-label">O escribe otro costo:</p>
         </template>
 
-        <label class="editar-precio-label" for="nuevo-costo-medida">Costo por kg{{ edicionCosto.tipo === 'crudo' ? ' (sin los $3.50 de crudo)' : ' (en crudo, antes de rendimiento)' }}</label>
+        <label class="editar-precio-label" for="nuevo-costo-medida">Costo por kg{{ edicionCosto.tipo === 'crudo' ? ' (sin el cargo de crudo)' : ' (en crudo, antes de rendimiento)' }}</label>
         <input
           id="nuevo-costo-medida"
           ref="inputNuevoCosto"
@@ -891,6 +969,12 @@
           </span>
         </label>
 
+        <p v-if="edicionCosto.barcoElegido && edicionCosto.barcoElegido.precioInventario === null" class="editar-precio-nota">
+          {{ edicionCosto.barcoElegido.barco }} · {{ edicionCosto.barcoElegido.producto }} no tiene costo en el inventario: el costo que escribas queda como el de ese lote en este embarque.
+        </p>
+        <p v-if="avisoCostoDistintoBarco" class="editar-precio-nota">
+          El costo escrito ya no es el de {{ edicionCosto.barcoElegido.barco }}: se guarda como costo manual.
+        </p>
         <p v-if="edicionCosto.error" class="editar-precio-error" role="alert">{{ edicionCosto.error }}</p>
 
         <div class="modal-buttons">
@@ -976,6 +1060,7 @@ import EmbarquesOfflineService from '@/services/EmbarquesOfflineService';
 import { formatearFecha } from '@/utils/formatters';
 import { normalizarNombreProductoPrecio, obtenerClavesBusquedaMedida, normalizarMedida } from '@/utils/preciosHistoricos';
 import { obtenerGrupoPreciosPorNombre } from '@/utils/preciosAliasCatalogo';
+import { opcionesInventarioCrudos, sugerirCostoCrudo, barcosDeTalla, filtrarOpciones, textoComparable } from '@/utils/costoCrudoInventario';
 import {
   calcularCargoCrudo,
   modoCargoCrudo,
@@ -1053,6 +1138,8 @@ export default {
       pesoTaraCosto: 19, // Peso por defecto para cálculo de costos
       pesoTaraVenta: 20, // Peso por defecto para cálculo de ventas
       cargoTaraCrudo: null, // $ por tara de crudo guardado en el embarque (vacío = default por fecha)
+      // Días de existenciasCrudos (se leen una vez al abrir el costo de un crudo).
+      inventarioCrudos: null,
       mostrarModalConfiguracion: false,
       // Prompt de costos faltantes: medidas del embarque actual sin costo
       // en ningún lado (ni embarques anteriores ni catálogo).
@@ -1139,6 +1226,25 @@ export default {
     },
     enLinea() {
       return typeof navigator === 'undefined' ? true : navigator.onLine;
+    },
+    // Opciones del inventario que se ven en el modal de costo de crudo:
+    // lo que coincide con lo escrito en el embarque, o todo / lo buscado.
+    opcionesInventarioVisibles() {
+      const inv = this.edicionCosto?.inventario;
+      if (!inv) return [];
+      if (textoComparable(inv.filtro)) return filtrarOpciones(inv.opciones, inv.filtro);
+      // Primero lo que nombra al barco; si nada lo nombra, lo que se parece.
+      const delBarco = inv.opciones.filter(op => (op.puntaje > 0 && op.coincideBarco) || op.sugerida);
+      const coinciden = delBarco.length ? delBarco : inv.opciones.filter(op => op.puntaje > 0);
+      return inv.verTodo || !coinciden.length ? inv.opciones : coinciden;
+    },
+    // El costo escrito ya no es el del barco elegido en el modal de costo.
+    avisoCostoDistintoBarco() {
+      const e = this.edicionCosto;
+      const precioLote = e && e.barcoElegido
+        ? (e.barcoElegido.precioInventario !== undefined ? e.barcoElegido.precioInventario : e.barcoElegido.precio)
+        : null;
+      return Boolean(precioLote !== null && precioLote !== undefined && Number(precioLote) !== Number(e.nuevoCosto));
     },
     // Cargo que aplica si el embarque no tiene uno guardado: 'fletes' o 'kg' (viejo).
     cargoTaraCrudoDefault() {
@@ -2036,7 +2142,7 @@ export default {
       const mapas = new Set([
         'kilosCrudos', 'rendimientoManual', 'costosPorMedida', 'precioMaquila',
         'analizarGanancia', 'analizarGananciaCrudos', 'analizarMaquilaGanancia',
-        'medidaOculta', 'nombresMedidasPersonalizados',
+        'medidaOculta', 'nombresMedidasPersonalizados', 'costosCrudoBarco',
       ]);
       CAMPOS_RENDIMIENTOS.forEach(clave => {
         if (!pendientes.has(clave)) return;
@@ -3280,13 +3386,17 @@ export default {
         clave,
         tipo,
         costoActual: resuelto ? resuelto.costo : null,
-        fuenteTexto: describirFuenteCosto(resuelto),
+        fuenteTexto: tipo === 'crudo' ? this.textoFuenteCostoCrudo(clave, resuelto) : describirFuenteCosto(resuelto),
         nuevoCosto: resuelto ? String(resuelto.costo) : '',
-        recordar: navigator.onLine,
+        recordar: tipo === 'crudo' ? false : navigator.onLine,
         fecha: this.toLocalYMD(this.normalizarFecha(this.embarqueData?.fecha) || new Date()),
         guardando: false,
-        error: ''
+        error: '',
+        // Solo crudos: barco-costo del inventario de crudos.
+        inventario: tipo === 'crudo' ? { cargando: true, error: '', opciones: [], sugerida: null, promedio: null, motivo: '', barcos: [], filtro: '', verTodo: false } : null,
+        barcoElegido: tipo === 'crudo' ? this.barcoCostoCrudoGuardado(clave, resuelto) : null
       };
+      if (tipo === 'crudo') this.prepararInventarioCrudo(this.edicionCosto);
       this.$nextTick(() => {
         const input = this.$refs.inputNuevoCosto;
         if (input && typeof input.focus === 'function') {
@@ -3294,6 +3404,151 @@ export default {
           if (typeof input.select === 'function') input.select();
         }
       });
+    },
+
+    // ===== Costo de crudo desde el inventario de crudos (barco-costo) =====
+
+    // Días de existenciasCrudos, leídos una sola vez por pantalla.
+    async cargarInventarioCrudos() {
+      if (this.inventarioCrudos) return this.inventarioCrudos;
+      if (!navigator.onLine) throw new Error('Sin internet no se puede leer el inventario de crudos.');
+      const snapshot = await getDocs(collection(getFirestore(), 'existenciasCrudos'));
+      this.inventarioCrudos = snapshot.docs.map(d => {
+        const data = d.data() || {};
+        return { fecha: data.fecha, entradas: data.entradas || [], salidas: data.salidas || [] };
+      });
+      return this.inventarioCrudos;
+    },
+
+    async prepararInventarioCrudo(edicion) {
+      try {
+        // Si el catálogo de costos aún no cargaba, el costo actual salía vacío.
+        if (!edicion.costoActual) {
+          await this.asegurarCacheCostosGlobales().catch(() => {});
+          const resuelto = this.resolverCostoBaseSync(edicion.clave);
+          if (this.edicionCosto === edicion && resuelto) {
+            edicion.costoActual = resuelto.costo;
+            edicion.fuenteTexto = this.textoFuenteCostoCrudo(edicion.clave, resuelto);
+            if (!String(edicion.nuevoCosto || '').trim()) edicion.nuevoCosto = String(resuelto.costo);
+            if (!edicion.barcoElegido) edicion.barcoElegido = this.barcoCostoCrudoGuardado(edicion.clave, resuelto);
+          }
+        }
+        const registros = await this.cargarInventarioCrudos();
+        if (this.edicionCosto !== edicion) return;
+        const barcos = barcosDeTalla(this.embarqueData?.clientes, edicion.clave, item => this.calcularKilosCrudosItem(item));
+        const opciones = opcionesInventarioCrudos(registros, edicion.fecha);
+        const sugerencia = sugerirCostoCrudo(opciones, barcos, edicion.clave);
+        edicion.inventario = { cargando: false, error: '', barcos, filtro: '', verTodo: false, ...sugerencia };
+        // Sin barco elegido antes ni costo: se precarga lo sugerido.
+        if (!edicion.barcoElegido && !edicion.costoActual && sugerencia.sugerida) {
+          this.elegirOpcionInventarioCrudo(sugerencia.sugerida);
+        }
+      } catch (error) {
+        console.error('[Rendimientos] No se pudo leer el inventario de crudos:', error);
+        if (this.edicionCosto !== edicion) return;
+        edicion.inventario = { cargando: false, error: error?.message || 'No se pudo leer el inventario de crudos.', opciones: [], sugerida: null, promedio: null, motivo: '', barcos: [], filtro: '', verTodo: false };
+      }
+    },
+
+    // Barco guardado para la talla, solo si el costo vigente sigue siendo el suyo.
+    barcoCostoCrudoGuardado(clave, resuelto) {
+      const guardado = this.buscarBarcoCostoCrudo(clave);
+      if (!guardado || !resuelto || Number(resuelto.costo) !== Number(guardado.precio)) return null;
+      return { ...guardado };
+    },
+
+    // "Inventario: Galileo" cuando el costo vigente es el del barco elegido.
+    textoFuenteCostoCrudo(clave, resuelto) {
+      const barco = this.barcoCostoCrudoGuardado(clave, resuelto);
+      if (barco) return barco.promedio ? `Promedio: ${barco.barco}` : `Inventario: ${barco.barco} · ${barco.producto}`;
+      return describirFuenteCosto(resuelto);
+    },
+
+    buscarBarcoCostoCrudo(clave) {
+      const mapa = this.embarqueData?.costosCrudoBarco || {};
+      const objetivo = textoComparable(clave);
+      const llave = Object.keys(mapa).find(k => textoComparable(k) === objetivo);
+      return llave ? mapa[llave] : null;
+    },
+
+    textoPrecioOpcionInventario(op) {
+      return op && op.precio !== null && op.precio !== undefined
+        ? `$${this.formatearPrecioVenta(op.precio)}/kg`
+        : 'sin costo en inventario';
+    },
+
+    textoEntradaOpcionInventario(op) {
+      return op.primeraEntrada === op.ultimaEntrada
+        ? `entró el ${this.formatearFecha(op.primeraEntrada)}`
+        : `entró del ${this.formatearFecha(op.primeraEntrada)} al ${this.formatearFecha(op.ultimaEntrada)}`;
+    },
+
+    textoPartesPromedio(promedio) {
+      return (promedio?.partes || [])
+        .map(p => `${p.barco} ${p.producto} ${this.formatearNumero(p.kilos)} kg × $${this.formatearPrecioVenta(p.precio)}`)
+        .join(' + ');
+    },
+
+    claveOpcionInventario(op) {
+      return `${textoComparable(op.barco)}__${textoComparable(op.producto)}__${op.precio === null ? '' : op.precio}`;
+    },
+
+    opcionInventarioElegida(op) {
+      const elegido = this.edicionCosto?.barcoElegido;
+      if (!elegido || elegido.promedio) return false;
+      const precioLote = elegido.precioInventario !== undefined ? elegido.precioInventario : elegido.precio;
+      return textoComparable(elegido.barco) === textoComparable(op.barco) &&
+        textoComparable(elegido.producto) === textoComparable(op.producto) &&
+        (precioLote === null ? op.precio === null : Number(precioLote) === Number(op.precio));
+    },
+
+    elegirOpcionInventarioCrudo(op) {
+      const edicion = this.edicionCosto;
+      if (!edicion || !op) return;
+      edicion.barcoElegido = { barco: op.barco, producto: op.producto, precio: op.precio, precioInventario: op.precio, primeraEntrada: op.primeraEntrada };
+      if (op.precio !== null) edicion.nuevoCosto = String(op.precio);
+      edicion.error = '';
+      this.$nextTick(() => {
+        const input = this.$refs.inputNuevoCosto;
+        if (op.precio === null && input && typeof input.focus === 'function') input.focus();
+      });
+    },
+
+    elegirPromedioInventarioCrudo() {
+      const edicion = this.edicionCosto;
+      const promedio = edicion?.inventario?.promedio;
+      if (!promedio) return;
+      edicion.barcoElegido = {
+        barco: promedio.partes.map(p => `${p.barco} ${p.producto}`).join(' + '),
+        producto: '',
+        precio: promedio.precio,
+        precioInventario: promedio.precio,
+        promedio: true
+      };
+      edicion.nuevoCosto = String(promedio.precio);
+      edicion.error = '';
+    },
+
+    // Guarda (o quita) el barco de la talla. Si el costo escrito ya no es el
+    // del barco elegido, el barco se quita: el costo queda como manual.
+    async guardarBarcoCostoCrudo(clave, elegido, costo) {
+      const mapa = { ...(this.embarqueData.costosCrudoBarco || {}) };
+      const objetivo = textoComparable(clave);
+      Object.keys(mapa).forEach(k => { if (textoComparable(k) === objetivo) delete mapa[k]; });
+      const precioLote = elegido && elegido.precioInventario !== undefined ? elegido.precioInventario : elegido && elegido.precio;
+      if (elegido && (precioLote === null || Number(precioLote) === Number(costo))) {
+        mapa[clave] = {
+          barco: elegido.barco,
+          producto: elegido.producto || '',
+          precio: Number(costo),
+          precioInventario: precioLote === null ? null : Number(precioLote),
+          ...(elegido.primeraEntrada ? { primeraEntrada: elegido.primeraEntrada } : {}),
+          ...(elegido.promedio ? { promedio: true } : {})
+        };
+      }
+      this.$set(this.embarqueData, 'costosCrudoBarco', mapa);
+      await this.persistirCamposRendimientos({ costosCrudoBarco: this.deepClone(mapa) });
+      this.calcularGananciasCrudos();
     },
 
     cerrarEdicionCosto() {
@@ -3317,6 +3572,7 @@ export default {
           recordar,
           tipoCosto: edicion.tipo === 'crudo' ? 'crudo' : 'limpio'
         });
+        if (edicion.tipo === 'crudo') await this.guardarBarcoCostoCrudo(edicion.clave, edicion.barcoElegido, costo);
         this.avisoPrecio = recordar
           ? `Costo $${this.formatearPrecioVenta(costo)} de ${edicion.clave} guardado; se recordará los siguientes días`
           : `Costo $${this.formatearPrecioVenta(costo)} de ${edicion.clave} guardado solo en este embarque`;
@@ -3746,7 +4002,8 @@ export default {
           costoProducto: 0,
           cargoCrudo: { ...cargoUnitario, unidades: 0, total: 0, unitario: true },
           costoFuente: resueltoCosto ? resueltoCosto.fuente : null,
-          costoFuenteTexto: describirFuenteCosto(resueltoCosto),
+          costoFuenteTexto: this.textoFuenteCostoCrudo(talla, resueltoCosto),
+          barcoCosto: this.barcoCostoCrudoGuardado(talla, resueltoCosto),
           costoTotal: 0,
           ventaTotal: 0,
           totalTaras: tarasData[talla]?.totalTaras || 0,
@@ -3779,7 +4036,8 @@ export default {
         costoProducto: Math.round(costoBase * totalKilosCosto * 100) / 100,
         cargoCrudo,
         costoFuente: resueltoCosto ? resueltoCosto.fuente : null,
-        costoFuenteTexto: describirFuenteCosto(resueltoCosto),
+        costoFuenteTexto: this.textoFuenteCostoCrudo(talla, resueltoCosto),
+          barcoCosto: this.barcoCostoCrudoGuardado(talla, resueltoCosto),
         costoTotal: Math.round(calculo.totalCosto),
         // Para mostrar la cuenta completa en la tarjeta: venta - costo.
         ventaTotal: Math.round(calculo.ventas),
@@ -6908,6 +7166,24 @@ input {
 .modal-editar-precio .editar-precio-opcion small { color: #9fb3cc; line-height: 1.35; }
 .modal-editar-precio .editar-precio-opcion.activa { border-color: #38bdf8; background: rgba(56, 189, 248, .12); }
 .modal-editar-precio .editar-precio-opcion.deshabilitada { opacity: .5; cursor: not-allowed; }
+.modal-editar-precio .inventario-crudo { margin-bottom: 4px; padding: 10px; border: 1px solid rgba(56, 189, 248, .25); border-radius: 10px; background: rgba(15, 30, 50, .45); }
+.modal-editar-precio .inventario-crudo .editar-precio-label:first-child { margin-top: 0; }
+.modal-editar-precio .inventario-crudo-barcos { margin: 0 0 6px; color: #c8d8eb; font-size: .9rem; }
+.modal-editar-precio .inventario-crudo-motivo { margin: 0 0 8px; color: #fbbf24; font-size: .85rem; }
+.modal-editar-precio .inventario-crudo-motivo.ok { color: #4ade80; }
+.modal-editar-precio .inventario-crudo-opciones { max-height: 260px; overflow-y: auto; }
+.modal-editar-precio .opcion-inventario.sugerida { border-color: #22c55e; }
+.modal-editar-precio .opcion-inventario.sin-existencia { opacity: .65; }
+.modal-editar-precio .opcion-promedio { margin-top: 8px; width: 100%; }
+.modal-editar-precio .inventario-crudo-buscar { margin-bottom: 8px; font-size: .9rem; }
+.modal-editar-precio .btn-ver-inventario { margin-top: 6px; padding: 4px 0; border: 0; background: none; color: #7dd3fc; font-weight: 700; cursor: pointer; text-decoration: underline; }
+.modal-editar-precio .badge-sugerido,
+.modal-editar-precio .badge-coincide { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: .7rem; font-style: normal; font-weight: 800; vertical-align: middle; }
+.modal-editar-precio .badge-sugerido { background: #16a34a; color: #fff; }
+.modal-editar-precio .badge-coincide { background: rgba(56, 189, 248, .2); color: #7dd3fc; }
+.btn-barco-costo { display: block; width: 100%; margin-top: 6px; padding: 6px 10px; border: 1px dashed #5b8db8; border-radius: 8px; background: #f3f8fd; color: #1f4e79; font-size: .82rem; font-weight: 700; text-align: left; cursor: pointer; }
+.btn-barco-costo:hover { background: #e3effa; }
+.btn-barco-costo.elegido { border-style: solid; border-color: #2e7d32; background: #edf7ee; color: #1b5e20; }
 .modal-editar-precio button.opcion-proveedor {
   width: 100%;
   min-height: 0;

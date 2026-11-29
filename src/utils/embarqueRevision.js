@@ -48,6 +48,8 @@ export const CAMPOS_RENDIMIENTOS = [
   'costosPorMedidaManuales',
   // Proveedor elegido desde el modal de costo de Rendimientos.
   'proveedorActivoPorMedida',
+  // Barco del inventario de crudos elegido para el costo de cada talla de crudo.
+  'costosCrudoBarco',
   // Casilla "+ $18 costo extra" de la tarjeta de ganancia.
   'aplicarCostoExtra',
   'costoExtraDecidido',
