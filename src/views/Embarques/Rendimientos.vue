@@ -447,7 +447,24 @@
       <!-- Sección de Ganancias de Crudos -->
       <div v-if="embarqueData && obtenerTallasCrudosUnicas().length > 0" class="crudos-ganancias-section">
         <h2>💰 Ganancias de Crudos por Talla</h2>
-        
+
+        <!-- Medidas de crudo que todavía no están ligadas a un barco del inventario -->
+        <div v-if="tallasCrudoSinLigar().length" class="crudos-sin-ligar" role="status">
+          <p class="crudos-sin-ligar-texto">
+            ⚠️ {{ tallasCrudoSinLigar().length === 1 ? 'Esta medida no está ligada' : `Estas ${tallasCrudoSinLigar().length} medidas no están ligadas` }}
+            a ningún crudo de tu inventario. Toca una para ligarla a su barco y costo:
+          </p>
+          <div class="crudos-sin-ligar-lista">
+            <button
+              v-for="talla in tallasCrudoSinLigar()"
+              :key="'sin-ligar-' + talla"
+              type="button"
+              class="btn-ligar-crudo"
+              @click="abrirEdicionCosto(talla, 'crudo')"
+            >🔗 {{ talla }}</button>
+          </div>
+        </div>
+
         <div class="crudos-ganancias-grid">
           <div v-for="talla in obtenerTallasCrudosUnicas()" :key="'crudo-' + talla" class="crudo-ganancia-card">
             <div class="crudo-ganancia-header">
@@ -534,10 +551,10 @@
                 <button
                   type="button"
                   class="btn-barco-costo"
-                  :class="{ elegido: gananciasCalculadasCrudos[talla].barcoCosto }"
+                  :class="{ elegido: gananciasCalculadasCrudos[talla].barcoCosto, 'sin-ligar': !gananciasCalculadasCrudos[talla].barcoCosto }"
                   title="Elegir el barco del inventario de crudos y su costo"
                   @click="abrirEdicionCosto(talla, 'crudo')"
-                >🚢 {{ gananciasCalculadasCrudos[talla].barcoCosto ? `Barco: ${gananciasCalculadasCrudos[talla].barcoCosto.barco}` : 'Elegir barco y costo del inventario' }}</button>
+                >🚢 {{ gananciasCalculadasCrudos[talla].barcoCosto ? `Barco: ${gananciasCalculadasCrudos[talla].barcoCosto.barco}` : 'Sin ligar a tu inventario · ligar barco y costo' }}</button>
                 <p
                   v-if="gananciasCalculadasCrudos[talla].pesoTaraVenta !== gananciasCalculadasCrudos[talla].pesoTaraCosto"
                   class="crudo-nota"
@@ -874,7 +891,7 @@
               v-model="edicionCosto.inventario.filtro"
               type="search"
               class="editar-precio-input inventario-crudo-buscar"
-              placeholder="Buscar en el inventario: barco o producto (ej. pac gde maria)"
+              placeholder="Buscar barco o producto"
             >
             <div v-if="opcionesInventarioVisibles.length" class="editar-precio-opciones inventario-crudo-opciones">
               <button
@@ -3448,6 +3465,14 @@ export default {
         if (this.edicionCosto !== edicion) return;
         edicion.inventario = { cargando: false, error: error?.message || 'No se pudo leer el inventario de crudos.', opciones: [], sugerida: null, promedio: null, motivo: '', barcos: [], filtro: '', verTodo: false };
       }
+    },
+
+    // Medidas de crudo del embarque sin barco del inventario ligado (o cuyo costo ya no es el del barco).
+    tallasCrudoSinLigar() {
+      return this.obtenerTallasCrudosUnicas().filter(talla => {
+        const calculada = this.gananciasCalculadasCrudos[talla];
+        return calculada ? !calculada.barcoCosto : !this.buscarBarcoCostoCrudo(talla);
+      });
     },
 
     // Barco guardado para la talla, solo si el costo vigente sigue siendo el suyo.
@@ -7140,7 +7165,31 @@ input {
   cursor: pointer;
 }
 /* Modal "Editar precio": mismo tema oscuro que los demás modales */
-.modal-content.modal-editar-precio { max-width: 440px; width: calc(100% - 32px); text-align: left; }
+.modal-content.modal-editar-precio {
+  box-sizing: border-box;
+  max-width: 440px;
+  width: 100%;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  text-align: left;
+}
+/* Botones siempre a la vista al fondo del modal */
+.modal-editar-precio .modal-buttons {
+  position: sticky;
+  bottom: -18px;
+  z-index: 1;
+  margin: 15px -18px -18px;
+  padding: 12px 18px;
+  border-top: 1px solid rgba(148, 163, 184, .18);
+  background: rgba(8, 16, 30, .98);
+}
+.modal-editar-precio .editar-precio-opcion span,
+.modal-editar-precio .inventario-crudo-barcos,
+.modal-editar-precio .inventario-crudo-motivo,
+.modal-editar-precio .editar-precio-nota { overflow-wrap: anywhere; }
 .modal-content.modal-editar-precio h3 { margin: 0 0 4px; }
 .modal-editar-precio .editar-precio-actual { margin: 0 0 12px; color: #9fb3cc; }
 .modal-editar-precio .editar-precio-actual strong { color: #fff; }
@@ -7172,6 +7221,8 @@ input {
 .modal-editar-precio .inventario-crudo-motivo { margin: 0 0 8px; color: #fbbf24; font-size: .85rem; }
 .modal-editar-precio .inventario-crudo-motivo.ok { color: #4ade80; }
 .modal-editar-precio .inventario-crudo-opciones { max-height: 260px; overflow-y: auto; }
+.modal-editar-precio button.opcion-inventario,
+.modal-editar-precio button.opcion-promedio { width: 100%; min-height: 0; text-align: left; font: inherit; color: inherit; }
 .modal-editar-precio .opcion-inventario.sugerida { border-color: #22c55e; }
 .modal-editar-precio .opcion-inventario.sin-existencia { opacity: .65; }
 .modal-editar-precio .opcion-promedio { margin-top: 8px; width: 100%; }
@@ -7184,6 +7235,13 @@ input {
 .btn-barco-costo { display: block; width: 100%; margin-top: 6px; padding: 6px 10px; border: 1px dashed #5b8db8; border-radius: 8px; background: #f3f8fd; color: #1f4e79; font-size: .82rem; font-weight: 700; text-align: left; cursor: pointer; }
 .btn-barco-costo:hover { background: #e3effa; }
 .btn-barco-costo.elegido { border-style: solid; border-color: #2e7d32; background: #edf7ee; color: #1b5e20; }
+.btn-barco-costo.sin-ligar { border-color: #d97706; background: #fff7e6; color: #92400e; }
+.btn-barco-costo.sin-ligar:hover { background: #ffedcc; }
+.crudos-sin-ligar { margin: 0 0 12px; padding: 10px 12px; border: 1px solid rgba(251, 191, 36, .45); border-radius: 12px; background: rgba(251, 191, 36, .1); }
+.crudos-sin-ligar-texto { margin: 0 0 8px; color: #fcd34d; font-size: .88rem; font-weight: 700; line-height: 1.35; }
+.crudos-sin-ligar-lista { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn-ligar-crudo { min-height: 36px; padding: 6px 12px; border: 1px solid #f59e0b; border-radius: 999px; background: rgba(245, 158, 11, .16); color: #fde68a; font-size: .85rem; font-weight: 800; cursor: pointer; }
+.btn-ligar-crudo:hover { background: rgba(245, 158, 11, .28); }
 .modal-editar-precio button.opcion-proveedor {
   width: 100%;
   min-height: 0;
@@ -7429,7 +7487,17 @@ button.costo-fuente-btn:focus-visible { border-color: currentColor; outline: non
   padding: 16px;
   background: rgba(2, 6, 15, .76);
   backdrop-filter: blur(10px);
+  /* Si el modal es más alto que la pantalla, el fondo se desplaza y nada queda cortado arriba */
+  align-items: flex-start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
+
+.modal-overlay > .modal-content { margin: auto; }
+
+/* La página aísla sus capas (z-index 1): con un modal abierto sube sobre el menú
+   de arriba de la app (z-index 1000) y sus avisos para que no le tape el título. */
+.rendimientos-container:has(> .modal-overlay) { z-index: 10001; }
 
 .modal-content {
   padding: 18px;
@@ -7507,6 +7575,27 @@ button.costo-fuente-btn:focus-visible { border-color: currentColor; outline: non
   .crudos-ganancias-section,
   .resumen-dia-panel,
   .medidas-hoy-panel { padding: 11px; border-radius: 15px; }
+
+  /* Modales de precio / costo en celular: casi pantalla completa, un solo scroll */
+  .modal-overlay { padding: calc(8px + env(safe-area-inset-top, 0px)) 8px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .modal-content.modal-editar-precio {
+    max-width: none;
+    max-height: calc(100vh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .modal-editar-precio .modal-buttons {
+    bottom: -14px;
+    margin: 12px -14px -14px;
+    padding: 10px 14px;
+  }
+  .modal-editar-precio .modal-buttons button { flex: 1 1 0; min-height: 44px; }
+  .modal-editar-precio .inventario-crudo { padding: 8px; }
+  .modal-editar-precio .inventario-crudo-opciones { max-height: none; overflow: visible; }
+  .modal-editar-precio .editar-precio-opcion { padding: 9px 10px; }
+  .modal-content.modal-editar-precio .inventario-crudo-buscar { font-size: 16px; }
+  .modal-editar-precio .btn-ver-inventario { min-height: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
