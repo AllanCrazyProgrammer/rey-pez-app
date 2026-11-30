@@ -217,3 +217,21 @@ test('crudo: cargo como fletes, un renglón por cliente con flete', () => {
   assert.doesNotMatch(texto, /Ozuna 2 taras/)
   assert.match(texto, /= \$13,085/) // 95 × 135 + 260
 })
+
+test('macuil: cuenta de crudo + despique + taras ÷ kilos vendidos', () => {
+  const costo = g.calcularCostoMacuil({ kilosCrudo: 67, costoCrudoKg: 80, kilosDespicados: 64.3, taras: 4 })
+  const costoKg = costo.total / 63
+  const ganancia = {
+    ...g.calcularGananciaLimpio([{ cliente: 'Veronica', kilos: 63.3, precio: 125 }], costoKg),
+    costoBase: 80, costoFuente: 'manual', kilosCrudo: 67,
+    macuil: { ...costo, kilosVendidos: 63, costoKg }
+  }
+  const texto = JSON.stringify(h.generarHojaGanancias({ gananciasLimpios: { macuil: ganancia }, embarqueData: { fecha: '2026-11-28' } }))
+  assert.match(texto, /67 kg crudo × \$80 = \$5,360/)
+  assert.match(texto, /\+ 64\.3 kg despique × \$4 = \$257/)
+  assert.match(texto, /\+ 4 taras × \$100 = \$400/)
+  assert.match(texto, /= \$6,01[78] ÷ 63 kg/)
+  assert.doesNotMatch(texto, /\(0\.00\) =/, 'sin la fórmula de rendimiento')
+  // La ganancia es la venta menos el costo total: 63 × 125 - 6,017.2
+  assert.equal(ganancia.gananciaTotal, Math.round(63 * 125 - costo.total))
+})

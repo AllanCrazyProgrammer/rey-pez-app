@@ -721,3 +721,73 @@ export function aplicaCostoExtra(medida, aplicarMapa = {}, decididoMapa = {}) {
   }
   return !esMaquila;
 }
+
+// ===== Macuil (camarón c/cabeza cocido que sale de un crudo) =====
+// Su costo no va por rendimiento: es la cuenta de lo que se pagó.
+//   crudo:    kilos en crudo × costo del crudo (barco del inventario de crudos)
+//   despique: kilos despicados de macuil (pesadas del día, o manual) × $4
+//   taras:    taras de macuil del embarque × $100
+export const PRECIO_DESPIQUE_MACUIL_KG = 4;
+export const CARGO_TARA_MACUIL = 100;
+
+export function esMedidaMacuil(medida) {
+  return textoPlano(medida).includes('macuil');
+}
+
+/** Kilos de las medidas macuil en los grupos de pesadas del día ({ medida, kilos }). */
+export function kilosMacuilDePesadas(grupos) {
+  const decimas = (Array.isArray(grupos) ? grupos : [])
+    .filter(g => g && esMedidaMacuil(g.medida))
+    .reduce((total, g) => total + Math.round((Number(g.kilos) || 0) * 10), 0);
+  return decimas / 10;
+}
+
+/** Taras de macuil del embarque (taras + taras extra de cada línea con medida macuil). */
+export function tarasMacuilDeClientes(clientes, { medida = null } = {}) {
+  const sumar = (lista) => (Array.isArray(lista) ? lista : [])
+    .reduce((total, v) => total + (Number.isFinite(Number(v)) ? Number(v) : 0), 0);
+  const objetivo = medida ? textoPlano(medida) : null;
+  let taras = 0;
+  (Array.isArray(clientes) ? clientes : []).forEach(cliente => {
+    (cliente?.productos || []).forEach(producto => {
+      if (!esMedidaMacuil(producto?.medida)) return;
+      if (objetivo && textoPlano(producto.medida) !== objetivo) return;
+      taras += sumar(producto.taras) + sumar(producto.tarasExtra);
+    });
+  });
+  return taras;
+}
+
+/** Kilos despicados: el manual guardado gana (0 es válido); si no, los de pesadas. */
+export function kilosDespicadosMacuil(manual, dePesadas) {
+  if (manual !== null && manual !== undefined && manual !== '' && Number.isFinite(Number(manual)) && Number(manual) >= 0) {
+    return { kilos: Number(manual), fuente: 'manual' };
+  }
+  if (Number.isFinite(Number(dePesadas)) && dePesadas !== null && dePesadas !== undefined) {
+    return { kilos: Number(dePesadas), fuente: 'pesadas' };
+  }
+  return { kilos: 0, fuente: null };
+}
+
+export function calcularCostoMacuil({
+  kilosCrudo, costoCrudoKg, kilosDespicados, taras,
+  precioDespiqueKg = PRECIO_DESPIQUE_MACUIL_KG, cargoTara = CARGO_TARA_MACUIL
+}) {
+  const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const redondear = (v) => Math.round(v * 100) / 100;
+  const costoCrudo = redondear(n(kilosCrudo) * n(costoCrudoKg));
+  const costoDespique = redondear(n(kilosDespicados) * n(precioDespiqueKg));
+  const costoTaras = redondear(n(taras) * n(cargoTara));
+  return {
+    kilosCrudo: n(kilosCrudo),
+    costoCrudoKg: n(costoCrudoKg),
+    kilosDespicados: n(kilosDespicados),
+    precioDespiqueKg: n(precioDespiqueKg),
+    taras: n(taras),
+    cargoTara: n(cargoTara),
+    costoCrudo,
+    costoDespique,
+    costoTaras,
+    total: redondear(costoCrudo + costoDespique + costoTaras)
+  };
+}

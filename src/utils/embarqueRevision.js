@@ -40,6 +40,8 @@ export const CAMPOS_RENDIMIENTOS = [
   'pesoTaraVenta',
   // $ por tara de crudo (modal "Pesos").
   'cargoTaraCrudo',
+  // Macuil: kilos despicados escritos a mano (si no, los de las pesadas del día).
+  'kilosDespicadosMacuil',
   'nombresMedidasPersonalizados',
   'notaRendimientos',
   'totalGanancias',

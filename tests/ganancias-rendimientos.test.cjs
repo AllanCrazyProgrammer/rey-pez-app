@@ -444,3 +444,27 @@ test('esqueleto sin kilos: los clientes salen con 0 kg para editar precios', () 
   assert.equal(r.kilosSinPrecio, 0, 'sin kilos no hay aviso de kilos sin precio')
   assert.equal(r.precioVenta, 185)
 })
+
+test('macuil: costo = crudo del inventario + $4 por kilo despicado + $100 por tara', () => {
+  assert.equal(g.esMedidaMacuil('macuil'), true)
+  assert.equal(g.esMedidaMacuil('Macuil grande'), true)
+  assert.equal(g.esMedidaMacuil('51/60'), false)
+  // Pesadas del 28/nov: una columna "macuil" con 16.9 + 12.8 + 15.3 + 19
+  assert.equal(g.kilosMacuilDePesadas([{ medida: '51', kilos: 300 }, { medida: 'macuil', kilos: 64 }, { medida: 'Macuil chico', kilos: 0.3 }]), 64.3)
+  assert.equal(g.kilosMacuilDePesadas(null), 0)
+  const clientes = [
+    { nombre: 'Veronica', productos: [{ medida: 'macuil', kilos: [75.3], taras: [4], tarasExtra: [] }, { medida: '51/60', taras: [9] }] },
+    { nombre: 'Joselito', productos: [{ medida: 'Macuil', taras: ['2', ''], tarasExtra: [1] }] }
+  ]
+  assert.equal(g.tarasMacuilDeClientes(clientes), 7)
+  // Manual gana (0 es válido); si no, pesadas
+  assert.deepEqual(g.kilosDespicadosMacuil(60, 64), { kilos: 60, fuente: 'manual' })
+  assert.deepEqual(g.kilosDespicadosMacuil(0, 64), { kilos: 0, fuente: 'manual' })
+  assert.deepEqual(g.kilosDespicadosMacuil('', 64), { kilos: 64, fuente: 'pesadas' })
+  assert.deepEqual(g.kilosDespicadosMacuil(null, null), { kilos: 0, fuente: null })
+  const c = g.calcularCostoMacuil({ kilosCrudo: 67, costoCrudoKg: 80, kilosDespicados: 64, taras: 4 })
+  assert.equal(c.costoCrudo, 5360)
+  assert.equal(c.costoDespique, 256)
+  assert.equal(c.costoTaras, 400)
+  assert.equal(c.total, 6016)
+})

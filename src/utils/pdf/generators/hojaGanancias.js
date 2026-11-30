@@ -268,7 +268,34 @@ function totalEnOvalo(total, { sinCosto = false } = {}) {
   return { stack: [nodo, { text: 'Sin costo: esta ganancia sale inflada', fontSize: 8, bold: true, color: ROJO, margin: [0, 1, 0, 0] }] };
 }
 
+// Macuil: la cuenta de lo que se pagó (crudo + despique + taras) ÷ kilos vendidos.
+function cajaMacuil(nombre, g) {
+  const m = g.macuil;
+  const filas = filasLimpio(g);
+  const costoKg = num(m.costoKg);
+  const precioBase = filas.principal ?? num(g.precioVenta);
+  const sinCosto = !(num(m.costoCrudoKg) > 0);
+  const linea = (text) => ({ text, fontSize: 10, color: TINTA });
+  const izquierda = [
+    ...gananciaPorKilo(precioBase - costoKg, `venta ${precioTexto(precioBase)} - ${precioTexto(Math.round(costoKg * 100) / 100)}`, { sinCosto }),
+    totalEnOvalo(g.gananciaTotal, { sinCosto }),
+    etiquetaCosto(),
+    linea(`${kilosTexto(m.kilosCrudo)} kg crudo × ${precioTexto(m.costoCrudoKg)} = ${dinero(m.costoCrudo)}`),
+    linea(`+ ${(Math.round(num(m.kilosDespicados) * 10) / 10).toLocaleString('en-US')} kg despique × ${precioTexto(m.precioDespiqueKg)} = ${dinero(m.costoDespique)}`),
+    linea(`+ ${kilosTexto(m.taras)} taras × ${precioTexto(m.cargoTara)} = ${dinero(m.costoTaras)}`),
+    { text: `= ${dinero(m.total)} ÷ ${kilosTexto(m.kilosVendidos)} kg`, fontSize: 10, bold: true, color: TINTA, margin: [0, 2, 0, 0] }
+  ];
+  const costoTexto = precioTexto(Math.round(costoKg * 100) / 100);
+  izquierda.push(enRenglon(ovalo(costoTexto, { ancho: anchoOvalo(costoTexto, 12), alto: 20, fontSize: 12 })));
+  return contenidoCaja(
+    encabezadoCaja(nombre, sinCosto ? 'sin costo' : 'macuil', sinCosto ? ROJO : GRIS),
+    izquierda,
+    columnaKilos(filas, { sinPrecio: g.kilosSinPrecio, clientesSinPrecio: g.clientesSinPrecio })
+  );
+}
+
 function cajaLimpio(nombre, g) {
+  if (g && g.macuil) return cajaMacuil(nombre, g);
   const filas = filasLimpio(g);
   const costoFinal = num(g.costoFinal);
   // Como en el cuaderno: la ganancia por kilo del precio principal; los

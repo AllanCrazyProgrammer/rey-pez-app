@@ -296,7 +296,74 @@
                     
                   </div>
                 </div>
-                <div class="ganancia-item">
+                <!-- Macuil: costo = crudo (barco del inventario) + despique + taras -->
+                <div v-if="gananciasCalculadas[medida].macuil" class="macuil-costo">
+                  <div class="macuil-costo-titulo">Costo del macuil</div>
+                  <div class="macuil-fila">
+                    <span class="macuil-fila-cuenta">
+                      Crudo: {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosCrudo) }} kg × ${{ formatearPrecioVenta(gananciasCalculadas[medida].macuil.costoCrudoKg) }}
+                      <small v-if="!(gananciasCalculadas[medida].macuil.kilosCrudo > 0)" class="macuil-aviso">escribe los kilos en crudo arriba</small>
+                    </span>
+                    <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.costoCrudo) }}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn-barco-costo"
+                    :class="{ elegido: barcoMacuil(medida), 'sin-ligar': !barcoMacuil(medida) }"
+                    title="Elegir el crudo del inventario del que salió el macuil y su costo"
+                    @click="abrirEdicionCosto(medida, 'crudo')"
+                  >🚢 {{ barcoMacuil(medida)
+                    ? `Barco: ${barcoMacuil(medida).barco}${barcoMacuil(medida).producto ? ' · ' + barcoMacuil(medida).producto : ''}`
+                    : (gananciasCalculadas[medida].macuil.costoCrudoKg > 0 ? 'Sin ligar a tu inventario · ligar barco y costo' : 'Sin costo de crudo · elegir barco y costo') }}</button>
+
+                  <div class="macuil-fila">
+                    <span class="macuil-fila-cuenta">
+                      Despique: {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosDespicados) }} kg × ${{ formatearPrecioVenta(gananciasCalculadas[medida].macuil.precioDespiqueKg) }}
+                    </span>
+                    <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.costoDespique) }}</span>
+                  </div>
+                  <div v-if="edicionDespicadosMacuil && edicionDespicadosMacuil.medida === medida" class="macuil-editar">
+                    <input
+                      ref="inputDespicadosMacuil"
+                      v-model="edicionDespicadosMacuil.valor"
+                      type="number"
+                      min="0"
+                      step="0.1"
+                      inputmode="decimal"
+                      class="macuil-editar-input"
+                      placeholder="kg despicados"
+                      @keydown.enter.prevent="guardarKilosDespicadosMacuil(medida, edicionDespicadosMacuil.valor)"
+                    >
+                    <button type="button" class="macuil-btn macuil-btn-guardar" :disabled="edicionDespicadosMacuil.guardando" @click="guardarKilosDespicadosMacuil(medida, edicionDespicadosMacuil.valor)">Guardar</button>
+                    <button type="button" class="macuil-btn" :disabled="edicionDespicadosMacuil.guardando" @click="edicionDespicadosMacuil = null">Cancelar</button>
+                    <p v-if="edicionDespicadosMacuil.error" class="macuil-aviso">{{ edicionDespicadosMacuil.error }}</p>
+                  </div>
+                  <p v-else class="macuil-fuente">
+                    <template v-if="gananciasCalculadas[medida].macuil.fuenteDespicados === 'manual'">
+                      ✋ Escrito a mano<template v-if="gananciasCalculadas[medida].macuil.kilosPesadas !== null"> (pesadas del día: {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosPesadas) }} kg)</template>
+                    </template>
+                    <template v-else-if="gananciasCalculadas[medida].macuil.fuenteDespicados === 'pesadas'">⚖️ De las pesadas de despique del día</template>
+                    <template v-else>⚠️ {{ gananciasCalculadas[medida].macuil.errorPesadas || 'Sin pesadas de macuil' }}</template>
+                    · <button type="button" class="btn-link-macuil" @click="abrirEdicionDespicadosMacuil(medida)">editar</button>
+                    <template v-if="gananciasCalculadas[medida].macuil.fuenteDespicados === 'manual'">
+                      · <button type="button" class="btn-link-macuil" @click="guardarKilosDespicadosMacuil(medida, null)">usar pesadas</button>
+                    </template>
+                  </p>
+
+                  <div class="macuil-fila">
+                    <span class="macuil-fila-cuenta">Taras: {{ formatearNumero(gananciasCalculadas[medida].macuil.taras) }} × ${{ formatearPrecioVenta(gananciasCalculadas[medida].macuil.cargoTara) }}</span>
+                    <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.costoTaras) }}</span>
+                  </div>
+                  <div class="macuil-fila macuil-fila-total">
+                    <span class="macuil-fila-cuenta">Costo total</span>
+                    <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.total) }}</span>
+                  </div>
+                  <div class="macuil-fila">
+                    <span class="macuil-fila-cuenta">÷ {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosVendidos) }} kg vendidos = costo por kg</span>
+                    <span class="macuil-fila-monto">${{ formatearPrecioConDecimales(gananciasCalculadas[medida].macuil.costoKg) }}</span>
+                  </div>
+                </div>
+                <div v-if="!gananciasCalculadas[medida].macuil" class="ganancia-item">
                   <span class="label">Costo medida:</span>
                   <div class="costo-final-container">
                     <span class="valor costo-medida">${{ formatearPrecio(gananciasCalculadas[medida].costoBase) }}</span>
@@ -309,7 +376,7 @@
                     >{{ gananciasCalculadas[medida].costoFuente ? gananciasCalculadas[medida].costoFuenteTexto : 'Sin costo · agregar' }} ✏️</button>
                   </div>
                 </div>
-                <div class="ganancia-item">
+                <div v-if="!gananciasCalculadas[medida].macuil" class="ganancia-item">
                   <span class="label">Costo Final:</span>
                   <div class="costo-final-container">
                     <span v-if="gananciasCalculadas[medida].sinRendimiento" class="valor costo-final costo-pendiente" title="Falta capturar kilos en crudo (o rendimiento) para calcular el costo final">pendiente (sin rendimiento)</span>
@@ -326,7 +393,7 @@
                 </div>
                 <div class="ganancia-item">
                   <span class="label">Ganancia/kg:</span>
-                  <span v-if="gananciasCalculadas[medida].sinRendimiento" class="valor costo-pendiente">pendiente</span>
+                  <span v-if="gananciasCalculadas[medida].sinRendimiento" class="valor costo-pendiente">{{ gananciasCalculadas[medida].macuil ? 'pendiente (faltan kilos en crudo)' : 'pendiente' }}</span>
                   <span v-else class="valor ganancia-unitaria" 
                         :class="{ 
                           'ganancia-positiva': gananciasCalculadas[medida].gananciaUnitaria > 0,
@@ -964,7 +1031,7 @@
           <p class="editar-precio-label">O escribe otro costo:</p>
         </template>
 
-        <label class="editar-precio-label" for="nuevo-costo-medida">Costo por kg{{ edicionCosto.tipo === 'crudo' ? ' (sin el cargo de crudo)' : ' (en crudo, antes de rendimiento)' }}</label>
+        <label class="editar-precio-label" for="nuevo-costo-medida">Costo por kg{{ edicionCosto.tipo === 'crudo' ? (esMedidaMacuilTpl(edicionCosto.clave) ? ' del crudo del macuil' : ' (sin el cargo de crudo)') : ' (en crudo, antes de rendimiento)' }}</label>
         <input
           id="nuevo-costo-medida"
           ref="inputNuevoCosto"
@@ -1102,7 +1169,14 @@ import {
   proveedorActivoParaMedida,
   ordenarProveedoresDefault,
   DOC_PROVEEDOR_ACTIVO,
-  aplicaCostoExtra
+  aplicaCostoExtra,
+  esMedidaMacuil,
+  kilosMacuilDePesadas,
+  tarasMacuilDeClientes,
+  kilosDespicadosMacuil,
+  calcularCostoMacuil,
+  PRECIO_DESPIQUE_MACUIL_KG,
+  CARGO_TARA_MACUIL
 } from '@/utils/gananciasRendimientos';
 import { normalizarNombreMedida, renombrarMedidaRendimientos } from '@/utils/renombrarMedidaRendimientos';
 import { formatoFechaPesadas } from '@/utils/pesadas';
@@ -1158,6 +1232,10 @@ export default {
       cargoTaraCrudo: null, // $ por tara de crudo guardado en el embarque (vacío = default por fecha)
       // Días de existenciasCrudos (se leen una vez al abrir el costo de un crudo).
       inventarioCrudos: null,
+      // Kilos de macuil en las pesadas de despique del día del embarque.
+      pesadasMacuil: { fecha: null, kilos: null, error: '' },
+      // Edición en la tarjeta de macuil de los kilos despicados.
+      edicionDespicadosMacuil: null,
       mostrarModalConfiguracion: false,
       // Prompt de costos faltantes: medidas del embarque actual sin costo
       // en ningún lado (ni embarques anteriores ni catálogo).
@@ -2161,6 +2239,7 @@ export default {
         'kilosCrudos', 'rendimientoManual', 'costosPorMedida', 'precioMaquila',
         'analizarGanancia', 'analizarGananciaCrudos', 'analizarMaquilaGanancia',
         'medidaOculta', 'nombresMedidasPersonalizados', 'costosCrudoBarco',
+        'kilosDespicadosMacuil',
       ]);
       CAMPOS_RENDIMIENTOS.forEach(clave => {
         if (!pendientes.has(clave)) return;
@@ -3476,6 +3555,126 @@ export default {
       });
     },
 
+    // ===== Macuil =====
+
+    esMedidaMacuilTpl(medida) {
+      return esMedidaMacuil(medida);
+    },
+
+    // Kilos de las medidas macuil en las pesadas de despique del día (se leen una vez).
+    async cargarKilosPesadasMacuil() {
+      const fecha = fechaPesadasDelEmbarque(this.embarqueData?.fecha);
+      if (!fecha) return { kilos: null, error: 'El embarque no tiene fecha.' };
+      if (this.pesadasMacuil.fecha === fecha && (this.pesadasMacuil.kilos !== null || this.pesadasMacuil.error)) {
+        return this.pesadasMacuil;
+      }
+      try {
+        const jornada = await this.consultarPesadasDia(fecha);
+        const kilos = jornada && !jornada.eliminado
+          ? kilosMacuilDePesadas(agruparPesadasPorMedida(jornada).grupos)
+          : 0;
+        this.pesadasMacuil = { fecha, kilos, error: jornada ? '' : 'No hay pesadas de ese día.' };
+      } catch (error) {
+        console.error('[Rendimientos] No se pudieron leer las pesadas de macuil:', error);
+        this.pesadasMacuil = { fecha, kilos: null, error: 'No se pudieron leer las pesadas del día.' };
+      }
+      return this.pesadasMacuil;
+    },
+
+    async calcularGananciaMacuil(medida, fechaEmbarque) {
+      const pesadas = await this.cargarKilosPesadasMacuil();
+      const manual = (this.embarqueData?.kilosDespicadosMacuil || {})[medida];
+      const despicados = kilosDespicadosMacuil(manual, pesadas.kilos);
+      const resuelto = await this.resolverCostoBase(medida);
+      const costo = calcularCostoMacuil({
+        kilosCrudo: this.kilosCrudosDeMedida(medida),
+        costoCrudoKg: resuelto ? resuelto.costo : 0,
+        kilosDespicados: despicados.kilos,
+        taras: tarasMacuilDeClientes(this.embarqueData?.clientes, { medida }),
+        precioDespiqueKg: PRECIO_DESPIQUE_MACUIL_KG,
+        cargoTara: CARGO_TARA_MACUIL
+      });
+      // Primero sin costo para saber los kilos vendidos (enteros por cliente,
+      // como se muestran); el costo por kilo reparte el costo total entre ellos.
+      const previo = this.calcularPrecioYGanancias(medida, fechaEmbarque, 0, costo.costoCrudoKg);
+      if (!previo) return null;
+      const kilosVendidos = previo.detallesPorCliente
+        .filter(d => !d.noCuenta && d.precioVenta > 0)
+        .reduce((total, d) => total + Math.floor((Number(d.totalEmbarcado) || 0) + 1e-9), 0);
+      const costoKg = kilosVendidos > 0 ? costo.total / kilosVendidos : 0;
+      const resultado = this.calcularPrecioYGanancias(medida, fechaEmbarque, costoKg, costo.costoCrudoKg);
+      this.$set(this.costosCalculados, medida, costoKg);
+      resultado.macuil = {
+        ...costo,
+        kilosVendidos,
+        costoKg,
+        fuenteDespicados: despicados.fuente,
+        kilosPesadas: pesadas.kilos,
+        errorPesadas: pesadas.error || ''
+      };
+      resultado.costoFuente = resuelto ? resuelto.fuente : null;
+      resultado.costoFuenteTexto = this.textoFuenteCostoCrudo(medida, resuelto);
+      resultado.medidaCosto = medida;
+      resultado.proveedorCosto = '';
+      resultado.kilosCrudo = costo.kilosCrudo;
+      resultado.kilosEmbarcadosRendimiento = Math.floor(Number(this.obtenerTotalEmbarcado(medida)) || 0);
+      resultado.rendimientoUsado = 0;
+      resultado.sinRendimiento = !(costo.kilosCrudo > 0) || !(kilosVendidos > 0);
+      resultado.rendimientoTexto = '';
+      resultado.costoExtraAplicado = 0;
+      return resultado;
+    },
+
+    // Barco del inventario ligado al costo del crudo del macuil (si sigue vigente).
+    barcoMacuil(medida) {
+      const macuil = this.gananciasCalculadas[medida]?.macuil;
+      const guardado = this.buscarBarcoCostoCrudo(medida);
+      if (!macuil || !guardado || Number(guardado.precio) !== Number(macuil.costoCrudoKg)) return null;
+      return guardado;
+    },
+
+    abrirEdicionDespicadosMacuil(medida) {
+      const macuil = this.gananciasCalculadas[medida]?.macuil;
+      this.edicionDespicadosMacuil = {
+        medida,
+        valor: macuil ? String(macuil.kilosDespicados) : '',
+        guardando: false,
+        error: ''
+      };
+      this.$nextTick(() => {
+        const input = this.$refs.inputDespicadosMacuil;
+        const el = Array.isArray(input) ? input[0] : input;
+        if (el && typeof el.focus === 'function') { el.focus(); if (el.select) el.select(); }
+      });
+    },
+
+    // valor null = volver a los kilos de las pesadas del día.
+    async guardarKilosDespicadosMacuil(medida, valor) {
+      const edicion = this.edicionDespicadosMacuil;
+      let kilos = null;
+      if (valor !== null) {
+        kilos = Number(String(valor).replace(',', '.'));
+        if (String(valor).trim() === '' || !Number.isFinite(kilos) || kilos < 0) {
+          if (edicion) edicion.error = 'Escribe los kilos (0 o más).';
+          return;
+        }
+        kilos = Math.round(kilos * 10) / 10;
+      }
+      if (edicion) { edicion.guardando = true; edicion.error = ''; }
+      try {
+        const mapa = { ...(this.embarqueData.kilosDespicadosMacuil || {}) };
+        if (kilos === null) delete mapa[medida];
+        else mapa[medida] = kilos;
+        this.$set(this.embarqueData, 'kilosDespicadosMacuil', mapa);
+        await this.persistirCamposRendimientos({ kilosDespicadosMacuil: this.deepClone(mapa) });
+        this.edicionDespicadosMacuil = null;
+        await this.calcularGanancias();
+      } catch (error) {
+        console.error('[Rendimientos] No se pudieron guardar los kilos despicados:', error);
+        if (edicion) { edicion.guardando = false; edicion.error = 'No se pudo guardar. ' + (error?.message || ''); }
+      }
+    },
+
     // Barco guardado para la talla, solo si el costo vigente sigue siendo el suyo.
     barcoCostoCrudoGuardado(clave, resuelto) {
       const guardado = this.buscarBarcoCostoCrudo(clave);
@@ -3682,6 +3881,13 @@ export default {
       for (const medida of this.medidasUnicas) {
         // Solo calcular ganancias si el análisis está activado para esta medida
         if (!this.analizarGanancia[medida]) continue;
+
+        // Macuil: costo = crudo + despique + taras (no va por rendimiento).
+        if (esMedidaMacuil(medida)) {
+          const resultadoMacuil = await this.calcularGananciaMacuil(medida, fechaEmbarque);
+          if (resultadoMacuil) ganancias[medida] = resultadoMacuil;
+          continue;
+        }
         
         const costoFinal = await this.calcularCostoFinal(medida);
         this.$set(this.costosCalculados, medida, costoFinal);
@@ -7237,6 +7443,20 @@ input {
 .btn-barco-costo:hover { background: #e3effa; }
 .btn-barco-costo.elegido { border-style: solid; border-color: #2e7d32; background: #edf7ee; color: #1b5e20; }
 .btn-barco-costo.sin-ligar { border-color: #d97706; background: #fff7e6; color: #92400e; }
+.macuil-costo { margin: 6px 0 10px; padding: 10px 12px; border: 1px solid #f0c27a; border-radius: 12px; background: #fffaf0; color: #2c3e50; }
+.macuil-costo-titulo { margin-bottom: 6px; color: #b45309; font-size: .78rem; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }
+.macuil-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 3px 0; font-size: .9rem; }
+.macuil-fila-cuenta { min-width: 0; overflow-wrap: anywhere; }
+.macuil-fila-monto { font-weight: 700; text-align: right; white-space: nowrap; }
+.macuil-fila-total { margin-top: 4px; padding-top: 6px; border-top: 2px solid #1f2a44; font-weight: 800; }
+.resultados .macuil-costo .macuil-fuente { margin: 0 0 6px; padding: 0; border: 0; background: none; color: #64748b; font-size: .78rem; font-weight: 600; line-height: 1.35; }
+.resultados .macuil-costo .macuil-aviso { margin: 0; padding: 0; background: none; } .macuil-aviso { display: block; color: #b45309; font-size: .76rem; font-weight: 700; }
+.btn-link-macuil { padding: 0; border: 0; background: none; color: #1d4ed8; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.macuil-editar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 8px; }
+.macuil-editar-input { flex: 1 1 90px; min-width: 0; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; }
+.macuil-btn { min-height: 36px; padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; font-weight: 800; cursor: pointer; }
+.macuil-btn-guardar { border-color: #15803d; background: #16a34a; color: #fff; }
+.macuil-btn:disabled { opacity: .6; cursor: wait; }
 .btn-barco-costo.sin-ligar:hover { background: #ffedcc; }
 .crudos-sin-ligar { margin: 0 0 12px; padding: 10px 12px; border: 1px solid rgba(251, 191, 36, .45); border-radius: 12px; background: rgba(251, 191, 36, .1); }
 .crudos-sin-ligar-texto { margin: 0 0 8px; color: #fcd34d; font-size: .88rem; font-weight: 700; line-height: 1.35; }
