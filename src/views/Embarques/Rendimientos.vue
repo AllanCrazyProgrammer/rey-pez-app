@@ -4950,13 +4950,13 @@ export default {
       if (!conCargo.length) return unitario ? '$0 de flete por tara' : 'flete $0';
       return conCargo.map(d => unitario
         ? `${d.cliente} ${this.dineroDecimalesConSigno(d.porTara)}`
-        : `${d.cliente} ${this.formatearNumero(d.taras)} ${d.taras === 1 ? 'tara' : 'taras'} × ${this.dineroDecimalesConSigno(d.porTara)}`
+        : `${d.cliente}\u00a0${this.formatearNumero(d.taras)}×${this.dineroDecimalesConSigno(d.porTara)}`
       ).join(' · ') + (unitario ? ' por tara' : '');
     },
 
     textoCargoCrudo(cargo) {
       if (!cargo) return '';
-      if (cargo.modo === 'fletes') return `flete: ${this.textoDesgloseFletes(cargo)}`;
+      if (cargo.modo === 'fletes') return `flete ${this.textoDesgloseFletes(cargo)}`;
       return cargo.modo === 'tara'
         ? `${this.formatearNumero(cargo.unidades)} ${cargo.unidades === 1 ? 'tara' : 'taras'} × $${this.formatearPrecioVenta(cargo.porUnidad)}`
         : `${this.formatearNumero(cargo.unidades)} kg × $${this.formatearPrecioConDecimales(cargo.porUnidad)} crudo`;
@@ -7350,7 +7350,7 @@ button.costo-fuente-btn:focus-visible { border-color: currentColor; outline: non
 .crudo-fila-monto { min-width: 72px; color: #1f2a44; font-weight: 700; text-align: right; white-space: nowrap; }
 .crudo-fila-total { margin-top: 4px; padding-top: 6px; border-top: 2px solid #1f2a44; font-weight: 800; }
 .crudo-fila-total .crudo-fila-cliente { color: #1f2a44; }
-.crudo-fila-cargo .crudo-fila-cuenta { color: #b45309; }
+.crudo-fila-cargo .crudo-fila-cuenta { min-width: 0; color: #b45309; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
 .crudo-sin-precio { color: #b45309; font-weight: 700; }
 .crudo-estimado-titulo { margin-bottom: 4px; color: #4a5a6a; font-size: .8rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 .crudo-estimado .crudo-ganancia-cuenta { line-height: 1.45; }
