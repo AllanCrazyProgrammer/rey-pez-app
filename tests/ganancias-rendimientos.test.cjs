@@ -146,13 +146,13 @@ test('crudos: desde el 28/nov el cargo es el flete por tara, como la Cuenta de F
   })
   assert.equal(cargo.modo, 'fletes')
   assert.equal(cargo.unidades, 17)
-  assert.equal(cargo.total, 5 * 80 + 2 * 80 - 3 * 80 - 1 * 80 + 0) // 240
+  assert.equal(cargo.total, 5 * 80 + 2 * 80 + 3 * 80 + 1 * 80 + 0) // 880
   assert.deepEqual(cargo.desglose.map(d => [d.cliente, d.taras, d.porTara]),
-    [['Joselito', 5, 80], ['Veronica', 2, 80], ['Catarro', 3, -80], ['Otilio', 1, -80], ['Ozuna', 6, 0]])
+    [['Joselito', 5, 80], ['Veronica', 2, 80], ['Catarro', 3, 80], ['Otilio', 1, 80], ['Ozuna', 6, 0]])
   // Med c/c: 5 taras de Otilio, 95 kg de costo a $135, 100 kg vendidos a $110
   const c2 = g.calcularCargoCrudo({ fecha: '2026-11-28', tarasPorCliente: [{ cliente: otilio, taras: 5 }] })
   const r = g.calcularGananciaCrudo([{ cliente: 'Otilio', kilos: 100, precioVenta: 110 }], 135, 95, c2.total)
-  assert.equal(r.totalCosto, 12825 - 400)
+  assert.equal(r.totalCosto, 12825 + 400)
   // Embarque no enviado a México: no se paga flete
   assert.equal(g.calcularCargoCrudo({ fecha: '2026-11-28', noEnviadoMexico: true, tarasPorCliente: [{ cliente: joselito, taras: 5 }] }).total, 0)
   // Embarque viejo sin cargo guardado: $3.50 por kilo de costo
@@ -172,8 +172,8 @@ test('crudos: tarifa de flete por cliente y fecha (mismas fechas que la Cuenta d
   assert.equal(g.tarifaFleteTaraCrudo(joselito, '2026-05-11'), 80)
   assert.equal(g.tarifaFleteTaraCrudo({ nombre: 'Lorena' }, '2026-11-28'), 80)
   assert.equal(g.tarifaFleteTaraCrudo(catarro, '2026-06-14'), 0)
-  assert.equal(g.tarifaFleteTaraCrudo(catarro, '2026-06-15'), -80)
-  assert.equal(g.tarifaFleteTaraCrudo({ nombre: 'Otilio' }, '2026-11-28'), -80)
+  assert.equal(g.tarifaFleteTaraCrudo(catarro, '2026-06-15'), 80)
+  assert.equal(g.tarifaFleteTaraCrudo({ nombre: 'Otilio' }, '2026-11-28'), 80)
   assert.equal(g.tarifaFleteTaraCrudo({ nombre: 'Ozuna' }, '2026-11-28'), 0)
   assert.equal(g.tarifaFleteTaraCrudo(joselito, '2026-11-28', { noEnviadoMexico: true }), 0)
 })

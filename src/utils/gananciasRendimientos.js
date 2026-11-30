@@ -27,8 +27,8 @@ export const SOBRECOSTO_CRUDO_KG = 3.5;
 // (Porro / Caminante) por cada tara de crudo, con las mismas reglas que la
 // Basado en la Cuenta de Fletes (src/views/Embarques/components/CuentaFletes/cuentaFletesUtils.js):
 //   - Joselito y Lorena: $80 por tara desde el 11/may/2026 ($60 antes).
-//   - Catarro y Otilio: se les descuentan $80 por tara desde el 15/jun/2026
-//     (lo real en crudos; la Cuenta de Fletes usa $20).
+//   - Catarro y Otilio: también pagan $80 por tara desde el 15/jun/2026
+//     (lo real en crudos; la Cuenta de Fletes les descuenta $20).
 //   - Los demás clientes: $0. Un embarque "no enviado a México": $0.
 //   - Cada sobrante cuenta como una tara.
 // Un cargo por tara guardado en el embarque ("Pesos") reemplaza la regla
@@ -38,13 +38,13 @@ export const FECHA_CARGO_POR_TARA = '2026-11-28';
 export const FLETE_TARA_CRUDO = 60;
 export const FLETE_TARA_CRUDO_NUEVO = 80;
 export const FECHA_FLETE_TARA_NUEVO = '2026-05-11';
-export const DESCUENTO_FLETE_CRUDO_CATARRO_OTILIO = 80;
+export const FLETE_TARA_CRUDO_CATARRO_OTILIO = 80;
 export const FECHA_DESCUENTO_CATARRO_OTILIO = '2026-06-15';
 
 const textoPlano = (valor) => (valor || '').toString()
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
-/** Grupo del cliente en la Cuenta de Fletes: 'paga' | 'descuento' | null. */
+/** Grupo del cliente en la Cuenta de Fletes: 'paga' | 'descuento' (Catarro y Otilio) | null. */
 export function grupoFleteCliente(cliente) {
   if (!cliente) return null;
   const id = cliente.id !== undefined && cliente.id !== null ? String(cliente.id) : '';
@@ -63,7 +63,8 @@ export function tarifaFleteTaraCrudo(cliente, fecha, { noEnviadoMexico = false }
   const f = fechaYMD(fecha);
   const grupo = grupoFleteCliente(cliente);
   if (grupo === 'paga') return f && f >= FECHA_FLETE_TARA_NUEVO ? FLETE_TARA_CRUDO_NUEVO : FLETE_TARA_CRUDO;
-  if (grupo === 'descuento') return f && f >= FECHA_DESCUENTO_CATARRO_OTILIO ? -DESCUENTO_FLETE_CRUDO_CATARRO_OTILIO : 0;
+  // En crudos Catarro y Otilio pagan lo mismo que Joselito y Lorena (no descuento).
+  if (grupo === 'descuento') return f && f >= FECHA_DESCUENTO_CATARRO_OTILIO ? FLETE_TARA_CRUDO_CATARRO_OTILIO : 0;
   return 0;
 }
 
