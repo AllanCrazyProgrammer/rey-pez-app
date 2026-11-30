@@ -464,7 +464,7 @@ test('macuil: costo = crudo del inventario + $4 por kilo despicado + $100 por ta
   assert.deepEqual(g.kilosDespicadosMacuil(null, null), { kilos: 0, fuente: null })
   const c = g.calcularCostoMacuil({ kilosCrudo: 67, costoCrudoKg: 80, kilosDespicados: 64, taras: 4 })
   assert.equal(c.costoCrudo, 5360)
-  assert.equal(c.costoDespique, 256)
+  assert.equal(c.costoDespique, 768) // gastos: 64 kg × $12
   assert.equal(c.costoTaras, 400)
-  assert.equal(c.total, 6016)
+  assert.equal(c.total, 6528)
 })

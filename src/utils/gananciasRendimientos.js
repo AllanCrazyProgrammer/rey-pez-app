@@ -726,9 +726,10 @@ export function aplicaCostoExtra(medida, aplicarMapa = {}, decididoMapa = {}) {
 // ===== Macuil (camarón c/cabeza cocido que sale de un crudo) =====
 // Su costo no va por rendimiento: es la cuenta de lo que se pagó.
 //   crudo:    kilos en crudo × costo del crudo (barco del inventario de crudos)
-//   despique: kilos despicados de macuil (pesadas del día, o manual) × $4
+//   gastos:   kilos despicados de macuil (pesadas del día, o manual) × $12
+//             (sustituye al pago de $4 de despique)
 //   taras:    taras de macuil del embarque × $100
-export const PRECIO_DESPIQUE_MACUIL_KG = 4;
+export const PRECIO_DESPIQUE_MACUIL_KG = 12;
 export const CARGO_TARA_MACUIL = 100;
 
 export function esMedidaMacuil(medida) {

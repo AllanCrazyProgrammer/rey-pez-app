@@ -268,7 +268,7 @@ function totalEnOvalo(total, { sinCosto = false } = {}) {
   return { stack: [nodo, { text: 'Sin costo: esta ganancia sale inflada', fontSize: 8, bold: true, color: ROJO, margin: [0, 1, 0, 0] }] };
 }
 
-// Macuil: la cuenta de lo que se pagó (crudo + despique + taras) ÷ kilos vendidos.
+// Macuil: la cuenta de lo que se pagó (crudo + gastos + taras) ÷ kilos vendidos.
 function cajaMacuil(nombre, g) {
   const m = g.macuil;
   const filas = filasLimpio(g);
@@ -281,7 +281,7 @@ function cajaMacuil(nombre, g) {
     totalEnOvalo(g.gananciaTotal, { sinCosto }),
     etiquetaCosto(),
     linea(`${kilosTexto(m.kilosCrudo)} kg crudo × ${precioTexto(m.costoCrudoKg)} = ${dinero(m.costoCrudo)}`),
-    linea(`+ ${(Math.round(num(m.kilosDespicados) * 10) / 10).toLocaleString('en-US')} kg despique × ${precioTexto(m.precioDespiqueKg)} = ${dinero(m.costoDespique)}`),
+    linea(`+ ${(Math.round(num(m.kilosDespicados) * 10) / 10).toLocaleString('en-US')} kg gastos × ${precioTexto(m.precioDespiqueKg)} = ${dinero(m.costoDespique)}`),
     linea(`+ ${kilosTexto(m.taras)} taras × ${precioTexto(m.cargoTara)} = ${dinero(m.costoTaras)}`),
     { text: `= ${dinero(m.total)} ÷ ${kilosTexto(m.kilosVendidos)} kg`, fontSize: 10, bold: true, color: TINTA, margin: [0, 2, 0, 0] }
   ];

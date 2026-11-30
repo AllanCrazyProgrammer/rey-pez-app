@@ -296,7 +296,7 @@
                     
                   </div>
                 </div>
-                <!-- Macuil: costo = crudo (barco del inventario) + despique + taras -->
+                <!-- Macuil: costo = crudo (barco del inventario) + gastos ($12/kg) + taras -->
                 <div v-if="gananciasCalculadas[medida].macuil" class="macuil-costo">
                   <div class="macuil-costo-titulo">Costo del macuil</div>
                   <div class="macuil-fila">
@@ -318,7 +318,7 @@
 
                   <div class="macuil-fila">
                     <span class="macuil-fila-cuenta">
-                      Despique: {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosDespicados) }} kg × ${{ formatearPrecioVenta(gananciasCalculadas[medida].macuil.precioDespiqueKg) }}
+                      Gastos: {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosDespicados) }} kg × ${{ formatearPrecioVenta(gananciasCalculadas[medida].macuil.precioDespiqueKg) }}
                     </span>
                     <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.costoDespique) }}</span>
                   </div>
