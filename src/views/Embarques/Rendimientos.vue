@@ -769,7 +769,7 @@
             <small class="config-help">
               Se suma al costo de crudos: taras × cargo (cada sobrante cuenta como tara).
               <template v-if="cargoTaraCrudoDefault === 'kg'">Vacío = $3.50 por kilo (como antes del 28/nov).</template>
-              <template v-else>Vacío = lo que se paga de flete por tara de crudo: $80 Joselito y Lorena, -$20 Catarro y Otilio, $0 los demás.</template>
+              <template v-else>Vacío = lo que se paga de flete por tara de crudo: $80 Joselito y Lorena, -$80 Catarro y Otilio, $0 los demás.</template>
             </small>
           </div>
         </div>
@@ -4943,7 +4943,7 @@ export default {
       });
     },
 
-    // "Joselito 5 taras × $80 · Catarro 3 taras × -$20" (solo las que pagan algo)
+    // "Joselito 5 taras × $80 · Catarro 3 taras × -$80" (solo las que pagan algo)
     textoDesgloseFletes(cargo, { unitario = false } = {}) {
       const lista = (cargo?.desglose || []).filter(d => unitario || d.taras > 0);
       const conCargo = lista.filter(d => d.porTara !== 0);
