@@ -45,6 +45,8 @@ export const CAMPOS_RENDIMIENTOS = [
   'nombresMedidasPersonalizados',
   'notaRendimientos',
   'totalGanancias',
+  // Ganancia por cliente de cada medida analizada (la lee la cuenta de Lorena).
+  'resumenGanancias',
   'costosPorMedida',
   // El costo capturado en el aviso "Faltan costos" es manual del embarque.
   'costosPorMedidaManuales',

@@ -836,7 +836,7 @@
             <small class="config-help">
               Se suma al costo de crudos: taras × cargo (cada sobrante cuenta como tara).
               <template v-if="cargoTaraCrudoDefault === 'kg'">Vacío = $3.50 por kilo (como antes del 28/nov).</template>
-              <template v-else>Vacío = lo que se paga de flete por tara de crudo: $80 Joselito y Lorena, -$80 Catarro y Otilio, $0 los demás.</template>
+              <template v-else>Vacío = lo que se paga de flete por tara de crudo: $80 Joselito, Lorena, Catarro y Otilio; $0 los demás.</template>
             </small>
           </div>
         </div>
@@ -1180,6 +1180,7 @@ import {
 } from '@/utils/gananciasRendimientos';
 import { normalizarNombreMedida, renombrarMedidaRendimientos } from '@/utils/renombrarMedidaRendimientos';
 import { formatoFechaPesadas } from '@/utils/pesadas';
+import { construirResumenGanancias, resumenesIguales } from '@/utils/resumenGanancias';
 import { agruparPesadasPorMedida, compararDespiqueEmbarcado, fechaPesadasDelEmbarque, filtrarPesadasPorDia } from '@/utils/pesadasPorMedida';
 import PesadasDelDiaModal from './components/PesadasDelDiaModal.vue';
 
@@ -3954,17 +3955,22 @@ export default {
     async actualizarTotalGanancias() {
       const total = this.calcularTotalGeneralGanancias();
       const totalActual = Number(this.embarqueData?.totalGanancias);
+      // Ganancia por cliente (la usa la cuenta de Lorena: mismos números).
+      const resumen = construirResumenGanancias(this.gananciasCalculadas, this.gananciasCalculadasCrudos);
+      const cambios = {};
 
       // Evitar escrituras innecesarias si no cambió
-      if (Number.isFinite(totalActual) && totalActual === total) {
-        return;
+      if (!(Number.isFinite(totalActual) && totalActual === total)) cambios.totalGanancias = total;
+      if (!resumenesIguales(resumen, this.embarqueData?.resumenGanancias)) {
+        cambios.resumenGanancias = { ...resumen, actualizado: new Date().toISOString() };
       }
+      if (!Object.keys(cambios).length) return;
 
       if (this.embarqueData) {
-        this.embarqueData.totalGanancias = total;
+        Object.entries(cambios).forEach(([campo, valor]) => this.$set(this.embarqueData, campo, valor));
       }
 
-      await this.persistirCamposRendimientos({ totalGanancias: total });
+      await this.persistirCamposRendimientos(cambios);
     },
 
     // Ganancia de una medida limpia. Cada línea del embarque usa su propio
@@ -5150,7 +5156,7 @@ export default {
       });
     },
 
-    // "Joselito 5 taras × $80 · Catarro 3 taras × -$80" (solo las que pagan algo)
+    // "Joselito 5 taras × $80 · Catarro 3 taras × $80" (solo las que pagan algo)
     textoDesgloseFletes(cargo, { unitario = false } = {}) {
       const lista = (cargo?.desglose || []).filter(d => unitario || d.taras > 0);
       const conCargo = lista.filter(d => d.porTara !== 0);

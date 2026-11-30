@@ -1,5 +1,5 @@
 <template>
-  <div class="cuenta-cliente-container" :class="{ 'cuenta-catarro-ui': clienteId === 'catarro', 'cuenta-lorena-ui': clienteId === 'veronica', 'cuenta-moderna-ui': ['catarro', 'veronica'].includes(clienteId) }">
+  <div class="cuenta-cliente-container" :class="{ 'cuenta-catarro-ui': clienteId === 'catarro', 'cuenta-lorena-ui': clienteId === 'veronica', 'cuenta-moderna-ui': ['catarro', 'veronica'].includes(clienteId), 'mostrando-ganancias': clienteId === 'veronica' && pestanaCuenta === 'ganancias' }">
     <div v-if="isSaving && !showSaveMessage" class="auto-save-indicator">
       <span class="save-dot"></span> Guardando...
     </div>
@@ -35,6 +35,29 @@
       </p>
     </div>
     </header>
+
+    <!-- Lorena: pestañas Cuenta / Ganancias del día -->
+    <div v-if="clienteId === 'veronica'" class="pestanas-cuenta" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="pestanaCuenta === 'cuenta'"
+        :class="{ activa: pestanaCuenta === 'cuenta' }"
+        @click="pestanaCuenta = 'cuenta'"
+      >Cuenta</button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="pestanaCuenta === 'ganancias'"
+        :class="{ activa: pestanaCuenta === 'ganancias' }"
+        @click="pestanaCuenta = 'ganancias'"
+      >💰 Ganancias del día</button>
+    </div>
+    <GananciasDiaLorena
+      v-if="clienteId === 'veronica' && pestanaCuenta === 'ganancias'"
+      :fecha="fechaSeleccionada"
+      class="panel-ganancias-dia"
+    />
 
     <!-- Nota lock — solo Veronica -->
     <div v-if="config.features.notaLock" class="nota-lock card">
@@ -447,6 +470,8 @@ import BackButton from '@/components/layout/BackButton.vue';
 import PreciosHistorialModal from '@/components/Precios/PreciosHistorialModal.vue';
 import StashModalV2 from '@/components/Pedidos/StashModalV2.vue';
 import PreciosClienteButton from '@/components/Precios/PreciosClienteButton.vue';
+import GananciasDiaLorena from '@/components/Cuentas/GananciasDiaLorena.vue';
+import { cargarGananciasLorenaDelDia } from '@/services/gananciasCuentaService';
 import { formatNumber } from '@/utils/formatters';
 import { normalizarFechaISO } from '@/utils/dateUtils';
 import { redondearCentavos, sumarMontos } from '@/utils/dinero';
@@ -483,7 +508,7 @@ const SERVICE_MAP = {
 
 export default {
   name: 'CuentaCliente',
-  components: { BackButton, PreciosHistorialModal, StashModalV2, PreciosClienteButton, SelectorMetodoPagoCatarro },
+  components: { BackButton, PreciosHistorialModal, StashModalV2, PreciosClienteButton, SelectorMetodoPagoCatarro, GananciasDiaLorena },
   props: {
     clienteId: {
       type: String,
@@ -505,6 +530,8 @@ export default {
       errorCuentasPosteriores: false,
       saldoAnteriorEsperado: null,
       fechaSeleccionada: this.obtenerFechaActual(),
+      // Lorena: 'cuenta' | 'ganancias'
+      pestanaCuenta: 'cuenta',
       showMobileActions: false,
       selectedItemIndex: null,
       presionTimer: null,
@@ -1672,10 +1699,11 @@ export default {
       return kilosOriginales;
     },
 
-    crearHtmlImpresion() {
+    crearHtmlImpresion({ ganancias = null } = {}) {
       const esCatarro = this.clienteId === 'catarro';
       const escapar = valor => String(valor == null ? '' : valor).replace(/[&<>"']/g,
         caracter => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[caracter]));
+      const seccionGanancias = this.clienteId === 'veronica' ? this.htmlGananciasDia(ganancias, escapar) : '';
       const resumenCatarro = `
         ${!this.sinSaldoAnteriorCatarro || this.cobros.length ? `<tr class="saldo-hoy"><td>Saldo Hoy</td><td>$${this.formatNumber(this.totalGeneralVenta)}</td></tr>` : ''}
         ${this.cobros.map(c => `<tr class="flete"><td>${escapar(c.descripcion)}</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
@@ -1714,6 +1742,9 @@ export default {
         .cuenta-catarro tfoot{display:table-row-group}
         .marco-catarro{position:fixed;inset:8px;border:2px solid #a91f27;border-radius:10px;pointer-events:none}
         ${esCatarro ? '@page{margin:14mm}' : ''}
+        .seccion-ganancias{break-before:page;page-break-before:always}
+        .tabla-ganancias td:not(:first-child),.tabla-ganancias th:not(:first-child){text-align:right;white-space:nowrap}
+        .nota-ganancias{font-size:11pt;color:#92400e}
         @media print{.cuenta-catarro{max-width:none;padding:6mm}.marco-catarro{inset:0;border-radius:3mm}}
         </style></head>
         <body class="${esCatarro ? 'cuenta-catarro' : ''}">${esCatarro ? '<div class="marco-catarro" aria-hidden="true"></div>' : ''}<h1>${escapar(this.config.titulo)} - ${escapar(this.fechaFormateada)}</h1>
@@ -1729,12 +1760,40 @@ export default {
         ${this.abonos.map(a => `<tr><td>${escapar(a.descripcion)} (Abono)</td><td>-$${this.formatNumber(a.monto)}</td></tr>`).join('')}
         <tr class="total"><td>Total</td><td>$${this.formatNumber(this.totalDiaActual)}</td></tr>`}
         ${this.mostrarSaldoFinal ? `<tr class="highlight${esCatarro && this.nuevoSaldoAcumulado > 0 ? ' pendiente' : ''}${esCatarro && this.nuevoSaldoAcumulado < 0 ? ' saldo-a-favor' : ''}"><td>${this.etiquetaSaldoFinal}</td><td>$${this.formatNumber(esCatarro && this.nuevoSaldoAcumulado < 0 ? -this.nuevoSaldoAcumulado : this.nuevoSaldoAcumulado)}</td></tr>` : ''}
-        </table></body></html>`;
+        </table>${seccionGanancias}</body></html>`;
       return html;
     },
-    imprimirTablas() {
-      const html = this.crearHtmlImpresion();
+
+    // Lorena: sección "Ganancias del día" para la impresión (por separado de la cuenta).
+    htmlGananciasDia(datos, escapar) {
+      if (!datos) return '';
+      const dinero = (v) => { const n = Math.round(Number(v) || 0); return `${n < 0 ? '-' : ''}$${this.formatNumber(Math.abs(n))}`; };
+      let cuerpo;
+      if (!datos.embarques.length) cuerpo = '<p>No hay embarque con producto de Lorena este día.</p>';
+      else if (!datos.filas.length) cuerpo = '<p>El embarque no tiene análisis de ganancia guardado (abrir Rendimientos).</p>';
+      else {
+        cuerpo = `<table class="tabla-ganancias"><thead><tr><th>Medida</th><th>Kilos</th><th>Precio</th><th>Costo/kg</th><th>Ganancia</th></tr></thead>
+        <tbody>${datos.filas.map(f => `<tr><td>${escapar(f.medida)}${f.tipo !== 'limpio' ? ` (${f.tipo})` : ''}${f.sinCosto ? ' · sin costo' : ''}</td><td>${this.formatNumber(f.kilos)}</td><td>$${this.formatNumber(f.precio)}</td><td>$${this.formatNumber(f.costoKg)}</td><td>${dinero(f.ganancia)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr class="total"><td>Total</td><td>${this.formatNumber(datos.kilos)}</td><td colspan="2">Venta $${this.formatNumber(datos.venta)}</td><td>${dinero(datos.total)}</td></tr></tfoot></table>`;
+      }
+      const sinAnalisis = !datos.sinResumen && datos.sinAnalisis && datos.sinAnalisis.length
+        ? `<p class="nota-ganancias">Sin análisis de ganancia: ${datos.sinAnalisis.map(escapar).join(', ')}</p>` : '';
+      return `<div class="seccion-ganancias"><h2>Ganancias del día</h2>${cuerpo}${sinAnalisis}</div>`;
+    },
+
+    async imprimirTablas() {
+      // Lorena: la ventana se abre antes de leer las ganancias (bloqueador de ventanas).
       const w = window.open('', '_blank');
+      let ganancias = null;
+      if (this.clienteId === 'veronica') {
+        try {
+          ganancias = await cargarGananciasLorenaDelDia(this.fechaSeleccionada);
+        } catch (error) {
+          console.error('Error al leer las ganancias del día para imprimir:', error);
+        }
+      }
+      const html = this.crearHtmlImpresion({ ganancias });
+      if (!w) return;
       w.document.write(html);
       w.document.close();
       w.print();
@@ -1875,6 +1934,11 @@ export default {
 </script>
 
 <style scoped>
+.pestanas-cuenta { display: flex; gap: 6px; margin: 0 0 18px; padding: 4px; border-radius: 12px; background: #eef1f5; }
+.pestanas-cuenta button { flex: 1 1 0; min-height: 42px; padding: 8px 12px; border: 0; border-radius: 9px; background: transparent; color: #475569; font-size: 15px; font-weight: 800; cursor: pointer; }
+.pestanas-cuenta button.activa { background: var(--cuenta-acento, #a41021); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); }
+/* En la pestaña de ganancias se ocultan las secciones de la cuenta. */
+.mostrando-ganancias > *:not(.back-button-container):not(.cabecera-cuenta):not(.pestanas-cuenta):not(.panel-ganancias-dia) { display: none !important; }
 .cuenta-cliente-container {
   max-width: 1200px;
   width: 95%;
