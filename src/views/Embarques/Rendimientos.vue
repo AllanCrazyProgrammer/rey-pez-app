@@ -605,6 +605,10 @@
                   <span class="crudo-fila-cuenta">Costo total</span>
                   <span class="crudo-fila-monto">{{ dineroConSigno(gananciasCalculadasCrudos[talla].costoTotal) }}</span>
                 </div>
+                <div v-if="gananciasCalculadasCrudos[talla].totalKilos > 0" class="crudo-fila crudo-fila-costo-kg">
+                  <span class="crudo-fila-cuenta">÷ {{ formatearNumero(gananciasCalculadasCrudos[talla].totalKilos) }} kg vendidos = costo por kg</span>
+                  <span class="crudo-fila-monto">${{ formatearPrecioConDecimales(Math.round((gananciasCalculadasCrudos[talla].costoTotal / gananciasCalculadasCrudos[talla].totalKilos) * 100) / 100) }}</span>
+                </div>
                 </template>
                 <button
                   type="button"
