@@ -941,7 +941,8 @@
           </template>
         </div>
 
-        <template v-if="edicionCosto.proveedores.length > 1">
+        <!-- Proveedores del catálogo de costos: solo limpios (en crudos el costo sale del inventario) -->
+        <template v-if="edicionCosto.tipo !== 'crudo' && edicionCosto.proveedores.length > 1">
           <p class="editar-precio-label">Proveedor ({{ edicionCosto.proveedores.length }} en el catálogo)</p>
           <div class="editar-precio-opciones">
             <button
