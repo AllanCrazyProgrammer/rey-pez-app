@@ -41,6 +41,9 @@
             <span class="btn-icono" aria-hidden="true">🦐</span> Asesor Experto
           </router-link>
           <router-link v-if="soloInventario" to="/sacadas" class="mobile-primary">Entradas y salidas</router-link>
+          <button type="button" class="granja-button" @click="modalGranjaAbierto = true" :disabled="!inventarioListo">
+            <span class="btn-icono" aria-hidden="true">🌱</span> Marcar granjas
+          </button>
           <button v-if="!soloInventario" @click="solicitarImpresion" class="print-button" :disabled="!inventarioListo">
             <span class="btn-icono" aria-hidden="true">⎙</span> Imprimir Reporte
           </button>
@@ -52,6 +55,11 @@
           <span class="hud-label">KILOS_TOTALES</span>
           <span class="hud-valor">{{ formatNumber(totalGeneral) }} kg</span>
         </div>
+        <button type="button" class="hud-tile hud-granja" @click="modalGranjaAbierto = true" :disabled="!inventarioListo" :aria-label="'Kilos de granja: ' + formatNumber(totalGranja.kilos) + ' kg. Toca para marcar granjas'">
+          <span class="hud-label">🌱 KILOS_GRANJA</span>
+          <span class="hud-valor">{{ formatNumber(totalGranja.kilos) }} kg</span>
+          <span class="hud-sub">{{ totalGranja.renglones.length ? totalGranja.renglones.length + (totalGranja.renglones.length === 1 ? ' producto marcado' : ' productos marcados') : 'Toca para marcar granjas' }}</span>
+        </button>
         <div class="hud-tile" v-if="tienePrecio">
           <span class="hud-label">VALOR_TOTAL</span>
           <span class="hud-valor">${{ formatNumber(valorTotal) }}</span>
@@ -72,6 +80,13 @@
         :existencias="existencias"
         :inventario-listo="inventarioListo"
         @continuar-impresion="imprimirReporte"
+      />
+      <GranjasExistenciasModal
+        v-if="modalGranjaAbierto"
+        :existencias="existencias"
+        :marcadas="marcasGranja"
+        @guardado="marcasGranja = $event"
+        @cerrar="modalGranjaAbierto = false"
       />
       <MovimientosMedida
         v-if="movimientosAbiertos"
@@ -127,6 +142,7 @@
                 <tr v-for="(item, itemKey) in datos.items" :key="itemKey" v-if="item.kilos > 0">
                   <td>
                     <button type="button" class="medida-alerta-button" @click="abrirAlertaLote(item, medidaKey)" :aria-label="'Configurar mínimo del lote ' + item.medida + ' del ' + (item.fechaEntrada ? formatearFecha(item.fechaEntrada) : 'sin fecha')">{{ item.medida }}</button>
+                    <span v-if="esGranja(medidaKey, item.medida)" class="tag-granja" title="Granja">🌱</span>
                     <span class="fecha-entrada" v-if="item.fechaEntrada">
                       ({{ formatearFechaCorta(item.fechaEntrada) }})
                     </span>
@@ -205,6 +221,7 @@
                   <tr v-for="(medida, medidaIdx) in proveedorData.items" :key="`${medida.medida}-${medida.proveedor}-${medida.precio || 'sin-precio'}-${medidaIdx}`" v-if="medida.kilos > 0">
                     <td>
                       <button type="button" class="medida-alerta-button" @click="abrirAlertaLote(medida, proveedor)" :aria-label="'Configurar mínimo del lote ' + medida.medida + ' del ' + (medida.fechaEntrada ? formatearFecha(medida.fechaEntrada) : 'sin fecha')">{{ medida.medida }}</button>
+                      <span v-if="esGranja(proveedor, medida.medida)" class="tag-granja" title="Granja">🌱</span>
                       <span class="fecha-entrada" v-if="medida.fechaEntrada">
                         ({{ formatearFechaCorta(medida.fechaEntrada) }})
                       </span>
@@ -265,7 +282,7 @@
             <tbody>
               <tr v-for="(item, idx) in items" :key="`${cuartoKey}-${idx}-${item.medida}-${item.proveedor}`">
                 <td>{{ item.proveedor }}</td>
-                <td><button type="button" class="medida-alerta-button" @click="abrirAlertaLote(item, item.proveedor)" :aria-label="'Configurar mínimo del lote ' + item.medida + ' del ' + (item.fechaEntrada ? formatearFecha(item.fechaEntrada) : 'sin fecha')">{{ item.medida }}</button></td>
+                <td><button type="button" class="medida-alerta-button" @click="abrirAlertaLote(item, item.proveedor)" :aria-label="'Configurar mínimo del lote ' + item.medida + ' del ' + (item.fechaEntrada ? formatearFecha(item.fechaEntrada) : 'sin fecha')">{{ item.medida }}</button><span v-if="esGranja(item.proveedor, item.medida)" class="tag-granja" title="Granja">🌱</span></td>
                 <td v-if="tienePrecio" class="precio-cell">{{ item.precio ? `$${item.precio}` : '-' }}</td>
                 <td class="kilos-cell">{{ formatNumber(item.kilos) }}</td>
                 <td class="fecha-entrada">{{ item.fechaEntrada ? formatearFechaCorta(item.fechaEntrada) : '' }}</td>
@@ -371,6 +388,8 @@ import { formatearFecha, formatearFechaCorta, formatNumber } from '@/utils/forma
 import FondoMatrix from '@/components/layout/FondoMatrix.vue';
 import AlertasExistenciasLimpios from '@/components/Existencias/AlertasExistenciasLimpios.vue';
 import MovimientosMedida from '@/components/Existencias/MovimientosMedida.vue';
+import GranjasExistenciasModal from '@/components/Existencias/GranjasExistenciasModal.vue';
+import { RUTA_DOC_GRANJA, claveGranja, leerMarcasGranja, resumenGranja } from '@/utils/existenciasGranja';
 
 export default {
   name: 'Existencias',
@@ -378,7 +397,8 @@ export default {
   components: {
     FondoMatrix,
     AlertasExistenciasLimpios,
-    MovimientosMedida
+    MovimientosMedida,
+    GranjasExistenciasModal
   },
   setup() {
     const existencias = ref({});
@@ -445,6 +465,14 @@ export default {
         alert('No se pudo guardar el precio de facturación. Intenta de nuevo.');
       }
     };
+    // Granjas: el usuario marca en un modal qué productos (proveedor + medida)
+    // de sus existencias son de granja; se guarda en Firestore y se muestra el
+    // total de kilos actuales de lo marcado.
+    const marcasGranja = ref({});
+    const modalGranjaAbierto = ref(false);
+    const totalGranja = computed(() => resumenGranja(existencias.value, marcasGranja.value));
+    const esGranja = (proveedor, medida) => !!marcasGranja.value[claveGranja(proveedor, medida)];
+
     const deudas = ref([]);
     const salidasDiaSiguiente = ref([]);
 
@@ -2161,12 +2189,17 @@ export default {
         );
       }, (error) => console.error('Error al leer precios de facturación:', error));
 
+      const unsubscribeGranja = onSnapshot(doc(db, ...RUTA_DOC_GRANJA), (snap) => {
+        marcasGranja.value = leerMarcasGranja(snap.exists() ? snap.data() : null);
+      }, (error) => console.error('Error al leer granjas de existencias:', error));
+
       // Guardar los unsubscribers
       const originalUnsubscribe = unsubscribe;
       unsubscribe = () => {
         originalUnsubscribe();
         unsubscribeDeudas();
         unsubscribePreciosFacturacion();
+        unsubscribeGranja();
       };
     });
 
@@ -2218,7 +2251,11 @@ export default {
       agruparMedidasIguales,
       preciosFacturacion,
       guardarPrecioFacturacion,
-      estiloAcento
+      estiloAcento,
+      marcasGranja,
+      modalGranjaAbierto,
+      totalGranja,
+      esGranja
     };
   }
 };
@@ -2693,6 +2730,69 @@ h1 {
 
 .hud-cian {
   --acento-hud: var(--cian);
+}
+
+/* Tile de granja: es botón (abre el modal para marcar granjas). */
+.hud-granja {
+  --acento-hud: #9dff4a;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.hud-granja:hover,
+.hud-granja:focus-visible {
+  border-color: rgba(157, 255, 74, 0.6);
+  box-shadow: 0 0 18px rgba(157, 255, 74, 0.25);
+  outline: none;
+}
+
+.hud-granja:disabled {
+  cursor: wait;
+}
+
+.hud-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: rgba(168, 255, 203, 0.6);
+}
+
+.tag-granja {
+  margin-left: 4px;
+  font-size: 12px;
+}
+
+.granja-button {
+  position: relative;
+  overflow: hidden;
+  background: transparent;
+  border: 1px solid rgba(157, 255, 74, 0.55);
+  border-radius: 6px;
+  padding: 9px 16px;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #9dff4a;
+  text-shadow: 0 0 10px rgba(157, 255, 74, 0.5);
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+
+.granja-button:hover {
+  background: rgba(157, 255, 74, 0.14);
+  box-shadow: 0 0 20px rgba(157, 255, 74, 0.35);
+}
+
+.granja-button:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 
 .filters {
