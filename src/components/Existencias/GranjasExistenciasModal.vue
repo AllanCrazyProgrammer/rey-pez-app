@@ -313,6 +313,14 @@ export default {
   color: #0c3010;
   font-weight: 700;
 }
+@media (max-width: 480px) {
+  .granja-total {
+    flex-basis: 100%;
+  }
+  .granja-dialogo footer button {
+    flex: 1;
+  }
+}
 @media print {
   .granja-overlay {
     display: none;
