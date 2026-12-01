@@ -583,7 +583,7 @@
                     <span class="crudo-fila-cuenta">Costo por kilo</span>
                     <span class="crudo-fila-monto">${{ formatearPrecioVenta(gananciasCalculadasCrudos[talla].costoSinSobrecosto) }}</span>
                   </div>
-                  <div class="crudo-fila crudo-fila-cargo">
+                  <div class="crudo-fila crudo-fila-cargo" :class="{ 'crudo-fila-apilada': gananciasCalculadasCrudos[talla].cargoCrudo && gananciasCalculadasCrudos[talla].cargoCrudo.modo === 'fletes' }">
                     <span class="crudo-fila-cuenta">+ cargo de crudo</span>
                     <span class="crudo-fila-monto">{{ textoCargoUnitario(gananciasCalculadasCrudos[talla].cargoCrudo) }}</span>
                   </div>
@@ -5165,6 +5165,10 @@ export default {
       const lista = (cargo?.desglose || []).filter(d => unitario || d.taras > 0);
       const conCargo = lista.filter(d => d.porTara !== 0);
       if (!conCargo.length) return unitario ? '$0 de flete por tara' : 'flete $0';
+      // Sin kilos y todos con el mismo flete: "$80 por tara · Joselito, Catarro, …"
+      if (unitario && conCargo.every(d => d.porTara === conCargo[0].porTara)) {
+        return `${this.dineroDecimalesConSigno(conCargo[0].porTara)} por tara · ${conCargo.map(d => d.cliente).join(', ')}`;
+      }
       return conCargo.map(d => unitario
         ? `${d.cliente} ${this.dineroDecimalesConSigno(d.porTara)}`
         : `${d.cliente}\u00a0${this.formatearNumero(d.taras)}×${this.dineroDecimalesConSigno(d.porTara)}`
@@ -7582,6 +7586,9 @@ button.costo-fuente-btn:focus-visible { border-color: currentColor; outline: non
 .crudo-fila-total { margin-top: 4px; padding-top: 6px; border-top: 2px solid #1f2a44; font-weight: 800; }
 .crudo-fila-total .crudo-fila-cliente { color: #1f2a44; }
 .crudo-fila-cargo .crudo-fila-cuenta { min-width: 0; color: #b45309; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+/* Flete por cliente (sin kilos): la lista va abajo de la etiqueta y se acomoda en renglones. */
+.crudo-fila-apilada { grid-template-columns: minmax(0, 1fr) !important; gap: 2px; }
+.crudo-fila-apilada .crudo-fila-monto { min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 .crudo-sin-precio { color: #b45309; font-weight: 700; }
 .crudo-estimado-titulo { margin-bottom: 4px; color: #4a5a6a; font-size: .8rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 .crudo-estimado .crudo-ganancia-cuenta { line-height: 1.45; }
