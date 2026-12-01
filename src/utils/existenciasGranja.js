@@ -33,6 +33,14 @@ const kilosDelRegistro = (datos) => {
     .reduce((suma, kilos) => suma + kilos, 0);
 };
 
+const precioValido = (precio) => {
+  const n = Number(precio);
+  return precio !== null && precio !== undefined && precio !== '' && Number.isFinite(n) && n > 0 ? n : null;
+};
+
+// Precio promedio ponderado por kilos; solo cuentan los kilos con precio.
+const promedio = (valor, kilosConPrecio) => (kilosConPrecio > 0 ? valor / kilosConPrecio : null);
+
 const numeroInicial = (medida) => {
   const n = parseInt(String(medida || ''), 10);
   return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
@@ -57,12 +65,22 @@ export const opcionesGranja = (existencias) => {
           medida,
           esMaquila: MAQUILAS.includes(normalizar(proveedor)),
           kilos: 0,
+          valor: 0,
+          kilosConPrecio: 0,
         });
       }
-      porClave.get(clave).kilos += kilos;
+      const op = porClave.get(clave);
+      op.kilos += kilos;
+      const precio = precioValido(datos.precio);
+      if (precio !== null) {
+        op.valor += precio * kilos;
+        op.kilosConPrecio += kilos;
+      }
     });
   });
-  return [...porClave.values()].sort(
+  return [...porClave.values()]
+    .map((op) => ({ ...op, precioPromedio: promedio(op.valor, op.kilosConPrecio) }))
+    .sort(
     (a, b) =>
       Number(a.esMaquila) - Number(b.esMaquila) ||
       numeroInicial(a.medida) - numeroInicial(b.medida) ||
@@ -86,10 +104,13 @@ export const leerMarcasGranja = (data) => {
   return resultado;
 };
 
-// Kilos actuales de lo marcado como granja y el desglose por producto.
+// Kilos actuales de lo marcado como granja, su precio promedio ponderado
+// (null si nada marcado tiene precio) y el desglose por producto.
 export const resumenGranja = (existencias, marcadas) => {
   const marcas = marcadas || {};
   const renglones = opcionesGranja(existencias).filter((op) => !!marcas[op.clave]);
   const kilos = renglones.reduce((suma, op) => suma + op.kilos, 0);
-  return { kilos, renglones };
+  const valor = renglones.reduce((suma, op) => suma + op.valor, 0);
+  const kilosConPrecio = renglones.reduce((suma, op) => suma + op.kilosConPrecio, 0);
+  return { kilos, valor, kilosConPrecio, precioPromedio: promedio(valor, kilosConPrecio), renglones };
 };

@@ -48,6 +48,23 @@ test('el total de granja solo suma lo marcado', async () => {
   assert.equal(resumenGranja(existencias, {}).kilos, 0);
 });
 
+test('precio promedio ponderado por kilos de lo marcado; los kilos sin precio no lo mueven', async () => {
+  const { resumenGranja, opcionesGranja, claveGranja } = await helpers;
+  const selecta = opcionesGranja(existencias).find((o) => o.clave === claveGranja('Selecta', '51/60 Granja'));
+  assert.equal(selecta.precioPromedio, (300 * 120 + 200 * 125) / 500);
+  const marcadas = {
+    [claveGranja('Selecta', '51/60 Granja')]: { proveedor: 'Selecta', medida: '51/60 Granja' },
+    [claveGranja('Selecta', '36/40')]: { proveedor: 'Selecta', medida: '36/40' },
+    [claveGranja('Mar Azul', '51/60 granja')]: { proveedor: 'Mar Azul', medida: '51/60 granja' },
+  };
+  const resumen = resumenGranja(existencias, marcadas);
+  assert.equal(resumen.kilos, 630);
+  assert.equal(resumen.kilosConPrecio, 580, 'Mar Azul no tiene precio');
+  assert.equal(resumen.precioPromedio, (300 * 120 + 200 * 125 + 80 * 140) / 580);
+  const sinPrecio = resumenGranja(existencias, { [claveGranja('Mar Azul', '51/60 granja')]: {} });
+  assert.equal(sinPrecio.precioPromedio, null);
+});
+
 test('leerMarcasGranja ignora marcas apagadas y documentos vacíos', async () => {
   const { leerMarcasGranja } = await helpers;
   assert.deepEqual(leerMarcasGranja(undefined), {});

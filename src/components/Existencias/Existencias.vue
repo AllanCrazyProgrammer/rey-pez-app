@@ -58,6 +58,7 @@
         <button type="button" class="hud-tile hud-granja" @click="modalGranjaAbierto = true" :disabled="!inventarioListo" :aria-label="'Kilos de granja: ' + formatNumber(totalGranja.kilos) + ' kg. Toca para marcar granjas'">
           <span class="hud-label">🌱 KILOS_GRANJA</span>
           <span class="hud-valor">{{ formatNumber(totalGranja.kilos) }} kg</span>
+          <span v-if="tienePrecio && totalGranja.precioPromedio !== null" class="hud-sub hud-sub-precio">Promedio: <strong>${{ formatNumber(totalGranja.precioPromedio) }}</strong></span>
           <span class="hud-sub">{{ totalGranja.renglones.length ? totalGranja.renglones.length + (totalGranja.renglones.length === 1 ? ' producto marcado' : ' productos marcados') : 'Toca para marcar granjas' }}</span>
         </button>
         <div class="hud-tile" v-if="tienePrecio">
@@ -2758,6 +2759,15 @@ h1 {
   margin-top: 3px;
   font-size: 11px;
   color: rgba(168, 255, 203, 0.6);
+}
+
+.hud-sub-precio {
+  font-size: 13px;
+  color: #d7ffe9;
+}
+
+.hud-sub-precio strong {
+  color: #9dff4a;
 }
 
 .tag-granja {

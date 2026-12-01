@@ -39,7 +39,10 @@
                 {{ op.medida }}
                 <small>{{ op.proveedor }}<template v-if="op.esMaquila"> · maquila</template></small>
               </span>
-              <span class="granja-kilos">{{ formatNumber(op.kilos) }} kg</span>
+              <span class="granja-kilos">
+                {{ formatNumber(op.kilos) }} kg
+                <small v-if="op.precioPromedio !== null">{{ formatearPrecio(op.precioPromedio) }}</small>
+              </span>
             </label>
           </li>
         </ul>
@@ -61,7 +64,12 @@
       </div>
 
       <footer>
-        <span class="granja-total">Granja: <strong>{{ formatNumber(totalBorrador) }} kg</strong></span>
+        <span class="granja-total">
+          Granja: <strong>{{ formatNumber(resumenBorrador.kilos) }} kg</strong>
+          <span v-if="resumenBorrador.precioPromedio !== null" class="granja-promedio">
+            Promedio: <strong>{{ formatearPrecio(resumenBorrador.precioPromedio) }}</strong>
+          </span>
+        </span>
         <button type="button" :disabled="guardando" @click="cerrar">Cancelar</button>
         <button type="button" class="granja-guardar" :disabled="guardando" @click="guardar">
           {{ guardando ? 'Guardando…' : 'Guardar' }}
@@ -103,8 +111,8 @@ export default {
         .filter(([clave]) => !conExistencia.has(clave))
         .map(([clave, m]) => ({ clave, ...m }));
     },
-    totalBorrador() {
-      return resumenGranja(this.existencias, this.borrador).kilos;
+    resumenBorrador() {
+      return resumenGranja(this.existencias, this.borrador);
     },
   },
   mounted() {
@@ -118,6 +126,9 @@ export default {
   },
   methods: {
     formatNumber,
+    formatearPrecio(precio) {
+      return `$${formatNumber(precio)}`;
+    },
     alternar(op, marcada) {
       const borrador = { ...this.borrador };
       if (marcada) borrador[op.clave] = { proveedor: op.proveedor, medida: op.medida };
@@ -285,6 +296,18 @@ export default {
 .granja-kilos {
   font-weight: 700;
   white-space: nowrap;
+  text-align: right;
+}
+.granja-kilos small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  color: #8fb89c;
+}
+.granja-promedio {
+  display: block;
+  margin-top: 2px;
+  color: #d7ffe9;
 }
 .granja-sin-existencia {
   margin-top: 16px;
