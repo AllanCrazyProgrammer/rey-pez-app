@@ -42,6 +42,8 @@ export const CAMPOS_RENDIMIENTOS = [
   'cargoTaraCrudo',
   // Macuil: kilos despicados escritos a mano (si no, los de las pesadas del día).
   'kilosDespicadosMacuil',
+  // Medida del catálogo de precios elegida para una medida sin precio propio.
+  'medidaPrecioAsignada',
   'nombresMedidasPersonalizados',
   'notaRendimientos',
   'totalGanancias',

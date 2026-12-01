@@ -473,6 +473,21 @@
                     <span v-else :key="'sp-' + clienteSinPrecio">{{ clienteSinPrecio }} </span>
                   </template>
                 </p>
+                <p v-if="medidaAsignadaPrecio(medida)" class="nota-medida-precio">
+                  🔗 Precio de la medida {{ medidaAsignadaPrecio(medida) }}
+                  · <button type="button" class="btn-link-macuil" @click="abrirAsignacionMedidaPrecio(medida)">cambiar</button>
+                  · <button type="button" class="btn-link-macuil" @click="guardarMedidaPrecio(medida, null)">quitar</button>
+                </p>
+                <div v-if="asignacionMedidaPrecio && asignacionMedidaPrecio.medida === medida && gananciasCalculadas[medida].precioVenta" class="asignar-medida-precio">
+                  <select v-model="asignacionMedidaPrecio.valor" class="asignar-medida-select" aria-label="Medida del precio">
+                    <option value="">Elegir medida…</option>
+                    <option v-for="op in opcionesMedidaPrecio" :key="op.clave" :value="op.clave">{{ op.nombre }}</option>
+                  </select>
+                  <div class="asignar-medida-botones">
+                    <button type="button" class="macuil-btn macuil-btn-guardar" :disabled="asignacionMedidaPrecio.guardando || !asignacionMedidaPrecio.valor" @click="guardarMedidaPrecio(medida, asignacionMedidaPrecio.valor)">Guardar</button>
+                    <button type="button" class="macuil-btn" :disabled="asignacionMedidaPrecio.guardando" @click="asignacionMedidaPrecio = null">Cancelar</button>
+                  </div>
+                </div>
                 <div v-if="gananciasCalculadas[medida].fechaPrecio" class="ganancia-fecha">
                   <span class="fecha-precio">Precio del: {{ formatearFecha(gananciasCalculadas[medida].fechaPrecio) }}</span>
                 </div>
@@ -481,7 +496,23 @@
             
             <!-- Mensaje cuando no hay precio de venta -->
             <div v-else-if="analizarGanancia[medida]" class="sin-precio-venta">
-              <p class="aviso-sin-precio">⚠️ No se encontró precio de venta para esta medida</p>
+              <p class="aviso-sin-precio">⚠️ No se encontró precio de venta para {{ medidaAsignadaPrecio(medida) ? medidaAsignadaPrecio(medida) + ' (asignada)' : 'esta medida' }}</p>
+              <div v-if="asignacionMedidaPrecio && asignacionMedidaPrecio.medida === medida" class="asignar-medida-precio">
+                <label :for="'asignar-medida-' + medida">Tomar el precio de la medida:</label>
+                <select :id="'asignar-medida-' + medida" v-model="asignacionMedidaPrecio.valor" class="asignar-medida-select">
+                  <option value="">Elegir medida…</option>
+                  <option v-for="op in opcionesMedidaPrecio" :key="op.clave" :value="op.clave">{{ op.nombre }}</option>
+                </select>
+                <div class="asignar-medida-botones">
+                  <button type="button" class="macuil-btn macuil-btn-guardar" :disabled="asignacionMedidaPrecio.guardando || !asignacionMedidaPrecio.valor" @click="guardarMedidaPrecio(medida, asignacionMedidaPrecio.valor)">Guardar</button>
+                  <button type="button" class="macuil-btn" :disabled="asignacionMedidaPrecio.guardando" @click="asignacionMedidaPrecio = null">Cancelar</button>
+                </div>
+                <p v-if="asignacionMedidaPrecio.error" class="macuil-aviso">{{ asignacionMedidaPrecio.error }}</p>
+              </div>
+              <div v-else class="asignar-medida-acciones">
+                <button type="button" class="btn-asignar-medida" @click="abrirAsignacionMedidaPrecio(medida)">🔗 {{ medidaAsignadaPrecio(medida) ? 'Cambiar medida del precio' : 'Asignar medida para el precio' }}</button>
+                <button v-if="medidaAsignadaPrecio(medida)" type="button" class="btn-link-macuil" @click="guardarMedidaPrecio(medida, null)">quitar</button>
+              </div>
             </div>
             
             <!-- Sección de maquila ganancia -->
@@ -1241,6 +1272,8 @@ export default {
       pesadasMacuil: { fecha: null, kilos: null, error: '' },
       // Edición en la tarjeta de macuil de los kilos despicados.
       edicionDespicadosMacuil: null,
+      // Elegir de qué medida del catálogo de precios sale el precio de venta.
+      asignacionMedidaPrecio: null,
       mostrarModalConfiguracion: false,
       // Prompt de costos faltantes: medidas del embarque actual sin costo
       // en ningún lado (ni embarques anteriores ni catálogo).
@@ -1306,6 +1339,15 @@ export default {
   },
 
   computed: {
+    // Medidas del catálogo de precios para asignar a una medida sin precio.
+    opcionesMedidaPrecio() {
+      return Object.keys(this.preciosVenta || {})
+        .map(clave => {
+          const lista = this.preciosVenta[clave] || [];
+          return { clave, nombre: (lista[0] && lista[0].producto) || clave };
+        })
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+    },
     comparacionPesadas() {
       const embarcado = [];
       for (const cliente of this.embarqueData?.clientes || []) {
@@ -2244,7 +2286,7 @@ export default {
         'kilosCrudos', 'rendimientoManual', 'costosPorMedida', 'precioMaquila',
         'analizarGanancia', 'analizarGananciaCrudos', 'analizarMaquilaGanancia',
         'medidaOculta', 'nombresMedidasPersonalizados', 'costosCrudoBarco',
-        'kilosDespicadosMacuil',
+        'kilosDespicadosMacuil', 'medidaPrecioAsignada',
       ]);
       CAMPOS_RENDIMIENTOS.forEach(clave => {
         if (!pendientes.has(clave)) return;
@@ -2899,12 +2941,60 @@ export default {
       return resultado;
     },
 
+    // Medida del catálogo de precios elegida a mano para esta medida del embarque.
+    medidaAsignadaPrecio(medida) {
+      const mapa = (this.embarqueData && this.embarqueData.medidaPrecioAsignada) || {};
+      const valor = mapa[medida];
+      return valor ? String(valor) : null;
+    },
+
+    // Precio de venta: medida asignada > base refri > la misma medida.
+    medidaParaPrecio(medida) {
+      return this.medidaAsignadaPrecio(medida) || this.medidaBaseRefri(medida) || medida;
+    },
+
+    abrirAsignacionMedidaPrecio(medida) {
+      const actual = this.medidaAsignadaPrecio(medida);
+      this.asignacionMedidaPrecio = {
+        medida,
+        valor: actual ? actual.toLowerCase().trim() : '',
+        guardando: false,
+        error: ''
+      };
+    },
+
+    // valor null = quitar la asignación.
+    async guardarMedidaPrecio(medida, valor) {
+      const edicion = this.asignacionMedidaPrecio;
+      if (edicion) { edicion.guardando = true; edicion.error = ''; }
+      try {
+        const mapa = { ...((this.embarqueData && this.embarqueData.medidaPrecioAsignada) || {}) };
+        if (valor) {
+          const opcion = this.opcionesMedidaPrecio.find(op => op.clave === valor);
+          mapa[medida] = opcion ? opcion.nombre : String(valor);
+        } else {
+          delete mapa[medida];
+        }
+        this.$set(this.embarqueData, 'medidaPrecioAsignada', mapa);
+        await this.persistirCamposRendimientos({ medidaPrecioAsignada: this.deepClone(mapa) });
+        this.asignacionMedidaPrecio = null;
+        if (valor && this.analizarGanancia[medida] === undefined) this.$set(this.analizarGanancia, medida, true);
+        await this.calcularGanancias();
+      } catch (error) {
+        console.error('[Rendimientos] No se pudo guardar la medida del precio:', error);
+        if (edicion) { edicion.guardando = false; edicion.error = 'No se pudo guardar. ' + (error?.message || ''); }
+      }
+    },
+
     // Medida base de una medida refri ("71/90 refri" -> "71/90").
     // Regla refri (SOLO ganancia): costo, precio y rendimiento se
     // toman de la base como si no dijera refri. La hoja de
     // rendimientos (rendimiento mostrado, kilosCrudos) no se toca.
     medidaBaseRefri(medida) {
       if (!this.esMedidaRefri(medida)) return null;
+      // Medida asignada a mano ("71 refri" -> "71/90"): es su base para todo.
+      const asignada = this.medidaAsignadaPrecio(medida);
+      if (asignada) return asignada;
       const base = String(medida || '')
         .replace(/refri/gi, '')
         .replace(/\s+/g, ' ')
@@ -3059,7 +3149,7 @@ export default {
         // y su ganancia es la de maquila (se contaría doble).
         if (this.analizarGanancia[medida] === undefined && !/maquila\s+ozuna/i.test(medida)) {
           const tieneKilos = this.obtenerTotalEmbarcado(medida) > 0;
-          const tienePrecio = tieneKilos && !!this.obtenerPrecioVentaParaFecha(medida, fechaEmbarque, null);
+          const tienePrecio = tieneKilos && !!this.obtenerPrecioVentaParaFecha(this.medidaParaPrecio(medida), fechaEmbarque, null);
           if (tieneKilos && tienePrecio) {
             this.$set(this.analizarGanancia, medida, true);
             cambios = true;
@@ -3983,7 +4073,7 @@ export default {
     // específico del cliente. Ver utils/gananciasRendimientos.
     calcularPrecioYGanancias(medida, fechaEmbarque, costoFinal, costoBase) {
       // Regla refri (solo ganancia): el precio de catálogo es el de la base.
-      const medidaPrecio = this.medidaBaseRefri(medida) || medida;
+      const medidaPrecio = this.medidaParaPrecio(medida);
       const esMaquila = /maquila\s+ozuna/i.test(medida);
       const lineas = this.obtenerLineasVentaMedida(medida).map(({ cliente, kilos, producto }) => {
         const delEmbarque = precioVentaDeProducto(producto, { esMaquila });
@@ -5250,7 +5340,7 @@ export default {
 
     abrirEdicionPrecio(medida, detalle) {
       if (!this.puedeEditarPrecio(medida) || !detalle) return;
-      const medidaPrecio = this.medidaBaseRefri(medida) || medida;
+      const medidaPrecio = this.medidaParaPrecio(medida);
       const clienteId = this.obtenerClienteIdParaPrecios(detalle.cliente || '');
       this.edicionPrecio = {
         medida,
@@ -7590,6 +7680,13 @@ button.costo-fuente-btn:focus-visible { border-color: currentColor; outline: non
 .crudo-fila-apilada { grid-template-columns: minmax(0, 1fr) !important; gap: 2px; }
 .crudo-fila-apilada .crudo-fila-monto { min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 .crudo-sin-precio { color: #b45309; font-weight: 700; }
+.asignar-medida-acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin-top: 10px; }
+.btn-asignar-medida { min-height: 40px; padding: 8px 14px; border: 1px solid #b7860b; border-radius: 10px; background: #fff; color: #7c5a05; font-size: .95rem; font-weight: 800; cursor: pointer; }
+.asignar-medida-precio { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; text-align: left; }
+.asignar-medida-precio label { color: #4a5a6a; font-size: .85rem; font-weight: 700; }
+.asignar-medida-select { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1f2a44; font-size: 1rem; }
+.asignar-medida-botones { display: flex; gap: 8px; }
+.nota-medida-precio { margin: 6px 0 0; color: #4a5a6a !important; font-size: .82rem !important; font-weight: 600; }
 .crudo-estimado-titulo { margin-bottom: 4px; color: #4a5a6a; font-size: .8rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 .crudo-estimado .crudo-ganancia-cuenta { line-height: 1.45; }
 .crudo-estimado-fila {
