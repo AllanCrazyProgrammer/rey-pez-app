@@ -268,6 +268,15 @@
             <p v-if="esMedidaRefri(medida) && rendimientoRefriAnterior(medida) === undefined" class="rendimiento-ganancia-ref">
               Buscando el rendimiento de {{ medidaBaseRefri(medida) }} del embarque anterior…
             </p>
+
+            <button
+              v-if="medida.toLowerCase().trim() === 'rezaga'"
+              type="button"
+              @click="abrirModalProporcionRezaga"
+              class="btn-proporcion-rezaga"
+            >
+              Ver proporción
+            </button>
             
             <!-- Sección de ganancia -->
             <div v-if="gananciasCalculadas[medida] && analizarGanancia[medida]" class="ganancia-info">
@@ -1146,6 +1155,43 @@
       </div>
     </div>
 
+    <!-- Modal de proporción de rezaga -->
+    <div v-if="mostrarModalProporcionRezaga" class="modal-overlay">
+      <div class="modal-content modal-proporcion-rezaga">
+        <h3>Proporción de rezaga</h3>
+        <p class="modal-descripcion">
+          Desglose de la rezaga embarcada por nombre en la nota, en kilos netos.
+        </p>
+        <table v-if="desgloseProporcionRezaga.filas.length" class="proporcion-rezaga-tabla">
+          <thead>
+            <tr>
+              <th>Medida (en la nota)</th>
+              <th>Kilos</th>
+              <th>Proporción</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="fila in desgloseProporcionRezaga.filas" :key="fila.nombre">
+              <td>{{ fila.nombre }}</td>
+              <td class="numero">{{ formatearPrecioConDecimales(fila.kilos, 2) }}</td>
+              <td class="numero">{{ fila.proporcion.toFixed(1) }}%</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Total</td>
+              <td class="numero">{{ formatearPrecioConDecimales(desgloseProporcionRezaga.total, 2) }}</td>
+              <td class="numero">100%</td>
+            </tr>
+          </tfoot>
+        </table>
+        <p v-else class="modal-descripcion">No hay rezaga embarcada en este embarque.</p>
+        <div class="modal-buttons">
+          <button type="button" @click="cerrarModalProporcionRezaga" class="btn-cancelar">Cerrar</button>
+        </div>
+      </div>
+    </div>
+
     <PesadasDelDiaModal
       :abierto="pesadasModal.abierto"
       :cargando="pesadasModal.cargando"
@@ -1278,6 +1324,8 @@ export default {
       // Prompt de costos faltantes: medidas del embarque actual sin costo
       // en ningún lado (ni embarques anteriores ni catálogo).
       mostrarModalCostosFaltantes: false,
+      // Modal con el desglose de la rezaga embarcada por nombre en la nota.
+      mostrarModalProporcionRezaga: false,
       costosFaltantes: [],
       costosFaltantesInputs: {},
       costosPromptMostrado: false,
@@ -1360,6 +1408,41 @@ export default {
         }
       }
       return compararDespiqueEmbarcado(this.pesadasModal.tienePesadas ? this.pesadasModal.grupos : [], embarcado);
+    },
+    // Desglose de la rezaga embarcada por nombre en la nota (proceso
+    // "sacar proporción de rezaga"): kilos netos por nombreAlternativoPDF,
+    // armada y empanadas juntas en "armada", y el 51/60 sellado sumado
+    // al 51/60. Las filas suman el total embarcado de la tarjeta.
+    desgloseProporcionRezaga() {
+      const kilosPorNombre = {};
+      for (const cliente of this.embarqueData?.clientes || []) {
+        for (const producto of cliente.productos || []) {
+          if (!producto.medida || producto.medida.toLowerCase().trim() !== 'rezaga') continue;
+          // Mismo filtro que el total embarcado: las líneas de Ozuna que
+          // no son venta no cuentan.
+          if (cliente.nombre === 'Ozuna' && !producto.esVenta) continue;
+          let nombre = (producto.nombreAlternativoPDF || producto.medida || '').trim() || 'rezaga';
+          const nombreMinusculas = nombre.toLowerCase();
+          if (nombreMinusculas.includes('armada') || nombreMinusculas.includes('empanada')) {
+            nombre = 'armada';
+          } else if (nombreMinusculas.includes('51/60') && nombreMinusculas.includes('sellado')) {
+            nombre = '51/60';
+          }
+          const kilosNetos = producto.tipo === 'c/h20'
+            ? this.calcularTotalBolsas(producto) * (parseFloat(producto.camaronNeto) || 0.65)
+            : this.calcularTotalKilos(producto);
+          kilosPorNombre[nombre] = (kilosPorNombre[nombre] || 0) + kilosNetos;
+        }
+      }
+      const filas = Object.entries(kilosPorNombre)
+        .map(([nombre, kilos]) => ({ nombre, kilos }))
+        .filter(fila => fila.kilos > 0)
+        .sort((a, b) => b.kilos - a.kilos);
+      const total = filas.reduce((suma, fila) => suma + fila.kilos, 0);
+      return {
+        filas: filas.map(fila => ({ ...fila, proporcion: total > 0 ? (fila.kilos / total) * 100 : 0 })),
+        total
+      };
     },
     // Total general de ganancias del día (limpios + crudos + maquila).
     // Reutiliza el cálculo existente para que la barra fija se actualice
@@ -5057,6 +5140,14 @@ export default {
       this.nota = '';
     },
 
+    abrirModalProporcionRezaga() {
+      this.mostrarModalProporcionRezaga = true;
+    },
+
+    cerrarModalProporcionRezaga() {
+      this.mostrarModalProporcionRezaga = false;
+    },
+
     async guardarEstadoOculto() {
       await this.persistirCamposRendimientos({
         medidaOculta: { ...this.medidaOculta }
@@ -6086,6 +6177,41 @@ input {
   padding: 8px 15px;
   border-radius: 4px;
   cursor: pointer;
+}
+
+.btn-proporcion-rezaga {
+  background-color: #0e7490;
+  color: white;
+  border: none;
+  padding: 8px 15px;
+  border-radius: 4px;
+  cursor: pointer;
+  margin-top: 10px;
+}
+
+.modal-proporcion-rezaga {
+  max-width: 560px;
+}
+
+.proporcion-rezaga-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 15px 0;
+}
+
+.proporcion-rezaga-tabla th,
+.proporcion-rezaga-tabla td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+}
+
+.proporcion-rezaga-tabla .numero {
+  text-align: right;
+}
+
+.proporcion-rezaga-tabla tfoot td {
+  font-weight: bold;
 }
 
 .modal-descripcion {
