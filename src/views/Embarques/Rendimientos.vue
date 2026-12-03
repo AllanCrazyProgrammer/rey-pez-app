@@ -269,14 +269,26 @@
               Buscando el rendimiento de {{ medidaBaseRefri(medida) }} del embarque anterior…
             </p>
 
-            <button
+            <div
               v-if="medida.toLowerCase().trim() === 'rezaga'"
-              type="button"
-              @click="abrirModalProporcionRezaga"
-              class="btn-proporcion-rezaga"
+              class="proporcion-rezaga-acciones"
             >
-              Ver proporción
-            </button>
+              <button
+                type="button"
+                @click="abrirModalProporcionRezaga"
+                class="btn-proporcion-rezaga"
+              >
+                Ver proporción
+              </button>
+              <label class="proporcion-pdf-check">
+                <input
+                  type="checkbox"
+                  v-model="mostrarProporcionRezagaEnPdf"
+                  @change="guardarEstadoAnalisis"
+                >
+                Mostrar en PDF
+              </label>
+            </div>
             
             <!-- Sección de ganancia -->
             <div v-if="gananciasCalculadas[medida] && analizarGanancia[medida]" class="ganancia-info">
@@ -1326,6 +1338,8 @@ export default {
       mostrarModalCostosFaltantes: false,
       // Modal con el desglose de la rezaga embarcada por nombre en la nota.
       mostrarModalProporcionRezaga: false,
+      // Incluir el desglose de proporción de rezaga en el PDF de rendimientos.
+      mostrarProporcionRezagaEnPdf: false,
       costosFaltantes: [],
       costosFaltantesInputs: {},
       costosPromptMostrado: false,
@@ -1704,6 +1718,7 @@ export default {
         analizarGananciaCrudos: { ...this.analizarGananciaCrudos },
         rendimientoManual: { ...this.rendimientoManual },
         analizarMaquilaGanancia: { ...this.analizarMaquilaGanancia },
+        mostrarProporcionRezagaEnPdf: !!this.mostrarProporcionRezagaEnPdf,
         precioMaquila: { ...this.precioMaquila },
         pesoTaraCosto: Number(this.pesoTaraCosto) || 0,
         pesoTaraVenta: Number(this.pesoTaraVenta) || 0,
@@ -2081,6 +2096,7 @@ export default {
       this.aplicarCostoExtra = { ...(this.embarqueData.aplicarCostoExtra || {}) };
       this.costoExtraDecidido = { ...(this.embarqueData.costoExtraDecidido || {}) };
       this.analizarMaquilaGanancia = this.embarqueData.analizarMaquilaGanancia || {};
+      this.mostrarProporcionRezagaEnPdf = !!this.embarqueData.mostrarProporcionRezagaEnPdf;
       this.precioMaquila = this.embarqueData.precioMaquila || {};
       this.pesoTaraCosto = this.embarqueData.pesoTaraCosto || 19;
       this.pesoTaraVenta = this.embarqueData.pesoTaraVenta || 20;
@@ -3061,7 +3077,8 @@ export default {
         this.$set(this.embarqueData, 'medidaPrecioAsignada', mapa);
         await this.persistirCamposRendimientos({ medidaPrecioAsignada: this.deepClone(mapa) });
         this.asignacionMedidaPrecio = null;
-        if (valor && this.analizarGanancia[medida] === undefined) this.$set(this.analizarGanancia, medida, true);
+        // "Analizar ganancia" ya no se prende solo al asignar la medida
+        // (Allan, 3/12): el usuario lo prende a mano si lo quiere.
         await this.calcularGanancias();
       } catch (error) {
         console.error('[Rendimientos] No se pudo guardar la medida del precio:', error);
@@ -3213,31 +3230,19 @@ export default {
       });
     },
 
-    // Prende por default el análisis de ganancia en las medidas con kilos
-    // embarcados y precio de venta disponible (limpios, crudos y maquila).
-    // Solo toca las medidas sin decisión guardada (valor undefined): si el
-    // usuario apagó un check a mano, ese valor (false) se respeta.
+    // "Analizar ganancia" ya NO se prende por default (Allan, 3/12):
+    // el usuario lo prende a mano por medida. Solo se respeta la decisión
+    // guardada: si ya estaba prendido, sigue prendido; si estaba apagado
+    // o nunca se decidió, queda apagado.
+    // La única excepción que se sigue prendiendo sola es la maquila de
+    // Ozuna ("Maquila ganancia"), porque su ganancia es la de maquila.
     // Es idempotente: se puede llamar en cada recálculo sin efectos nuevos.
     aplicarDefaultsAnalisisGanancia() {
       if (!this.embarqueData) return;
-      const fechaEmbarque = this.toLocalYMD(this.normalizarFecha(this.embarqueData.fecha) || new Date());
       let cambios = false;
 
       (this.medidasUnicas || []).forEach(medida => {
         if (this.medidaOculta[medida]) return;
-
-        // Medida limpia: kilos embarcados > 0 y precio de venta disponible.
-        // Sin precio queda en false y conserva el aviso "sin precio" existente.
-        // Las medidas "Maquila Ozuna" no se prenden: el camarón es de Ozuna
-        // y su ganancia es la de maquila (se contaría doble).
-        if (this.analizarGanancia[medida] === undefined && !/maquila\s+ozuna/i.test(medida)) {
-          const tieneKilos = this.obtenerTotalEmbarcado(medida) > 0;
-          const tienePrecio = tieneKilos && !!this.obtenerPrecioVentaParaFecha(this.medidaParaPrecio(medida), fechaEmbarque, null);
-          if (tieneKilos && tienePrecio) {
-            this.$set(this.analizarGanancia, medida, true);
-            cambios = true;
-          }
-        }
 
         // Maquila: medidas "Maquila Ozuna" con kilos embarcados.
         if (this.analizarMaquilaGanancia[medida] === undefined) {
@@ -3248,47 +3253,11 @@ export default {
         }
       });
 
-      // Tallas de crudos: kilos de venta > 0 y precio disponible.
-      this.obtenerTallasCrudosUnicas().forEach(talla => {
-        if (this.analizarGananciaCrudos[talla] !== undefined) return;
-        const info = this.obtenerInfoTallaCrudo(talla, fechaEmbarque);
-        if (info.kilosVenta > 0 && info.tienePrecio) {
-          this.$set(this.analizarGananciaCrudos, talla, true);
-          cambios = true;
-        }
-      });
-
       if (cambios) {
         // Persistir con el mecanismo existente (con debounce, como el
         // guardado al cambiar un check a mano).
         this.programarGuardadoAnalisis();
       }
-    },
-
-    // Kilos de venta y disponibilidad de precio de una talla de crudo,
-    // con la misma lógica que calcularGananciasPorTallaCrudo.
-    obtenerInfoTallaCrudo(talla, fechaEmbarque) {
-      let kilosVenta = 0;
-      let tienePrecio = false;
-      (this.embarqueData?.clientes || []).forEach(cliente => {
-        (cliente.crudos || []).forEach(crudo => {
-          (crudo.items || []).forEach(item => {
-            if (item.talla !== talla) return;
-            const esVenta = cliente.nombre === 'Ozuna' ? item.esVenta : true;
-            if (!esVenta) return;
-            kilosVenta += this.calcularKilosCrudosItem(item);
-            if (item.precio && item.precio > 0) {
-              tienePrecio = true;
-            } else if (!tienePrecio) {
-              const clienteId = this.obtenerClienteIdParaPrecios(cliente.nombre);
-              if (this.obtenerPrecioVentaParaFecha(talla, fechaEmbarque, clienteId)) {
-                tienePrecio = true;
-              }
-            }
-          });
-        });
-      });
-      return { kilosVenta, tienePrecio };
     },
 
     // Medidas y tallas de crudo del embarque sin costo en costosPorMedida
@@ -5055,6 +5024,12 @@ export default {
           ? await this.obtenerGruposListaMedidasPedidoDiaEmbarque()
           : null;
 
+        // Desglose de proporción de rezaga para el PDF: solo si la casilla
+        // "Mostrar en PDF" de la tarjeta de rezaga está prendida.
+        const proporcionRezagaParaPdf = this.mostrarProporcionRezagaEnPdf
+          ? this.desgloseProporcionRezaga
+          : null;
+
         return await generarPDFRendimientos(
           datosRendimientos,
           embarqueDataConNota,
@@ -5065,7 +5040,8 @@ export default {
           configuracionPesos,
           gananciasVisiblesMaquila,
           gruposListaMedidasDiaEmbarque,
-          destinoLocal
+          destinoLocal,
+          proporcionRezagaParaPdf
         );
       } catch (error) {
         if (options.returnForDrive) throw error;
@@ -5161,6 +5137,7 @@ export default {
         analizarGananciaCrudos: { ...this.analizarGananciaCrudos },
         rendimientoManual: { ...this.rendimientoManual },
         analizarMaquilaGanancia: { ...this.analizarMaquilaGanancia },
+        mostrarProporcionRezagaEnPdf: !!this.mostrarProporcionRezagaEnPdf,
         precioMaquila: { ...this.precioMaquila }
       });
       console.log('Estado de análisis de ganancia guardado correctamente');
@@ -6186,7 +6163,23 @@ input {
   padding: 8px 15px;
   border-radius: 4px;
   cursor: pointer;
+  margin-top: 0;
+}
+
+.proporcion-rezaga-acciones {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin-top: 10px;
+}
+
+.proporcion-pdf-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
 .modal-proporcion-rezaga {

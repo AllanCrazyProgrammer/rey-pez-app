@@ -36,6 +36,8 @@ export const CAMPOS_RENDIMIENTOS = [
   'rendimientoManual',
   'analizarMaquilaGanancia',
   'precioMaquila',
+  // Incluir el desglose de proporción de rezaga en el PDF de rendimientos.
+  'mostrarProporcionRezagaEnPdf',
   'pesoTaraCosto',
   'pesoTaraVenta',
   // $ por tara de crudo (modal "Pesos").
