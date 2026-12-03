@@ -411,9 +411,11 @@ export default {
         return {
             mostrarSugerencias: false,
             sugerenciasMedidas: [],
-            // Solo la medida operativa determina el precio. El nombre para PDF
-            // nunca modifica esta referencia.
-            medidaPrecioAnteriorNormalizada: normalizarMedida(this.producto?.medida)
+            // El precio se busca primero con el nombre de la nota (PDF) y luego
+            // con la medida operativa; esta referencia guarda esa combinación.
+            medidaPrecioAnteriorNormalizada: normalizarMedida(
+                String(this.producto?.nombreAlternativoPDF || '').trim() || this.producto?.medida
+            )
         };
     },
 
@@ -578,6 +580,10 @@ export default {
     },
     watch: {
         'producto.medida': function() {
+            this.asignarPrecioAutomatico();
+        },
+        // El nombre de la nota (PDF) decide el precio (ej. rezaga mandada como 31/35).
+        'producto.nombreAlternativoPDF': function() {
             this.asignarPrecioAutomatico();
         },
         nombreCliente: function() {
@@ -938,7 +944,12 @@ export default {
 
         // Método para asignar el precio automáticamente según la medida y el cliente
         asignarPrecioAutomatico() {
-            const medidaBasePrecio = this.producto.medida;
+            const medidaOperativa = this.producto.medida;
+            // Medida de la nota PDF (ej. "31/35" en una línea de rezaga): el precio
+            // es el de lo que se le manda al cliente. Sin precio para ese nombre,
+            // se usa la medida operativa.
+            const nombreNota = String(this.producto.nombreAlternativoPDF || '').trim();
+            const medidaBasePrecio = medidaOperativa ? (nombreNota || medidaOperativa) : medidaOperativa;
             const medidaNormalizada = normalizarMedida(medidaBasePrecio);
             const medidaCambio = Boolean(
                 this.medidaPrecioAnteriorNormalizada &&
@@ -951,10 +962,11 @@ export default {
                 return;
             }
 
-            // Un precio capturado con el botón "$" pertenece a la medida
-            // operativa. Cambiar solo nombreAlternativoPDF lo conserva.
+            // Un precio capturado con el botón "$" se conserva mientras siga la
+            // misma medida (de la nota o la operativa, para precios ya guardados).
+            const medidaManual = normalizarMedida(this.producto.precioMedidaBase);
             const esManualMismaMedida = this.producto.precioOrigen === 'manual' &&
-                normalizarMedida(this.producto.precioMedidaBase) === medidaNormalizada;
+                (medidaManual === medidaNormalizada || medidaManual === normalizarMedida(medidaOperativa));
             if (esManualMismaMedida) {
                 this.medidaPrecioAnteriorNormalizada = medidaNormalizada;
                 return;
@@ -985,7 +997,7 @@ export default {
                 this.establecerDatoPrecio('precioOrigen', 'maquila');
                 this.establecerDatoPrecio('precioFecha', this.fechaEmbarque || obtenerFechaActualISO());
                 this.establecerDatoPrecio('precioClienteId', 'ozuna');
-                this.establecerDatoPrecio('precioMedidaBase', medidaBasePrecio);
+                this.establecerDatoPrecio('precioMedidaBase', medidaOperativa);
                 this.medidaPrecioAnteriorNormalizada = medidaNormalizada;
                 
                 // Emitir evento para notificar que se asignó precio automáticamente
@@ -1020,12 +1032,14 @@ export default {
             // Usar las nuevas utilidades para normalizar fecha
             const fechaParaPrecios = this.fechaEmbarque ? normalizarFechaISO(this.fechaEmbarque) : obtenerFechaActualISO();
 
-            const detallePrecio = obtenerDetallePrecioParaMedida(
-                this.preciosActuales, 
-                medidaBasePrecio,
-                fechaParaPrecios, 
+            const buscarPrecio = (medida) => obtenerDetallePrecioParaMedida(
+                this.preciosActuales,
+                medida,
+                fechaParaPrecios,
                 clienteId
             );
+            const detallePrecio = buscarPrecio(medidaBasePrecio) ||
+                (medidaBasePrecio !== medidaOperativa ? buscarPrecio(medidaOperativa) : null);
             
             if (detallePrecio && detallePrecio.precio !== null && detallePrecio.precio !== undefined) {
                 this.producto.precio = detallePrecio.precio;

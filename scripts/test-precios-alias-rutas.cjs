@@ -331,6 +331,36 @@ test('clean/raw editors apply case-equivalent prices and retain manual overrides
   }
 });
 
+test('clean editor prices by the PDF note name first and falls back to the operative size', () => {
+  const Product = load('src/views/Embarques/components/ProductoItem.vue').default;
+  const catalog = [
+    { producto: 'Rezaga', fecha: '2020-01-01', precio: 120 },
+    { producto: '31/35', fecha: '2020-01-01', precio: 250 },
+    { producto: '31/35', fecha: '2020-01-02', precio: 255, clienteId: 'catarro' },
+    { producto: '51/60', fecha: '2020-01-01', precio: 200 },
+    { producto: '71/90', fecha: '2020-01-01', precio: 175 }
+  ];
+  const run = (producto, anterior = prices.normalizarMedida(producto.nombreAlternativoPDF || producto.medida)) => {
+    const ctx = { producto, nombreCliente: 'Catarro', fechaEmbarque: '2020-01-03', preciosActuales: catalog, medidaPrecioAnteriorNormalizada: anterior, $emit() {}, establecerDatoPrecio(k, v) { producto[k] = v; }, limpiarDatosPrecioAutomatico() { delete producto.precio; } };
+    Product.methods.asignarPrecioAutomatico.call(ctx);
+    return producto;
+  };
+  // Rezaga mandada en la nota como 31/35 o 51/60: precio de esa medida
+  // (específico del cliente antes que el general).
+  assert.equal(run({ medida: 'rezaga', nombreAlternativoPDF: '31/35' }).precio, 255);
+  assert.equal(run({ medida: 'rezaga', nombreAlternativoPDF: '31/35' }).precioOrigen, 'especifico');
+  assert.equal(run({ medida: 'rezaga', nombreAlternativoPDF: '51/60' }).precio, 200);
+  // Nota "71/90" sobre "71/90 61 selecta": precio de 71/90.
+  assert.equal(run({ medida: '71/90 61 selecta', nombreAlternativoPDF: '71/90' }).precio, 175);
+  // Nombre de nota sin precio: se usa la medida operativa.
+  assert.equal(run({ medida: 'rezaga', nombreAlternativoPDF: 'Camarón bonito' }).precio, 120);
+  assert.equal(run({ medida: 'rezaga' }).precio, 120);
+  // Quitar o cambiar el nombre de la nota recalcula el precio.
+  assert.equal(run({ medida: 'rezaga', precio: 255, precioOrigen: 'especifico' }, prices.normalizarMedida('31/35')).precio, 120);
+  // Precio manual ("$") guardado con la medida operativa se conserva.
+  assert.equal(run({ medida: 'rezaga', nombreAlternativoPDF: '31/35', precio: 300, precioOrigen: 'manual', precioMedidaBase: 'rezaga' }).precio, 300);
+});
+
 test('Rendimientos numeric fallback preserves exact priority without crossing distinct sizes', () => {
   const screen = load('src/views/Embarques/Rendimientos.vue', screenMocks(firestoreFor([]))).default;
   const find = (catalog, name) => screen.methods.encontrarPreciosParaMedida.call({ preciosVenta: catalog }, name);
