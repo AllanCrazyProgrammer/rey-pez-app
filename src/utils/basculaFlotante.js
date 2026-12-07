@@ -85,7 +85,7 @@ export function decimalesDeCampo(campo) {
 
 // Redondea al decimal que toca (1.95 -> 2.0 con un decimal, sin el error de toFixed con flotantes).
 export function redondearKilos(kilos, decimales) {
-  // Sin decimales (entrada de barcos): hasta .6 se queda, arriba de .6 brinca al siguiente.
+  // Sin decimales (entrada de barcos): de .6 en adelante sube al siguiente.
   if (decimales === 0) return redondearEnteroBascula(kilos);
   const factor = 10 ** decimales;
   return Math.round((kilos + Math.sign(kilos) * Number.EPSILON) * factor) / factor;
@@ -98,10 +98,10 @@ export function enterRegistraBascula({ tecla, componiendo = false, nativo = fals
   return tecla === 'Enter' && !componiendo && !nativo && puedeRegistrar && !escritoAMano;
 }
 
-// Kilos enteros: 10.6 -> 10, 10.61 -> 11. Se redondea a centésimas antes para evitar errores de flotantes.
+// Kilos enteros: 10.59 -> 10, 10.6 -> 11. Se redondea a centésimas antes para evitar errores de flotantes.
 export function redondearEnteroBascula(kilos) {
   const centesimas = Math.round(kilos * 100);
   const entero = Math.trunc(centesimas / 100);
   const resto = Math.abs(centesimas - entero * 100);
-  return resto > 60 ? entero + Math.sign(kilos || 1) : entero;
+  return resto >= 60 ? entero + Math.sign(kilos || 1) : entero;
 }

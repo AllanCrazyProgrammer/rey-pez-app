@@ -144,5 +144,5 @@ test('Enter registra el peso de la báscula solo en web/escritorio y si no se te
 test('barcos: sin decimales, hasta .6 se queda y arriba de .6 brinca al siguiente', async () => {
   const { decimalesDeCampo, redondearKilos } = await flotante;
   assert.equal(decimalesDeCampo({ getAttribute: () => '0' }), 0);
-  assert.deepEqual([10.5, 10.6, 10.61, 10.99, 10.4].map(k => redondearKilos(k, 0)), [10, 10, 11, 11, 10]);
+  assert.deepEqual([10.5, 10.59, 10.6, 10.99, 10.4].map(k => redondearKilos(k, 0)), [10, 10, 11, 11, 10]);
 });
