@@ -454,7 +454,7 @@
                     v-for="detalle in gananciasCalculadas[medida].detallesPorCliente"
                     :key="detalle.cliente + '-' + detalle.precioVenta + '-' + detalle.origen"
                     class="detalle-cliente"
-                    :class="{ 'detalle-cliente-editable': puedeEditarPrecio(medida), 'detalle-cliente-refri': detalle.noCuenta }"
+                    :class="{ 'detalle-cliente-editable': puedeEditarPrecio(medida), 'detalle-cliente-refri': detalle.noCuenta, 'detalle-cliente-excluido': detalle.excluido, 'detalle-cliente-con-boton': puedeExcluirVenta(detalle) }"
                     :role="puedeEditarPrecio(medida) ? 'button' : null"
                     :tabindex="puedeEditarPrecio(medida) ? 0 : null"
                     :aria-label="puedeEditarPrecio(medida) ? `Editar precio de ${detalle.cliente}` : null"
@@ -462,19 +462,35 @@
                     @keydown.enter.prevent="abrirEdicionPrecio(medida, detalle)"
                   >
                     <span class="cliente-nombre">{{ detalle.cliente }}:</span>
-                    <span class="cliente-kilos">{{ formatearNumero(detalle.totalEmbarcado) }}kg</span>
+                    <span class="cliente-kilos">
+                      {{ formatearNumero(detalle.totalEmbarcado) }}kg
+                      <small v-if="detalle.nombrePdf" class="cliente-medida-pdf" title="Nombre de la medida en la nota de cliente (PDF)">{{ detalle.nombrePdf }}</small>
+                    </span>
                     <span class="cliente-precio">{{ detalle.precioVenta ? '$' + formatearPrecioVenta(detalle.precioVenta) : '—' }}</span>
-                    <span v-if="detalle.noCuenta" class="cliente-ganancia cliente-no-cuenta" title="Se refrigeró, no se vendió: no cuenta en la ganancia del día">no cuenta</span>
+                    <span v-if="detalle.excluido" class="cliente-ganancia cliente-no-cuenta" title="Marcado para no tomarlo en cuenta en la ganancia del día">excluido</span>
+                    <span v-else-if="detalle.noCuenta" class="cliente-ganancia cliente-no-cuenta" title="Se refrigeró, no se vendió: no cuenta en la ganancia del día">no cuenta</span>
                     <span v-else class="cliente-ganancia" :class="{
                       'ganancia-positiva': detalle.gananciaTotal > 0,
                       'ganancia-negativa': detalle.gananciaTotal < 0
                     }">
                       ${{ formatearPrecio(detalle.gananciaTotal) }}
                     </span>
-                    <span v-if="detalle.noCuenta" class="fuente-precio" title="Refri: se refrigeró, no se vendió">🧊</span>
+                    <span v-if="detalle.excluido" class="fuente-precio" title="Excluido a mano de la ganancia">🚫</span>
+                    <span v-else-if="detalle.noCuenta" class="fuente-precio" title="Refri: se refrigeró, no se vendió">🧊</span>
                     <span v-else class="fuente-precio" :title="describirOrigenPrecio(detalle)">
                       {{ iconoOrigenPrecio(detalle.origen) }}
                     </span>
+                    <button
+                      v-if="puedeExcluirVenta(detalle)"
+                      type="button"
+                      class="btn-excluir-venta"
+                      :class="{ 'btn-excluir-venta-activo': detalle.excluido }"
+                      :title="detalle.excluido ? 'Volver a tomarlo en cuenta' : 'No tomarlo en cuenta en la ganancia'"
+                      :aria-label="(detalle.excluido ? 'Volver a tomar en cuenta a ' : 'No tomar en cuenta a ') + detalle.cliente"
+                      :aria-pressed="detalle.excluido ? 'true' : 'false'"
+                      @click.stop="alternarExclusionVenta(detalle)"
+                      @keydown.enter.stop
+                    >{{ detalle.excluido ? '↩' : '🚫' }}</button>
                   </div>
                   <div
                     v-if="gananciasCalculadas[medida].detallesPorCliente.length > 1"
@@ -2409,7 +2425,7 @@ export default {
         'kilosCrudos', 'rendimientoManual', 'costosPorMedida', 'precioMaquila',
         'analizarGanancia', 'analizarGananciaCrudos', 'analizarMaquilaGanancia',
         'medidaOculta', 'nombresMedidasPersonalizados', 'costosCrudoBarco',
-        'kilosDespicadosMacuil', 'medidaPrecioAsignada',
+        'kilosDespicadosMacuil', 'medidaPrecioAsignada', 'ventasExcluidasGanancia',
       ]);
       CAMPOS_RENDIMIENTOS.forEach(clave => {
         if (!pendientes.has(clave)) return;
@@ -3062,6 +3078,34 @@ export default {
       this.$set(this.costosCalculados, medida, resultado);
       
       return resultado;
+    },
+
+    // Ventas marcadas "no tomar en cuenta" en la ganancia: mapa { [id del producto]: true }.
+    ventaExcluida(producto) {
+      const mapa = (this.embarqueData && this.embarqueData.ventasExcluidasGanancia) || {};
+      return Boolean(producto && producto.id && mapa[producto.id]);
+    },
+
+    // El refri ya no cuenta solo; los renglones sin id de producto no se pueden marcar.
+    puedeExcluirVenta(detalle) {
+      return Boolean(detalle && (detalle.excluido || !detalle.noCuenta) &&
+        Array.isArray(detalle.productoIds) && detalle.productoIds.length);
+    },
+
+    async alternarExclusionVenta(detalle) {
+      if (!this.puedeExcluirVenta(detalle)) return;
+      const mapa = { ...((this.embarqueData && this.embarqueData.ventasExcluidasGanancia) || {}) };
+      detalle.productoIds.forEach(id => {
+        if (detalle.excluido) delete mapa[id];
+        else mapa[id] = true;
+      });
+      this.$set(this.embarqueData, 'ventasExcluidasGanancia', mapa);
+      try {
+        await this.persistirCamposRendimientos({ ventasExcluidasGanancia: this.deepClone(mapa) });
+      } catch (error) {
+        console.error('[Rendimientos] No se pudo guardar la exclusión de la venta:', error);
+      }
+      await this.calcularGanancias();
     },
 
     // Medida del catálogo de precios elegida a mano para esta medida del embarque.
@@ -4159,6 +4203,10 @@ export default {
         const enBolsas = producto.tipo === 'c/h20';
         return {
           cliente: cliente.nombre,
+          // Nombre como sale en la nota de cliente (PDF) y exclusión manual
+          nombrePdf: producto.nombreAlternativoPDF || producto.medida || '',
+          productoId: producto.id || null,
+          excluida: this.ventaExcluida(producto),
           kilos,
           precio: precio ? precio.precio : null,
           origen: precio ? precio.origen : null,
@@ -7647,6 +7695,41 @@ input {
   background: #eef3f8;
   font-weight: 700;
 }
+/* Renglón con botón de excluir: una columna más */
+.detalles-clientes-limpio .detalle-cliente.detalle-cliente-con-boton {
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
+}
+.detalles-clientes-limpio .cliente-kilos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+.cliente-medida-pdf {
+  max-width: 110px;
+  font-size: .68rem;
+  font-weight: 600;
+  color: #8a94a3;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.btn-excluir-venta {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #dee2e6;
+  border-radius: 6px;
+  background: #fff;
+  font-size: .85rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.btn-excluir-venta:hover,
+.btn-excluir-venta:focus-visible { border-color: #e53e3e; background: #fff5f5; outline: none; }
+.btn-excluir-venta-activo { border-color: #38a169; color: #2f855a; font-weight: 700; }
+.btn-excluir-venta-activo:hover,
+.btn-excluir-venta-activo:focus-visible { border-color: #38a169; background: #f0fff4; }
+.detalles-clientes-limpio .detalle-cliente-excluido { border-style: dashed; }
 .detalles-clientes-limpio .detalle-cliente-refri { background: #f3f5f8; color: #7b8794; }
 .detalles-clientes-limpio .detalle-cliente-refri .cliente-nombre,
 .detalles-clientes-limpio .detalle-cliente-refri .cliente-precio { color: #7b8794; }
