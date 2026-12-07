@@ -251,7 +251,8 @@ export function esClienteRefri(nombre) {
  * @param {number} costoFinal costo por kg ya con rendimiento y costo extra
  * @returns resumen o null si ninguna línea tiene precio
  *   Las líneas del cliente "refri" salen en detallesPorCliente con
- *   noCuenta: true y no suman kilos, ventas ni ganancia.
+ *   noCuenta: true y no suman kilos, ventas ni ganancia. Las líneas con
+ *   excluida: true (marcadas a mano) igual, y además excluido: true.
  */
 export function calcularGananciaLimpio(lineas, costoFinal) {
   const costo = numero(costoFinal);
@@ -264,7 +265,10 @@ export function calcularGananciaLimpio(lineas, costoFinal) {
 
   (lineas || []).forEach(linea => {
     const kilos = Math.max(0, numero(linea.kilos));
-    const noCuenta = esClienteRefri(linea.cliente);
+    // Excluida a mano ("no tomar en cuenta"): igual que el refri no suma
+    // kilos, ventas ni ganancia, pero se distingue para poder volver a incluirla.
+    const excluido = !esClienteRefri(linea.cliente) && Boolean(linea.excluida);
+    const noCuenta = esClienteRefri(linea.cliente) || excluido;
     const precio = Number(linea.precio);
     const tienePrecio = precio > 0;
     // Línea aún sin pesar (esqueleto del embarque): se muestra con 0 kg para
@@ -274,7 +278,7 @@ export function calcularGananciaLimpio(lineas, costoFinal) {
       clientesSinPrecio.add(linea.cliente);
       return;
     }
-    const clave = `${linea.cliente}__${tienePrecio ? precio : 0}__${linea.origen || ''}`;
+    const clave = `${linea.cliente}__${tienePrecio ? precio : 0}__${linea.origen || ''}__${excluido ? 'excluido' : ''}`;
     if (!grupos.has(clave)) {
       grupos.set(clave, {
         cliente: linea.cliente,
@@ -283,14 +287,21 @@ export function calcularGananciaLimpio(lineas, costoFinal) {
         fechaPrecio: linea.fecha || '',
         desdeEmbarque: Boolean(linea.desdeEmbarque),
         noCuenta,
+        excluido,
         totalEmbarcado: 0,
         bolsas: 0,
         factoresBolsa: new Set(),
-        lineasSinBolsa: 0
+        lineasSinBolsa: 0,
+        nombresPdf: new Set(),
+        productoIds: []
       });
     }
     const grupo = grupos.get(clave);
     grupo.totalEmbarcado += kilos;
+    // Nombre de la medida como sale en la nota de cliente (PDF) e id del
+    // producto, para poder excluir el renglón.
+    if (linea.nombrePdf) grupo.nombresPdf.add(String(linea.nombrePdf).trim());
+    if (linea.productoId) grupo.productoIds.push(linea.productoId);
     // Producto en bolsas (c/h2o): se guarda la cuenta "bolsas × neto" para
     // mostrarla como en papel ("150 × .65 = 97").
     if (numero(linea.bolsas) > 0 && numero(linea.factorBolsa) > 0) {
@@ -299,7 +310,7 @@ export function calcularGananciaLimpio(lineas, costoFinal) {
     } else {
       grupo.lineasSinBolsa += 1;
     }
-    if (noCuenta) kilosRefri += kilos;
+    if (noCuenta && !excluido) kilosRefri += kilos;
   });
 
   if (grupos.size === 0) return null;
@@ -307,12 +318,14 @@ export function calcularGananciaLimpio(lineas, costoFinal) {
   // Kilos enteros por cliente (sin decimales, como se muestran): la ganancia
   // de cada renglón y el total son exactamente los que se ven en pantalla.
   // Ej.: 97.6 kg + 253.8 kg cuentan como 97 + 253 = 350 kg.
-  const detallesPorCliente = Array.from(grupos.values()).map(({ factoresBolsa, lineasSinBolsa, bolsas, ...g }) => {
+  const detallesPorCliente = Array.from(grupos.values()).map(({ factoresBolsa, lineasSinBolsa, bolsas, nombresPdf, productoIds, ...g }) => {
     const kilosEnteros = Math.floor(g.totalEmbarcado + 1e-9);
     const gananciaUnitaria = g.noCuenta ? 0 : g.precioVenta - costo;
     const soloBolsas = lineasSinBolsa === 0 && factoresBolsa.size === 1 && bolsas > 0;
     return {
       ...g,
+      nombrePdf: [...nombresPdf].join(' / '),
+      productoIds,
       bolsas: soloBolsas ? Math.round(bolsas * 100) / 100 : null,
       factorBolsa: soloBolsas ? [...factoresBolsa][0] : null,
       clienteId: null,

@@ -93,7 +93,8 @@ export function filasLimpio(ganancia) {
     bolsas: num(d.bolsas) > 0 ? num(d.bolsas) : null,
     factorBolsa: num(d.factorBolsa) > 0 ? num(d.factorBolsa) : null
   }));
-  const refri = detalles.filter(d => d.noCuenta).map(d => ({
+  // Las excluidas a mano no son refri: no se listan en ninguna parte.
+  const refri = detalles.filter(d => d.noCuenta && !d.excluido).map(d => ({
     cliente: d.cliente,
     kilos: Math.floor(num(d.totalEmbarcado) + 1e-9)
   }));

@@ -46,6 +46,8 @@ export const CAMPOS_RENDIMIENTOS = [
   'kilosDespicadosMacuil',
   // Medida del catálogo de precios elegida para una medida sin precio propio.
   'medidaPrecioAsignada',
+  // Ventas marcadas "no tomar en cuenta" en la ganancia: { [id de producto]: true }.
+  'ventasExcluidasGanancia',
   'nombresMedidasPersonalizados',
   'notaRendimientos',
   'totalGanancias',
