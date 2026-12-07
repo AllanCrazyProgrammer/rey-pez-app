@@ -1,6 +1,6 @@
 import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';
-import { generarResumenLimpios } from '../resumenLimpios';
+import { generarResumenLimpios, calcularTotalTarasLimpios } from '../resumenLimpios';
 
 // Verificar y asignar vfs de manera segura
 if (typeof pdfFonts === 'object' && pdfFonts.hasOwnProperty('default')) {
@@ -311,6 +311,39 @@ export const generarResumenEmbarquePDF = (embarque, productosPorCliente, obtener
   // Agregar la fila de totales
   tableData.push(totalesRow);
 
+  // Fila de kilos reales por medida: cada tara "N-K" son N taras de K kg
+  // (incluye sobrantes; se usa el peso real anotado, sin redondear 19 a 20)
+  const kilosRow = [{
+    text: 'KG',
+    style: 'total',
+    fillColor: '#95a5a6',
+    alignment: 'center'
+  }];
+
+  medidasCrudos.forEach(medida => {
+    let kilos = 0;
+    embarque.crudos.forEach(crudo => {
+      if (crudo.medida.replace('c/c', '').trim() !== medida || !Array.isArray(crudo.taras)) return;
+      crudo.taras.forEach(tara => {
+        const partes = String(tara || '').split('-');
+        if (partes.length < 2) return;
+        const cantidad = parseFloat(partes[0]);
+        const peso = parseFloat(partes[1]);
+        if (!isNaN(cantidad) && !isNaN(peso)) kilos += cantidad * peso;
+      });
+    });
+
+    kilosRow.push({
+      text: kilos > 0 ? kilos.toLocaleString('en-US', { maximumFractionDigits: 1 }) : '',
+      style: 'total',
+      fontSize: 15 * scaleFactor,
+      fillColor: '#95a5a6',
+      alignment: 'center'
+    });
+  });
+
+  tableData.push(kilosRow);
+
   // Agregar la tabla al documento
   docDefinition.content.push({
     table: {
@@ -341,7 +374,30 @@ export const generarResumenEmbarquePDF = (embarque, productosPorCliente, obtener
     }
   });
 
-  // Agregar el gran total debajo de la tabla
+  // Totales debajo de la tabla: crudos, limpios y gran total
+  const totalCrudos = totalGeneral;
+  const totalLimpios = calcularTotalTarasLimpios(productosPorCliente);
+  const granTotal = totalCrudos + totalLimpios;
+
+  const filaTotal = (etiqueta, valor, fontSize, conLinea = false) => [
+    {
+      text: etiqueta,
+      bold: true,
+      fontSize: fontSize * scaleFactor,
+      alignment: 'right',
+      margin: [0, conLinea ? 4 : 0, 10, 0],
+      border: [false, conLinea, false, false]
+    },
+    {
+      text: valor.toString(),
+      bold: true,
+      fontSize: fontSize * scaleFactor,
+      alignment: 'right',
+      margin: [0, conLinea ? 4 : 0, 0, 0],
+      border: [false, conLinea, false, false]
+    }
+  ];
+
   docDefinition.content.push({
     columns: [
       {
@@ -352,24 +408,20 @@ export const generarResumenEmbarquePDF = (embarque, productosPorCliente, obtener
         width: 'auto',
         table: {
           body: [
-            [
-              {
-                text: 'GRAN TOTAL:',
-                bold: true,
-                fontSize: 22 * scaleFactor,
-                alignment: 'right',
-                margin: [0, 0, 10, 0]
-              },
-              {
-                text: totalGeneral.toString(),
-                bold: true,
-                fontSize: 22 * scaleFactor,
-                alignment: 'center'
-              }
-            ]
+            filaTotal('TOTAL CRUDOS:', totalCrudos, 18),
+            filaTotal('TOTAL LIMPIOS:', totalLimpios, 18),
+            filaTotal('GRAN TOTAL:', granTotal, 22, true)
           ]
         },
-        layout: 'noBorders'
+        layout: {
+          hLineWidth: () => 1.5,
+          vLineWidth: () => 0,
+          hLineColor: () => '#000000',
+          paddingLeft: () => 4,
+          paddingRight: () => 4,
+          paddingTop: () => 2,
+          paddingBottom: () => 2
+        }
       },
       {
         width: '*',
