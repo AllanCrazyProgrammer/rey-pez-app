@@ -48,6 +48,18 @@
       </span>
       <span class="ganancia-total-sticky-detalle">{{ resumenAnalisisGanancia }}</span>
       <button
+        type="button"
+        class="ganancia-toggle-general"
+        :class="{ activo: todoAnalizarGananciaActivo }"
+        role="switch"
+        :aria-checked="todoAnalizarGananciaActivo ? 'true' : 'false'"
+        :title="todoAnalizarGananciaActivo ? 'Apagar el análisis de ganancia en todas las medidas' : 'Prender el análisis de ganancia en todas las medidas'"
+        @click="toggleAnalizarGananciaGeneral"
+      >
+        <span class="ganancia-toggle-pista"><span class="ganancia-toggle-perilla"></span></span>
+        Analizar ganancia
+      </button>
+      <button
         v-if="costosFaltantesPendientes > 0"
         type="button"
         class="ganancia-total-sticky-costos"
@@ -1497,6 +1509,18 @@ export default {
     costosFaltantesPendientes() {
       if (!this.embarqueData) return 0;
       return this.medidasSinCostoConKilos().length;
+    },
+    // Medidas visibles (no ocultas en PDF) y tallas de crudo que se pueden analizar
+    medidasAnalizables() {
+      return (this.medidasUnicas || []).filter(medida => !this.medidaOculta[medida]);
+    },
+    // El toggle general está prendido cuando TODO lo analizable está prendido
+    todoAnalizarGananciaActivo() {
+      const medidas = this.medidasAnalizables;
+      const tallas = this.embarqueData ? this.obtenerTallasCrudosUnicas() : [];
+      if (medidas.length + tallas.length === 0) return false;
+      return medidas.every(m => this.analizarGanancia[m]) &&
+        tallas.every(t => this.analizarGananciaCrudos[t]);
     },
     resumenAnalisisGanancia() {
       const limpios = (this.medidasUnicas || [])
@@ -5131,6 +5155,18 @@ export default {
       console.log('Estado de ocultación guardado correctamente');
     },
 
+    // Prende o apaga "Analizar ganancia" en todas las medidas visibles y tallas de crudo
+    async toggleAnalizarGananciaGeneral() {
+      const activar = !this.todoAnalizarGananciaActivo;
+      const limpios = { ...this.analizarGanancia };
+      this.medidasAnalizables.forEach(medida => { limpios[medida] = activar; });
+      const crudos = { ...this.analizarGananciaCrudos };
+      this.obtenerTallasCrudosUnicas().forEach(talla => { crudos[talla] = activar; });
+      this.analizarGanancia = limpios;
+      this.analizarGananciaCrudos = crudos;
+      await this.guardarEstadoAnalisis();
+    },
+
     async guardarEstadoAnalisis() {
       await this.persistirCamposRendimientos({
         analizarGanancia: { ...this.analizarGanancia },
@@ -6245,6 +6281,54 @@ input {
 
 .btn-chico {
   padding: 8px 10px;
+}
+
+.ganancia-toggle-general {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  color: #cbd5e0;
+  border: 1px solid #4a5568;
+  padding: 5px 12px 5px 8px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ganancia-toggle-general.activo {
+  color: #fff;
+  border-color: #38a169;
+}
+
+.ganancia-toggle-pista {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: #4a5568;
+  transition: background 0.15s;
+}
+
+.ganancia-toggle-general.activo .ganancia-toggle-pista {
+  background: #38a169;
+}
+
+.ganancia-toggle-perilla {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.ganancia-toggle-general.activo .ganancia-toggle-perilla {
+  transform: translateX(14px);
 }
 
 .ganancia-total-sticky-costos {
