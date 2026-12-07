@@ -37,7 +37,7 @@ export function campoVisible(campo, ventana) {
 }
 
 // Campos de kilos de las medidas del embarque que aceptan el peso de la báscula.
-export const SELECTOR_KILOS = '.producto .kilo-input[data-pesada]';
+export const SELECTOR_KILOS = '.producto .kilo-input[data-pesada], input[data-bascula-kilos]';
 
 export function esCampoKilos(elemento) {
   return Boolean(
@@ -78,12 +78,15 @@ export function decimalesPorCliente(nombreCliente) {
 
 // Lo que dice el campo (data-bascula-decimales); si no dice nada, dos decimales.
 export function decimalesDeCampo(campo) {
-  const valor = campo && campo.getAttribute && Number(campo.getAttribute('data-bascula-decimales'));
-  return valor === 1 || valor === 2 ? valor : 2;
+  const crudo = campo && campo.getAttribute ? campo.getAttribute('data-bascula-decimales') : null;
+  const valor = crudo === null || crudo === '' ? NaN : Number(crudo);
+  return valor === 0 || valor === 1 || valor === 2 ? valor : 2;
 }
 
 // Redondea al decimal que toca (1.95 -> 2.0 con un decimal, sin el error de toFixed con flotantes).
 export function redondearKilos(kilos, decimales) {
+  // Sin decimales (entrada de barcos): hasta .6 se queda, arriba de .6 brinca al siguiente.
+  if (decimales === 0) return redondearEnteroBascula(kilos);
   const factor = 10 ** decimales;
   return Math.round((kilos + Math.sign(kilos) * Number.EPSILON) * factor) / factor;
 }
@@ -93,4 +96,12 @@ export function redondearKilos(kilos, decimales) {
 // campo desde que se seleccionó (si se tecleó un número, Enter hace lo de siempre).
 export function enterRegistraBascula({ tecla, componiendo = false, nativo = false, puedeRegistrar = false, escritoAMano = false }) {
   return tecla === 'Enter' && !componiendo && !nativo && puedeRegistrar && !escritoAMano;
+}
+
+// Kilos enteros: 10.6 -> 10, 10.61 -> 11. Se redondea a centésimas antes para evitar errores de flotantes.
+export function redondearEnteroBascula(kilos) {
+  const centesimas = Math.round(kilos * 100);
+  const entero = Math.trunc(centesimas / 100);
+  const resto = Math.abs(centesimas - entero * 100);
+  return resto > 60 ? entero + Math.sign(kilos || 1) : entero;
 }

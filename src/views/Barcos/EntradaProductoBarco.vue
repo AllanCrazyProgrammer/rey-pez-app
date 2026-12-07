@@ -16,6 +16,8 @@
       </div>
     </div>
 
+    <BasculaPesoFlotante />
+
     <!-- ============ VISTA LISTA (por descarga) ============ -->
     <template v-if="currentView === 'lista'">
       <!-- Otros: proveedor -->
@@ -244,6 +246,10 @@
           v-model="medidaActiva.coloresHilo"
         />
 
+        <div class="bascula-barco-fila">
+          <BotonBascula />
+        </div>
+
         <div ref="tablaWrapper" class="tabla-wrapper" :class="{ 'tabla-scrollable': medidaActiva.filas.length > 9 }">
           <table class="tabla-medida">
             <thead>
@@ -274,6 +280,8 @@
                     step="any"
                     min="0"
                     placeholder="0.00"
+                    data-bascula-kilos
+                    data-bascula-decimales="0"
                     class="celda-input"
                   >
                 </td>
@@ -392,6 +400,8 @@ import {
 } from 'firebase/firestore';
 import BackButton from '@/components/layout/BackButton.vue';
 import SelectorColoresHilo from '@/components/Barcos/SelectorColoresHilo.vue';
+import BotonBascula from '@/components/Bascula/BotonBascula.vue';
+import BasculaPesoFlotante from '@/views/Embarques/components/BasculaPesoFlotante.vue';
 import { normalizarColoresHilo, estiloColoresHilo, descripcionColoresHilo } from '@/utils/coloresHilo';
 import { formatNumber } from '@/utils/formatters';
 import {
@@ -412,7 +422,9 @@ export default {
   name: 'EntradaProductoBarco',
   components: {
     BackButton,
-    SelectorColoresHilo
+    SelectorColoresHilo,
+    BotonBascula,
+    BasculaPesoFlotante
   },
   data() {
     return {
@@ -2001,4 +2013,6 @@ export default {
     font-size: 0.7em;
   }
 }
+
+.bascula-barco-fila { display: flex; justify-content: flex-end; margin: 8px 0; }
 </style>
