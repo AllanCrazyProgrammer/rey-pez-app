@@ -235,3 +235,37 @@ test('macuil: cuenta de crudo + gastos + taras ÷ kilos vendidos', () => {
   // La ganancia es la venta menos el costo total: 63 × 125 - 6,531.6
   assert.equal(ganancia.gananciaTotal, Math.round(63 * 125 - costo.total))
 })
+
+test('hoja: se omiten los recuadros en cero (maquila sin kilos o sin precio, medidas vacías)', () => {
+  const datos = {
+    gananciasLimpios: {
+      '51/60': limpio([{ cliente: 'Catarro', kilos: 350, precio: 165 }]),
+      '61/70': { gananciaTotal: 0, totalEmbarcado: 0, costoBase: 0, detallesPorCliente: [] }
+    },
+    gananciasMaquila: {
+      '71/90 Maquila Ozuna': { totalEmbarcado: 125, precioMaquila: 23, gananciaTotal: 2875 },
+      '36/40 Maquila Ozuna': { totalEmbarcado: 0, precioMaquila: 0, gananciaTotal: 0 },
+      '41/50 Maquila Ozuna': { totalEmbarcado: 80, precioMaquila: 0, gananciaTotal: 0 }
+    },
+    gananciasCrudos: { 'Gde c/c': { totalKilos: 0, gananciaTotal: 0, detallesPorCliente: [] } },
+    embarqueData: { fecha: '2026-11-26' }
+  }
+  const hoja = h.generarHojaGanancias(datos)
+  const celdas = hoja.stack.find(n => n.table).table.body.flat().filter(c => c.text !== '')
+  // 51/60 + maquila 71/90 + resumen
+  assert.equal(celdas.length, 3)
+  const texto = JSON.stringify(hoja)
+  assert.doesNotMatch(texto, /36\/40 Maquila/)
+  assert.doesNotMatch(texto, /41\/50 Maquila/)
+  assert.doesNotMatch(texto, /61\/70/)
+  assert.doesNotMatch(texto, /Gde c\/c/)
+  assert.match(texto, /71\/90 Maquila Ozuna/)
+  // El total no cambia: lo omitido valía 0
+  assert.equal(h.totalesHojaGanancias(datos).maquila, 2875)
+  // Un limpio con kilos pero ganancia 0 (punto de equilibrio) sí se muestra
+  const equilibrio = h.generarHojaGanancias({ gananciasLimpios: { '91/110': { gananciaTotal: 0, totalEmbarcado: 40, costoBase: 100, detallesPorCliente: [] } }, embarqueData: {} })
+  assert.match(JSON.stringify(equilibrio), /91\/110/)
+  // Todo en cero: el aviso, no una tabla vacía
+  const vacia = h.generarHojaGanancias({ gananciasMaquila: { 'x Maquila Ozuna': { totalEmbarcado: 0, precioMaquila: 0, gananciaTotal: 0 } } })
+  assert.match(vacia.text, /No hay medidas/)
+})

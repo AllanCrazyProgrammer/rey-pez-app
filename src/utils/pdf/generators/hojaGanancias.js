@@ -522,6 +522,16 @@ function encabezadoHoja(embarqueData) {
   };
 }
 
+/** Ganancia total en cero (redondeada al peso). */
+export function esGananciaCero(g) {
+  return Math.round(num(g?.gananciaTotal)) === 0;
+}
+
+/** Recuadro de limpio/crudo sin kilos y sin ganancia: no aporta nada a la hoja. */
+export function esRecuadroVacio(g, kilos) {
+  return esGananciaCero(g) && Math.floor(num(kilos) + 1e-9) === 0;
+}
+
 /**
  * Hoja de análisis de ganancia (reemplaza las tablas de resumen de limpios y
  * crudos y el total general).
@@ -534,9 +544,12 @@ function encabezadoHoja(embarqueData) {
  */
 export function generarHojaGanancias({ gananciasLimpios = {}, gananciasMaquila = {}, gananciasCrudos = {}, nombresMedidas = {}, embarqueData = {} } = {}) {
   const ocultas = embarqueData?.medidaOculta || {};
-  const limpios = Object.entries(gananciasLimpios || {}).filter(([medida]) => !ocultas[medida]);
-  const maquila = Object.entries(gananciasMaquila || {});
-  const crudos = Object.entries(gananciasCrudos || {});
+  // Se omiten los recuadros que saldrían en cero (nada que mostrar ni sumar):
+  // maquila sin kilos o sin precio, y medidas sin kilos ni ganancia.
+  const limpios = Object.entries(gananciasLimpios || {})
+    .filter(([medida, g]) => !ocultas[medida] && !esRecuadroVacio(g, g?.totalEmbarcado));
+  const maquila = Object.entries(gananciasMaquila || {}).filter(([, g]) => !esGananciaCero(g));
+  const crudos = Object.entries(gananciasCrudos || {}).filter(([, g]) => !esRecuadroVacio(g, g?.totalKilos));
 
   if (!limpios.length && !maquila.length && !crudos.length) {
     return { text: 'No hay medidas con análisis de ganancia', fontSize: 14, color: GRIS, alignment: 'center', margin: [0, 20, 0, 0] };
