@@ -444,7 +444,7 @@
         <div class="crudos-ganancias-grid">
           <div v-for="talla in obtenerTallasCrudosUnicas()" :key="'crudo-' + talla" class="crudo-ganancia-card">
             <div class="crudo-ganancia-header">
-              <h4>{{ talla }}</h4>
+              <h4>{{ talla }}<span v-if="precioCatalogoCrudo(talla)" class="crudo-precio-chip" title="Precio de venta del catálogo a la fecha del embarque">Venta ${{ formatearPrecioVenta(precioCatalogoCrudo(talla)) }}</span></h4>
               <div class="crudo-ganancia-controls">
                 <label class="checkbox-container">
                   <input 
@@ -5744,6 +5744,12 @@ export default {
       return '';
     },
 
+    // Precio de venta general del catálogo para la talla (a la fecha del embarque); 0 si no hay.
+    precioCatalogoCrudo(talla) {
+      const r = this.obtenerPrecioVentaParaFecha(talla, this.embarqueData && this.embarqueData.fecha);
+      return r ? Number(r.precio) || 0 : 0;
+    },
+
     // Renglones de venta de una talla de crudo: por cliente y precio.
     filasVentaCrudo(talla) {
       const grupos = new Map();
@@ -7098,6 +7104,16 @@ input {
   margin-bottom: 15px;
   padding-bottom: 10px;
   border-bottom: 1px solid #e9ecef;
+}
+
+.crudo-precio-chip {
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: .8em;
+  font-weight: 800;
 }
 
 .crudo-ganancia-header h4 {

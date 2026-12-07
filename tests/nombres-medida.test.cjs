@@ -11,10 +11,13 @@ function cargarModulo (file) {
     configFile: false, babelrc: false, plugins: ['@babel/plugin-transform-modules-commonjs']
   }).code
   const module = { exports: {} }
-  new Function('require', 'module', 'exports', code)(() => ({}), module, module.exports)
+  new Function('require', 'module', 'exports', code)(
+    (id) => (id.startsWith('./') ? cargarModulo('src/utils/' + id.slice(2) + '.js') : require(id)),
+    module, module.exports)
   return module.exports
 }
-const { claveTolerante, obtenerGrupoPreciosTolerante } = cargarModulo('src/utils/preciosAliasCatalogo.js')
+const { obtenerGrupoPreciosTolerante } = cargarModulo('src/utils/preciosAliasCatalogo.js')
+const { claveTolerante } = cargarModulo('src/utils/preciosHistoricos.js')
 
 test('claveTolerante: mismo nombre con otra escritura da la misma clave', () => {
   const medch = claveTolerante('med ch')
@@ -58,4 +61,15 @@ test('precios: si varios productos coinciden se juntan, el más reciente primero
   }
   const r = obtenerGrupoPreciosTolerante(catalogo, 'MED-CH')
   assert.deepEqual(r.precios.map(p => p.precio), [90, 80])
+})
+
+test('tarjeta del embarque: "med ch" toma el precio de "Med Ch c/c"', () => {
+  const { obtenerDetallePrecioParaMedida } = cargarModulo('src/utils/preciosHistoricos.js')
+  const precios = [
+    { producto: 'Med Ch c/c', precio: 90, fecha: '2026-11-11' },
+    { producto: 'Med c/c', precio: 110, fecha: '2026-11-11' }
+  ]
+  assert.equal(obtenerDetallePrecioParaMedida(precios, 'med ch', '2026-12-01').precio, 90)
+  assert.equal(obtenerDetallePrecioParaMedida(precios, 'med', '2026-12-01').precio, 110)
+  assert.equal(obtenerDetallePrecioParaMedida(precios, 'jumbo', '2026-12-01'), null)
 })
