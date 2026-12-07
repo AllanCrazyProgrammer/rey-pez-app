@@ -50,6 +50,15 @@ function getClienteColor(clienteId, clientesPersonalizados = []) {
   return colores[clienteId] || '#95a5a6'; // Color gris por defecto
 }
 
+// Total de taras de limpios del embarque (mismo criterio que el resumen:
+// se omiten los clientes con 0 kilos)
+export function calcularTotalTarasLimpios(productosPorCliente) {
+  return Object.values(productosPorCliente || {}).reduce((total, productos) => {
+    if (!Array.isArray(productos) || calcularTotalKilos(productos) <= 0) return total;
+    return total + calcularTotalTaras(productos);
+  }, 0);
+}
+
 export function generarResumenLimpios(productosPorCliente, clienteColors, escala = 100, clientesPersonalizados = []) {
   const factorEscala = escala / 100;
   const contenido = [
