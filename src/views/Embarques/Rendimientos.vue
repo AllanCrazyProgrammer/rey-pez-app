@@ -935,6 +935,9 @@
     <div v-if="edicionPrecio" class="modal-overlay" @click.self="cerrarEdicionPrecio">
       <div class="modal-content modal-editar-precio" role="dialog" aria-modal="true" aria-labelledby="titulo-editar-precio">
         <h3 id="titulo-editar-precio">Precio de {{ edicionPrecio.cliente }} · {{ edicionPrecio.medida }}</h3>
+        <p v-if="edicionPrecio.nombrePdf" class="editar-precio-medida-pdf">
+          En la nota (PDF): <strong>{{ edicionPrecio.nombrePdf }}</strong>
+        </p>
         <p class="editar-precio-actual">
           <template v-if="edicionPrecio.precioActual">
             Actual: <strong>${{ formatearPrecioVenta(edicionPrecio.precioActual) }}</strong>
@@ -5490,6 +5493,18 @@ export default {
       return !/maquila\s+ozuna/i.test(medida || '');
     },
 
+    // Nombre(s) de la medida en la nota de cliente (PDF) para las líneas de un
+    // cliente en esta medida (cuando el renglón no lo trae, p. ej. "sin precio").
+    nombrePdfDeCliente(medida, clienteNombre) {
+      const nombres = new Set();
+      this.obtenerLineasVentaMedida(medida).forEach(({ cliente, producto }) => {
+        if (cliente.nombre !== clienteNombre) return;
+        const nombre = String(producto.nombreAlternativoPDF || producto.medida || '').trim();
+        if (nombre) nombres.add(nombre);
+      });
+      return [...nombres].join(' / ');
+    },
+
     abrirEdicionPrecio(medida, detalle) {
       if (!this.puedeEditarPrecio(medida) || !detalle) return;
       const medidaPrecio = this.medidaParaPrecio(medida);
@@ -5499,6 +5514,8 @@ export default {
         medidaPrecio,
         cliente: detalle.cliente,
         clienteId,
+        // Nombre de la medida como sale en la nota de cliente (PDF)
+        nombrePdf: detalle.nombrePdf || this.nombrePdfDeCliente(medida, detalle.cliente),
         precioActual: detalle.precioVenta || null,
         origen: detalle.origen || null,
         nuevoPrecio: detalle.precioVenta ? String(detalle.precioVenta) : '',
@@ -7788,6 +7805,14 @@ input {
 .modal-editar-precio .inventario-crudo-motivo,
 .modal-editar-precio .editar-precio-nota { overflow-wrap: anywhere; }
 .modal-content.modal-editar-precio h3 { margin: 0 0 4px; }
+.modal-editar-precio .editar-precio-medida-pdf { margin: -4px 0 8px; color: #9fb3cc; font-size: .95rem; }
+.modal-editar-precio .editar-precio-medida-pdf strong {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, .16);
+  color: #7dd3fc;
+}
 .modal-editar-precio .editar-precio-actual { margin: 0 0 12px; color: #9fb3cc; }
 .modal-editar-precio .editar-precio-actual strong { color: #fff; }
 .modal-editar-precio .editar-precio-label { display: block; margin: 12px 0 6px; font-weight: 700; color: #c8d8eb; }
