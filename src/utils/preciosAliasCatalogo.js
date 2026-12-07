@@ -1,4 +1,4 @@
-import { normalizarNombreProductoPrecio } from './preciosHistoricos';
+import { normalizarNombreProductoPrecio, claveTolerante } from './preciosHistoricos';
 
 /**
  * Compara el nombre completo sin distinguir mayúsculas y conserva los alias
@@ -31,20 +31,6 @@ export const obtenerGrupoPreciosPorAlias = (catalogo, medida) => {
 };
 
 /**
- * Clave para comparar nombres de medida escritos un poco distinto: sin
- * acentos, sin mayúsculas, sin el "c/c" (con cabeza) y sin espacios, guiones,
- * diagonales ni puntos. "med ch", "Med Ch c/c" y "MED-CH" dan "medch"; "51/60"
- * y "51 - 60" dan "5160". Medidas que difieren en palabras ("Med" y "Med-Esp",
- * "71/90" y "71/90 61 selecta") siguen siendo distintas.
- */
-export const claveTolerante = (nombre) => String(nombre || '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .replace(/\bc\s*[/.]\s*c\b/g, ' ')
-  .replace(/[^a-z0-9]+/g, '');
-
-/**
  * Último recurso para encontrar el catálogo de precios de una medida cuando el
  * nombre no coincide exacto: compara con `claveTolerante`. Si varios productos
  * coinciden, junta sus precios (el más reciente primero).
@@ -62,3 +48,5 @@ export const obtenerGrupoPreciosTolerante = (catalogo, medida) => {
       .sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
   return { medidaEncontrada: grupos[0][0], precios };
 };
+
+export { claveTolerante };

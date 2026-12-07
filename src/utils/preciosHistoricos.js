@@ -67,6 +67,20 @@ export const obtenerClavesBusquedaMedida = (medida) => {
     : [claveExacta];
 };
 
+/**
+ * Clave para comparar nombres de medida escritos un poco distinto: sin
+ * acentos, sin mayúsculas, sin el "c/c" (con cabeza) y sin espacios, guiones,
+ * diagonales ni puntos. "med ch", "Med Ch c/c" y "MED-CH" dan "medch"; "51/60"
+ * y "51 - 60" dan "5160". Medidas que difieren en palabras ("Med" y "Med-Esp",
+ * "71/90" y "71/90 61 selecta") siguen siendo distintas.
+ */
+export const claveTolerante = (nombre) => String(nombre || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/\bc\s*[/.]\s*c\b/g, ' ')
+  .replace(/[^a-z0-9]+/g, '');
+
 const obtenerCoincidenciaDeMedida = (preciosParaFecha, medida) => {
   const claves = obtenerClavesBusquedaMedida(medida);
 
@@ -82,7 +96,20 @@ const obtenerCoincidenciaDeMedida = (preciosParaFecha, medida) => {
     }
   }
 
-  return null;
+  // Último recurso: el mismo nombre escrito un poco distinto ("med ch" = "Med Ch c/c").
+  const claveTol = claveTolerante(medida);
+  if (!claveTol) return null;
+  let mejor = null;
+  preciosParaFecha.forEach((detalle) => {
+    if (claveTolerante(detalle.producto) !== claveTol) return;
+    if (!mejor || String(detalle.fecha) >= String(mejor.fecha)) mejor = detalle;
+  });
+  return mejor ? {
+    ...mejor,
+    tipoCoincidencia: 'tolerante',
+    medidaBuscada: String(medida),
+    medidaCoincidente: mejor.producto
+  } : null;
 };
 
 const obtenerTimestampComparable = (timestamp) => {
