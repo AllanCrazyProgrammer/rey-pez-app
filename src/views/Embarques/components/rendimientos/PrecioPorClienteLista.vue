@@ -376,4 +376,35 @@ export default {
 .detalles-clientes-limpio.ppc-grande .fuente-precio { font-size: 1.5rem; }
 .detalles-clientes-limpio.ppc-grande .btn-excluir-venta { width: 38px; height: 38px; font-size: 1.1rem; }
 .detalles-clientes-limpio.ppc-grande .leyenda-origen-precio { font-size: .9rem; }
+/* Celular: dos renglones por cliente (nombre + kilos/medida arriba; precio, ganancia e iconos abajo)
+   para que los textos no se encimen. */
+@media (max-width: 640px) {
+  .detalles-clientes-limpio.ppc-grande .detalle-cliente,
+  .detalles-clientes-limpio.ppc-grande .detalle-cliente.detalle-cliente-con-boton {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    gap: 4px 12px;
+    padding: 8px 10px;
+  }
+  .detalles-clientes-limpio.ppc-grande .cliente-nombre {
+    grid-column: 1 / 3;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 1.15rem;
+  }
+  .detalles-clientes-limpio.ppc-grande .cliente-kilos {
+    grid-column: 3 / 5;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .detalles-clientes-limpio.ppc-grande .cliente-medida-pdf {
+    max-width: 120px;
+    text-align: right;
+  }
+  .detalles-clientes-limpio.ppc-grande .cliente-precio { font-size: 1.2rem; }
+  .detalles-clientes-limpio.ppc-grande .cliente-ganancia { font-size: 1.2rem; }
+  .detalles-clientes-limpio.ppc-grande .btn-excluir-venta { justify-self: end; }
+}
 </style>

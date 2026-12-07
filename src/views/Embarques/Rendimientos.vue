@@ -28,16 +28,6 @@
         <button type="button" @click="abrirModalConfiguracion" class="btn-configuracion">
           <i class="fas fa-cog"></i> Pesos
         </button>
-        <button
-          type="button"
-          class="btn-vista-nueva"
-          :class="{ activo: vistaNueva }"
-          :aria-pressed="vistaNueva ? 'true' : 'false'"
-          title="Probar la estructura nueva: pestañas Captura y Ganancia"
-          @click="alternarVistaNueva"
-        >
-          <i class="fas fa-columns"></i> {{ vistaNueva ? 'Vista clásica' : 'Vista nueva' }}
-        </button>
         <button type="button" @click="generarPDF" class="btn-pdf">
           <i class="fas fa-file-pdf"></i> PDF
         </button>
@@ -1371,12 +1361,7 @@ import {
   formatearPrecioConDecimales,
   formatearNumero
 } from '@/utils/rendimientosCalculos';
-// Vista nueva (pestañas Captura / Ganancia): se prende con el botón de la cabecera
-// y se recuerda en este equipo. La vista clásica sigue siendo la predeterminada.
-const CLAVE_VISTA_NUEVA = 'rendimientos:vistaNueva';
-function leerVistaNueva() {
-  try { return localStorage.getItem(CLAVE_VISTA_NUEVA) === '1'; } catch (error) { return false; }
-}
+// Vista nueva (pestañas Captura / Ganancia): es la única vista (ya no se alterna con la clásica).
 
 export default {
   name: 'Rendimientos',
@@ -1454,8 +1439,8 @@ export default {
       embarqueDiaAnteriorCache: null,
       embarqueDiaAnteriorFecha: '',
       rendimientoDiaAnteriorCache: {},
-      vistaNueva: leerVistaNueva(),
-      activeVistaTab: leerVistaNueva() ? 'captura' : 'rendimientos',
+      vistaNueva: true,
+      activeVistaTab: 'captura',
       // Filas desplegadas en la pestaña Ganancia: { 'l:<medida>': true, 'c:<talla>': true }
       filasExpandidas: {},
       resumenSacadaHoy: {
@@ -5322,14 +5307,6 @@ export default {
     },
 
     // ============ VISTA NUEVA (pestañas Captura / Ganancia) ============
-
-    alternarVistaNueva() {
-      this.vistaNueva = !this.vistaNueva;
-      try { localStorage.setItem(CLAVE_VISTA_NUEVA, this.vistaNueva ? '1' : '0'); } catch (error) { /* sin almacenamiento */ }
-      if (['rendimientos', 'captura', 'ganancia'].includes(this.activeVistaTab)) {
-        this.activeVistaTab = this.vistaBase;
-      }
-    },
 
     // Props de la fila de captura de una medida limpia
     propsCaptura(medida) {
