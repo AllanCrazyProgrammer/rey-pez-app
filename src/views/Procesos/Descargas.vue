@@ -163,7 +163,7 @@
 </template>
 
 <script>
-import BackButton from '@/components/BackButton.vue';
+import BackButton from '@/components/layout/BackButton.vue';
 import TotalCard from '@/components/Descargas/TotalCard.vue';
 import ActiveCounter from '@/components/Descargas/ActiveCounter.vue';
 import CategoryGrid from '@/components/Descargas/CategoryGrid.vue';
@@ -175,7 +175,7 @@ import ConfirmModal from '@/components/Descargas/ConfirmModal.vue';
 import DaysMenu from '@/components/Descargas/DaysMenu.vue';
 import CamionetaTabs from '@/components/Descargas/CamionetaTabs.vue';
 import ResumenDescarga from '@/components/Descargas/ResumenDescarga.vue';
-import { loadDays, saveDays, createNewDay, createNewCamioneta, sanitizeCamioneta, getDaysKey, MAX_LOG } from '@/utils/contadorStorage';
+import { loadDays, saveDays, createNewDay, createNewCamioneta, getDaysKey, MAX_LOG } from '@/utils/contadorStorage';
 
 export default {
   name: 'Descargas',
@@ -657,7 +657,6 @@ export default {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap');
 
 .descargas-page {
   --matrix-green: #00ff41;

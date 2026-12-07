@@ -100,11 +100,21 @@
       </router-link>
 
       <router-link
+        to="/procesos/journal"
+        class="btn-action btn-journal"
+        aria-label="Abrir journal de conocimiento"
+      >
+        <span class="btn-prefix">[8]</span>
+        <span class="icon">📖</span>
+        <span class="btn-text">JOURNAL</span>
+      </router-link>
+
+      <router-link
         to="/procesos/taras"
         class="btn-action btn-taras"
         aria-label="Gestionar taras por proveedor"
       >
-        <span class="btn-prefix">[8]</span>
+        <span class="btn-prefix">[9]</span>
         <span class="icon">🧺</span>
         <span class="btn-text">TARAS</span>
       </router-link>
@@ -114,7 +124,7 @@
         class="btn-action btn-alan"
         aria-label="Acceder al área de Alan"
       >
-        <span class="btn-prefix">[9]</span>
+        <span class="btn-prefix">[10]</span>
         <span class="icon">🔐</span>
         <span class="btn-text">ALAN</span>
       </router-link>
@@ -124,9 +134,23 @@
         class="btn-action btn-descargas"
         aria-label="Contador de cajas para descarga de camionetas"
       >
-        <span class="btn-prefix">[10]</span>
+        <span class="btn-prefix">[11]</span>
         <span class="icon">📦</span>
         <span class="btn-text">DESCARGAS</span>
+      </router-link>
+      <router-link
+        to="/procesos/arcade"
+        class="btn-action btn-juegos"
+        aria-label="Jugar Marea Arcade: camarones y despicadoras"
+      >
+        <span class="btn-prefix">[12]</span>
+        <span class="icon">🦐</span>
+        <span class="btn-text">MAREA ARCADE</span>
+      </router-link>
+      <router-link to="/procesos/maria" class="btn-action btn-maria" aria-label="Maria: registro y control de horarios laborales">
+        <span class="btn-prefix">[13]</span>
+        <span class="icon">🕒</span>
+        <span class="btn-text">Maria</span>
       </router-link>
     </div>
   </div>
@@ -139,7 +163,6 @@ export default {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap');
 
 .procesos-menu {
   --matrix-green: #00ff41;
@@ -436,7 +459,13 @@ export default {
   box-shadow: 0 0 15px rgba(0, 255, 65, 0.5);
 }
 
+.btn-maria { border-color: #82e5c4; color: #82e5c4; text-transform: none; }
+.btn-maria:hover { background: #82e5c4; box-shadow: 0 0 15px #82e5c466; }
+
 /* Responsive */
+.btn-juegos { border-color: #f5bf75; color: #f5bf75; }
+.btn-juegos:hover { background: #f5bf75; box-shadow: 0 0 15px #f5bf7566; }
+
 @media (max-width: 768px) {
   .procesos-menu {
     padding: 15px;
@@ -525,4 +554,4 @@ export default {
     font-size: 1.8rem;
   }
 }
-</style> 
+</style>

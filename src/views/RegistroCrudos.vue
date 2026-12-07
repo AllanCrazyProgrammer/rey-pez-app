@@ -89,12 +89,20 @@
                 placeholder="Producto/Medida" 
                 required 
               />
+              <input
+                v-model="newEntrada.piezas"
+                type="text"
+                placeholder="Piezas (opcional)"
+                aria-label="Piezas"
+              />
               <input 
                 v-model.number="newEntrada.precio" 
                 type="number" 
                 inputmode="decimal" 
                 step="0.01" 
-                placeholder="Precio (opcional)" 
+                min="0"
+                aria-label="Precio por kilo (opcional)"
+                placeholder="Precio/kg (opcional)"
               />
             <select v-model="newEntrada.cuartoFrio">
               <option value="">Cuarto frío (opcional)</option>
@@ -123,7 +131,8 @@
           <li v-for="(entrada, index) in entradas" :key="'entrada-' + index">
             <div class="item-info">
               <strong>{{ entrada.proveedor }}</strong> - {{ entrada.producto }}
-              <span v-if="entrada.precio" class="precio-info"> (${{ formatearPrecio(entrada.precio) }})</span>
+              <span v-if="entrada.piezas" class="total-info"> - Pcz: {{ entrada.piezas }}</span>
+              <span v-if="entrada.precio" class="precio-info"> (${{ formatearPrecio(entrada.precio) }}/kg)</span>
               : {{ formatNumber(entrada.kilos) }} kg
               <span v-if="entrada.precio" class="total-info"> - Total: ${{ formatearPrecio(entrada.kilos * entrada.precio) }}</span>
               <span v-if="entrada.cuartoFrio" class="total-info"> - Cuarto: {{ entrada.cuartoFrio }}</span>
@@ -194,26 +203,80 @@
               </select>
               <button @click="addSalida" :disabled="!isSalidaValida">Agregar Salida</button>
             </div>
+            <div class="input-group destino-group">
+              <select v-model="newSalida.destino" aria-label="Destino de la salida" class="destino-select">
+                <option value="">Destino: sin especificar</option>
+                <option v-for="d in destinosSalida" :key="d.valor" :value="d.valor">{{ d.etiqueta }}</option>
+              </select>
+              <input
+                v-if="newSalida.destino === 'otro'"
+                v-model="newSalida.destinoDetalle"
+                type="text"
+                :maxlength="destinoDetalleMax"
+                placeholder="¿Cuál? (opcional)"
+                aria-label="Detalle del destino"
+              />
+            </div>
             <p class="disponibles-info">
               Disponibles: {{ formatNumber(kilosDisponiblesSeleccionados) }} kg
             </p>
           </div>
         </div>
         
+        <div v-if="salidas.length" class="filtro-destino">
+          <label>
+            Filtrar por destino
+            <select v-model="filtroDestino" aria-label="Filtrar salidas por destino">
+              <option value="">Todos</option>
+              <option v-for="d in destinosSalida" :key="d.valor" :value="d.valor">{{ d.etiqueta }}</option>
+              <option :value="filtroSinDestino">Sin especificar</option>
+            </select>
+          </label>
+          <span v-if="filtroDestino" class="filtro-resumen">
+            {{ salidasFiltradas.length }} de {{ salidas.length }} · {{ formatNumber(kilosFiltrados) }} kg
+          </span>
+        </div>
         <ul class="list">
-          <li v-for="(salida, index) in salidas" :key="'salida-' + index">
+          <li v-for="{ salida, indice } in salidasFiltradas" :key="'salida-' + indice" class="salida-item">
             <div class="item-info">
               <strong>{{ salida.proveedor }}</strong> - {{ salida.producto }}: {{ formatNumber(salida.kilos) }} kg
               <span v-if="salida.cuartoFrio" class="total-info"> - Cuarto: {{ salida.cuartoFrio }}</span>
+              <span class="destino-badge" :class="{ 'sin-destino': !etiquetaDestino(salida) }">
+                {{ etiquetaDestino(salida) || 'Sin destino' }}
+              </span>
+              <div v-if="destinoEditIndex === indice" class="destino-editor">
+                <select v-model="destinoEdit.destino" aria-label="Cambiar destino">
+                  <option value="">Sin especificar</option>
+                  <option v-for="d in destinosSalida" :key="d.valor" :value="d.valor">{{ d.etiqueta }}</option>
+                </select>
+                <input
+                  v-if="destinoEdit.destino === 'otro'"
+                  v-model="destinoEdit.destinoDetalle"
+                  type="text"
+                  :maxlength="destinoDetalleMax"
+                  placeholder="¿Cuál? (opcional)"
+                  aria-label="Detalle del destino"
+                />
+                <button type="button" class="destino-guardar" @click="guardarDestino(indice)">Aplicar</button>
+                <button type="button" class="destino-cancelar" @click="destinoEditIndex = null">Cancelar</button>
+              </div>
             </div>
-            <button @click="removeSalida(index)" class="delete-btn">&times;</button>
+            <button
+              v-if="destinoEditIndex !== indice"
+              type="button"
+              class="destino-edit-btn"
+              @click="editarDestino(indice)"
+              :aria-label="'Cambiar destino de ' + salida.producto"
+            >Destino</button>
+            <button @click="removeSalida(indice)" class="delete-btn">&times;</button>
           </li>
         </ul>
+        <p v-if="filtroDestino && !salidasFiltradas.length" class="sin-resultados">No hay salidas con ese destino.</p>
         <p class="total">Total Salidas: {{ formatNumber(totalSalidas) }} kg</p>
       </div>
     </div>
 
-    <div v-if="!modoModal" class="comparacion-embarque">
+    <div v-if="!modoModal && !soloInventario" class="comparacion-embarque">
       <div class="comparacion-header" @click="toggleComparacion">
         <h3>
           Comparar salidas con embarque del día
@@ -310,6 +373,21 @@
             />
           </label>
           <label>
+            Piezas (opcional):
+            <input v-model="entradaEditData.piezas" type="text" placeholder="Piezas" />
+          </label>
+          <label>
+            Precio por kilo (opcional):
+            <input
+              v-model.number="entradaEditData.precio"
+              type="number"
+              inputmode="decimal"
+              min="0"
+              step="0.01"
+              placeholder="Precio/kg"
+            />
+          </label>
+          <label>
             Cuarto frío (opcional):
             <select v-model="entradaEditData.cuartoFrio">
               <option value="s/c">s/c</option>
@@ -333,17 +411,23 @@
 <script>
 import { db } from '@/firebase';
 import { collection, addDoc, getDocs, doc, getDoc, updateDoc, query, where } from 'firebase/firestore';
-import BackButton from '../components/BackButton.vue';
+import BackButton from '../components/layout/BackButton.vue';
 import moment from 'moment';
-import { formatNumber } from '@/utils/formatters';
+import { formatNumber, formatearPrecio } from '@/utils/formatters';
 import { normalizarFechaValor } from '@/utils/dateUtils';
+import inventarioNavigation from '@/mobile/inventarioNavigation';
+import {
+  DESTINOS_SALIDA, FILTRO_SIN_DESTINO, DETALLE_MAX, normalizarDestino, aplicarDestino, etiquetaDestino, filtrarPorDestino
+} from '@/utils/destinoSalida';
 
 export default {
   name: 'RegistroCrudos',
+  mixins: [inventarioNavigation],
   components: {
     BackButton
   },
   props: {
+    soloInventario: { type: Boolean, default: false },
     modoModal: {
       type: Boolean,
       default: false
@@ -366,19 +450,29 @@ export default {
         producto: '', 
         kilos: null, 
         precio: null,
+        piezas: '',
         cuartoFrio: ''
       },
       newSalida: { 
         proveedor: '', 
         producto: '', 
         kilos: null,
-        cuartoFrio: 'Todos los cuartos'
+        cuartoFrio: 'Todos los cuartos',
+        destino: '',
+        destinoDetalle: ''
       },
+      destinosSalida: DESTINOS_SALIDA,
+      filtroSinDestino: FILTRO_SIN_DESTINO,
+      destinoDetalleMax: DETALLE_MAX,
+      filtroDestino: '',
+      destinoEditIndex: null,
+      destinoEdit: { destino: '', destinoDetalle: '' },
       nuevoProveedorEntrada: '',
       customProducto: '',
       isEditing: false,
       registroId: null,
       fechaOriginal: null,
+      versionInicial: 0,
       isLoaded: false,
       guardando: false,
       productosDisponibles: [],
@@ -387,7 +481,7 @@ export default {
       kilosDisponiblesSeleccionados: 0,
       editandoEntrada: false,
       entradaEditIndex: null,
-      entradaEditData: { kilos: null, cuartoFrio: '' },
+      entradaEditData: { kilos: null, precio: null, piezas: '', cuartoFrio: '' },
       comparacionVisible: false,
       cargandoEmbarques: false,
       embarquesCargados: false,
@@ -407,6 +501,12 @@ export default {
     totalSalidas() {
       return Number(this.salidas.reduce((total, salida) => total + salida.kilos, 0).toFixed(1));
     },
+    salidasFiltradas() {
+      return filtrarPorDestino(this.salidas, this.filtroDestino);
+    },
+    kilosFiltrados() {
+      return Number(this.salidasFiltradas.reduce((total, { salida }) => total + Number(salida.kilos || 0), 0).toFixed(1));
+    },
     isEntradaValida() {
       const proveedorValido = this.newEntrada.proveedor === '__nuevo__' 
         ? this.nuevoProveedorEntrada.trim()
@@ -419,7 +519,8 @@ export default {
       return proveedorValido &&
              productoValido &&
              this.newEntrada.kilos &&
-             this.newEntrada.kilos > 0;
+             this.newEntrada.kilos > 0 &&
+             this.esPrecioValido(this.newEntrada.precio);
     },
     isSalidaValida() {
       return this.newSalida.proveedor &&
@@ -727,6 +828,7 @@ export default {
       this.newEntrada.producto = '';
       this.newEntrada.kilos = null;
       this.newEntrada.precio = null;
+      this.newEntrada.piezas = '';
       this.nuevoProveedorEntrada = '';
       this.customProducto = '';
       this.newEntrada.cuartoFrio = '';
@@ -825,7 +927,8 @@ export default {
         proveedor: proveedorNombre,
         producto: productoNombre,
         kilos: Number(this.newEntrada.kilos.toFixed(1)),
-        precio: precioReferencia ? Number(precioReferencia.toFixed(2)) : null,
+        piezas: String(this.newEntrada.piezas || '').trim(),
+        precio: precioReferencia ? Number(Number(precioReferencia).toFixed(2)) : null,
         cuartoFrio: this.normalizeCuarto(this.newEntrada.cuartoFrio)
       });
 
@@ -881,6 +984,8 @@ export default {
       const entrada = this.entradas[index];
       this.entradaEditData = {
         kilos: entrada.kilos,
+        precio: entrada.precio == null ? null : entrada.precio,
+        piezas: entrada.piezas == null ? '' : String(entrada.piezas),
         cuartoFrio: this.normalizeCuarto(entrada.cuartoFrio)
       };
       this.editandoEntrada = true;
@@ -888,15 +993,22 @@ export default {
     cancelarEdicionEntrada() {
       this.editandoEntrada = false;
       this.entradaEditIndex = null;
-      this.entradaEditData = { kilos: null, cuartoFrio: '' };
+      this.entradaEditData = { kilos: null, precio: null, piezas: '', cuartoFrio: '' };
     },
     async guardarEdicionEntrada() {
       if (this.entradaEditIndex === null) return;
       const nuevaCantidad = Number(this.entradaEditData.kilos);
       if (!nuevaCantidad || nuevaCantidad <= 0) return;
+      if (!this.esPrecioValido(this.entradaEditData.precio)) {
+        alert('El precio debe ser un número mayor o igual a cero.');
+        return;
+      }
 
       const entrada = this.entradas[this.entradaEditIndex];
       entrada.kilos = Number(nuevaCantidad.toFixed(1));
+      const precio = Number(this.entradaEditData.precio);
+      this.$set(entrada, 'precio', precio > 0 ? Number(precio.toFixed(2)) : null);
+      this.$set(entrada, 'piezas', String(this.entradaEditData.piezas || '').trim());
       entrada.cuartoFrio = this.normalizeCuarto(this.entradaEditData.cuartoFrio);
 
       this.cancelarEdicionEntrada();
@@ -921,6 +1033,13 @@ export default {
         return;
       }
 
+      const destino = normalizarDestino(this.newSalida.destino, this.newSalida.destinoDetalle);
+      if (destino.error) {
+        alert(destino.error);
+        return;
+      }
+      salidasParaAgregar.forEach(salida => aplicarDestino(salida, destino.destino, destino.destinoDetalle));
+
       this.salidas.push(...salidasParaAgregar);
 
       this.resetProductoSalida();
@@ -932,14 +1051,36 @@ export default {
       await this.loadProductosDisponibles();
     },
 
+    etiquetaDestino,
+
+    editarDestino(indice) {
+      const salida = this.salidas[indice];
+      this.destinoEdit = { destino: salida.destino || '', destinoDetalle: salida.destinoDetalle || '' };
+      this.destinoEditIndex = indice;
+    },
+
+    // Solo cambia la etiqueta de destino; kilos, cuarto y existencias quedan igual.
+    guardarDestino(indice) {
+      const salida = this.salidas[indice];
+      const r = aplicarDestino(salida, this.destinoEdit.destino, this.destinoEdit.destinoDetalle, this.$set);
+      if (r.error) {
+        alert(r.error);
+        return;
+      }
+      this.$set(this.salidas, indice, { ...salida });
+      this.destinoEditIndex = null;
+    },
+
     async removeSalida(index) {
+      this.destinoEditIndex = null;
       this.salidas.splice(index, 1);
       await this.loadProductosDisponibles();
     },
 
-    formatearPrecio(precio) {
-      return precio ? precio.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00';
+    esPrecioValido(precio) {
+      return precio == null || precio === '' || (Number.isFinite(Number(precio)) && Number(precio) >= 0);
     },
+    formatearPrecio,
 
     async loadRegistro(id) {
       console.log("Cargando registro con ID:", id);
@@ -960,8 +1101,10 @@ export default {
         }));
         this.registroId = id;
         this.isEditing = true;
+        this.versionInicial = data.version || 0;
         this.fechaOriginal = this.currentDate.format('YYYY-MM-DD');
         this.salidasIniciales = this.salidas.length;
+        this.marcarInventarioGuardado();
         await this.loadProductosDisponibles();
       } else {
         console.log("No se encontró el documento con ID:", id);
@@ -1016,12 +1159,39 @@ export default {
         };
 
         if (this.isEditing) {
-          await updateDoc(doc(db, 'existenciasCrudos', this.registroId), reportData);
+          // Verificar versión para evitar sobrescrituras (control de concurrencia)
+          const docRef = doc(db, 'existenciasCrudos', this.registroId);
+          const docSnap = await getDoc(docRef);
+          
+          if (!docSnap.exists()) {
+            alert('El día fue eliminado desde otro lugar. No se puede guardar.');
+            return;
+          }
+          
+          const versionActual = docSnap.data().version || 0;
+          const versionLocal = this.versionInicial || 0;
+          
+          if (versionActual > versionLocal) {
+            alert('Este día fue modificado desde otro lugar. Recarga antes de guardar.');
+            return;
+          }
+          
+          // Incrementar la versión al actualizar
+          reportData.version = (versionActual || 0) + 1;
+          reportData.actualizadoEn = new Date();
+          
+          await updateDoc(docRef, reportData);
+          this.versionInicial = reportData.version;
           if (!this.modoModal) alert("Registro de crudos actualizado exitosamente");
         } else {
+          // Nuevo documento comienza con versión 1
+          reportData.version = 1;
+          reportData.actualizadoEn = new Date();
+          
           const docRef = await addDoc(collection(db, 'existenciasCrudos'), reportData);
           this.registroId = docRef.id;
           this.isEditing = true;
+          this.versionInicial = 1;
           this.fechaOriginal = this.currentDate.format('YYYY-MM-DD');
           if (!this.modoModal) alert("Registro de crudos guardado exitosamente");
         }
@@ -1030,7 +1200,8 @@ export default {
         if (this.modoModal) {
           this.$emit('guardado', this.registroId);
         } else {
-          this.$router.push('/existencias-crudos');
+          this.marcarInventarioGuardado();
+          this.$router.push(this.soloInventario ? '/movimientos-crudos' : '/existencias-crudos');
         }
       } catch (error) {
         console.error("Error al guardar/actualizar el registro: ", error);
@@ -1855,4 +2026,18 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 }
-</style> 
+
+.destino-group { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.destino-group select, .destino-group input { flex: 0 0 auto; width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+.filtro-destino { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; font-size: 0.95em; }
+.filtro-destino select { margin-left: 6px; padding: 6px; border: 1px solid #ccc; border-radius: 4px; }
+.filtro-resumen { color: #3760b0; font-weight: 600; }
+.destino-badge { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 10px; background: #e3ecfb; color: #2a4b8d; font-size: 0.8em; font-weight: 600; }
+.destino-badge.sin-destino { background: #eee; color: #777; font-weight: normal; }
+.destino-editor { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.destino-editor select, .destino-editor input { flex: 1 1 140px; padding: 6px; border: 1px solid #ccc; border-radius: 4px; }
+.destino-editor button, .destino-edit-btn { padding: 6px 10px; border: 1px solid #3760b0; border-radius: 4px; background: #fff; color: #3760b0; cursor: pointer; font-size: 0.85em; }
+.destino-editor .destino-guardar { background: #3760b0; color: #fff; }
+.salida-item .destino-edit-btn { margin-left: 8px; flex-shrink: 0; }
+.sin-resultados { color: #777; font-style: italic; }
+</style>

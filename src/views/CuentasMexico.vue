@@ -5,7 +5,52 @@
       <div class="bg-grid" aria-hidden="true"></div>
       <div class="cuentas-mexico-container">
         <h1>Cuentas México</h1>
-        
+
+        <div class="layout-principal">
+          <div class="columna-saldos">
+            <div class="pestanas-saldos" role="tablist" aria-label="Saldos y créditos">
+              <button
+                id="pestana-saldos"
+                type="button"
+                role="tab"
+                class="pestana-saldos"
+                :class="{ activa: pestanaSaldos === 'saldos' }"
+                :aria-selected="pestanaSaldos === 'saldos' ? 'true' : 'false'"
+                @click="pestanaSaldos = 'saldos'"
+              >Saldos</button>
+              <button
+                id="pestana-capital"
+                type="button"
+                role="tab"
+                class="pestana-saldos"
+                :class="{ activa: pestanaSaldos === 'capital' }"
+                :aria-selected="pestanaSaldos === 'capital' ? 'true' : 'false'"
+                @click="pestanaSaldos = 'capital'"
+              >Créditos</button>
+            </div>
+            <SaldosCuentas
+              v-if="pestanaSaldos === 'saldos'"
+              key="saldos"
+              role="tabpanel"
+              aria-labelledby="pestana-saldos"
+              :centavos="true"
+              :total-redondeado="true"
+            />
+            <SaldosCuentas
+              v-else
+              key="capital"
+              role="tabpanel"
+              aria-labelledby="pestana-capital"
+              :documento="documentoCapital"
+              titulo="Créditos"
+              columna="Créditos"
+              titulo-whatsapp="CRÉDITOS"
+              :centavos="true"
+              :semilla="capitalInicial"
+              :legado="null"
+            />
+          </div>
+          <div class="columna-menu">
         <!-- Botón de Agenda de Transacciones destacado arriba -->
         <div class="agenda-container">
           <div class="card agenda" @click="abrirAgenda()">
@@ -18,7 +63,7 @@
         
         <!-- Botón de Precios de Venta -->
         <div class="precios-container">
-          <PreciosHistorialModal />
+          <AccesoPreciosVenta />
         </div>
         
         <!-- Contenedor de botones de clientes -->
@@ -59,37 +104,52 @@
           </router-link>
           <!-- Agrega más botones aquí si es necesario -->
         </div>
+          </div>
+        </div>
       </div>
     </div>
     
     <!-- Modal de agenda de transacciones -->
+    <!-- La agenda arrastra jsPDF. Solo se pide el chunk al abrirla. -->
     <TransaccionesAgendaModal
+      v-if="agendaMontada"
       :mostrar="mostrarModalAgenda"
       :cliente="clienteSeleccionado"
+      @hook:mounted="mostrarModalAgenda = true"
       @cerrar="cerrarModalAgenda"
     />
   </div>
 </template>
 
 <script>
-import TransaccionesAgendaModal from '@/components/TransaccionesAgendaModal.vue';
-import PreciosHistorialModal from '@/components/PreciosHistorialModal.vue';
+import AccesoPreciosVenta from '@/components/Cuentas/AccesoPreciosVenta.vue';
+import SaldosCuentas from '@/components/Cuentas/SaldosCuentas.vue';
+import { DOCUMENTO_CAPITAL_CUENTAS, capitalInicial } from '@/utils/saldosCuentas';
 
 export default {
   name: 'CuentasMexico',
   components: {
-    TransaccionesAgendaModal,
-    PreciosHistorialModal
+    TransaccionesAgendaModal: () => import('@/components/Pedidos/TransaccionesAgendaModal.vue'),
+    AccesoPreciosVenta,
+    SaldosCuentas
   },
   data() {
     return {
+      pestanaSaldos: 'saldos',
+      documentoCapital: DOCUMENTO_CAPITAL_CUENTAS,
+      capitalInicial: capitalInicial(),
       mostrarModalAgenda: false,
+      agendaMontada: false,
       clienteSeleccionado: 'mexico'
     };
   },
   methods: {
     abrirAgenda() {
-      this.mostrarModalAgenda = true;
+      if (this.agendaMontada) {
+        this.mostrarModalAgenda = true;
+        return;
+      }
+      this.agendaMontada = true;
     },
     cerrarModalAgenda() {
       this.mostrarModalAgenda = false;
@@ -99,7 +159,6 @@ export default {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap');
 
 .page-container {
   --matrix-green: #00ff41;
@@ -161,12 +220,64 @@ export default {
 
 .cuentas-mexico-container {
   width: 100%;
-  max-width: 1000px;
+  max-width: 720px;
   display: flex;
   flex-direction: column;
   align-items: center;
   position: relative;
   z-index: 1;
+}
+
+.layout-principal,
+.columna-menu {
+  width: 100%;
+}
+
+.columna-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Pestañas Saldos / Créditos pegadas arriba de la tarjeta */
+.pestanas-saldos {
+  display: flex;
+  gap: 4px;
+  margin-bottom: -1px;
+  position: relative;
+  z-index: 1;
+}
+
+.pestana-saldos {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-family: 'Orbitron', 'Segoe UI', sans-serif;
+  font-size: 0.95rem;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  background: #0d0d0d;
+  color: #9a9a9a;
+  border: 1px solid #3a3a3a;
+  border-radius: 0;
+}
+
+.pestana-saldos:hover {
+  color: #00ff41;
+  border-color: #00ff41;
+}
+
+.pestana-saldos.activa {
+  background: #161616;
+  color: #00ff41;
+  border-color: #3a3a3a #3a3a3a #161616;
+  border-top: 2px solid #00ff41;
+  text-shadow: 0 0 8px rgba(0, 255, 65, 0.45);
+}
+
+.pestana-saldos:focus-visible {
+  outline: 2px solid #00ff41;
+  outline-offset: 2px;
 }
 
 h1 {
@@ -354,6 +465,56 @@ h1 {
   margin-bottom: 20px;
   display: flex;
   justify-content: center;
+}
+
+@media (max-width: 420px) {
+  .content-wrap {
+    padding: 12px;
+  }
+
+  h1 {
+    font-size: 2rem;
+    letter-spacing: 1px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .content-wrap {
+    align-items: flex-start;
+    padding: 28px 32px 48px;
+  }
+
+  .cuentas-mexico-container {
+    max-width: 1180px;
+    align-items: stretch;
+  }
+
+  .layout-principal {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 520px;
+    column-gap: 32px;
+    align-items: start;
+  }
+
+  .columna-menu {
+    grid-column: 1;
+    grid-row: 1;
+    align-items: stretch;
+  }
+
+  .columna-saldos {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .agenda-container,
+  .precios-container {
+    max-width: none;
+  }
+
+  .boton-cuenta {
+    min-width: 0;
+  }
 }
 
 @media (max-width: 600px) {

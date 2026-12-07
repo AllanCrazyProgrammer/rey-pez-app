@@ -13,6 +13,12 @@
       >
       <span class="scale-value">{{ (contentScale * 100).toFixed(0) }}%</span>
     </div>
+    <label class="medidas-color-toggle">
+      <input v-model="resaltarMedidas" type="checkbox" role="switch" :disabled="generandoPreviewPdf">
+      <span class="medidas-color-track" aria-hidden="true"></span>
+      <span>Resaltar medidas con color</span>
+      <span class="medidas-color-state">{{ resaltarMedidas ? 'Activado' : 'Apagado' }}</span>
+    </label>
     <div class="buttons-container">
       <button @click="abrirVistaPreviaPDF" class="btn-preview-pdf" :disabled="generandoPreviewPdf">
         <i class="fas fa-eye"></i>
@@ -80,17 +86,24 @@
             <i class="fas fa-sync-alt"></i>
             {{ generandoPreviewPdf ? 'Actualizando...' : 'Aplicar escala' }}
           </button>
-          <button type="button" class="btn-download-preview" @click="generarPDF">
-            <i class="fas fa-download"></i> Descargar PDF
+          <button type="button" class="btn-download-preview" :disabled="generandoPreviewPdf" @click="generarPDF">
+            <i class="fas fa-download"></i> {{ puedeGuardarEnTelefono && puedeAbrirPdf ? 'Guardar y abrir PDF' : (puedeGuardarEnTelefono ? 'Guardar PDF' : (esAppNativa ? 'Compartir PDF' : 'Descargar PDF')) }}
           </button>
         </div>
+
+    <label class="medidas-color-toggle medidas-color-toggle-modal">
+      <input v-model="resaltarMedidas" type="checkbox" role="switch" :disabled="generandoPreviewPdf" @change="actualizarVistaPreviaPDF">
+      <span class="medidas-color-track" aria-hidden="true"></span>
+      <span>Resaltar medidas con color</span>
+      <span class="medidas-color-state">{{ resaltarMedidas ? 'Activado' : 'Apagado' }}</span>
+    </label>
 
         <div class="pdf-preview-frame-shell">
           <div v-if="generandoPreviewPdf" class="pdf-preview-loading">
             <i class="fas fa-circle-notch fa-spin"></i>
             Generando páginas…
           </div>
-          <div v-else-if="pdfPreviewUrl" class="pdf-preview-pages-grid">
+          <div v-else-if="pdfPreviewPageImages.length" class="pdf-preview-pages-grid">
             <article
               v-for="pagina in pdfPreviewPageCount"
               :key="`pdf-page-${pagina}`"
@@ -100,11 +113,12 @@
                 <span>Página {{ pagina }}</span>
                 <small>{{ pagina }} / {{ pdfPreviewPageCount }}</small>
               </header>
-              <iframe
-                :src="urlPreviewPagina(pagina)"
+              <img
+                v-if="pdfPreviewPageImages[pagina - 1]"
+                :src="pdfPreviewPageImages[pagina - 1]"
                 class="pdf-preview-page-frame"
-                :title="`Vista previa de la página ${pagina} del PDF`"
-              ></iframe>
+                :alt="`Vista previa de la página ${pagina} del PDF`"
+              >
             </article>
           </div>
         </div>
@@ -128,7 +142,7 @@
               <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('otilio', index, item.completado)" class="pedido-checkbox"></td>
               <td>{{ item.kilos }}<i v-if="item.esTara" class="tara-marca">T</i></td>
               <td :class="{ 'text-orange': esMedidaMacuil(item.medida) }">
-                {{ item.medida }}
+                <span class="medida-sombreada" :style="estiloMedida(item.medida)">{{ item.medida }}</span>
                 <span v-if="item.etiqueta" class="etiqueta-tag" :style="estiloEtiquetaItem(item)">{{ textoEtiquetaItem(item) }}</span>
                 <span v-if="item.proveedor" class="proveedor-tag">{{ item.proveedor }}</span>
               </td>
@@ -136,7 +150,7 @@
                 'text-blue': item.tipo === 'C/H20', 
                 'text-blue compact': item.tipo === '1.35 y .15' || item.tipo === '1.5 y .3'
               }">
-                {{ item.tipo }}
+                {{ tipoParaImpresion(item.tipo) }}
                 <span v-if="item.tipo === 'C/H20' && aguaPersonalizada(item)" class="neto-tag">Neto {{ textoAgua(item) }}</span>
                 <span v-if="item.nota" class="nota-tag">{{ item.nota }}</span>
               </td>
@@ -145,7 +159,7 @@
           <tfoot>
             <tr class="total-cliente-row">
               <td></td>
-              <td class="total-kilos-cliente">{{ calcularTotalKilosCliente(pedidoOtilio) }} kg</td>
+              <td class="total-kilos-cliente">{{ calcularTotalKilosCliente(pedidoOtilio, 'otilio') }} kg</td>
               <td></td>
               <td></td>
             </tr>
@@ -172,7 +186,7 @@
                 <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('joselito', index, item.completado)" class="pedido-checkbox"></td>
                 <td>{{ item.kilos }}<i v-if="item.esTara" class="tara-marca">T</i></td>
                 <td :class="{ 'text-orange': esMedidaMacuil(item.medida) }">
-                  {{ item.medida }}
+                  <span class="medida-sombreada" :style="estiloMedida(item.medida)">{{ item.medida }}</span>
                   <span v-if="item.etiqueta" class="etiqueta-tag" :style="estiloEtiquetaItem(item)">{{ textoEtiquetaItem(item) }}</span>
                   <span v-if="item.proveedor" class="proveedor-tag">{{ item.proveedor }}</span>
                 </td>
@@ -180,7 +194,7 @@
                   'text-blue': item.tipo === 'C/H20',
                   'text-blue compact': item.tipo === '1.35 y .15' || item.tipo === '1.3 y .2' || item.tipo === '1.5 y .3'
                 }">
-                  {{ item.tipo }}
+                  {{ tipoParaImpresion(item.tipo) }}
                   <span v-if="item.tipo === 'C/H20' && aguaPersonalizada(item)" class="neto-tag">Neto {{ textoAgua(item) }}</span>
                   <span v-if="item.nota" class="nota-tag">{{ item.nota }}</span>
                 </td>
@@ -189,7 +203,7 @@
             <tfoot>
               <tr class="total-cliente-row">
                 <td></td>
-                <td class="total-kilos-cliente">{{ calcularTotalKilosCliente(pedidoJoselito) }} kg</td>
+                <td class="total-kilos-cliente">{{ calcularTotalKilosCliente(pedidoJoselito, 'joselito') }} kg</td>
                 <td></td>
                 <td></td>
               </tr>
@@ -214,7 +228,7 @@
                 <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('lorena', index, item.completado)" class="pedido-checkbox"></td>
                 <td>{{ item.kilos }}<i v-if="item.esTara" class="tara-marca">T</i></td>
                 <td :class="{ 'text-orange': esMedidaMacuil(item.medida) }">
-                  {{ item.medida }}
+                  <span class="medida-sombreada" :style="estiloMedida(item.medida)">{{ item.medida }}</span>
                   <span v-if="item.etiqueta" class="etiqueta-tag" :style="estiloEtiquetaItem(item)">{{ textoEtiquetaItem(item) }}</span>
                   <span v-if="item.proveedor" class="proveedor-tag">{{ item.proveedor }}</span>
                 </td>
@@ -222,7 +236,7 @@
                   'text-blue': item.tipo === 'C/H20', 
                   'text-blue compact': item.tipo === '1.35 y .15' || item.tipo === '1.5 y .3'
                 }">
-                  {{ item.tipo }}
+                  {{ tipoParaImpresion(item.tipo) }}
                   <span v-if="item.tipo === 'C/H20' && aguaPersonalizada(item)" class="neto-tag">Neto {{ textoAgua(item) }}</span>
                   <span v-if="item.nota" class="nota-tag">{{ item.nota }}</span>
                 </td>
@@ -231,7 +245,7 @@
             <tfoot>
               <tr class="total-cliente-row">
                 <td></td>
-                <td class="total-kilos-cliente">{{ calcularTotalKilosCliente(pedidoLorena) }} kg</td>
+                <td class="total-kilos-cliente">{{ calcularTotalKilosCliente(pedidoLorena, 'lorena') }} kg</td>
                 <td></td>
                 <td></td>
               </tr>
@@ -257,7 +271,7 @@
                   <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('catarro', index, item.completado)" class="pedido-checkbox"></td>
                   <td>{{ item.kilos }}<i v-if="item.esTara" class="tara-marca">T</i></td>
                   <td :class="{ 'text-orange': esMedidaMacuil(item.medida) }">
-                    {{ item.medida }}
+                    <span class="medida-sombreada" :style="estiloMedida(item.medida)">{{ item.medida }}</span>
                     <span v-if="item.etiqueta" class="etiqueta-tag" :style="estiloEtiquetaItem(item)">{{ textoEtiquetaItem(item) }}</span>
                     <span v-if="item.proveedor" class="proveedor-tag">{{ item.proveedor }}</span>
                   </td>
@@ -265,7 +279,7 @@
                     'text-blue': item.tipo === 'C/H20' || item.tipo === '.7 y .3', 
                     'text-blue compact': item.tipo === '1.35 y .15' || item.tipo === '1.5 y .3'
                   }">
-                    {{ item.tipo }}
+                    {{ tipoParaImpresion(item.tipo) }}
                     <span v-if="item.tipo === 'C/H20' && aguaPersonalizada(item)" class="neto-tag">Neto {{ textoAgua(item) }}</span>
                     <span v-if="item.nota" class="nota-tag">{{ item.nota }}</span>
                   </td>
@@ -274,7 +288,7 @@
               <tfoot>
                 <tr class="total-cliente-row">
                   <td></td>
-                  <td class="total-kilos-cliente">{{ calcularTotalKilosCliente(pedidoCatarro) }} kg</td>
+                  <td class="total-kilos-cliente">{{ calcularTotalKilosCliente(pedidoCatarro, 'catarro') }} kg</td>
                   <td></td>
                   <td></td>
                 </tr>
@@ -299,7 +313,7 @@
                   <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('ozuna', index, item.completado)" class="pedido-checkbox"></td>
                   <td>{{ item.kilos }}<i v-if="item.esTara" class="tara-marca">T</i></td>
                   <td :class="{ 'text-orange': esMedidaMacuil(item.medida) }">
-                    {{ item.medida }}
+                    <span class="medida-sombreada" :style="estiloMedida(item.medida)">{{ item.medida }}</span>
                     <span v-if="item.etiqueta" class="etiqueta-tag" :style="estiloEtiquetaItem(item)">{{ textoEtiquetaItem(item) }}</span>
                     <span v-if="item.proveedor" class="proveedor-tag">{{ item.proveedor }}</span>
                   </td>
@@ -307,7 +321,7 @@
                     'text-blue': item.tipo === 'C/H20' || item.tipo === '.7 y .3', 
                     'text-blue compact': item.tipo === '1.35 y .15' || item.tipo === '1.5 y .3'
                   }">
-                    {{ item.tipo }}
+                    {{ tipoParaImpresion(item.tipo) }}
                     <span v-if="item.tipo === 'C/H20' && aguaPersonalizada(item)" class="neto-tag">Neto {{ textoAgua(item) }}</span>
                     <span v-if="item.nota" class="nota-tag">{{ item.nota }}</span>
                   </td>
@@ -316,7 +330,7 @@
               <tfoot>
                 <tr class="total-cliente-row">
                   <td></td>
-                  <td class="total-kilos-cliente">{{ calcularTotalKilosCliente(pedidoOzuna, true) }} kg</td>
+                  <td class="total-kilos-cliente">{{ calcularTotalKilosCliente(pedidoOzuna, 'ozuna') }} kg</td>
                   <td></td>
                   <td></td>
                 </tr>
@@ -344,7 +358,7 @@
                 <td><input type="checkbox" v-model="item.completado" class="pedido-checkbox"></td>
                 <td>{{ item.kilos }}<i v-if="item.esTara" class="tara-marca">T</i></td>
                 <td :class="{ 'text-orange': esMedidaMacuil(item.medida) }">
-                  {{ item.medida }}
+                  <span class="medida-sombreada" :style="estiloMedida(item.medida)">{{ item.medida }}</span>
                   <span v-if="item.etiqueta" class="etiqueta-tag" :style="estiloEtiquetaItem(item)">{{ textoEtiquetaItem(item) }}</span>
                   <span v-if="item.proveedor" class="proveedor-tag">{{ item.proveedor }}</span>
                 </td>
@@ -352,7 +366,7 @@
                   'text-blue': item.tipo === 'C/H20', 
                   'text-blue compact': item.tipo === '1.35 y .15' || item.tipo === '1.5 y .3'
                 }">
-                  {{ item.tipo }}
+                  {{ tipoParaImpresion(item.tipo) }}
                   <span v-if="item.tipo === 'C/H20' && aguaPersonalizada(item)" class="neto-tag">Neto {{ textoAgua(item) }}</span>
                   <span v-if="item.nota" class="nota-tag">{{ item.nota }}</span>
                 </td>
@@ -371,6 +385,7 @@
       </div>
 
       <!-- Sección de resumen por medida (solo en vista previa) -->
+      <div class="resumen-con-refri" :class="{ 'con-refri': refriAnterior.filas.length }">
       <div class="resumen-medidas">
         <div class="resumen-header-row">
           <h3 class="resumen-header">Resumen por Medida</h3>
@@ -403,6 +418,22 @@
             </div>
             <button
               type="button"
+              class="resumen-refrigerados-btn"
+              :disabled="acomodandoKilosRefrigerados || resumenSacadaHoy.loading"
+              :aria-busy="acomodandoKilosRefrigerados ? 'true' : 'false'"
+              @click="acomodarKilosRefrigeradosAutomaticamente"
+            >
+              <span aria-hidden="true">🧊</span>
+              {{ acomodandoKilosRefrigerados ? 'Acomodando…' : 'Acomodar refrigerados' }}
+            </button>
+            <button
+              type="button"
+              class="resumen-refrigerados-btn"
+              :aria-expanded="mostrarFormularioRefri ? 'true' : 'false'"
+              @click="mostrarFormularioRefri = !mostrarFormularioRefri"
+            >+ Medida refrigerada</button>
+            <button
+              type="button"
               class="resumen-medidas-sacar-btn"
               :disabled="cargandoSacadaParaModal"
               :aria-busy="cargandoSacadaParaModal ? 'true' : 'false'"
@@ -410,116 +441,67 @@
             >
               {{ cargandoSacadaParaModal ? 'Cargando…' : 'Medidas a sacar' }}
             </button>
+            <button type="button" class="resumen-medidas-sacar-btn" @click="abrirImagenCajas">
+              Crear imagen para WhatsApp
+            </button>
           </div>
         </div>
+        <form
+          v-if="mostrarFormularioRefri"
+          class="medida-refri-form"
+          @submit.prevent="guardarNuevaMedidaRefrigerada"
+        >
+          <label>
+            Medida
+            <input v-model="nuevaMedidaRefri" type="text" placeholder="41/50 o 51/60 Selecta" required :disabled="guardandoMedidaRefri">
+          </label>
+          <label>
+            Kilos refrigerados
+            <input v-model.number="nuevosKilosRefri" type="number" min="0" step="any" inputmode="decimal" required :disabled="guardandoMedidaRefri">
+          </label>
+          <button type="submit" class="resumen-refrigerados-btn" :disabled="guardandoMedidaRefri">
+            {{ guardandoMedidaRefri ? 'Guardando…' : 'Guardar' }}
+          </button>
+          <button type="button" class="resumen-refrigerados-btn" :disabled="guardandoMedidaRefri" @click="mostrarFormularioRefri = false">Cancelar</button>
+          <p v-if="errorMedidaRefri" class="medida-refri-error" role="alert">{{ errorMedidaRefri }}</p>
+        </form>
+        <p
+          v-if="mensajeAcomodoRefrigerados"
+          class="resumen-refrigerados-estado"
+          :class="{ error: errorAcomodoRefrigerados }"
+          role="status"
+        >
+          {{ mensajeAcomodoRefrigerados }}
+        </p>
         <ResumenCalculadora
           v-if="showCalculadoraResumen"
           class="resumen-calculadora-panel"
         />
-        <table v-if="activeResumenTab === 'medida'" class="resumen-table">
-          <thead>
-            <tr>
-              <th>Medida</th>
-              <th>Total Kilos</th>
-              <th>Rendimientos</th>
-              <th>Masters</th>
-              <th>Cajas</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(medida, index) in calcularTotalesPorMedida()" :key="index">
-              <td data-label="Medida">{{ medida.medida }}</td>
-              <td data-label="Total Kilos" class="total-kilos-cell">
-                <div class="kilos-container">
-                  <div class="kilos-column">
-                    <span 
-                      class="total-kilos-clickeable" 
-                      @click="abrirModalKilosRefrigerados(medida)"
-                      :title="'Click para agregar kilos refrigerados'"
-                    >
-                      {{ medida.total }} kg
-                    </span>
-                  </div>
-                  <div v-if="kilosRefrigerados[medida.medida]" class="kilos-column kilos-refrigerados-column">
-                    <span class="kilos-refrigerados">
-                      🧊 {{ kilosRefrigerados[medida.medida] }} kg
-                    </span>
-                  </div>
-                  <div v-if="kilosRefrigerados[medida.medida]" class="kilos-column kilos-faltantes-column">
-                    <span class="kilos-faltantes" :class="{ 
-                      'suficientes': obtenerKilosFaltantes(medida) <= 0,
-                      'sobra': obtenerKilosFaltantes(medida) < 0 
-                    }">
-                      <template v-if="obtenerKilosFaltantes(medida) > 0">
-                        Faltan: {{ obtenerKilosFaltantes(medida) }} kg
-                      </template>
-                      <template v-else-if="obtenerKilosFaltantes(medida) < 0">
-                        Sobra: {{ Math.abs(obtenerKilosFaltantes(medida)) }} kg
-                      </template>
-                      <template v-else>
-                        Exactos: 0 kg
-                      </template>
-                    </span>
-                  </div>
-                </div>
-              </td>
-              <td data-label="Rendimientos">
-                <div class="rendimientos-column">
-                  <input 
-                    type="number" 
-                    step="0.01"
-                    v-model="rendimientos[medida.medida]"
-                    @input="calcularRendimiento(medida)"
-                    placeholder="1.00"
-                    class="rendimiento-box"
-                  >
-                  <div v-if="rendimientos[medida.medida]" class="rendimiento-total">
-                    {{ Math.round(medida.total * rendimientos[medida.medida]) }}
-                  </div>
-                </div>
-              </td>
-              <td data-label="Masters">
-                <div v-if="esMedidaGranja(medida.medida)" class="checkbox-group">
-                  <label>
-                    <input 
-                      type="radio" 
-                      :name="'master-' + medida.medida"
-                      :checked="divisores[medida.medida] === 20"
-                      @click="toggleDivisor(medida, 20)"
-                    >
-                    <span>20</span>
-                  </label>
-                  <label>
-                    <input 
-                      type="radio" 
-                      :name="'master-' + medida.medida"
-                      :checked="divisores[medida.medida] === 22"
-                      @click="toggleDivisor(medida, 22)"
-                    >
-                    <span>22</span>
-                  </label>
-                </div>
-              </td>
-              <td data-label="Cajas">
-                <template v-if="rendimientos[medida.medida]">
-                  <span v-if="esMedidaGranja(medida.medida) && divisores[medida.medida]" class="cajas-result" :class="{ 'cajas-faltantes': kilosRefrigerados[medida.medida] > 0 }">
-                    {{ Math.round((Math.max(0, obtenerKilosFaltantes(medida)) * rendimientos[medida.medida]) / divisores[medida.medida]) }}
-                  </span>
-                  <span v-else class="cajas-result" :class="{ 'cajas-faltantes': kilosRefrigerados[medida.medida] > 0 }">
-                    {{ Math.round(Math.max(0, obtenerKilosFaltantes(medida)) * rendimientos[medida.medida]) }} kg
-                  </span>
-                </template>
-              </td>
-            </tr>
-            <tr class="total-row">
-              <td>Total:</td>
-              <td>{{ calcularTotalKilos() }} kg</td>
-              <td></td>
-              <td></td>
-              <td></td>
-            </tr>
-          </tbody>
-        </table>
+        <div v-if="activeResumenTab === 'medida'" class="medidas-grid" aria-label="Resumen por medida">
+          <TarjetaMedidaResumen
+            v-for="(medida, index) in calcularTotalesPorMedida()"
+            :key="medida.medida + '-' + index"
+            :medida="medida"
+            :rendimiento="rendimientos[medida.medida]"
+            :divisor="divisores[medida.medida]"
+            :kilos-refri="obtenerKilosRefrigerados(medida.medida)"
+            :faltantes="obtenerKilosFaltantes(medida)"
+            :es-granja="esMedidaGranja(medida.medida)"
+            @abrir-refri="abrirModalKilosRefrigerados(medida)"
+            @input-rendimiento="asignarRendimientoMedida(medida, $event)"
+            @toggle-divisor="toggleDivisor(medida, $event)"
+          />
+          <p v-if="!calcularTotalesPorMedida().length" class="medidas-vacio">Sin medidas en este pedido.</p>
+          <div class="medidas-total-general" :class="{ 'con-maquila': totalesResumen.tieneMaquila }" aria-label="Totales de pedidos limpios sin Robalo">
+            <div v-for="total in totalesResumenVisibles" :key="total.nombre" class="medidas-total-item">
+              <span class="medidas-total-label">{{ total.nombre }}</span>
+              <strong>
+                <span class="medidas-total-valor">{{ total.kilos.toLocaleString('en-US', { maximumFractionDigits: 2 }) }}</span>
+                <span class="medidas-total-unidad">kg</span>
+              </strong>
+            </div>
+          </div>
+        </div>
         <div v-else class="resumen-dia-panel">
           <p v-if="resumenSacadaHoy.loading" class="resumen-dia-estado">
             Cargando resumen del día...
@@ -554,7 +536,7 @@
                       min="0"
                       step="0.01"
                       v-model.number="rendimientosResumen[item.key]"
-                      placeholder="1.00"
+                      placeholder="1.20"
                       class="resumen-rendimiento-input"
                     >
                   </td>
@@ -593,7 +575,7 @@
                       min="0"
                       step="0.01"
                       v-model.number="rendimientosResumenMaquilas[fila.key]"
-                      placeholder="1.00"
+                      placeholder="1.20"
                       class="resumen-rendimiento-input"
                     >
                   </td>
@@ -612,14 +594,49 @@
           </p>
         </div>
       </div>
+      <aside v-if="refriAnterior.filas.length" class="refri-anterior" aria-labelledby="refri-anterior-titulo">
+        <header class="refri-anterior-header">
+          <span class="refri-anterior-icono" aria-hidden="true">🧊</span>
+          <div>
+            <h3 id="refri-anterior-titulo">Refri del embarque anterior</h3>
+            <p>{{ refriAnterior.fecha.split('-').reverse().join('/') }}</p>
+          </div>
+        </header>
+        <p class="refri-anterior-descripcion">Lo que quedó refrigerado en ese embarque.</p>
+        <ul class="refri-anterior-lista">
+          <li v-for="fila in refriAnterior.filas" :key="fila.id">
+            <div class="refri-anterior-producto">
+              <strong>{{ fila.medida }}</strong>
+              <small v-if="fila.etiqueta || fila.proveedor">{{ [fila.etiqueta, fila.proveedor].filter(Boolean).join(' · ') }}</small>
+              <small v-if="fila.tipo">{{ fila.tipo }}<template v-if="fila.agua !== null"> · Neto {{ fila.agua }}</template></small>
+            </div>
+            <span class="refri-anterior-kilos">{{ formatDecimal(fila.kilos) }} <small>kg</small></span>
+          </li>
+        </ul>
+        <footer class="refri-anterior-total">
+          <span>Total refrigerado</span>
+          <strong>{{ formatDecimal(refriAnterior.filas.reduce((total, fila) => total + fila.kilos, 0)) }} kg</strong>
+        </footer>
+        <p class="refri-anterior-nota">Solo consulta · Kilos netos registrados</p>
+      </aside>
+      </div>
+      <p v-if="refriAnterior.error" class="refri-anterior-error" role="status">{{ refriAnterior.error }}</p>
     </div>
+
+    <ImagenCajasModal
+      v-if="mostrarImagenCajas"
+      :iniciales="filasImagenCajas"
+      :pendientes="pendientesImagenCajas"
+      :fecha="fecha"
+      @close="mostrarImagenCajas = false"
+    />
 
     <!-- Modal de Kilos Refrigerados -->
     <KilosRefrigeradosModal
       :mostrar="modalKilosVisible"
       :medida="medidaSeleccionada"
       :total-kilos="totalKilosSeleccionados"
-      :kilos-refrigerados-iniciales="kilosRefrigerados[medidaSeleccionada] || 0"
+      :kilos-refrigerados-iniciales="obtenerKilosRefrigerados(medidaSeleccionada)"
       @cerrar="cerrarModalKilosRefrigerados"
       @guardar="guardarKilosRefrigerados"
     />
@@ -638,40 +655,48 @@
 </template>
 
 <script>
-import pdfMake from 'pdfmake/build/pdfmake'
+import { crearPreviewPedidoLimpio } from '@/utils/pdf/pedidoLimpio'
+import { renderizarPaginasPdf } from '@/utils/pdf/previewPdf'
+import { Capacitor } from '@capacitor/core'
+import { Filesystem, Directory } from '@capacitor/filesystem'
+import { FileOpener } from '@capacitor-community/file-opener'
 import moment from 'moment'
-import KilosRefrigeradosModal from '@/components/KilosRefrigeradosModal.vue'
-import ListaMedidasPedidoModal from '@/components/ListaMedidasPedidoModal.vue'
-import ResumenCalculadora from '@/components/ResumenCalculadora.vue'
+import KilosRefrigeradosModal from '@/components/Existencias/KilosRefrigeradosModal.vue'
+import ListaMedidasPedidoModal from '@/components/Medidas/ListaMedidasPedidoModal.vue'
+import ResumenCalculadora from '@/components/Existencias/ResumenCalculadora.vue'
+import ImagenCajasModal from '@/components/Clientes/ImagenCajasModal.vue'
+import TarjetaMedidaResumen from './components/TarjetaMedidaResumen.vue'
 import { colorParaEtiqueta } from '@/utils/coloresEtiquetas'
+import { fondoMedidaPorNombre } from '@/utils/coloresMedidas'
+import { resumirTotalesPedidoLimpio } from '@/utils/resumenTotalesPedidoLimpio'
 import { formatearAgua, aguaEsPersonalizada } from '@/utils/factorAgua'
+import { normalizarFechaValor } from '@/utils/dateUtils'
+import {
+  sumarKilosRefriPorMedida,
+  desglosarRefriEmbarques,
+  sumarLimpiosResumenDiaPorMedida,
+  combinarKilosRefrigerados,
+  normalizarClaveMedida
+} from '@/utils/kilosRefrigerados'
 import {
   calcularKilosItemPedidoLimpio,
   calcularTotalesClientePedidoLimpio
 } from '@/utils/calculosPedidoLimpio'
 import { db } from '@/firebase'
 import { useUIStore } from '@/stores/ui'
-import { doc, updateDoc, Timestamp, collection, getDocs, query, where } from 'firebase/firestore'
+import { doc, getDoc, updateDoc, collection, getDocs, query, where } from 'firebase/firestore'
+import { formatearUnDecimal } from '@/utils/formatters';
 
 const PDF_PREVIEW_MODAL_ID = 'pedido-limpio-pdf-preview'
-
-const fonts = {
-  Roboto: {
-    normal: 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.66/fonts/Roboto/Roboto-Regular.ttf',
-    bold: 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.66/fonts/Roboto/Roboto-Medium.ttf',
-    italics: 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.66/fonts/Roboto/Roboto-Italic.ttf',
-    bolditalics: 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.66/fonts/Roboto/Roboto-MediumItalic.ttf'
-  }
-}
-
-pdfMake.fonts = fonts
 
 export default {
   name: 'PedidoLimpioImpresion',
   components: {
     KilosRefrigeradosModal,
     ListaMedidasPedidoModal,
-    ResumenCalculadora
+    ResumenCalculadora,
+    ImagenCajasModal,
+    TarjetaMedidaResumen
   },
   props: {
     fecha: {
@@ -733,16 +758,30 @@ export default {
   },
   data() {
     return {
+      refriAnterior: { fecha: null, filas: [], error: '' },
+      refriAnteriorSolicitud: 0,
+      // Marcador del refri anterior ya sumado a los refrigerados del pedido
+      // ({ fecha, kilosPorMedida }). Evita sumarlo dos veces al recargar.
+      refriAnteriorAplicado: null,
       rendimientos: this.rendimientosGuardados || {},
       divisores: this.divisoresGuardados || {},
+      mostrarImagenCajas: false,
+      filasImagenCajas: [],
+      pendientesImagenCajas: [],
       contentScale: 1,
+      resaltarMedidas: false,
       mostrarPreviewPdf: false,
       generandoPreviewPdf: false,
-      pdfPreviewUrl: '',
+      pdfPreviewPageImages: [],
       pdfPreviewPageCount: 1,
       bodyOverflowAntesPreview: '',
       completados: this.completadosGuardados || {},
       kilosRefrigerados: this.kilosRefrigeradosGuardados || {},
+      mostrarFormularioRefri: false,
+      nuevaMedidaRefri: '',
+      nuevosKilosRefri: '',
+      guardandoMedidaRefri: false,
+      errorMedidaRefri: '',
       modalKilosVisible: false,
       medidaSeleccionada: '',
       totalKilosSeleccionados: 0,
@@ -765,7 +804,44 @@ export default {
       selectedSacadaForMeasures: null,
       isSavingListaMedidas: false,
       medidasCatalogo: [],
-      cargandoSacadaParaModal: false
+      cargandoSacadaParaModal: false,
+      acomodandoKilosRefrigerados: false,
+      mensajeAcomodoRefrigerados: '',
+      errorAcomodoRefrigerados: false
+    }
+  },
+  computed: {
+    esAppNativa() {
+      return Capacitor.isNativePlatform();
+    },
+    // Guardar en Documentos solo existe con la APK 0.3.21+ (plugin Filesystem).
+    // Con la APK anterior el botón comparte el archivo, como hasta ahora.
+    puedeGuardarEnTelefono() {
+      return this.esAppNativa && Capacitor.isPluginAvailable('Filesystem');
+    },
+    // Abrir el PDF en el visor del teléfono solo existe con la APK 0.3.22+
+    // (plugin FileOpener).
+    puedeAbrirPdf() {
+      return this.esAppNativa && Capacitor.isPluginAvailable('FileOpener');
+    },
+    totalesResumen() {
+      return resumirTotalesPedidoLimpio({
+        tipo: 'limpio',
+        otilio: this.pedidoOtilio,
+        catarro: this.pedidoCatarro,
+        joselito: this.pedidoJoselito,
+        lorena: this.pedidoLorena,
+        ozuna: this.pedidoOzuna,
+        clientesTemporales: this.clientesTemporales
+      })
+    },
+    totalesResumenVisibles() {
+      const totales = [{ nombre: 'Venta', kilos: this.totalesResumen.venta }]
+      if (this.totalesResumen.tieneMaquila) {
+        totales.push({ nombre: 'Maquila', kilos: this.totalesResumen.maquila })
+      }
+      totales.push({ nombre: 'Total', kilos: this.totalesResumen.total })
+      return totales
     }
   },
   created() {
@@ -796,9 +872,99 @@ export default {
     // Aplicar estados guardados a los pedidos
     this.aplicarEstadosCompletado();
     this.cargarResumenSacadaHoy();
-    this.cargarMedidasCatalogo();
+    this._cargaMedidasCatalogo = this.cargarMedidasCatalogo();
+    this.cargarRefriAnterior();
   },
   methods: {
+    async cargarRefriAnterior() {
+      const solicitud = ++this.refriAnteriorSolicitud
+      this.refriAnterior = { fecha: null, filas: [], error: '' }
+      try {
+        const anterior = await this.obtenerEmbarquesDelDiaAnterior()
+        if (solicitud !== this.refriAnteriorSolicitud) return
+        this.refriAnterior = { fecha: anterior.fecha, filas: desglosarRefriEmbarques(anterior.embarques), error: '' }
+        // Si hay refri del embarque anterior, sumarlo a los refrigerados del
+        // pedido (no solo mostrarlo aparte). Es idempotente: el marcador
+        // refriAnteriorAplicado evita sumarlo dos veces.
+        this.aplicarRefriAnteriorAutomaticamente()
+      } catch (error) {
+        if (solicitud !== this.refriAnteriorSolicitud) return
+        this.refriAnterior = { fecha: null, filas: [], error: 'No se pudo consultar el Refri del embarque anterior.' }
+      }
+    },
+    // Suma el refri del embarque anterior a los kilosRefrigerados del pedido,
+    // por medida, y lo guarda. No depende de las medidas del pedido (usa las
+    // filas del refri tal como vienen del embarque), así funciona aunque el
+    // pedido no tenga líneas. Solo corre en un pedido existente y una sola vez
+    // por cada embarque anterior (marcador refriAnteriorAplicado en el doc).
+    // Si el marcador viene de un embarque que ya no es el del día anterior al
+    // pedido, se limpia sin tocar los kilos del mapa (esos ya se corrigieron
+    // por fuera o el acomodo los recalcula).
+    async aplicarRefriAnteriorAutomaticamente() {
+      if (!this.editando || !this.pedidoId) return
+      // Leer el marcador si aún no lo tenemos en memoria.
+      if (!this.refriAnteriorAplicado) {
+        try {
+          const snap = await getDoc(doc(db, 'pedidos', this.pedidoId))
+          this.refriAnteriorAplicado = snap.exists() ? (snap.data().refriAnteriorAplicado || null) : null
+        } catch (error) {
+          console.error('Error al leer refriAnteriorAplicado:', error)
+          return
+        }
+      }
+      if (this.refriAnteriorAplicado && this.refriAnteriorAplicado.fecha !== this.refriAnterior?.fecha) {
+        try {
+          await updateDoc(doc(db, 'pedidos', this.pedidoId), { refriAnteriorAplicado: null })
+        } catch (error) {
+          console.error('Error al limpiar refriAnteriorAplicado:', error)
+          return
+        }
+        this.refriAnteriorAplicado = null
+      }
+      if (!this.refriAnterior?.fecha || !Array.isArray(this.refriAnterior.filas) || !this.refriAnterior.filas.length) return
+      const kilosPorMedida = {}
+      this.refriAnterior.filas.forEach((fila) => {
+        const medida = (fila.medida || 'Sin medida').toString().trim()
+        const kilos = Number(fila.kilos) || 0
+        if (!(kilos > 0)) return
+        kilosPorMedida[medida] = Math.round(((kilosPorMedida[medida] || 0) + kilos) * 10) / 10
+      })
+      if (!Object.keys(kilosPorMedida).length) return
+      if (this.refriAnteriorAplicado && this.refriAnteriorAplicado.fecha === this.refriAnterior.fecha) return
+      const nuevosKilos = { ...this.kilosRefrigerados }
+      Object.entries(kilosPorMedida).forEach(([medida, kilos]) => {
+        const clave = this.resolverClaveRefrigerados(medida) || medida
+        nuevosKilos[clave] = Math.round(((Number(nuevosKilos[clave]) || 0) + kilos) * 10) / 10
+      })
+      this.kilosRefrigerados = nuevosKilos
+      const marcador = { fecha: this.refriAnterior.fecha, kilosPorMedida }
+      this.refriAnteriorAplicado = marcador
+      try {
+        await updateDoc(doc(db, 'pedidos', this.pedidoId), {
+          kilosRefrigerados: this.kilosRefrigerados,
+          refriAnteriorAplicado: marcador
+        })
+      } catch (error) {
+        console.error('Error al aplicar el refri anterior a los refrigerados:', error)
+        return
+      }
+      this.$emit('actualizar-kilos-refrigerados', this.kilosRefrigerados)
+    },
+    abrirImagenCajas() {
+      this.pendientesImagenCajas = []
+      this.filasImagenCajas = this.calcularTotalesPorMedida().filter(medida => !medida.soloRefri).reduce((filas, medida) => {
+        const rendimiento = Number(this.rendimientos[medida.medida])
+        if (!Number.isFinite(rendimiento) || rendimiento <= 0) {
+          this.pendientesImagenCajas.push(medida.medida)
+          return filas
+        }
+        const master = this.esMedidaGranja(medida.medida) ? Number(this.divisores[medida.medida]) : 0
+        const kilos = Math.max(0, this.obtenerKilosFaltantes(medida)) * rendimiento
+        filas.push({ medida: medida.medida, cantidad: Math.round(master > 0 ? kilos / master : kilos), unidad: master > 0 ? 'cajas' : 'kg', master: master || 20 })
+        return filas
+      }, [])
+      this.mostrarImagenCajas = true
+    },
     mapSacadaFromDoc(docSnapshot) {
       const data = docSnapshot.data() || {};
       let fecha;
@@ -824,8 +990,19 @@ export default {
       try {
         const querySnapshot = await getDocs(collection(db, 'medidas'));
         this.medidasCatalogo = querySnapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        return true;
       } catch (e) {
         console.error('Error al cargar medidas:', e);
+        return false;
+      }
+    },
+    async prepararColoresPDF() {
+      if (!this.resaltarMedidas) return;
+      // Esperar el catálogo evita imprimir colores por defecto mientras llegan los guardados.
+      const cargadas = await this._cargaMedidasCatalogo;
+      if (!cargadas) {
+        this._cargaMedidasCatalogo = this.cargarMedidasCatalogo();
+        if (!await this._cargaMedidasCatalogo) throw new Error('No se pudieron cargar los colores de las medidas');
       }
     },
     async abrirModalMedidasSacadaPedido() {
@@ -887,12 +1064,7 @@ export default {
         this.isSavingListaMedidas = false;
       }
     },
-    formatDecimal(value) {
-      return Number(value || 0).toLocaleString('en-US', {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1
-      });
-    },
+    formatDecimal: formatearUnDecimal,
     async cargarResumenSacadaHoy() {
       this.resumenSacadaHoy.loading = true;
       this.resumenSacadaHoy.error = '';
@@ -981,6 +1153,127 @@ export default {
           disponible: false,
           error: 'No se pudo cargar el resumen de sacadas del día de hoy.'
         };
+      }
+    },
+    async obtenerEmbarquesDelDiaAnterior() {
+      const fechaPedido = normalizarFechaValor(this.fecha)
+      if (!fechaPedido) return { fecha: null, embarques: [] }
+
+      // El refri anterior solo vale si viene del embarque del día anterior al
+      // pedido (regla de Allan 2026-11-14). Antes se tomaba el embarque más
+      // reciente anterior a la fecha: si el pedido se abría antes de que
+      // existiera el embarque de ayer, se colaba el refri de un embarque más
+      // viejo (el pedido del 14/11 agarró el refri del 12/11 porque el
+      // embarque del 13/11 aún no existía) y nada lo quitaba después.
+      const [anio, mes, dia] = fechaPedido.split('-').map(Number)
+      const fechaDiaAnterior = new Date(Date.UTC(anio, mes - 1, dia - 1))
+        .toISOString().slice(0, 10)
+
+      const snapshot = await getDocs(collection(db, 'embarques'))
+      const embarquesDiaAnterior = snapshot.docs
+        .map((documento) => ({ id: documento.id, ...documento.data() }))
+        .map((embarque) => ({
+          embarque,
+          fecha: normalizarFechaValor(embarque.fecha)
+        }))
+        .filter(({ embarque, fecha }) => fecha === fechaDiaAnterior && embarque.borrador !== true)
+
+      if (!embarquesDiaAnterior.length) return { fecha: null, embarques: [] }
+
+      return {
+        fecha: fechaDiaAnterior,
+        embarques: embarquesDiaAnterior.map((item) => item.embarque)
+      }
+    },
+    async acomodarKilosRefrigeradosAutomaticamente() {
+      const medidasPedido = this.calcularTotalesPorMedida().filter(medida => !medida.soloRefri)
+      if (!medidasPedido.length) {
+        this.errorAcomodoRefrigerados = true
+        this.mensajeAcomodoRefrigerados = 'No hay medidas en el pedido para acomodar.'
+        return
+      }
+
+      this.acomodandoKilosRefrigerados = true
+      this.errorAcomodoRefrigerados = false
+      this.mensajeAcomodoRefrigerados = ''
+
+      try {
+        // El acomodo automático usa 1.2 cuando una salida del Resumen del Día
+        // todavía no tiene rendimiento. Los valores capturados por el usuario
+        // se respetan y no se reemplazan.
+        (this.resumenSacadaHoy.salidasClientes || []).forEach((fila) => {
+          if (!(Number(this.rendimientosResumen[fila.key]) > 0)) {
+            this.$set(this.rendimientosResumen, fila.key, 1.2)
+          }
+        })
+        ;(this.resumenSacadaHoy.salidasMaquilas || []).forEach((fila) => {
+          if (!(Number(this.rendimientosResumenMaquilas[fila.key]) > 0)) {
+            this.$set(this.rendimientosResumenMaquilas, fila.key, 1.2)
+          }
+        })
+        const resumenDia = sumarLimpiosResumenDiaPorMedida({
+          salidasClientes: this.resumenSacadaHoy.salidasClientes,
+          salidasMaquilas: this.resumenSacadaHoy.salidasMaquilas,
+          rendimientosClientes: this.rendimientosResumen,
+          rendimientosMaquilas: this.rendimientosResumenMaquilas,
+          medidasPedido
+        })
+        const embarqueAnterior = await this.obtenerEmbarquesDelDiaAnterior()
+        this.refriAnterior = { fecha: embarqueAnterior.fecha, filas: desglosarRefriEmbarques(embarqueAnterior.embarques), error: '' }
+        const kilosRefriAnteriores = sumarKilosRefriPorMedida(
+          embarqueAnterior.embarques,
+          medidasPedido
+        )
+        const nuevosKilos = combinarKilosRefrigerados(
+          medidasPedido,
+          resumenDia.kilosPorMedida,
+          kilosRefriAnteriores
+        )
+        const totalResumen = Object.values(resumenDia.kilosPorMedida)
+          .reduce((suma, kilos) => suma + Number(kilos || 0), 0)
+        const totalAnterior = Object.values(kilosRefriAnteriores)
+          .reduce((suma, kilos) => suma + Number(kilos || 0), 0)
+
+        if (!Object.keys(nuevosKilos).length) {
+          const detalleRendimientos = resumenDia.filasSinRendimiento
+            ? ` Faltan rendimientos en ${resumenDia.filasSinRendimiento} fila(s) del Resumen del Día.`
+            : ''
+          this.errorAcomodoRefrigerados = true
+          this.mensajeAcomodoRefrigerados = `No se encontraron kilos refrigerados para las medidas de este pedido.${detalleRendimientos}`
+          return
+        }
+
+        // Conservar las medidas manuales que todavía no pertenecen a un pedido.
+        const clavesPedido = new Set(medidasPedido.map(item => normalizarClaveMedida(item.medida)))
+        Object.entries(this.kilosRefrigerados).forEach(([clave, kilos]) => {
+          if (Number(kilos) > 0 && !clavesPedido.has(normalizarClaveMedida(clave))) {
+            nuevosKilos[clave] = kilos
+          }
+        })
+        this.kilosRefrigerados = { ...nuevosKilos }
+        // El acomodo ya incluye el refri anterior: registrar el marcador para
+        // que el auto-aplicado no lo vuelva a sumar al recargar.
+        const marcadorRefri = embarqueAnterior.fecha
+          ? { fecha: embarqueAnterior.fecha, kilosPorMedida: kilosRefriAnteriores }
+          : null
+        if (marcadorRefri) this.refriAnteriorAplicado = marcadorRefri
+        await this.persistirKilosRefrigerados(
+          marcadorRefri ? { refriAnteriorAplicado: marcadorRefri } : null
+        )
+
+        const fechaAnteriorTexto = embarqueAnterior.fecha
+          ? embarqueAnterior.fecha.split('-').reverse().join('/')
+          : 'sin embarque anterior'
+        const avisoRendimientos = resumenDia.filasSinRendimiento
+          ? ` ${resumenDia.filasSinRendimiento} fila(s) sin rendimiento no se incluyeron.`
+          : ''
+        this.mensajeAcomodoRefrigerados = `Refrigerados acomodados: ${this.formatDecimal(totalResumen)} kg del Resumen del Día + ${this.formatDecimal(totalAnterior)} kg de Refri del embarque anterior (${fechaAnteriorTexto}).${avisoRendimientos}`
+      } catch (error) {
+        console.error('Error al acomodar kilos refrigerados:', error)
+        this.errorAcomodoRefrigerados = true
+        this.mensajeAcomodoRefrigerados = 'No se pudieron acomodar los kilos refrigerados. Intenta nuevamente.'
+      } finally {
+        this.acomodandoKilosRefrigerados = false
       }
     },
     itemTieneDatos(item) {
@@ -1189,6 +1482,31 @@ export default {
     obtenerMedidaVisible(medida) {
       return this.esMedidaMacuil(medida) ? '' : (medida || '');
     },
+    estiloMedida(medida) {
+      if (!this.resaltarMedidas || this.esMedidaMacuil(medida)) return {};
+      return {
+        backgroundColor: this.colorMedida(medida),
+        color: '#000000'
+      };
+    },
+    colorMedida(medida) {
+      return fondoMedidaPorNombre(medida, this.medidasCatalogo);
+    },
+    bloqueMedidaPDF(medida, fontSize) {
+      const text = this.obtenerMedidaVisible(medida);
+      return {
+        text,
+        fontSize,
+        color: '#000000',
+        ...(this.resaltarMedidas ? { background: this.colorMedida(medida) } : {})
+      };
+    },
+    tipoParaImpresion(tipo) {
+      const tipoNormalizado = (tipo || '').toString().trim();
+      return tipoNormalizado === '1.4' || tipoNormalizado === '1.5'
+        ? `${tipoNormalizado} S/H20`
+        : tipoNormalizado;
+    },
     colorEtiquetaItem(item) {
       if (!item || !item.etiqueta) return null;
       return colorParaEtiqueta(item.etiqueta, this.etiquetasPedido, this.etiquetasColoresPedido);
@@ -1203,17 +1521,34 @@ export default {
       return item.etiqueta;
     },
     bloqueEtiquetaPDF(item, fontSize) {
-      const color = this.colorEtiquetaItem(item);
-      if (!color) return null;
+      if (!item || !item.etiqueta) return null;
       return {
         text: this.textoEtiquetaItem(item),
         fontSize: fontSize * 1.1,
-        color: color.text,
-        background: color.bg,
+        color: '#FFFFFF',
+        background: '#000000',
         bold: true,
         margin: [0, 2, 0, 0],
         padding: [2, 1],
         alignment: 'center'
+      };
+    },
+    bloqueEncabezadoClientePDF(contenido, color, margin = [0, 0, 0, 0]) {
+      // El relleno de la celda cubre el ancho disponible, incluso en columnas.
+      return {
+        table: {
+          widths: ['*'],
+          body: [[{ ...contenido, fillColor: color }]]
+        },
+        layout: {
+          hLineWidth: () => 0,
+          vLineWidth: () => 0,
+          paddingLeft: () => 0,
+          paddingRight: () => 0,
+          paddingTop: () => 0,
+          paddingBottom: () => 0
+        },
+        margin
       };
     },
     generarTablaCliente(items, fontSize = 16) {
@@ -1234,7 +1569,7 @@ export default {
         },
         {
           stack: [
-            { text: this.obtenerMedidaVisible(item.medida), fontSize: fontSize * 2 },
+            this.bloqueMedidaPDF(item.medida, fontSize * 2),
             (item.etiqueta || item.proveedor) ? {
               columns: [
                 ...(item.etiqueta ? [{ ...this.bloqueEtiquetaPDF(item, fontSize), width: 'auto' }] : []),
@@ -1242,7 +1577,7 @@ export default {
                   text: item.proveedor,
                   fontSize: fontSize * 1.1,
                   color: '#FFFFFF',
-                  background: '#FF0000',
+                  background: '#000000',
                   margin: [0, 2, 0, 0],
                   padding: [2, 1],
                   alignment: 'center',
@@ -1259,8 +1594,9 @@ export default {
             {
               text: [
                 {
-                  text: item.tipo || '',
-                  fontSize: fontSize * 2,
+                  text: this.tipoParaImpresion(item.tipo),
+                  fontSize: (item.tipo === '1.4' || item.tipo === '1.5') ? fontSize * 1.8 : fontSize * 2,
+                  noWrap: item.tipo === '1.4' || item.tipo === '1.5',
                   color: (item.tipo === 'C/H20' || item.tipo === '1.35 y .15' || item.tipo === '1.3 y .2' || item.tipo === '1.5 y .3') ? '#0000FF' : undefined,
                   margin: (item.tipo === '1.35 y .15' || item.tipo === '1.3 y .2' || item.tipo === '1.5 y .3') ? [0, 0, 0, 0] : [0, 2, 0, 2]
                 }
@@ -1281,7 +1617,7 @@ export default {
               margin: [0, 1, 0, 0],
               padding: [1, 1],
               bold: true,
-              background: '#FF0000',
+              background: '#000000',
               color: '#FFFFFF'
             } : ''
           ],
@@ -1332,15 +1668,14 @@ export default {
 
       if (tieneOtilio) {
         const seccionOtilio = [
-          {
+          this.bloqueEncabezadoClientePDF({
             columns: [
               {
                 text: 'OTILIO',
                 style: 'clienteHeader',
                 fontSize: fontSizeBase.otilio,
                 width: '*',
-                alignment: 'left',
-                background: '#FFEB3B'
+                alignment: 'left'
               },
               {
                 text: this.fecha,
@@ -1349,9 +1684,8 @@ export default {
                 width: 'auto',
                 alignment: 'right'
               }
-            ],
-            margin: [0, 0, 0, 10 * escala]
-          },
+            ]
+          }, '#FFEB3B', [0, 0, 0, 10 * escala]),
           this.generarTablaCliente(this.pedidoOtilio, fontSizeBase.tabla)
         ];
         content.push(...seccionOtilio);
@@ -1366,13 +1700,11 @@ export default {
 
       if (tieneJoselito) {
         seccionesCentrales.push(
-          {
+          this.bloqueEncabezadoClientePDF({
             text: 'JOSELITO',
             style: 'clienteHeader',
-            fontSize: fontSizeBase.joselito,
-            margin: [0, 0, 0, necesitaCompacto ? 0.5 : 0],
-            background: '#2196F3'
-          },
+            fontSize: fontSizeBase.joselito
+          }, '#2196F3', [0, 0, 0, necesitaCompacto ? 0.5 : 0]),
           this.generarTablaCliente(this.pedidoJoselito, fontSizeBase.tablaJoselito),
           { text: '', margin: [0, espaciadoReducido, 0, 0] }
         );
@@ -1380,13 +1712,11 @@ export default {
 
       if (tieneLorena) {
         seccionesCentrales.push(
-          {
+          this.bloqueEncabezadoClientePDF({
             text: 'LORENA',
             style: 'clienteHeader',
-            fontSize: fontSizeBase.inferior,
-            margin: [0, 0, 0, necesitaCompacto ? 1 : 0],
-            background: '#e67e22'
-          },
+            fontSize: fontSizeBase.inferior
+          }, '#e67e22', [0, 0, 0, necesitaCompacto ? 1 : 0]),
           this.generarTablaCliente(this.pedidoLorena, fontSizeBase.tablaJoselito),
           { text: '', margin: [0, espaciadoReducido, 0, 0] }
         );
@@ -1396,13 +1726,11 @@ export default {
       if (tieneCatarro) {
         columnasInferiores.push({
           stack: [
-            {
+            this.bloqueEncabezadoClientePDF({
               text: 'CATARRO',
               style: 'clienteHeader',
-              fontSize: fontSizeBase.inferior,
-              margin: [0, 0, 0, necesitaCompacto ? 1 : 0],
-              background: '#FF5252'
-            },
+              fontSize: fontSizeBase.inferior
+            }, '#FF5252', [0, 0, 0, necesitaCompacto ? 1 : 0]),
             this.generarTablaClienteReducido(this.pedidoCatarro, fontSizeBase.tablaJoselito)
           ],
           width: tieneCatarro && tieneOzuna ? '47%' : '*'
@@ -1429,13 +1757,11 @@ export default {
       if (tieneOzuna) {
         columnasInferiores.push({
           stack: [
-            {
+            this.bloqueEncabezadoClientePDF({
               text: 'OZUNA',
               style: 'clienteHeader',
-              fontSize: fontSizeBase.inferior,
-              margin: [0, 0, 0, necesitaCompacto ? 1 : 0],
-              background: '#4CAF50'
-            },
+              fontSize: fontSizeBase.inferior
+            }, '#4CAF50', [0, 0, 0, necesitaCompacto ? 1 : 0]),
             this.generarTablaClienteReducido(this.pedidoOzuna, fontSizeBase.tablaJoselito)
           ],
           width: tieneCatarro && tieneOzuna ? '47%' : '*'
@@ -1458,13 +1784,11 @@ export default {
           const tabla = this.generarTablaCliente(cliente.pedidos, 22);
           if (!tabla) return;
           content.push(
-            {
+            this.bloqueEncabezadoClientePDF({
               text: cliente.nombre.toUpperCase(),
               style: 'clienteHeader',
-              fontSize: 36,
-              margin: [0, 0, 0, 10],
-              background: '#95a5a6'
-            },
+              fontSize: 36
+            }, '#95a5a6', [0, 0, 0, 10]),
             tabla,
             { text: '', margin: [0, 20, 0, 20] }
           );
@@ -1509,32 +1833,77 @@ export default {
 
       return docDefinition;
     },
-    generarPDF() {
-      const docDefinition = this.construirDefinicionPDF();
-      pdfMake.createPdf(docDefinition).download('Ped-limpio-' + this.fecha + '.pdf');
-    },
-    crearBlobPDF() {
-      return new Promise((resolve, reject) => {
-        try {
-          const pdfDocument = pdfMake.createPdf(this.construirDefinicionPDF());
-          pdfDocument._createDoc({}, (pdfKitDocument) => {
-            pdfDocument._flushDoc(pdfKitDocument, (buffer, pages) => {
-              resolve({
-                blob: pdfDocument._bufferToBlob(buffer),
-                pageCount: Math.max(1, Array.isArray(pages) ? pages.length : 1)
-              });
+    async generarPDF() {
+      try {
+        const { blob } = await this.crearBlobPDF();
+        const nombre = 'Ped-limpio-' + this.fecha + '.pdf';
+        // 1) En la app, guardar el archivo en Documentos del teléfono
+        // (requiere la APK 0.3.21+, que trae el plugin Filesystem).
+        // Ahí queda guardado para imprimirlo o compartirlo desde Archivos.
+        if (this.puedeGuardarEnTelefono) {
+          try {
+            const base64 = await new Promise((resolve, reject) => {
+              const lector = new FileReader();
+              lector.onloadend = () => resolve(lector.result.split(',')[1]);
+              lector.onerror = reject;
+              lector.readAsDataURL(blob);
             });
-          });
-        } catch (error) {
-          reject(error);
+            const guardado = await Filesystem.writeFile({
+              path: nombre,
+              data: base64,
+              directory: Directory.Documents
+            });
+            // Abrirlo en cuanto se descarga, con el visor de PDF del teléfono
+            // (requiere la APK 0.3.22+, que trae el plugin FileOpener).
+            if (this.puedeAbrirPdf) {
+              try {
+                let uri = guardado && guardado.uri ? guardado.uri : null;
+                if (!uri) {
+                  const ubicacion = await Filesystem.getUri({ directory: Directory.Documents, path: nombre });
+                  uri = ubicacion.uri;
+                }
+                await FileOpener.open({ filePath: uri, contentType: 'application/pdf', openWithDefault: true });
+                return;
+              } catch (error) {
+                console.warn('No se pudo abrir el PDF, quedó guardado:', error);
+              }
+            }
+            alert('PDF guardado en Documentos/' + nombre + '. Ábrelo desde Archivos para imprimirlo o compartirlo.');
+            return;
+          } catch (error) {
+            console.warn('No se pudo guardar en Documentos, intentando compartir:', error);
+          }
         }
-      });
-    },
-    liberarPreviewPdfUrl() {
-      if (this.pdfPreviewUrl) {
-        URL.revokeObjectURL(this.pdfPreviewUrl.split('#')[0]);
-        this.pdfPreviewUrl = '';
+        // 2) Compartir con la hoja del sistema (ahí se puede guardar en el
+        // teléfono, en Drive o mandarlo por WhatsApp), que es el mismo
+        // mecanismo que ya usa la app para compartir imágenes.
+        const archivo = new File([blob], nombre, { type: 'application/pdf' });
+        if (this.esAppNativa && navigator.share && navigator.canShare && navigator.canShare({ files: [archivo] })) {
+          try {
+            await navigator.share({ files: [archivo] });
+            return;
+          } catch (error) {
+            if (error && error.name === 'AbortError') return;
+            // Si compartir falla, intentar la descarga directa del navegador.
+          }
+        }
+        // 3) Web (o respaldo en la app): descarga con el enlace del navegador.
+        const url = URL.createObjectURL(blob);
+        const enlace = document.createElement('a');
+        enlace.href = url;
+        enlace.download = nombre;
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (error) {
+        console.error('Error al generar PDF:', error);
+        alert('No se pudo generar el PDF con los colores de las medidas. Intenta nuevamente.');
       }
+    },
+    async crearBlobPDF() {
+      await this.prepararColoresPDF();
+      return crearPreviewPedidoLimpio(this.construirDefinicionPDF());
     },
     async actualizarVistaPreviaPDF() {
       if (this.generandoPreviewPdf) return;
@@ -1542,9 +1911,11 @@ export default {
       this.generandoPreviewPdf = true;
       try {
         const { blob, pageCount } = await this.crearBlobPDF();
-        this.liberarPreviewPdfUrl();
+        if (!this.mostrarPreviewPdf) return;
         this.pdfPreviewPageCount = pageCount;
-        this.pdfPreviewUrl = URL.createObjectURL(blob);
+        // Las páginas se renderizan a imagen: el WebView de Android no tiene
+        // visor de PDF y los iframes se veían en blanco.
+        this.pdfPreviewPageImages = await renderizarPaginasPdf(blob);
       } catch (error) {
         console.error('Error al generar la vista previa del PDF:', error);
         alert('No se pudo preparar la vista previa del PDF. Intenta nuevamente.');
@@ -1560,13 +1931,9 @@ export default {
       this.mostrarPreviewPdf = true;
       await this.actualizarVistaPreviaPDF();
     },
-    urlPreviewPagina(pagina) {
-      if (!this.pdfPreviewUrl) return '';
-      return `${this.pdfPreviewUrl}#page=${pagina}&zoom=page-fit&toolbar=0&navpanes=0&scrollbar=0`;
-    },
     cerrarVistaPreviaPDF() {
       this.mostrarPreviewPdf = false;
-      this.liberarPreviewPdfUrl();
+      this.pdfPreviewPageImages = [];
       document.body.style.overflow = this.bodyOverflowAntesPreview;
       const uiStore = useUIStore();
       if (uiStore.isModalOpen(PDF_PREVIEW_MODAL_ID)) {
@@ -1588,12 +1955,13 @@ export default {
         },
         { 
           stack: [
-            { text: this.obtenerMedidaVisible(item.medida), fontSize: fontSize * 2 },
+            this.bloqueMedidaPDF(item.medida, fontSize * 2),
             (item.tipo && item.tipo !== 'S/H20') ? {
               text: (item.tipo === 'C/H20' && aguaEsPersonalizada(item))
-                ? [{ text: item.tipo }, { text: '  Neto ' + formatearAgua(item), background: '#FF0000', color: '#FFFFFF' }]
-                : item.tipo,
-              fontSize: fontSize * 1.5,
+                ? [{ text: this.tipoParaImpresion(item.tipo) }, { text: '  Neto ' + formatearAgua(item), background: '#FF0000', color: '#FFFFFF' }]
+                : this.tipoParaImpresion(item.tipo),
+              fontSize: (item.tipo === '1.4' || item.tipo === '1.5') ? fontSize * 1.8 : fontSize * 1.5,
+              noWrap: item.tipo === '1.4' || item.tipo === '1.5',
               color: '#0000FF',
               bold: true,
               margin: [0, 2, 0, 2]
@@ -1605,7 +1973,7 @@ export default {
                   text: item.proveedor,
                   fontSize: fontSize * 1.1,
                   color: '#FFFFFF',
-                  background: '#FF0000',
+                  background: '#000000',
                   padding: [2, 1],
                   alignment: 'center',
                   width: 'auto'
@@ -1618,7 +1986,7 @@ export default {
               fontSize: fontSize * 0.9,
               padding: [1, 0],
               bold: true,
-              background: '#FF0000',
+              background: '#000000',
               color: '#FFFFFF'
             } : ''
           ],
@@ -1660,7 +2028,7 @@ export default {
     calcularTotalesPorMedida() {
       const medidasMap = new Map();
       
-      const procesarPedido = (pedido, esPedidoOzuna = false) => {
+      const procesarPedido = (pedido, clienteId = 'temporal') => {
         if (!pedido || !Array.isArray(pedido)) return;
         pedido.forEach(item => {
           if (!item.medida) return;
@@ -1671,7 +2039,7 @@ export default {
           // Si se marcó Selecta (S) u Honduras (H) se trata como otra medida
           let sufijoClave = '';
           let sufijoEtiqueta = '';
-          if (esPedidoOzuna && item.esMaquila) {
+          if (clienteId === 'ozuna' && item.esMaquila) {
             sufijoClave += '-maq';
             sufijoEtiqueta += ' Maq';
           }
@@ -1693,16 +2061,16 @@ export default {
           }
           
           const registro = medidasMap.get(key);
-          registro.total += calcularKilosItemPedidoLimpio(item)
+          registro.total += calcularKilosItemPedidoLimpio(item, clienteId)
         });
       };
 
       // Procesar todos los pedidos regulares
-      procesarPedido(this.pedidoOtilio);
-      procesarPedido(this.pedidoCatarro);
-      procesarPedido(this.pedidoJoselito);
-      procesarPedido(this.pedidoLorena);
-      procesarPedido(this.pedidoOzuna, true); // Indicamos que es pedido de Ozuna
+      procesarPedido(this.pedidoOtilio, 'otilio');
+      procesarPedido(this.pedidoCatarro, 'catarro');
+      procesarPedido(this.pedidoJoselito, 'joselito');
+      procesarPedido(this.pedidoLorena, 'lorena');
+      procesarPedido(this.pedidoOzuna, 'ozuna'); // Indicamos que es pedido de Ozuna
       
       // Procesar clientes temporales
       if (this.clientesTemporales && typeof this.clientesTemporales === 'object') {
@@ -1712,6 +2080,13 @@ export default {
           }
         });
       }
+
+      const clavesPedido = new Set(Array.from(medidasMap.values(), item => normalizarClaveMedida(item.medida)))
+      Object.entries(this.kilosRefrigerados).forEach(([medida, kilos]) => {
+        if (Number(kilos) > 0 && !clavesPedido.has(normalizarClaveMedida(medida))) {
+          medidasMap.set('refri:' + medida, { medida, total: 0, soloRefri: true })
+        }
+      })
 
       // Convertir el mapa a un array ordenado
       return Array.from(medidasMap.values())
@@ -1727,8 +2102,13 @@ export default {
         })
         .map(value => ({
           medida: value.medida,
-          total: Math.round(value.total)
+          total: Math.round(value.total),
+          ...(value.soloRefri ? { soloRefri: true } : {})
         }));
+    },
+    asignarRendimientoMedida(medida, valor) {
+      this.$set(this.rendimientos, medida.medida, valor)
+      this.calcularRendimiento(medida)
     },
     calcularRendimiento(medida) {
       // Asegurarse de que el valor sea numérico
@@ -1774,11 +2154,6 @@ export default {
       // Verifica si la medida comienza con un número
       return /^\d/.test(medida);
     },
-    calcularTotalKilos() {
-      const totales = this.calcularTotalesPorMedida();
-      const sumaTotal = totales.reduce((sum, medida) => sum + medida.total, 0);
-      return sumaTotal.toLocaleString(); // Formateamos con comas para mejor legibilidad
-    },
     abrirModalKilosRefrigerados(medida) {
       this.medidaSeleccionada = medida.medida;
       this.totalKilosSeleccionados = medida.total;
@@ -1789,30 +2164,76 @@ export default {
       this.medidaSeleccionada = '';
       this.totalKilosSeleccionados = 0;
     },
+    resolverClaveRefrigerados(medida) {
+      if (Object.prototype.hasOwnProperty.call(this.kilosRefrigerados, medida)) return medida
+      const normalizada = normalizarClaveMedida(medida)
+      return Object.keys(this.kilosRefrigerados).find(clave => normalizarClaveMedida(clave) === normalizada)
+    },
+    obtenerKilosRefrigerados(medida) {
+      return Number(this.kilosRefrigerados[this.resolverClaveRefrigerados(medida)]) || 0
+    },
+    async guardarNuevaMedidaRefrigerada() {
+      const medida = this.nuevaMedidaRefri.trim()
+      const kilos = Number(this.nuevosKilosRefri)
+      this.errorMedidaRefri = ''
+      if (!normalizarClaveMedida(medida) || !Number.isFinite(kilos) || kilos <= 0) {
+        this.errorMedidaRefri = 'Captura una medida y kilos mayores a 0.'
+        return
+      }
+      const existente = this.calcularTotalesPorMedida().find(item => (
+        normalizarClaveMedida(item.medida) === normalizarClaveMedida(medida)
+      ))
+      const clave = this.resolverClaveRefrigerados(medida) || (existente && existente.medida) || medida
+      this.guardandoMedidaRefri = true
+      this.$set(this.kilosRefrigerados, clave, kilos)
+      try {
+        await this.persistirKilosRefrigerados()
+        this.mostrarFormularioRefri = false
+        this.nuevaMedidaRefri = ''
+        this.nuevosKilosRefri = ''
+      } catch (error) {
+        this.errorMedidaRefri = 'No se pudo guardar. Intenta nuevamente.'
+      } finally {
+        this.guardandoMedidaRefri = false
+      }
+    },
     guardarKilosRefrigerados(datos) {
-      this.$set(this.kilosRefrigerados, datos.medida, datos.kilosRefrigerados);
-      
+      const clave = this.resolverClaveRefrigerados(datos.medida) || datos.medida
+      const kilos = Number(datos.kilosRefrigerados)
+      if (!Number.isFinite(kilos) || kilos < 0) return
+      if (kilos === 0) this.$delete(this.kilosRefrigerados, clave)
+      else this.$set(this.kilosRefrigerados, clave, kilos)
+      this.persistirKilosRefrigerados().catch(() => {
+        // El método ya registra el detalle; se evita una promesa rechazada sin manejar.
+      });
+    },
+    async persistirKilosRefrigerados(extras = null) {
       // Si estamos en modo edición, guardar directamente en Firebase
       if (this.editando && this.pedidoId) {
-        updateDoc(doc(db, 'pedidos', this.pedidoId), {
-          kilosRefrigerados: this.kilosRefrigerados
-        }).catch(error => {
+        try {
+          await updateDoc(doc(db, 'pedidos', this.pedidoId), {
+            kilosRefrigerados: this.kilosRefrigerados,
+            ...(extras || {})
+          })
+        } catch (error) {
           console.error('Error al actualizar kilos refrigerados:', error);
-        });
+          throw error
+        }
       }
       
       // También emitir el evento para compatibilidad
       this.$emit('actualizar-kilos-refrigerados', this.kilosRefrigerados);
     },
     obtenerKilosFaltantes(medida) {
-      const refrigerados = this.kilosRefrigerados[medida.medida] || 0;
-      return medida.total - refrigerados;
+      const refrigerados = this.obtenerKilosRefrigerados(medida.medida);
+      return Math.round((medida.total - refrigerados) * 10) / 10;
     },
-    calcularTotalKilosCliente(pedido) {
-      return calcularTotalesClientePedidoLimpio(pedido).kilosTotal
+    calcularTotalKilosCliente(pedido, clienteId = 'temporal') {
+      return calcularTotalesClientePedidoLimpio(pedido, clienteId).kilosTotal
     }
   },
   watch: {
+    fecha() { this.cargarRefriAnterior() },
     // Observar cambios en las props para actualizar los estados locales
     rendimientosGuardados: {
       handler(newVal) {
@@ -1839,6 +2260,9 @@ export default {
     kilosRefrigeradosGuardados: {
       handler(newVal) {
         this.kilosRefrigerados = { ...newVal };
+        // Si el refri anterior ya cargó, intentar sumarlo ahora que los
+        // refrigerados del pedido están listos (idempotente por marcador).
+        this.aplicarRefriAnteriorAutomaticamente();
       },
       deep: true,
       immediate: true
@@ -1899,7 +2323,7 @@ export default {
     if (uiStore.isModalOpen(PDF_PREVIEW_MODAL_ID)) {
       uiStore.closeModal();
     }
-    this.liberarPreviewPdfUrl();
+    this.pdfPreviewPageImages = [];
   }
 }
 </script>
@@ -2232,7 +2656,13 @@ export default {
 .pdf-preview-page-frame {
   display: block;
   width: 100%;
-  height: clamp(300px, 52vh, 420px);
+  /* La página del PDF es carta (612 x 792 pt): con la proporción fija la
+     altura ya se conoce antes de que cargue la imagen, así la fila de la
+     cuadrícula no se queda con la altura de cuando aún no había imagen
+     (en el WebView de Android eso dejaba solo una franja de cada página). */
+  aspect-ratio: 612 / 792;
+  height: auto;
+  object-fit: contain;
   border: 0;
   background: #525659;
 }
@@ -2287,10 +2717,6 @@ export default {
 
   .pdf-preview-pages-grid {
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  }
-
-  .pdf-preview-page-frame {
-    height: 360px;
   }
 }
 
@@ -2547,6 +2973,14 @@ h4.cliente-header.ozuna-header {
   .impresion-container {
     padding: 10px;
   }
+
+  .pdf-preview {
+    padding: 12px;
+  }
+
+  .preview-page {
+    margin-bottom: 28px;
+  }
   
   .scale-control {
     flex-direction: column;
@@ -2558,15 +2992,59 @@ h4.cliente-header.ozuna-header {
     flex-direction: column;
     gap: 8px;
   }
-  
-  .btn-generar,
-  .btn-menu,
-  .btn-editar,
-  .btn-sacada,
-  .btn-crudos {
+
+  .buttons-container > button {
     width: 100%;
+    justify-content: center;
     padding: 10px;
     font-size: 14px;
+  }
+
+  /* En escritorio estas dos tablas comparten fila. En móvil necesitan todo el
+     ancho para que sus columnas y etiquetas no invadan al cliente vecino. */
+  .bottom-section {
+    flex-direction: column;
+    gap: 24px;
+    padding-top: 0;
+  }
+
+  .bottom-cliente,
+  .bottom-cliente:first-child,
+  .bottom-cliente:last-child {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .impresion-container .preview-table {
+    table-layout: fixed;
+  }
+
+  .preview-table th,
+  .preview-table td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .preview-table th:first-child,
+  .preview-table td:first-child {
+    width: 10%;
+  }
+
+  .preview-table th:nth-child(2),
+  .preview-table td:nth-child(2) {
+    width: 29%;
+  }
+
+  .preview-table th:nth-child(3),
+  .preview-table td:nth-child(3) {
+    width: 33%;
+  }
+
+  .preview-table th:nth-child(4),
+  .preview-table td:nth-child(4) {
+    width: 28%;
   }
   
   .total-kilos-cell {
@@ -2598,17 +3076,8 @@ h4.cliente-header.ozuna-header {
     word-break: break-word;
   }
   
-  .bottom-section {
-    flex-direction: column;
-    gap: 20px;
-    border-top: none;
-    padding-top: 0;
-  }
-
   .bottom-cliente {
-    width: 100%;
-    margin: 0 !important;
-    padding: 15px 0;
+    padding: 10px 0;
     border-top: none;
   }
 
@@ -2741,7 +3210,7 @@ h4.cliente-header.ozuna-header {
 .resumen-medidas {
   margin-top: 30px;
   page-break-before: avoid;
-  max-width: 800px;
+  max-width: 100%;
   margin-left: auto;
   margin-right: auto;
 }
@@ -2935,155 +3404,6 @@ h4.cliente-header.ozuna-header {
   opacity: 1;
 }
 
-/* Ajustes responsivos */
-@media (max-width: 375px) {
-  .resumen-medidas {
-    padding: 0;
-    margin: 10px 0;
-  }
-
-  .resumen-header {
-    font-size: 16px;
-    padding: 8px;
-    margin-bottom: 10px;
-  }
-
-  .resumen-table {
-    width: 100%;
-    min-width: 560px;
-    display: table;
-  }
-
-  .resumen-medidas {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .resumen-table thead {
-    display: table-header-group;
-  }
-
-  .resumen-table tbody {
-    display: table-row-group;
-  }
-
-  .resumen-table tr {
-    display: table-row;
-    margin-bottom: 0;
-    border: none;
-    border-radius: 0;
-    padding: 0;
-    background: transparent;
-  }
-
-  .resumen-table tr {
-    width: auto;
-  }
-
-  .resumen-table td {
-    display: table-cell;
-    text-align: center;
-    padding: 4px 8px;
-    border: 1px solid #ddd;
-    position: static;
-    min-height: 0;
-    margin-bottom: 0;
-    width: auto;
-  }
-  
-  /* Mantener layout horizontal para kilos en responsive */
-  .resumen-table td.total-kilos-cell {
-    padding: 4px 8px !important;
-    display: table-cell !important;
-    justify-content: center !important;
-  }
-  
-  .resumen-table td.total-kilos-cell .kilos-container {
-    flex-direction: row !important;
-    justify-content: center !important;
-    flex-wrap: wrap !important;
-  }
-
-  .resumen-table td::before {
-    content: none;
-  }
-  
-  /* Ocultar etiqueta "Total Kilos" para evitar empalmamiento */
-  .resumen-table td.total-kilos-cell::before {
-    content: none !important;
-  }
-
-  .rendimientos-column {
-    flex-direction: row;
-    width: 100%;
-    justify-content: flex-start;
-    padding-left: 0;
-    gap: 8px;
-  }
-
-  .rendimiento-box {
-    width: 60px;
-    min-width: 60px;
-    max-width: 60px;
-    font-size: 14px;
-    padding: 4px;
-    height: 30px;
-  }
-
-  .rendimiento-total {
-    min-width: 30px;
-    font-size: 14px;
-  }
-
-  .checkbox-group {
-    padding-left: 0;
-    justify-content: flex-start;
-    gap: 15px;
-  }
-
-  .checkbox-group label {
-    font-size: 14px;
-  }
-
-  .cajas-result {
-    padding-left: 0;
-    text-align: center;
-    font-size: 14px;
-    min-width: 35px;
-  }
-  
-  .cajas-result.cajas-faltantes {
-    padding: 4px 8px;
-    font-size: 13px;
-    min-width: 50px;
-    gap: 3px;
-  }
-  
-  .cajas-result.cajas-faltantes::before {
-    font-size: 0.85em;
-  }
-  
-  .cajas-result.cajas-faltantes::after {
-    display: none; /* Ocultar tooltip en móviles */
-  }
-  
-  .checkbox-group {
-    gap: 12px;
-    padding: 4px;
-  }
-  
-  .checkbox-group label {
-    gap: 5px;
-    font-size: 14px;
-    padding: 3px 6px;
-  }
-  
-  .checkbox-group input[type="radio"] {
-    width: 16px;
-    height: 16px;
-  }
-}
-
 /* Ajustes para impresión */
 @media print {
   .rendimiento-box {
@@ -3145,6 +3465,76 @@ h4.cliente-header.ozuna-header {
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.medida-refri-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 14px;
+  margin: 12px 0;
+  border: 1px solid #91d7d4;
+  border-radius: 8px;
+  background: #e8f8f7;
+}
+
+.medida-refri-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 180px;
+  min-width: 0;
+  color: #126763;
+}
+
+.medida-refri-form input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #91d7d4;
+  border-radius: 6px;
+  font-size: 16px;
+}
+
+.medida-refri-error { flex-basis: 100%; margin: 0; color: #b42318; }
+
+.resumen-refrigerados-btn {
+  background-color: #0f9f9a;
+  color: #fff;
+  border: none;
+  padding: 8px 14px;
+  border-radius: 20px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.resumen-refrigerados-btn:hover:not(:disabled) {
+  background-color: #087c78;
+}
+
+.resumen-refrigerados-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.resumen-refrigerados-estado {
+  margin: -4px 0 14px;
+  padding: 9px 12px;
+  border: 1px solid #91d7d4;
+  border-radius: 8px;
+  background: #e8f8f7;
+  color: #126763;
+  font-size: 0.9rem;
+}
+
+.resumen-refrigerados-estado.error {
+  border-color: #efb0b0;
+  background: #fff0f0;
+  color: #a12626;
 }
 
 .resumen-medidas-sacar-btn:hover:not(:disabled) {
@@ -3354,6 +3744,11 @@ h4.cliente-header.ozuna-header {
 .text-blue,
 .text-blue.compact {
   color: #0000FF;
+}
+
+.medida-sombreada {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 
 .text-orange {
@@ -3650,4 +4045,350 @@ h4.cliente-header.ozuna-header {
     box-shadow: none !important;
   }
 }
+
+/* El resumen se apila en móvil para mantener las cajas siempre a la vista. */
+@media screen and (max-width: 768px) {
+  .resumen-medidas {
+    width: 100%;
+    min-width: 0;
+    margin-top: 20px;
+  }
+
+  .resumen-header-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .resumen-header {
+    font-size: 20px;
+    padding: 12px;
+  }
+
+  .resumen-header-actions,
+  .resumen-tabs {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .resumen-header-actions > button,
+  .resumen-tab-button {
+    flex: 1 1 140px;
+    min-height: 44px;
+    white-space: normal;
+  }
+
+  .resumen-table,
+  .resumen-table tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .resumen-table thead {
+    display: none;
+  }
+
+  .resumen-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 12px;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff;
+  }
+
+  .resumen-table tbody tr td:nth-child(n) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    min-width: 0;
+    padding: 10px;
+    border: 0;
+    border-bottom: 1px solid #eee;
+    overflow-wrap: anywhere;
+    font-size: 16px;
+  }
+
+  .resumen-table td::before {
+    content: attr(data-label);
+    color: #596675;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .resumen-table td:nth-child(-n+3) {
+    grid-column: 1 / -1;
+  }
+
+  .resumen-table td:first-child {
+    background: #343a40;
+    color: #fff;
+    font-size: 18px;
+    font-weight: bold;
+  }
+
+  .resumen-table td:first-child::before {
+    content: none;
+  }
+
+  .resumen-table td.total-kilos-cell .kilos-container {
+    justify-content: center !important;
+    flex-direction: row !important;
+    gap: 8px !important;
+  }
+
+  .resumen-table .kilos-column {
+    min-width: 0 !important;
+    width: auto !important;
+    margin: 0;
+    white-space: normal;
+  }
+
+  .resumen-table .kilos-column span {
+    white-space: normal;
+  }
+
+  .resumen-table .rendimientos-column {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .resumen-table .rendimiento-box {
+    width: 88px;
+    min-width: 88px;
+    max-width: 88px;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .resumen-table .checkbox-group {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 0;
+  }
+
+  .resumen-table .checkbox-group label {
+    min-height: 44px;
+    padding: 4px 6px;
+  }
+
+  .resumen-table td:last-child {
+    background: #eef8f0;
+  }
+
+  .resumen-table .cajas-result {
+    font-size: 22px;
+  }
+
+  .resumen-table .cajas-result.cajas-faltantes {
+    min-width: 0;
+    white-space: normal;
+  }
+
+  .resumen-table .cajas-result.cajas-faltantes::after {
+    display: none;
+  }
+
+  .resumen-table tr.total-row {
+    display: flex;
+    justify-content: space-between;
+    background: #f8f9fa;
+  }
+
+  .resumen-table tr.total-row td {
+    background: transparent;
+    color: #212529;
+    border: 0;
+    padding: 12px;
+    font-size: 18px;
+  }
+
+  .resumen-table tr.total-row td::before,
+  .resumen-table tr.total-row td:nth-child(n+3) {
+    display: none;
+  }
+}
+
 </style> 
+
+<style scoped>
+.resumen-con-refri { max-width: 1200px; margin: 30px auto 0; }
+.resumen-con-refri.con-refri { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 24px; align-items: start; }
+.resumen-con-refri > .resumen-medidas { width: 100%; min-width: 0; margin-top: 0; }
+.refri-anterior { margin-top: 0; border: 1px solid #53c9c8; border-radius: 16px; overflow: hidden; background: #f5fffd; color: #193e43; box-shadow: 0 12px 28px #001d3933; }
+.refri-anterior-header { display: flex; align-items: center; gap: 12px; padding: 20px 18px; background: linear-gradient(120deg, #087e8b, #119d8b); color: white; }
+.refri-anterior-icono { font-size: 28px; }
+.refri-anterior-header h3 { margin: 0; font-size: 18px; line-height: 1.3; text-align: left; background: none; padding: 0; color: white; }
+.refri-anterior-header p { margin: 5px 0 0; font-size: 14px; color: #defffa; }
+.refri-anterior-descripcion { margin: 0; padding: 16px 18px 8px; font-size: 13px; line-height: 1.5; }
+.refri-anterior-lista { list-style: none; margin: 0; padding: 0 18px; }
+.refri-anterior-lista li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; border-bottom: 1px solid #d2e9e5; }
+.refri-anterior-producto { min-width: 0; overflow-wrap: anywhere; }
+.refri-anterior-producto strong { display: block; font-size: 18px; }
+.refri-anterior-producto small { display: block; margin-top: 4px; color: #506b70; font-size: 12px; }
+.refri-anterior-kilos { flex-shrink: 0; font-size: 20px; font-weight: 700; color: #087e80; font-variant-numeric: tabular-nums; }
+.refri-anterior-kilos small { font-size: 12px; }
+.refri-anterior-total { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 12px 0; padding: 14px 10px; background: #ddf3ec; border-radius: 8px; font-size: 13px; }
+.refri-anterior-total strong { font-size: 18px; white-space: nowrap; }
+.refri-anterior-nota { margin: 12px 18px 16px; font-size: 11px; color: #506b70; }
+.refri-anterior-error { max-width: 1200px; margin: 12px auto; color: #9e3019; background: #fff2e9; padding: 12px; }
+@media (max-width: 1050px) {
+  .resumen-con-refri.con-refri { grid-template-columns: minmax(0, 1fr); }
+  .refri-anterior { width: 100%; max-width: 800px; margin: 0 auto; }
+}
+@media print { .refri-anterior, .refri-anterior-error { display: none !important; } }
+
+.medidas-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  align-items: stretch;
+}
+
+.medidas-vacio {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed #c5d0d6;
+  border-radius: 16px;
+  background: #fff;
+  color: #5c6e78;
+  text-align: center;
+  font-size: 13px;
+}
+
+.medidas-total-general {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  background: #f8f9fa;
+  color: #212529;
+  border: 1px solid rgba(28, 43, 51, 0.12);
+  border-radius: 18px;
+  box-shadow: 0 6px 16px rgba(16, 32, 48, 0.08);
+  font-weight: 800;
+}
+
+.medidas-total-general.con-maquila {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.medidas-total-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+  text-align: center;
+}
+
+.medidas-total-label,
+.medidas-total-unidad {
+  font-size: 0.75em;
+}
+
+.medidas-total-valor {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@media screen {
+  .medidas-total-general {
+    font-size: 24px;
+  }
+}
+
+.medidas-total-general strong {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  min-width: 0;
+  max-width: 100%;
+  gap: 0 0.25em;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 768px) {
+  .medidas-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .medidas-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media print {
+  .medidas-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+</style>
+
+<style scoped>
+.medidas-color-toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 48px;
+  margin: 12px auto;
+  padding: 10px 14px;
+  border: 1px solid #587563;
+  border-radius: 8px;
+  background: #07110c;
+  color: #eefcf3;
+  font: 1rem/1.5 Arial, sans-serif;
+  cursor: pointer;
+}
+.medidas-color-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.medidas-color-track {
+  position: relative;
+  width: 46px;
+  height: 26px;
+  flex-shrink: 0;
+  border: 1px solid #b6c9bd;
+  border-radius: 16px;
+  background: #46584d;
+}
+.medidas-color-track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+}
+.medidas-color-toggle input:checked + .medidas-color-track { background: #39f6a0; border-color: #39f6a0; }
+.medidas-color-toggle input:checked + .medidas-color-track::after { left: 23px; background: #07110c; }
+.medidas-color-toggle input:focus-visible + .medidas-color-track { outline: 3px solid #ffc247; outline-offset: 3px; }
+.medidas-color-toggle input:disabled ~ span { opacity: .65; cursor: wait; }
+.medidas-color-state { color: #c5ddce; font-weight: 700; }
+.medidas-color-toggle-modal { margin: 12px 20px; }
+@media print { .medidas-color-toggle { display: none !important; } }
+</style>

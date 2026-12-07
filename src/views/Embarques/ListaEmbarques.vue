@@ -1,7 +1,7 @@
 <template>
   <div class="lista-embarques">
     <!-- Terminal Window -->
-    <div class="terminal-window" :style="terminal3dStyle">
+    <div class="terminal-window">
       <div class="terminal-header">
         <span class="terminal-dots">
           <span class="dot red"></span>
@@ -64,7 +64,6 @@
           class="embarque-card-shell"
           :data-card-id="embarque.id"
           :data-card-index="index"
-          :style="getEmbarqueCard3dStyle(embarque.id)"
         >
           <div
             class="embarque-card"
@@ -223,7 +222,7 @@
       </div>
 
       <!-- Estado vacío -->
-      <div v-else class="empty-state">
+      <div v-if="embarques.length === 0" class="empty-state">
         <pre class="empty-ascii">
 ╔═════════════════════════════════════════╗
 ║                                         ║
@@ -265,13 +264,26 @@
       @buscar="cargarEmbarquesModalPdf"
       @confirmar="generarPdfDesdeModal"
     />
+
+    <AperturaEmbarqueLoader
+      :visible="abriendoEmbarque"
+      :progreso="progresoApertura"
+      :fase="faseApertura"
+      :mensaje="mensajeApertura"
+      :embarque="embarqueSeleccionado"
+      :sonido-activo="sonidoAperturaActivo"
+      @omitir="completarAperturaEmbarque"
+    />
   </div>
 </template>
 
 <script>
-import { getFirestore, collection, getDocs, doc, deleteDoc, getDoc, setDoc, updateDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
+import { getFirestore, collection, getDocs, doc, deleteDoc, getDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
+import { escribirCamposEmbarque } from '@/services/embarqueEscritura';
+import { esErrorConflictoEmbarque, pedirRecargaPorConflicto } from '@/utils/embarqueRevision';
 import BackupService from './BackupService.js';
-import { normalizarDocDataParaFirestore } from './mixins/embarqueSyncMixin';
+import { snapshotEmbarque } from '@/utils/embarqueOfflineSnapshot';
+import EmbarquesSync, { estadoOffline } from '@/services/EmbarquesSync';
 import NotificacionRespaldo from './NotificacionRespaldo.vue';
 import EmbarquesOfflineService from '@/services/EmbarquesOfflineService';
 import { useAuthStore } from '@/stores/auth';
@@ -280,12 +292,15 @@ import { normalizarFechaISO, obtenerFechaActualISO } from '@/utils/dateUtils';
 import { generarNotaVentaPDF } from '@/utils/pdfGenerator';
 import { embarqueTieneContenidoOperativoDoc } from '@/utils/embarqueContenido';
 import { formatearFecha } from '@/utils/formatters';
+import { crearSonidosTerminal } from '@/utils/sonidosTerminal';
+import AperturaEmbarqueLoader from './components/AperturaEmbarqueLoader.vue';
 
 export default {
   name: 'ListaEmbarques',
   components: {
     NotificacionRespaldo,
-    GenerarPdfClienteModal
+    GenerarPdfClienteModal,
+    AperturaEmbarqueLoader
   },
   data() {
     return {
@@ -310,10 +325,16 @@ export default {
         cargando: false,
         error: ''
       },
-      terminal3dStyle: {},
-      embarqueCard3dStyles: {},
-      lista3dFrame: null,
-      listaReduceMotionQuery: null
+      abriendoEmbarque: false,
+      progresoApertura: 0,
+      faseApertura: 0,
+      mensajeApertura: 'Localizando registro en la bitácora',
+      embarqueSeleccionado: {},
+      temporizadoresApertura: [],
+      navegacionAperturaEnCurso: false,
+      overflowBodyAnterior: '',
+      bloqueoScrollAperturaActivo: false,
+      sonidoAperturaActivo: true
     };
   },
   computed: {
@@ -335,81 +356,8 @@ export default {
       return paginas;
     },
   },
-  watch: {
-    paginaActual() {
-      this.$nextTick(this.requestList3dUpdate);
-    },
-    embarques() {
-      this.$nextTick(this.requestList3dUpdate);
-    }
-  },
   methods: {
     formatearFecha,
-    requestList3dUpdate() {
-      if (this.lista3dFrame !== null) return;
-
-      this.lista3dFrame = window.requestAnimationFrame(() => {
-        this.lista3dFrame = null;
-        this.updateList3dStyles();
-      });
-    },
-    updateList3dStyles() {
-      if (this.listaReduceMotionQuery && this.listaReduceMotionQuery.matches) {
-        this.terminal3dStyle = {};
-        this.embarqueCard3dStyles = {};
-        return;
-      }
-
-      const viewportHeight = window.innerHeight || 1;
-      const viewportWidth = window.innerWidth || 1;
-      const viewportCenterY = viewportHeight * 0.52;
-      const intensity = viewportWidth < 500 ? 0.38 : viewportWidth < 900 ? 0.62 : 1;
-      this.terminal3dStyle = {};
-
-      const cards = this.$el ? this.$el.querySelectorAll('.embarque-card-shell') : [];
-      const nextStyles = {};
-
-      cards.forEach((card) => {
-        const rect = card.getBoundingClientRect();
-        const centerY = rect.top + rect.height / 2;
-        const centerX = rect.left + rect.width / 2;
-        const verticalPosition = Math.min(1.2, Math.max(-1.2, (centerY - viewportCenterY) / (viewportHeight * 0.72)));
-        const horizontalPosition = Math.min(1, Math.max(-1, (centerX - viewportWidth / 2) / (viewportWidth / 2)));
-        const index = Number(card.dataset.cardIndex || 0);
-        const layerOffset = (index % 3) - 1;
-        const crumbleStrength = Math.min(1, Math.max(0, (-verticalPosition + 0.05) / 0.95));
-        const fragmentDirection = layerOffset === 0
-          ? (horizontalPosition >= 0 ? 1 : -1)
-          : layerOffset;
-        const fragmentX = fragmentDirection * crumbleStrength * (10 + Math.abs(horizontalPosition) * 8) * intensity;
-        const fragmentY = crumbleStrength * 18 * intensity;
-        const fragmentScale = 1 + crumbleStrength * 0.12;
-        const shadowOpacity = 0.08 + crumbleStrength * 0.2;
-        const cardSurface = card.querySelector('.embarque-card');
-        const fragmentColor = cardSurface && cardSurface.classList.contains('card-blocked')
-          ? 'rgba(255, 0, 64, 0.82)'
-          : cardSurface && cardSurface.classList.contains('card-no-mexico')
-            ? 'rgba(255, 176, 0, 0.82)'
-            : 'rgba(0, 255, 65, 0.82)';
-
-        nextStyles[String(card.dataset.cardId)] = {
-          '--card-fragment-color': fragmentColor,
-          '--card-crumble-opacity': (0.03 + crumbleStrength * 0.82).toFixed(2),
-          '--card-fragment-x': `${fragmentX}px`,
-          '--card-fragment-y': `${fragmentY}px`,
-          '--card-fragment-scale': fragmentScale.toFixed(3),
-          '--card-border-scale': (1 - crumbleStrength * 0.2).toFixed(3),
-          '--card-crumble-hole': `${crumbleStrength * 8.2}px`,
-          '--card-body-opacity': (1 - crumbleStrength * 0.28).toFixed(3),
-          '--card-depth-shadow': `0 ${crumbleStrength * 8}px ${14 + crumbleStrength * 28}px rgba(0, 0, 0, ${shadowOpacity})`
-        };
-      });
-
-      this.embarqueCard3dStyles = nextStyles;
-    },
-    getEmbarqueCard3dStyle(embarqueId) {
-      return this.embarqueCard3dStyles[String(embarqueId)] || null;
-    },
     safeClone(value, fallback = null) {
       if (value === undefined || value === null) {
         return fallback;
@@ -473,56 +421,7 @@ export default {
     },
 
     construirSnapshotOfflineDesdeRemoto(docId, data, fecha) {
-      const clientes = Array.isArray(data.clientes) ? data.clientes : [];
-      const productos = clientes.flatMap(cliente => {
-        const productosCliente = Array.isArray(cliente.productos) ? cliente.productos : [];
-        return productosCliente.map(producto => ({
-          ...producto,
-          clienteId: cliente.id,
-          nombreCliente: cliente.nombre,
-        }));
-      });
-
-      const clienteCrudos = {};
-      clientes.forEach(cliente => {
-        clienteCrudos[cliente.id] = Array.isArray(cliente.crudos) ? cliente.crudos : [];
-      });
-      
-      // Normalizar la fecha para evitar problemas de zona horaria
-      const fechaNormalizada = fecha ? normalizarFechaISO(fecha) : null;
-
-      const docData = {
-        ...this.safeClone(data, {}),
-        fecha: fechaNormalizada,
-      };
-
-      const totalGananciasRaw = data.totalGanancias;
-      const totalGanancias = Number.isFinite(Number(totalGananciasRaw)) ? Number(totalGananciasRaw) : null;
-
-      return {
-        id: docId,
-        fecha: fechaNormalizada,
-        cargaCon: data.cargaCon || '',
-        camionNumero: data.camionNumero || 1,
-        embarqueBloqueado: data.embarqueBloqueado || false,
-        noEnviadoMexico: data.noEnviadoMexico || false,
-        clientesPersonalizados: data.clientesPersonalizados || [],
-        clientesJuntarMedidas: data.clientesJuntarMedidas || {},
-        clientesReglaOtilio: data.clientesReglaOtilio || {},
-        clientesIncluirPrecios: data.clientesIncluirPrecios || {},
-        clientesCuentaEnPdf: data.clientesCuentaEnPdf || {},
-        clientesSumarKgCatarro: data.clientesSumarKgCatarro || {},
-        clientes: clientes,
-        productos,
-        clienteCrudos,
-        costosPorMedida: data.costosPorMedida || {},
-        aplicarCostoExtra: data.aplicarCostoExtra || {},
-        costoExtra: data.costoExtra !== undefined ? data.costoExtra : 18,
-        medidasConfiguracion: data.medidasConfiguracion || [],
-        preciosActuales: [],
-        totalGanancias,
-        docData,
-      };
+      return snapshotEmbarque(docId, data, fecha);
     },
 
     tieneContenidoOperativo(data) {
@@ -530,72 +429,12 @@ export default {
     },
 
     async sincronizarPendientesOffline() {
-      try {
-        const pendientes = await EmbarquesOfflineService.getPendingSync(true);
-        if (!Array.isArray(pendientes) || pendientes.length === 0) {
-          return;
-        }
-
-        const authStore = useAuthStore();
-        const db = getFirestore();
-
-        for (const record of pendientes) {
-          try {
-            const embarqueRef = doc(db, 'embarques', record.id);
-            const snapshot = await getDoc(embarqueRef);
-
-            if (record.deleted && record.deletedByUser) {
-              if (snapshot.exists()) {
-                // Respaldo de emergencia ANTES de borrar en la nube; si falla,
-                // el error se propaga y el registro queda pendiente para reintentar.
-                await BackupService.crearRespaldoEmergencia(record.id, 'eliminacion_offline_sincronizada');
-                await deleteDoc(embarqueRef);
-              }
-              await EmbarquesOfflineService.hardDelete(record.id);
-              continue;
-            }
-
-            const dataRemota = snapshot.exists() ? (snapshot.data() || {}) : null;
-            const payload = normalizarDocDataParaFirestore(record.docData, record, { dataRemota });
-
-            if (dataRemota && this.tieneContenidoOperativo(dataRemota) && !this.tieneContenidoOperativo(payload)) {
-              console.warn('[ListaEmbarques] Snapshot offline incompleto detectado, preservando datos remotos para evitar sobrescritura.');
-              payload.clientes = Array.isArray(dataRemota.clientes) ? dataRemota.clientes : [];
-              payload.kilosCrudos = dataRemota.kilosCrudos || payload.kilosCrudos || {};
-              payload.cargaCon = payload.cargaCon || dataRemota.cargaCon || '';
-              payload.camionNumero = payload.camionNumero || dataRemota.camionNumero || 1;
-            }
-
-            const dataParaFirestore = {
-              ...payload,
-              ultimaEdicion: {
-                userId: authStore?.userId || 'offline-user',
-                username: authStore?.user?.username || 'Modo offline',
-                timestamp: serverTimestamp()
-              }
-            };
-
-            if (snapshot.exists()) {
-              await setDoc(embarqueRef, dataParaFirestore, { merge: false });
-            } else {
-              await setDoc(embarqueRef, dataParaFirestore);
-            }
-
-            await EmbarquesOfflineService.markSynced(record.id);
-          } catch (error) {
-            console.error('[ListaEmbarques] Error al sincronizar registro offline:', error);
-            try {
-              await EmbarquesOfflineService.markSyncError(record.id, error.message || error);
-            } catch (markError) {
-              console.warn('[ListaEmbarques] No se pudo marcar el error de sincronización:', markError);
-            }
-          }
-        }
-      } catch (error) {
-        console.error('[ListaEmbarques] Error general al sincronizar registros offline:', error);
-      }
+      return EmbarquesSync.sync();
     },
 
+    async refrescarLocales() {
+      this.embarques = this.asignarCamionNumero((await EmbarquesOfflineService.getAll()).map(this.mapOfflineRecordToLista));
+    },
     async cargarEmbarques() {
       try {
         this.cargando = true;
@@ -606,12 +445,13 @@ export default {
         let offlineById = new Map();
         let idsBorradosOffline = new Set();
         try {
-          const registrosOffline = await EmbarquesOfflineService.getAll();
+          const todosLosRegistros = await EmbarquesOfflineService.getAllRecords();
+          const registrosOffline = EmbarquesOfflineService.sortRecords(todosLosRegistros);
           offlineById = new Map((registrosOffline || []).map(r => [r.id, r]));
 
           // Embarques borrados offline pendientes de sincronizar: no deben
           // re-guardarse ni "resucitar" con los datos remotos.
-          const pendientesConBorrados = await EmbarquesOfflineService.getPendingSync(true);
+          const pendientesConBorrados = todosLosRegistros.filter(r => r.pendingSync);
           idsBorradosOffline = new Set(
             (pendientesConBorrados || []).filter(r => r.deleted).map(r => r.id)
           );
@@ -644,6 +484,8 @@ export default {
           console.warn('[ListaEmbarques] Error en sincronización background:', e)
         );
 
+        // The archive downloader already writes and notifies the list by page.
+        if (estadoOffline.downloading) return;
         const db = getFirestore();
         const embarquesRef = collection(db, 'embarques');
         const q = query(embarquesRef, orderBy('fecha', 'desc'), limit(100));
@@ -695,7 +537,7 @@ export default {
             }
           }
 
-          await EmbarquesOfflineService.save(snapshotOffline, { pendingSync: false, syncState: 'synced' });
+          await EmbarquesOfflineService.save(snapshotOffline, { pendingSync: false, syncState: 'synced', preservePending: true });
 
           const fechaNormalizada = normalizarFechaISO(fechaObj);
           const remoteDocParaContenido = embarque.data || {};
@@ -728,7 +570,9 @@ export default {
         const mergedMap = new Map();
         pendientesOffline.map(this.mapOfflineRecordToLista).filter(Boolean)
           .forEach(emb => mergedMap.set(emb.id, emb));
-        embarquesFiltrados.forEach(emb => mergedMap.set(emb.id, emb));
+        embarquesFiltrados.forEach(emb => {
+          if (!mergedMap.get(emb.id)?.pendingSync) mergedMap.set(emb.id, emb);
+        });
 
         this.embarques = this.asignarCamionNumero(
           Array.from(mergedMap.values()).sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0))
@@ -923,11 +767,56 @@ export default {
     },
 
     editarEmbarque(embarqueId) {
-      const embarque = this.embarques.find(e => e.id === embarqueId);
-      console.log('[DEBUG-LISTA] Editando embarque con ID:', embarqueId);
-      console.log('[DEBUG-LISTA] Fecha del embarque en la lista:', embarque?.fecha);
-      console.log('[DEBUG-LISTA] Fecha formateada mostrada:', this.formatearFecha(embarque?.fecha));
-      this.$router.push({ name: 'NuevoEmbarque', params: { id: embarqueId } });
+      if (this.abriendoEmbarque || this.navegacionAperturaEnCurso) return;
+
+      this.embarqueSeleccionado = { id: embarqueId };
+      this.completarAperturaEmbarque();
+    },
+
+    agendarApertura(accion, demora) {
+      const timer = window.setTimeout(accion, demora);
+      this.temporizadoresApertura.push(timer);
+    },
+
+    limpiarTemporizadoresApertura() {
+      this.temporizadoresApertura.forEach(timer => window.clearTimeout(timer));
+      this.temporizadoresApertura = [];
+    },
+
+    reproducirSonidoApertura(reduceMotion = false) {
+      let sonidosActivados = true;
+      try {
+        sonidosActivados = localStorage.getItem('embarque:sonidos-terminal') !== 'false';
+      } catch (error) {
+        // Si el almacenamiento está bloqueado, se conserva el sonido por defecto.
+      }
+
+      this.sonidoAperturaActivo = sonidosActivados;
+      if (!sonidosActivados) return;
+      if (this._sonidosApertura) this._sonidosApertura.cerrar();
+      this._sonidosApertura = crearSonidosTerminal();
+      this._sonidosApertura.habilitar(true);
+      this._sonidosApertura.preparar();
+      this._sonidosApertura.reproducir(reduceMotion ? 'boton' : 'apertura');
+    },
+
+    restaurarScrollTrasApertura() {
+      if (!this.bloqueoScrollAperturaActivo) return;
+      document.body.style.overflow = this.overflowBodyAnterior;
+      this.bloqueoScrollAperturaActivo = false;
+    },
+
+    completarAperturaEmbarque() {
+      if (this.navegacionAperturaEnCurso || !this.embarqueSeleccionado.id) return;
+      this.navegacionAperturaEnCurso = true;
+      this.limpiarTemporizadoresApertura();
+      this.restaurarScrollTrasApertura();
+      // EditarEmbarque lleva el id en la URL (/embarques/:id): así un F5 o
+      // recargar la página vuelve a abrir el mismo embarque.
+      this.$router.push({
+        name: 'EditarEmbarque',
+        params: { id: this.embarqueSeleccionado.id }
+      });
     },
 
     regresarAMenu() {
@@ -985,11 +874,13 @@ export default {
                 }
               };
               
-              // Actualización puntual para no pisar cambios concurrentes de otros dispositivos
-              await updateDoc(embarqueRef, {
-                noEnviadoMexico: nuevoEstado,
-                ultimaEdicion: dataActualizada.ultimaEdicion
+              const resultado = await escribirCamposEmbarque(db, embarqueId, {
+                baseRev: Number(dataActual.rev) || 0,
+                baseCampos: { noEnviadoMexico: dataActual.noEnviadoMexico },
+                campos: { noEnviadoMexico: nuevoEstado },
+                meta: { ultimaEdicion: dataActualizada.ultimaEdicion }
               });
+              dataActualizada.rev = resultado.rev;
 
               // Actualizar en IndexedDB también
               const snapshotOffline = this.construirSnapshotOfflineDesdeRemoto(
@@ -997,7 +888,7 @@ export default {
                 dataActualizada, 
                 embarqueDoc.data().fecha?.toDate ? embarqueDoc.data().fecha.toDate() : new Date(embarqueDoc.data().fecha)
               );
-              await EmbarquesOfflineService.save(snapshotOffline, { pendingSync: false, syncState: 'synced' });
+              await EmbarquesOfflineService.save(snapshotOffline, { pendingSync: false, syncState: 'synced', preservePending: true });
               
               this.mostrarNotificacionRespaldo(
                 'success',
@@ -1011,10 +902,14 @@ export default {
         }
       } catch (error) {
         console.error('[toggleNoEnviadoMexico] Error:', error);
+        if (esErrorConflictoEmbarque(error) && pedirRecargaPorConflicto(error)) {
+          window.location.reload();
+          return;
+        }
         this.mostrarNotificacionRespaldo(
           'error',
           '❌ Error',
-          'No se pudo actualizar el estado del embarque.'
+          esErrorConflictoEmbarque(error) ? error.message : 'No se pudo actualizar el estado del embarque.'
         );
         
         // Revertir el cambio local en caso de error
@@ -1434,26 +1329,22 @@ export default {
   },
 
   async mounted() {
-    this.listaReduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    window.addEventListener('scroll', this.requestList3dUpdate, { passive: true });
-    window.addEventListener('resize', this.requestList3dUpdate, { passive: true });
+    window.addEventListener('embarques-local-updated', this.refrescarLocales);
     await this.cargarEmbarques();
-    this.$nextTick(this.requestList3dUpdate);
   },
 
   beforeDestroy() {
-    window.removeEventListener('scroll', this.requestList3dUpdate);
-    window.removeEventListener('resize', this.requestList3dUpdate);
+    window.removeEventListener('embarques-local-updated', this.refrescarLocales);
 
-    if (this.lista3dFrame !== null) {
-      window.cancelAnimationFrame(this.lista3dFrame);
-    }
+
+    this.limpiarTemporizadoresApertura();
+    this.restaurarScrollTrasApertura();
+    if (this._sonidosApertura) this._sonidosApertura.cerrar();
   }
 };
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap');
 
 /* Variables de colores Matrix/Terminal */
 .lista-embarques {

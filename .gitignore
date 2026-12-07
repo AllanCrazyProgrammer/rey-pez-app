@@ -4,6 +4,7 @@ node_modules
 # Secrets / credentials
 admin-key.json
 admin-key.json.json
+*.secret.local*
 
 
 
@@ -16,6 +17,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+*-debug.log
 
 # Editor directories and files
 .idea
@@ -41,3 +43,37 @@ out/
 *.bak
 *_old.vue
 *_original.vue
+
+# Bundled desktop frontend
+desktop-dist/
+android-dist/
+android/.gradle/
+android/local.properties
+android/**/build/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+# App de despique (docs/APP_DESPIQUE.md)
+despique-dist/
+android-despique/.gradle/
+android-despique/local.properties
+android-despique/**/build/
+android-despique/capacitor-cordova-android-plugins/
+android-despique/app/src/main/assets/public/
+android-despique/app/src/main/assets/capacitor.config.json
+android-despique/app/src/main/assets/capacitor.plugins.json
+
+# Desktop OAuth client configuration (bundled in native installers, never in Git/web)
+electron/google-drive-clients.local.json
+
+# Logs locales (logs/ debe existir: el nginx de Heroku abre ./logs/error.log al arrancar)
+logs/*
+!logs/.gitkeep
+*.log
+
+# Variables locales de Cloud Functions (p. ej. RESPALDO_BUCKET)
+functions/.env
+functions/.env.*
+
+# Caché local del CLI de Firebase (deploys de Hosting)
+.firebase/

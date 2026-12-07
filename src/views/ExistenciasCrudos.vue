@@ -22,7 +22,7 @@
       <button @click="showGestionarModal" class="action-button">
         Gestionar Proveedores y Medidas
       </button>
-      <button @click="imprimirReporte" class="action-button">
+      <button v-if="!soloInventario" @click="imprimirReporte" class="action-button">
         Imprimir Reporte
       </button>
     </div>
@@ -49,23 +49,38 @@
         </label>
       </div>
 
+      <p v-if="!isLoadingExistencias && Object.keys(existenciasPorProveedor).length > 0 && Object.keys(existenciasFiltradasPorCuarto).length === 0" class="no-existencias">
+        No hay existencias en el cuarto seleccionado.
+      </p>
       <div v-if="!isLoadingExistencias && Object.keys(existenciasFiltradasPorCuarto).length > 0" class="existencias-grid">
         <div v-for="(productos, proveedor) in existenciasFiltradasPorCuarto" :key="proveedor" class="proveedor-card">
           <h3>{{ proveedor }}</h3>
-          <table class="productos-table">
+          <div class="crudos-tarjetas-movil" :aria-label="`Productos de ${proveedor}`">
+            <button v-for="producto in productos" v-if="tieneKilosVisibles(producto.kilos)" :key="producto.clave"
+              type="button" class="crudo-tarjeta" :class="{ 'crudo-otilio': esDeOtilio(proveedor, producto) }" aria-haspopup="dialog"
+              :aria-label="`Ver detalle de ${producto.nombre}, ${proveedor}, ${formatNumber(producto.kilos)} kg`"
+              @click="abrirDetalleCrudo(producto, proveedor, productos, $event.currentTarget)">
+              <span class="crudo-tarjeta-cuarto">{{ producto.cuarto || 's/c' }}</span>
+              <span class="crudo-tarjeta-nombre">{{ producto.nombre }}</span>
+              <span class="crudo-tarjeta-kilos">{{ formatNumber(producto.kilos) }} <small>kg</small></span>
+              <span class="crudo-tarjeta-detalle">Ver detalle <span aria-hidden="true">↗</span></span>
+            </button>
+          </div>
+          <table class="productos-table" :aria-label="`Existencias de ${proveedor}`" role="table">
             <thead>
               <tr>
-                <th>Medida</th>
-                <th>Cuarto</th>
-                <th>Kilos</th>
-                <th>Taras</th>
-                <th v-if="tienePreciosValidos(productos)">Precio</th>
-                <th v-if="tienePreciosValidos(productos)">Valor</th>
+                <th scope="col">Medida</th>
+                <th v-if="tieneCuartos(productos)" scope="col">Cuarto</th>
+                <th scope="col">Kilos</th>
+                <th v-if="!soloInventario" scope="col">Taras</th>
+                <th v-if="tienePreciosValidos(productos)" scope="col">Precio/kg</th>
+                <th v-if="tienePreciosValidos(productos)" scope="col">Valor</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="producto in productos" :key="producto.clave" v-if="tieneKilosVisibles(producto.kilos)">
-                <td>
+              <tr v-for="producto in productos" :key="producto.clave" v-if="tieneKilosVisibles(producto.kilos)"
+                :class="{ 'fila-otilio': esDeOtilio(proveedor, producto) }">
+                <td data-label="Medida" class="medida-cell">
                   <button
                     class="medida-button"
                     @click="abrirModalHistorialProducto(producto)"
@@ -73,21 +88,25 @@
                   >
                     {{ producto.nombre }}
                   </button>
+                  <button v-if="!tieneCuartos(productos)" class="cuarto-button asignar-cuarto"
+                    @click="abrirModalCambioCuarto(producto)" :aria-label="`Asignar cuarto a ${producto.nombre}`">
+                    Asignar cuarto
+                  </button>
                 </td>
-                <td>
+                <td v-if="tieneCuartos(productos)" data-label="Cuarto">
                   <button 
                     class="cuarto-button"
-                    @click="abrirModalCambioCuarto(producto)"
-                    aria-label="Editar cuarto"
-                    title="Editar cuarto"
+                    @click="onClickCuarto(producto)"
+                    :aria-label="producto.cuartos && producto.cuartos.length > 1 ? 'Ver desglose por cuarto' : 'Editar cuarto'"
+                    :title="producto.cuartos && producto.cuartos.length > 1 ? 'Ver desglose por cuarto' : 'Editar cuarto'"
                   >
                     {{ producto.cuarto }}
                   </button>
                 </td>
-                <td class="kilos-cell">{{ formatNumber(producto.kilos) }}</td>
-                <td class="taras-cell">{{ (producto.kilos / 19).toFixed(1) }}</td>
-                <td v-if="tienePreciosValidos(productos)" class="precio-cell">${{ formatearPrecio(producto.ultimoPrecio) }}</td>
-                <td v-if="tienePreciosValidos(productos)" class="valor-cell">${{ formatearValor(producto.valor) }}</td>
+                <td data-label="Kilos" class="kilos-cell">{{ formatNumber(producto.kilos) }}</td>
+                <td v-if="!soloInventario" data-label="Taras" class="taras-cell">{{ (producto.kilos / 19).toFixed(1) }}</td>
+                <td v-if="tienePreciosValidos(productos)" data-label="Precio/kg" class="precio-cell">{{ producto.ultimoPrecio > 0 ? `$${formatearPrecio(producto.ultimoPrecio)}` : '—' }}</td>
+                <td v-if="tienePreciosValidos(productos)" data-label="Valor" class="valor-cell">{{ producto.ultimoPrecio > 0 ? `$${formatearValor(producto.valor)}` : '—' }}</td>
               </tr>
             </tbody>
           </table>
@@ -97,6 +116,33 @@
           </div>
         </div>
       </div>
+    <div
+      v-if="modalDesgloseCuartos.abierto"
+      class="modal-overlay"
+      @click.self="cerrarModalDesgloseCuartos"
+    >
+      <div class="modal-content modal-cambio-cuarto">
+        <div class="modal-header">
+          <h3>Desglose por cuarto</h3>
+          <button class="close-button" @click="cerrarModalDesgloseCuartos">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p><strong>{{ modalDesgloseCuartos.producto?.proveedor }}</strong> · {{ modalDesgloseCuartos.producto?.nombre }}</p>
+          <table class="productos-table">
+            <thead><tr><th>Cuarto</th><th>Kilos</th><th v-if="!soloInventario">Taras</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="sub in modalDesgloseCuartos.producto?.cuartos || []" :key="sub.cuarto">
+                <td>{{ sub.cuarto }}</td>
+                <td>{{ formatNumber(sub.kilos) }}</td>
+                <td v-if="!soloInventario">{{ (sub.kilos / 19).toFixed(1) }}</td>
+                <td><button class="cuarto-button" @click="moverDesdeDesglose(sub)">Mover</button></td>
+              </tr>
+            </tbody>
+            <tfoot><tr><td><strong>Total</strong></td><td><strong>{{ formatNumber(modalDesgloseCuartos.producto?.kilos || 0) }}</strong></td><td v-if="!soloInventario"></td><td></td></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
     <div 
       v-if="modalCambioCuarto.abierto" 
       class="modal-overlay" 
@@ -139,6 +185,9 @@
         <h3 v-if="tieneAlgunPrecioValido">Valor Total General: ${{ formatearValor(valorTotalGeneral) }}</h3>
       </div>
     </div>
+    <ModalDetalleCrudo v-if="detalleCrudo" :producto="detalleCrudo.producto" :proveedor="detalleCrudo.proveedor"
+      :solo-inventario="soloInventario" :mostrar-precio="detalleCrudo.mostrarPrecio" :disparador="detalleCrudo.disparador"
+      @cerrar="cerrarDetalleCrudo" @historial="accionDetalleCrudo('historial')" @cuarto="accionDetalleCrudo('cuarto')" />
     <div v-if="modalHistorial.abierto" class="modal-overlay" @click.self="cerrarModalHistorial">
       <div class="modal-content modal-historial-producto">
         <div class="modal-header">
@@ -184,7 +233,7 @@
     </div>
 
     <!-- Lista de registros recientes -->
-    <div class="registros-list">
+    <div v-if="!soloInventario" class="registros-list">
       <h2>Registros Recientes</h2>
       <div v-if="isLoadingRegistros" class="loading">Cargando registros...</div>
       <div v-else-if="registros.length === 0" class="no-records">
@@ -236,6 +285,7 @@
     <div v-if="modalSalida.abierto" class="modal-overlay" @click.self="cerrarModalSalida">
       <RegistroCrudos
         modo-modal
+        :solo-inventario="soloInventario"
         :registro-id-prop="modalSalida.registroId"
         @guardado="onSalidaGuardada"
         @cerrar="cerrarModalSalida"
@@ -249,25 +299,31 @@ import { db } from '@/firebase';
 import { collection, getDocs, getDoc, query, orderBy, doc, addDoc } from 'firebase/firestore';
 import moment from 'moment';
 import PapeleraService from '@/services/PapeleraService';
-import GestionProveedoresCrudos from '@/components/GestionProveedoresCrudos.vue';
-import EntradasPorProveedorModal from '@/components/EntradasPorProveedorModal.vue';
+import ModalDetalleCrudo from '@/components/Existencias/ModalDetalleCrudo.vue';
+import GestionProveedoresCrudos from '@/components/Proveedores/GestionProveedoresCrudos.vue';
+import EntradasPorProveedorModal from '@/components/Existencias/EntradasPorProveedorModal.vue';
 import RegistroCrudos from './RegistroCrudos.vue';
-import { formatNumber } from '@/utils/formatters';
+import { formatNumber, formatearFechaHora, formatearPrecio } from '@/utils/formatters';
 import { useUIStore } from '@/stores/ui';
+import { esCrudoDeOtilio, agruparLotesPorMedida } from '@/utils/existenciasCrudosVista';
 
 export default {
   name: 'ExistenciasCrudos',
+  props: { soloInventario: { type: Boolean, default: false } },
   components: {
+    ModalDetalleCrudo,
     GestionProveedoresCrudos,
     EntradasPorProveedorModal,
     RegistroCrudos
   },
   data() {
     return {
+      detalleCrudo: null,
       registros: [],
       existenciasPorProveedor: {},
       isLoadingRegistros: true,
       isLoadingExistencias: true,
+      errorExistencias: '',
       currentPage: 1,
       itemsPerPage: 10,
       showGestionModal: false,
@@ -275,6 +331,7 @@ export default {
       proveedoresRegistradosCrudos: [],
       filtroCuarto: 'Todos los cuartos',
       cuartosDisponibles: ['s/c', 'Cuarto 1', 'Cuarto 2', 'Cuarto 3', 'Cuarto 4', 'Cuarto 5'],
+      modalDesgloseCuartos: { abierto: false, producto: null },
       modalCambioCuarto: {
         abierto: false,
         producto: null,
@@ -315,8 +372,8 @@ export default {
     },
 
     tieneAlgunPrecioValido() {
-      return Object.values(this.existenciasPorProveedor).some(productos => 
-        productos.some(producto => producto.ultimoPrecio > 0 || producto.valor > 0)
+      return Object.values(this.existenciasFiltradasPorCuarto).some(productos =>
+        this.tienePreciosValidos(productos)
       );
     },
     existenciasFiltradasPorCuarto() {
@@ -325,13 +382,34 @@ export default {
       }
       const filtradas = {};
       Object.entries(this.existenciasPorProveedor).forEach(([prov, productos]) => {
-        const lista = productos.filter(p => p.cuarto === this.filtroCuarto);
+        const lista = productos
+          .map(p => {
+            const sub = (p.cuartos || [p]).find(c => c.cuarto === this.filtroCuarto);
+            return sub ? { ...p, ...sub, clave: p.clave, cuartos: [sub] } : null;
+          })
+          .filter(Boolean);
         if (lista.length) filtradas[prov] = lista;
       });
       return filtradas;
     }
   },
   methods: {
+    abrirDetalleCrudo(producto, proveedor, productos, disparador = null) {
+      this.detalleCrudo = { producto, proveedor, disparador, mostrarPrecio: this.tienePreciosValidos(productos) };
+      useUIStore().openModal('detalle-crudo');
+    },
+    cerrarDetalleCrudo() {
+      this.detalleCrudo = null;
+      useUIStore().closeModal();
+    },
+    accionDetalleCrudo(accion) {
+      const producto = this.detalleCrudo.producto;
+      this.cerrarDetalleCrudo();
+      this.$nextTick(() => {
+        if (accion === 'historial') this.abrirModalHistorialProducto(producto);
+        else this.onClickCuarto(producto);
+      });
+    },
     formatNumber,
     formatDate(fecha) {
       if (!fecha) return '';
@@ -342,6 +420,20 @@ export default {
       return valor.toLowerCase() === 'sin cuarto designado' ? 's/c' : valor;
     },
 
+    onClickCuarto(producto) {
+      if (producto.cuartos && producto.cuartos.length > 1) {
+        this.modalDesgloseCuartos = { abierto: true, producto };
+      } else {
+        this.abrirModalCambioCuarto(producto.cuartos ? producto.cuartos[0] : producto);
+      }
+    },
+    cerrarModalDesgloseCuartos() {
+      this.modalDesgloseCuartos = { abierto: false, producto: null };
+    },
+    moverDesdeDesglose(sub) {
+      this.cerrarModalDesgloseCuartos();
+      this.abrirModalCambioCuarto(sub);
+    },
     abrirModalCambioCuarto(producto) {
       this.modalCambioCuarto = {
         abierto: true,
@@ -463,6 +555,7 @@ export default {
         producto: nombreProducto,
         kilos,
         precio: producto.ultimoPrecio || 0,
+        piezas: producto.piezas || '',
         cuartoFrio: nuevoCuarto
       };
 
@@ -470,6 +563,7 @@ export default {
         proveedor,
         producto: nombreProducto,
         kilos,
+        piezas: producto.piezas || '',
         cuartoFrio: cuartoOrigen
       };
 
@@ -516,6 +610,7 @@ export default {
     },
 
     async loadExistencias() {
+      this.errorExistencias = '';
       try {
         this.isLoadingExistencias = true;
         const registrosSnapshot = await getDocs(collection(db, 'existenciasCrudos'));
@@ -545,16 +640,19 @@ export default {
               // Crear clave única usando producto + precio (si existe)
               const precioKey = entrada.precio ? entrada.precio.toString() : 'sin_precio';
               const cuarto = normalizeCuarto(entrada.cuartoFrio);
-              const claveProducto = `${entrada.producto}_${precioKey}_${cuarto}`;
+              const piezas = entrada.piezas == null ? '' : String(entrada.piezas).trim();
+              const claveProducto = JSON.stringify([entrada.producto, precioKey, cuarto, piezas]);
               
               if (!existencias[entrada.proveedor][claveProducto]) {
                 existencias[entrada.proveedor][claveProducto] = {
                   nombre: entrada.producto,
+                  piezas,
                   kilos: 0,
                   ultimoPrecio: entrada.precio || 0,
                   proveedor: entrada.proveedor,
                   producto: entrada.producto,
-                  cuarto: cuarto
+                  cuarto: cuarto,
+                  precioKey
                 };
               }
               existencias[entrada.proveedor][claveProducto].kilos += Number(entrada.kilos) || 0;
@@ -578,7 +676,9 @@ export default {
               const productosConMismoNombre = Object.keys(existencias[salida.proveedor])
                 .filter(key => {
                   const prod = existencias[salida.proveedor][key];
+                  const piezasSalida = salida.piezas == null ? '' : String(salida.piezas).trim();
                   return prod.producto === salida.producto &&
+                    (!piezasSalida || prod.piezas === piezasSalida) &&
                     (usarTodosLosCuartos || prod.cuarto === cuartoSalida);
                 })
                 .sort((a, b) => {
@@ -608,16 +708,13 @@ export default {
         await this.actualizarPreciosDelHistorial(existencias);
 
         // Convertir a formato para mostrar y filtrar productos con kilos <= 0
+        // Los lotes se calculan por cuarto (para que las salidas descuenten del cuarto correcto),
+        // pero se muestra un renglón por medida (mismo nombre), con desglose por cuarto.
         const existenciasFiltradas = {};
         Object.keys(existencias).forEach(proveedor => {
-          const productos = Object.values(existencias[proveedor])
-            .filter(producto => this.tieneKilosVisibles(producto.kilos))
-            .map(producto => ({
-              ...producto,
-              clave: `${producto.producto}_${producto.ultimoPrecio}_${producto.cuarto}`,
-              valor: producto.kilos * producto.ultimoPrecio
-            }));
-          
+          const productos = agruparLotesPorMedida(
+            Object.values(existencias[proveedor]).filter(producto => this.tieneKilosVisibles(producto.kilos))
+          );
           if (productos.length > 0) {
             existenciasFiltradas[proveedor] = productos;
           }
@@ -626,6 +723,7 @@ export default {
         this.existenciasPorProveedor = existenciasFiltradas;
       } catch (error) {
         console.error("Error al cargar existencias de crudos: ", error);
+        this.errorExistencias = 'No se pudieron cargar las existencias. Revisa tu conexión e intenta de nuevo.';
         this.existenciasPorProveedor = {};
       } finally {
         this.isLoadingExistencias = false;
@@ -677,13 +775,9 @@ export default {
       }
     },
 
-    formatDateTime(date) {
-      return moment(date).format('DD/MM/YYYY HH:mm');
-    },
+    formatDateTime: formatearFechaHora,
 
-    formatearPrecio(precio) {
-      return precio ? precio.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00';
-    },
+    formatearPrecio,
 
     formatearValor(valor) {
       return valor ? valor.toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : '0';
@@ -701,8 +795,18 @@ export default {
       return productos.reduce((total, producto) => total + producto.valor, 0);
     },
 
+    esDeOtilio(proveedor, producto) {
+      return esCrudoDeOtilio(producto.nombre);
+    },
+
+    tieneCuartos(productos) {
+      return productos.some(producto => this.tieneKilosVisibles(producto.kilos) &&
+        (producto.cuartos || [producto]).some(c => this.normalizeCuarto(c.cuarto) !== 's/c'));
+    },
+
     tienePreciosValidos(productos) {
-      return productos.some(producto => producto.ultimoPrecio > 0 || producto.valor > 0);
+      // In the existing inventory model, a price of zero represents no price.
+      return productos.some(producto => this.tieneKilosVisibles(producto.kilos) && (producto.ultimoPrecio > 0 || producto.valor > 0));
     },
 
     editRegistro(id) {
@@ -713,6 +817,10 @@ export default {
     irASalidaDeHoy() {
       const hoy = moment().startOf('day');
       const registroHoy = this.registros.find(registro => moment(registro.fecha).isSame(hoy, 'day'));
+      if (this.soloInventario) {
+        this.$router.push(registroHoy ? `/existencias-crudos/${registroHoy.id}` : '/existencias-crudos/new');
+        return;
+      }
       this.modalSalida = { abierto: true, registroId: registroHoy ? registroHoy.id : null };
       useUIStore().openModal('salida-crudo');
     },
@@ -807,6 +915,11 @@ export default {
       }
     },
 
+    escaparTextoReporte(valor) {
+      return String(valor).replace(/[&<>"']/g, caracter => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[caracter]));
+    },
     imprimirReporte() {
       const fechaActual = new Date().toLocaleDateString('es-ES', {
         year: 'numeric',
@@ -890,6 +1003,11 @@ export default {
           tr:nth-child(even) {
             background-color: #f8f9fa;
           }
+          tr.fila-otilio td {
+            background-color: #fff176;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
           .kilos-cell, .taras-cell, .precio-cell, .valor-cell {
             text-align: right;
             font-weight: bold;
@@ -962,7 +1080,7 @@ export default {
                   <th>Medida</th>
                   <th>Kilos</th>
                   <th>Taras</th>
-                  ${mostrarPrecios ? '<th>Precio</th>' : ''}
+                  <th>Precio/kg</th>
                   ${mostrarPrecios ? '<th>Valor</th>' : ''}
                 </tr>
               </thead>
@@ -971,11 +1089,11 @@ export default {
         
         productos.forEach(producto => {
           contenidoHTML += `
-            <tr>
-              <td>${producto.nombre}</td>
+            <tr${this.esDeOtilio(proveedor, producto) ? ' class="fila-otilio"' : ''}>
+              <td>${this.escaparTextoReporte(producto.nombre)}</td>
               <td class="kilos-cell">${this.formatNumber(producto.kilos)}</td>
               <td class="taras-cell">${(producto.kilos / 19).toFixed(1)}</td>
-              ${mostrarPrecios ? `<td class="precio-cell">$${this.formatearPrecio(producto.ultimoPrecio)}</td>` : ''}
+              <td class="precio-cell">${producto.ultimoPrecio > 0 ? `$${this.formatearPrecio(producto.ultimoPrecio)}` : '—'}</td>
               ${mostrarPrecios ? `<td class="valor-cell">$${this.formatearValor(producto.valor)}</td>` : ''}
             </tr>
           `;
@@ -1040,8 +1158,10 @@ export default {
 
 <style scoped>
 .existencias-crudos-container {
-  max-width: 1200px;
-  width: 95%;
+  max-width: 1600px;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
   margin: 0 auto;
   padding: 20px;
   min-height: calc(100vh - 160px);
@@ -1126,7 +1246,7 @@ h1, h2, h3 {
 
 .existencias-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 640px), 1fr));
   gap: 15px;
   margin-bottom: 20px;
 }
@@ -1145,6 +1265,9 @@ h1, h2, h3 {
 }
 
 .proveedor-card {
+  min-width: 0;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
   background-color: white;
   border: 2px solid #3760b0;
   border-radius: 8px;
@@ -1163,6 +1286,7 @@ h1, h2, h3 {
 
 .productos-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   margin: 12px 0;
 }
@@ -1216,6 +1340,11 @@ h1, h2, h3 {
 
 .productos-table tr:nth-child(even) {
   background-color: #f8f9fa;
+}
+
+/* Crudo de Otilio */
+.productos-table tr.fila-otilio td {
+  background-color: #fff176;
 }
 
 .kilos-cell,
@@ -1498,24 +1627,20 @@ h1, h2, h3 {
   cursor: not-allowed;
 }
 
-@media (max-width: 1200px) {
-  .existencias-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-@media (max-width: 992px) {
-  .existencias-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
 @media (max-width: 768px) {
   .actions-container {
     flex-direction: column;
   }
 
+  .existencias-crudos-container { padding: 12px; }
+  .resumen-existencias { padding: 12px; }
+  .resumen-existencias h2 { font-size: 24px; overflow-wrap: anywhere; }
+  .proveedor-card { padding: 12px; }
+  .filters-cuarto, .filters-cuarto label { display: flex; flex-direction: column; align-items: stretch; width: 100%; }
+  .filters-cuarto select { min-width: 0; max-width: 100%; }
+  .total-general { padding: 12px; overflow-wrap: anywhere; }
   .action-button {
+    box-sizing: border-box;
     width: 100%;
     margin-bottom: 10px;
   }
@@ -1546,4 +1671,48 @@ h1, h2, h3 {
     justify-content: flex-end;
   }
 }
+/* Each provider responds to its own available width, including narrow desktop panes. */
+@container (max-width: 600px) {
+  .productos-table, .productos-table tbody { display: block; }
+  .productos-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .productos-table tr { display: block; border: 1px solid #d5deeb; border-radius: 8px; margin-bottom: 12px; padding: 8px; }
+  .productos-table td { display: grid; grid-template-columns: minmax(64px, 0.65fr) minmax(0, 1fr); align-items: center; gap: 8px; border: 0; padding: 6px 4px; text-align: right; }
+  .productos-table td::before { content: attr(data-label); text-align: left; font-size: 13px; font-weight: 600; color: #56647b; }
+  .productos-table .medida-cell { display: block; border-bottom: 1px solid #d5deeb; padding-bottom: 8px; margin-bottom: 4px; text-align: left; }
+  .productos-table .medida-cell::before { display: none; }
+  .medida-button, .cuarto-button { min-height: 44px; overflow-wrap: anywhere; max-width: 100%; }
+  .medida-button { font-size: 16px; }
+  .cuarto-button { justify-self: end; }
+}
+.asignar-cuarto { display: block; font-size: 12px; color: #3760b0; text-decoration: underline; }
+.medida-button:focus-visible, .cuarto-button:focus-visible { outline: 2px solid #3760b0; outline-offset: 3px; }
+
+.crudos-tarjetas-movil { display: none; }
+@media screen and (max-width: 768px) {
+  .proveedor-card > .productos-table { display: none; }
+  .crudos-tarjetas-movil { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+  .crudo-tarjeta { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; text-align: left; padding: 12px; border: 1px solid #c4d4ec; border-radius: 16px; background: linear-gradient(150deg, #fff, #edf3fc); color: #213652; cursor: pointer; overflow-wrap: anywhere; font-family: inherit; box-shadow: 0 2px 6px #17376a0a; }
+  .crudo-tarjeta-cuarto { align-self: flex-start; max-width: 100%; padding: 3px 7px; border-radius: 8px; background: #e1eaf8; color: #3b5680; font-size: 12px; line-height: 1.4; }
+  .crudo-tarjeta-nombre { font-size: 15px; font-weight: 700; line-height: 1.3; }
+  .crudo-tarjeta-kilos { color: #28569f; font-size: 19px; line-height: 1.25; font-weight: 700; }
+  .crudo-tarjeta-kilos small { font-size: 12px; }
+  .crudo-tarjeta.crudo-otilio { background: #fff176; border-color: #e0c000; }
+  .crudo-tarjeta-detalle { margin-top: auto; padding-top: 9px; border-top: 1px solid #d6e1f2; display: flex; justify-content: space-between; gap: 4px; font-size: 12px; font-weight: 600; color: #315eae; }
+  .crudo-tarjeta:hover { border-color: #315eae; background: #edf3fc; }
+  .crudo-tarjeta:focus-visible { outline: 3px solid #e9a526; outline-offset: 2px; }
+}
+@media screen and (max-width: 360px) {
+  .existencias-crudos-container, .resumen-existencias { padding: 8px; }
+  .proveedor-card { padding: 8px; }
+  .crudos-tarjetas-movil { gap: 8px; }
+  .crudo-tarjeta { padding: 10px; }
+  .crudo-tarjeta-kilos { font-size: 17px; }
+}
+@media print { .crudos-tarjetas-movil { display: none !important; } }
 </style> 

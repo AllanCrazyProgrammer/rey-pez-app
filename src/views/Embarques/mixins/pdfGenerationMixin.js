@@ -2,6 +2,12 @@
 import { generarNotaVentaPDF } from "@/utils/pdfGenerator";
 import { generarResumenTarasPDF } from "@/utils/pdf/resumenTaras";
 import { generarResumenEmbarquePDF } from "@/utils/pdf/resumenEmbarque";
+import { nombreArchivoNota, periodoNota } from '@/utils/pdf/filename';
+import { useUIStore } from '@/stores/ui';
+import { sincronizarCuentaOzunaParaNota } from '@/services/EmbarqueCuentasService';
+import { OZUNA_CLIENTE_ID } from '@/utils/ozunaCuentaNota';
+import { generarRendimientosParaResumen } from '@/services/RendimientosReport';
+import { encolarNotaDrive, driveNotasDisponible, agruparRespaldoDrive } from '@/services/DriveNotasSync';
 
 export default {
   methods: {
@@ -11,6 +17,7 @@ export default {
      * @param {string} [clienteId] - ID del cliente (solo necesario para tipo 'cliente')
      */
     async generarPDF(type, clienteId = null, options = {}) {
+      if (this.isGeneratingPdf) return;
       // Configurar indicador de carga
       this.$set(this, "isGeneratingPdf", true);
       this.$set(this, "pdfType", clienteId ? `${type}-${clienteId}` : type);
@@ -36,7 +43,7 @@ export default {
         console.log(`PDF ${type} generado con éxito`);
       } catch (error) {
         console.error(`Error al generar PDF ${type}:`, error);
-        alert(`Hubo un error al generar el PDF: ${error.message}`);
+        useUIStore().showPdfAlert(error.message || 'No se pudo generar el PDF. Intenta nuevamente.');
       } finally {
         // Ocultar indicador de carga
         this.$set(this, "isGeneratingPdf", false);
@@ -67,16 +74,36 @@ export default {
         kilosCrudos: this.embarque.kilosCrudos || {},
       };
 
+      // Nota de Ozuna: crear/actualizar la cuenta del día y agregarla como página.
+      let cuentaOzuna = null;
+      let aviso = '';
+      if (String(clienteId) === OZUNA_CLIENTE_ID) {
+        const embarqueId = String(this.embarqueId || this.embarque.id || this.$route?.params?.id || '');
+        try {
+          const r = await sincronizarCuentaOzunaParaNota(
+            { ...embarqueCliente, clienteCrudos: { [OZUNA_CLIENTE_ID]: clienteCrudos } },
+            embarqueId
+          );
+          cuentaOzuna = r.datos;
+          aviso = r.aviso || '';
+        } catch (error) {
+          console.error('No se pudo crear la cuenta de Ozuna para la nota:', error);
+          aviso = `La nota se generó sin la cuenta del día: ${error.message}`;
+        }
+      }
+
       // Llamar directamente (importación estática) – funciona sin internet
-      generarNotaVentaPDF(
+      await generarNotaVentaPDF(
         embarqueCliente,
         this.clientesDisponibles,
         this.clientesJuntarMedidas,
         this.clientesReglaOtilio,
         this.clientesIncluirPrecios,
         this.clientesSumarKgCatarro,
-        this.clientesCuentaEnPdf
+        this.clientesCuentaEnPdf,
+        cuentaOzuna ? { cuentaOzuna } : {}
       );
+      if (aviso) useUIStore().showPdfAlert(aviso);
     },
 
     async generarPDFTodosClientes() {
@@ -98,7 +125,7 @@ export default {
         kilosCrudos: this.embarque.kilosCrudos || {},
       };
 
-      generarNotaVentaPDF(
+      await generarNotaVentaPDF(
         embarqueCliente,
         this.clientesDisponibles,
         this.clientesJuntarMedidas,
@@ -111,16 +138,24 @@ export default {
 
     async generarPDFTaras() {
       const embarqueData = {
+        id: this.embarqueId || this.embarque.id || this.$route?.params?.id,
         fecha: this.embarque.fecha,
         cargaCon: this.embarque.cargaCon,
         productos: this.embarque.productos,
         clienteCrudos: this.clienteCrudos,
       };
 
-      generarResumenTarasPDF(embarqueData, this.clientesDisponibles);
+      return await generarResumenTarasPDF(embarqueData, this.clientesDisponibles);
     },
 
     async generarPDFResumen(escala = 100) {
+      const subirANube = await this.$refs.subirResumen.solicitar();
+      if (subirANube === null) return;
+      if (subirANube) return agruparRespaldoDrive(() => this.generarPDFResumenCompleto(escala, true));
+      return this.generarPDFResumenCompleto(escala, false);
+    },
+
+    async generarPDFResumenCompleto(escala = 100, subirANube = false) {
       // Obtener las medidas únicas de los crudos
       const medidasCrudos = new Set();
       Object.values(this.clienteCrudos).forEach((crudos) => {
@@ -138,17 +173,100 @@ export default {
 
       const embarqueData = this.prepararDatosResumenEmbarque(medidasCrudos);
 
-      generarResumenEmbarquePDF(
+      const resumen = await generarResumenEmbarquePDF(
         embarqueData,
         this.productosPorCliente,
         this.obtenerNombreCliente,
         this.clientesDisponibles,
-        escala
+        escala,
+        { returnForDrive: true }
       );
+
+      useUIStore().showPdfPreview(resumen.data, resumen.name);
+      if (!subirANube) return;
+      if (!driveNotasDisponible()) throw new Error('El resumen está listo, pero Google Drive no está disponible para subirlo.');
+
+      const embarqueId = String(this.embarqueId || this.embarque.id || this.$route?.params?.id || 'embarque');
+      if (driveNotasDisponible()) {
+        const { period, name, data } = resumen;
+        const id = `resumen-${embarqueId.replace(/[^a-zA-Z0-9._:-]/g, '_')}-${period.year}-${period.month}-${period.day}`;
+        await encolarNotaDrive({ id, name, period, data });
+      }
+
+      const fallosReportes = [];
+      const datosReportes = { ...this.embarque, id: embarqueId, clienteCrudos: this.clienteCrudos };
+      // Include clients with only crudos, and preserve the current editor values.
+      const idsReportes = new Set([...Object.keys(this.productosPorCliente || {}), ...Object.keys(this.clienteCrudos || {})]);
+      datosReportes.clientes = [...idsReportes].map(id => ({
+        id, nombre: this.obtenerNombreCliente(id),
+        productos: this.productosPorCliente?.[id] || [], crudos: this.clienteCrudos?.[id] || []
+      }));
+      for (const tipo of ['taras', 'rendimientos']) {
+        try {
+          const reporte = tipo === 'taras'
+            ? await generarResumenTarasPDF(datosReportes, this.clientesDisponibles, { returnForDrive: true })
+            : await generarRendimientosParaResumen(datosReportes);
+          const period = resumen.period;
+          const id = `${tipo}-${embarqueId.replace(/[^a-zA-Z0-9._:-]/g, '_')}-${period.year}-${period.month}-${period.day}`;
+          await encolarNotaDrive({ id, name: reporte.name, period, data: reporte.data });
+        } catch (error) {
+          fallosReportes.push(`${tipo}: ${error.message}`);
+        }
+      }
+
+      if (driveNotasDisponible()) {
+        const clientes = Array.isArray(this.clientesDisponibles) ? this.clientesDisponibles : [];
+        const clientIds = new Set([
+          ...Object.keys(this.productosPorCliente || {}).filter(id => (this.productosPorCliente[id] || []).length),
+          ...Object.entries(this.clienteCrudos || {}).filter(([, crudos]) => Array.isArray(crudos) && crudos.length).map(([id]) => id)
+        ]);
+        const fallos = [...fallosReportes];
+        const periodo = periodoNota(this.embarque);
+
+        for (const clienteId of clientIds) {
+          try {
+            const productos = this.productosPorCliente?.[clienteId] || [];
+            const crudos = this.clienteCrudos?.[clienteId] || [];
+            const datosNota = {
+              ...this.embarque,
+              productos: productos.map(producto => ({ ...producto, clienteId: producto.clienteId || clienteId })),
+              clienteCrudos: { [clienteId]: crudos },
+              kilosCrudos: this.embarque.kilosCrudos || {}
+            };
+            const clientesNota = clientes.some(cliente => String(cliente.id) === String(clienteId))
+              ? clientes
+              : [...clientes, { id: clienteId, nombre: this.obtenerNombreCliente(clienteId) }];
+            const nota = await generarNotaVentaPDF(
+              datosNota,
+              clientesNota,
+              this.clientesJuntarMedidas,
+              this.clientesReglaOtilio,
+              this.clientesIncluirPrecios,
+              this.clientesSumarKgCatarro,
+              this.clientesCuentaEnPdf,
+              { returnForDrive: true }
+            );
+            if (!nota?.data?.byteLength) throw new Error('La nota quedó vacía.');
+            const id = `${embarqueId}-${String(clienteId).replace(/[^a-zA-Z0-9._:-]/g, '_')}-${periodo.year}-${periodo.month}-${periodo.day}`;
+            await encolarNotaDrive({ id, name: nombreArchivoNota(datosNota, clientesNota), period: periodo, data: nota.data });
+          } catch (error) {
+            console.error('[Drive] No se pudo preparar la nota del cliente:', clienteId, error);
+            fallos.push(this.obtenerNombreCliente(clienteId) || clienteId);
+          }
+        }
+        if (fallos.length) {
+          throw new Error(`El resumen está listo, pero no se pudieron preparar todos los PDF: ${fallos.join(', ')}.`);
+        }
+      }
     },
 
     async generarPDFResumenConEscala() {
       const escala = Number(this.escalaResumen) || 100;
+
+      if (typeof this.verificarCuentasResumenAntesDeGenerar === 'function') {
+        const puedeContinuar = await this.verificarCuentasResumenAntesDeGenerar(escala);
+        if (!puedeContinuar) return;
+      }
 
       await this.generarPDF("resumen", null, { escala });
       this.mostrarEscalaResumen = false;

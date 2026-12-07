@@ -1,10 +1,14 @@
 <template>
-    <div class="cliente-grupo" :style="{ '--cliente-color': clienteVisualColor }" v-show="clienteActivo === clienteId || clienteActivo === null">
+    <div class="cliente-grupo" :class="{ 'menu-cliente-abierto': menuClienteAbierto }" :style="{ '--cliente-color': clienteVisualColor }" v-show="clienteActivo === clienteId || clienteActivo === null">
         <div class="cliente-header sticky-header" :data-cliente="nombreCliente">
             <div class="cliente-info">
                 <h3>
                     <span class="cliente-indicador"><i class="fas fa-user"></i></span>
-                    {{ nombreCliente || 'Cliente Desconocido' }}
+                    <span class="cliente-nombre" title="Clic derecho o mantén presionado para cambiar el nombre"
+                        @contextmenu.prevent="abrirMenuCliente($event)"
+                        @touchstart="iniciarPulsacionCliente($event)"
+                        @touchend="cancelarPulsacionCliente"
+                        @touchmove="cancelarPulsacionCliente">{{ nombreCliente || 'Cliente Desconocido' }}</span>
                     <button @click.stop="$emit('ver-pedido-cliente')" class="btn-pedido-mini"
                         title="Ver pedidos del cliente">
                         <i class="fas fa-clipboard-list"></i>
@@ -17,7 +21,13 @@
                         }}Kg</span>
                 </div>
             </div>
-            <div class="cliente-header-controls">
+            <button type="button" class="menu-cliente-toggle" :aria-expanded="menuClienteAbierto ? 'true' : 'false'"
+                :aria-controls="'cliente-opciones-' + clienteId" :aria-label="(menuClienteAbierto ? 'Cerrar opciones de ' : 'Opciones de ') + nombreCliente"
+                @click="menuClienteAbierto = !menuClienteAbierto">
+                <i class="fas" :class="menuClienteAbierto ? 'fa-times' : 'fa-sliders-h'" aria-hidden="true"></i>
+                {{ menuClienteAbierto ? 'Cerrar opciones' : 'Opciones' }}
+            </button>
+            <div class="cliente-header-controls" :id="'cliente-opciones-' + clienteId">
                 <div class="juntar-medidas-checkbox">
                     <input type="checkbox" :id="'juntar-medidas-' + clienteId"
                         v-model="clientesJuntarMedidas[clienteId]" @change="handleJuntarMedidasChange" @click.stop
@@ -54,10 +64,11 @@
                     <input type="checkbox" :id="'sumar-kg-catarro-' + clienteId"
                         v-model="clientesSumarKgCatarro[clienteId]" @change="handleSumarKgCatarroChange" @click.stop
                         :disabled="embarqueBloqueado">
-                    <label :for="'sumar-kg-catarro-' + clienteId" @click.stop">Sumar 1 kg</label>
+                    <label :for="'sumar-kg-catarro-' + clienteId" @click.stop>Sumar 1 kg</label>
                 </div>
                 
                 <button type="button" @click.stop="$emit('generar-pdf', 'cliente', clienteId)"
+                    data-sonido="explosion"
                     class="btn btn-primary btn-sm generar-pdf-cliente" title="Generar Nota de Venta PDF (incluye página sin precios)"
                     :disabled="isGeneratingPdf">
                     <span v-if="isGeneratingPdf && pdfType === 'cliente-' + clienteId" class="loader-inline"></span>
@@ -109,12 +120,50 @@
             </div>
         </div>
 
+        <section class="medidas-movil" :aria-label="'Medidas del pedido de ' + nombreCliente">
+            <div class="medidas-movil-titulo">Medidas del pedido <span>{{ opcionesMedidasMovil.length }}</span></div>
+            <div v-if="opcionesMedidasMovil.length" class="medidas-movil-lista">
+                <button type="button" class="medida-movil-chip" :aria-pressed="!medidaMovilSeleccionada ? 'true' : 'false'"
+                    @click="medidaMovilActiva = null">Todas</button>
+                <button v-for="opcion in opcionesMedidasMovil" :key="opcion.clave" type="button" class="medida-movil-chip"
+                    :class="{ hecho: 'medida-cubierta', 'falta-reportar': 'medida-falta-reportar', incompleto: 'medida-incompleto', pendiente: 'medida-pendiente' }[opcion.grupo]"
+                    :aria-pressed="medidaMovilActiva === opcion.clave ? 'true' : 'false'" @click="seleccionarMedidaMovil(opcion)"
+                    @contextmenu.prevent="abrirMenuMedida($event, opcion)"
+                    @touchstart="iniciarPulsacionMedida($event, opcion)"
+                    @touchend="cancelarPulsacionMedida"
+                    @touchmove="cancelarPulsacionMedida">
+                    <span>{{ opcion.medida }}</span>
+                    <small class="medida-tipo" :class="'tipo-' + opcion.categoria">{{ opcion.tipo }}</small>
+                    <small class="medida-estado">{{ opcion.cubierto ? '✓ ' : '' }}{{ opcion.etiqueta || (opcion.cubierto ? 'Completo' : opcion.tieneReferencia ? 'Pendiente' : 'Sin referencia') }}</small>
+                </button>
+            </div>
+            <p v-else>Agrega un producto o genera el esqueleto para ver sus medidas aquí.</p>
+        </section>
+
+        <!-- Menú del chip: clic derecho (escritorio) o pulsación larga (móvil). -->
+        <div v-if="menuMedida" class="menu-medida-fondo" @click="cerrarMenuMedida" @contextmenu.prevent="cerrarMenuMedida">
+            <div class="menu-medida" :style="{ left: menuMedida.x + 'px', top: menuMedida.y + 'px' }" @click.stop>
+                <div class="menu-medida-titulo">{{ menuMedida.opcion.medida }} · {{ menuMedida.opcion.tipo }}</div>
+                <button v-if="menuMedida.accion === 'completar'" type="button" class="menu-medida-boton" @click="marcarMedidaCompleta(menuMedida.opcion)">✓ Marcar como completo</button>
+                <button v-else-if="menuMedida.accion === 'quitar'" type="button" class="menu-medida-boton menu-medida-boton-quitar" @click="quitarMarcaCompleto(menuMedida.opcion)">↩ Quitar marca de completo</button>
+                <div v-else class="menu-medida-nada">{{ menuMedida.motivo }}</div>
+            </div>
+        </div>
+
+        <!-- Menú del cliente: clic derecho (escritorio) o pulsación larga (móvil) sobre el nombre. -->
+        <div v-if="menuCliente" class="menu-medida-fondo" @click="cerrarMenuCliente" @contextmenu.prevent="cerrarMenuCliente">
+            <div class="menu-medida" :style="{ left: menuCliente.x + 'px', top: menuCliente.y + 'px' }" @click.stop>
+                <div class="menu-medida-titulo">{{ nombreCliente }}</div>
+                <button type="button" class="menu-medida-boton" @click="pedirCambiarNombreCliente">✏️ Cambiar nombre</button>
+            </div>
+        </div>
+
         <div class="productos-container">
             <!-- Lista de productos -->
             <!-- Key por id estable (no por índice): si otro editor inserta un
                  producto y la lista se recorre, el key por índice re-enlazaba
                  el input con foco a OTRO producto y lo tecleado "desaparecía". -->
-            <ProductoItem v-for="(producto, index) in productos" :key="producto.id || ('idx-' + index)" :producto="producto"
+            <ProductoItem :class="{ 'fuera-medida-movil': medidaMovilSeleccionada && medidaMovilSeleccionada.productoId !== producto.id }" :editores-colaboracion="editoresColaboracion" v-for="(producto, index) in productos" :key="producto.id || ('idx-' + index)" :producto="producto"
                 :embarque-bloqueado="embarqueBloqueado" :medidas-usadas="medidasUsadas" :medidas-configuracion="medidasConfiguracion" :nombre-cliente="nombreCliente"
                 :pedido-referencia-cliente="pedidoReferenciaPorCliente[clienteId] || null"
                 :totales-agrupados-por-clave="totalesAgrupadosPorClave"
@@ -127,36 +176,41 @@
                 @mostrar-modal-nota="$emit('mostrar-modal-nota', $event)"
                 @mostrar-modal-nombre-alternativo="$emit('mostrar-modal-nombre-alternativo', $event)"
                 @mostrar-modal-alt="$emit('mostrar-modal-alt', $event)" @seleccionar-medida="seleccionarMedida"
-                @activar-incluir-precios-catarro="activarIncluirPreciosCatarro"
-                @marcar-campo-edicion="$emit('marcar-campo-edicion', $event.productoId, $event.campo)"
-                @desmarcar-campo-edicion="$emit('desmarcar-campo-edicion', $event.productoId, $event.campo)" />
+                @activar-incluir-precios-catarro="activarIncluirPreciosCatarro" />
 
             <!-- Lista de crudos -->
-            <CrudoItem v-for="(crudo, index) in crudos" :key="'crudo-' + index" :crudo="crudo"
+            <CrudoItem :class="{ 'fuera-medida-movil': medidaMovilSeleccionada && !medidaMovilSeleccionada.esGrupoCrudos && medidaMovilSeleccionada.crudoId !== crudo.id }"
+                :item-movil-activo="medidaMovilSeleccionada && medidaMovilSeleccionada.crudoId === crudo.id ? medidaMovilSeleccionada.itemId : null" :editores-colaboracion="editoresColaboracion" v-for="(crudo, index) in crudos" :key="crudo.id" :crudo="crudo"
                 :embarque-bloqueado="embarqueBloqueado" :cliente-id="clienteId" :crudo-index="index"
                 :precios-actuales="preciosActuales" :fecha-embarque="fechaEmbarque" :nombre-cliente="nombreCliente"
                 :pedido-referencia-crudos="pedidoReferenciaCrudosPorCliente[clienteId] || null"
                 @update:crudo="actualizarCrudo(index, $event)"
                 @eliminar-crudo="$emit('eliminar-crudo', $event, clienteId)"
                 @eliminar-crudo-item="$emit('eliminar-crudo-item', clienteId, ...$event)"
-                @agregar-crudo-item="$emit('agregar-crudo-item', clienteId, $event)"
+                @agregar-crudo-item="medidaMovilActiva = null; $emit('agregar-crudo-item', clienteId, $event)"
                 @toggle-sobrante="$emit('toggle-sobrante', clienteId, ...$event)"
                 @mostrar-modal-precio="$emit('mostrar-modal-precio', $event)" />
         </div>
 
         <div class="botones-agregar">
-            <button type="button" @click="$emit('agregar-producto', clienteId)"
+            <button type="button" @click="medidaMovilActiva = null; $emit('agregar-producto', clienteId)"
                 class="btn btn-primary btn-sm agregar-producto" :disabled="embarqueBloqueado">Agregar Producto</button>
-            <button type="button" @click="$emit('agregar-crudo', clienteId)" class="btn btn-info btn-sm agregar-crudo" s
+            <button type="button" @click="medidaMovilActiva = null; $emit('agregar-crudo', clienteId)" class="btn btn-info btn-sm agregar-crudo" s
                 :disabled="embarqueBloqueado">Agregar Crudos</button>
         </div>
     </div>
 </template>
 
 <script>
+import { v4 as uuid } from 'uuid';
+import { ordenarMedidasMovil } from '@/utils/medidasMovilOrden';
+import { claveReferenciaProducto, estadoPedido, estadoMedidaProducto, tarasCrudoPorTalla, referenciaPedidoProducto } from '@/utils/embarquePedidoEstado';
+import { calcularTotalesPesadas } from '@/utils/embarquePesadas';
+import { totalesLimpio, totalesCrudo, extraerNumero, calcularKilosCrudoItem, formatearKilos } from '@/utils/embarqueTotales';
 
 import ProductoItem from './ProductoItem.vue';
 import CrudoItem from './CrudoItem.vue';
+import { esClienteCatarro as clienteEsCatarro } from '@/constants/clientesConfig';
 
 export default {
     name: 'ClienteProductos',
@@ -165,6 +219,7 @@ export default {
         CrudoItem
     },
     props: {
+        editoresColaboracion: { type: Array, default: () => [] },
         clienteId: {
             type: [String, Number],
             required: true
@@ -279,10 +334,46 @@ export default {
         'crear-cuenta-ozuna',
         'crear-cuenta-otilio',
         'ver-pedido-cliente',
-        'abrir-modal-pdf-fecha'
+        'abrir-modal-pdf-fecha',
+        'renombrar-cliente'
     ],
 
+    data() { return { menuClienteAbierto: false, medidaMovilActiva: null, menuMedida: null, temporizadorPulsacionMedida: null, pulsacionLargaMedida: false, menuCliente: null, temporizadorPulsacionCliente: null, pulsacionLargaCliente: false }; },
     computed: {
+        opcionesMedidasMovil() {
+            const productos = this.productos.filter(p => p.id).map(p => ({
+                clave: 'producto:' + p.id, productoId: p.id,
+                medida: p.nombreAlternativoPDF || p.medida || 'Producto nuevo',
+                ...estadoMedidaProducto(p, calcularTotalesPesadas(p), this.totalesAgrupadosPorClave[claveReferenciaProducto(p)] || calcularTotalesPesadas(p), referenciaPedidoProducto(p, this.pedidoReferenciaPorCliente[this.clienteId])),
+                categoria: /^s\/h2[o0]$/i.test(p.tipo || '') ? 'sin-agua' : /^c\/h2[o0]$/i.test(p.tipo || '') ? 'con-agua' : 'otro',
+                tipo: p.tipo === 'otro' ? (p.tipoPersonalizado || 'Otro') : (p.tipo || 'Limpio'),
+            }));
+            const referenciasCrudo = this.pedidoReferenciaCrudosPorCliente[this.clienteId] || {};
+            const estadosCrudo = this.crudos.flatMap(g => {
+                const totales = tarasCrudoPorTalla(g.items);
+                return (g.items || []).filter(i => i.id).map(i =>
+                    estadoPedido(referenciasCrudo[i.talla] || i.pedidoReferencia, { totalTaras: totales[String(i.talla || i.medida || '').trim()] || 0, totalKilos: 0 })
+                );
+            });
+            // Los crudos van en un solo chip "Crudos", no uno por talla.
+            const tarasCrudoPesadas = this.crudos.reduce((total, grupo) => {
+                const totales = tarasCrudoPorTalla(grupo.items);
+                return total + Object.values(totales).reduce((suma, taras) => suma + taras, 0);
+            }, 0);
+            const crudos = estadosCrudo.length > 0 ? [{
+                clave: 'crudos', esGrupoCrudos: true,
+                medida: 'Crudos', tipo: 'Crudo', categoria: 'crudo',
+                tieneReferencia: estadosCrudo.some(e => e.tieneReferencia),
+                cubierto: estadosCrudo.every(e => e.cubierto),
+                pedidoCubierto: estadosCrudo.every(e => e.cubierto),
+                // En 0, sin nada pesado: el chip va en rojo, como las medidas.
+                sinPesar: tarasCrudoPesadas === 0,
+            }] : [];
+            return ordenarMedidasMovil([...productos, ...crudos]);
+        },
+        medidaMovilSeleccionada() {
+            return this.opcionesMedidasMovil.find(o => o.clave === this.medidaMovilActiva) || null;
+        },
         clienteVisualColor() {
             const nombre = (this.nombreCliente || '').toLowerCase();
             if (nombre.includes('joselito')) return '#3498db';
@@ -299,9 +390,9 @@ export default {
             return this.nombreCliente && this.nombreCliente.toLowerCase().includes('joselito');
         },
 
-        // Verificar si el cliente es Catarro
+        // Verificar si el cliente es Catarro por su id fijo, no por el nombre.
         esClienteCatarro() {
-            return this.nombreCliente && this.nombreCliente.toLowerCase().includes('catarro');
+            return clienteEsCatarro(this.clienteId);
         },
 
         // Verificar si el cliente es Ozuna
@@ -319,109 +410,25 @@ export default {
             return this.nombreCliente && (this.nombreCliente.toLowerCase().includes('veronica') || this.nombreCliente.toLowerCase().includes('lorena'));
         },
 
-        // Calcular totales de limpio
-        calcularTotalLimpioCliente() {
-            return this.productos.reduce((total, producto) => {
-                const tarasNormales = (producto.taras || []).reduce((sum, tara) => sum + (tara || 0), 0);
-                const tarasExtra = (producto.tarasExtra || []).reduce((sum, tara) => sum + (tara || 0), 0);
-                return total + tarasNormales + tarasExtra;
-            }, 0);
-        },
-
-        calcularKilosLimpioCliente() {
-            return this.productos.reduce((total, producto) => {
-                if (producto.tipo === 'c/h20') {
-                    // Para productos c/h20, calcular con el valor neto
-                    const reporteTaras = producto.reporteTaras || [];
-                    const reporteBolsas = producto.reporteBolsas || [];
-                    let sumaTotalKilos = 0;
-
-                    for (let i = 0; i < reporteTaras.length; i++) {
-                        const taras = parseInt(reporteTaras[i]) || 0;
-                        const bolsa = parseInt(reporteBolsas[i]) || 0;
-                        sumaTotalKilos += taras * bolsa;
-                    }
-
-                    // Multiplicar por el valor neto (0.65 por defecto)
-                    const kilosReales = sumaTotalKilos * (producto.camaronNeto || 0.65);
-                    return total + kilosReales;
-                } else {
-                    // Para otros productos, mantener el cálculo original
-                    const sumaKilos = (producto.kilos || []).reduce((sum, kilo) => sum + (kilo || 0), 0);
-                    const sumaTarasNormales = (producto.taras || []).reduce((sum, tara) => sum + (tara || 0), 0);
-                    // No incluimos las taras extra en el descuento
-                    const descuentoTaras = producto.restarTaras ? sumaTarasNormales * 3 : 0;
-                    const resultado = Number((sumaKilos - descuentoTaras).toFixed(1));
-                    return total + resultado;
-                }
-            }, 0);
-        },
-
-        // Calcular totales de crudo
-        calcularTotalCrudoCliente() {
-            return this.crudos.reduce((total, crudo) => {
-                if (!crudo || !crudo.items || !Array.isArray(crudo.items)) {
-                    return total;
-                }
-                return total + crudo.items.reduce((itemTotal, item) => {
-                    let taras = this.extraerNumero(item.taras);
-                    let sobrante = this.extraerNumero(item.sobrante);
-                    let sobrante2 = this.extraerNumero(item.sobrante2);
-                    return itemTotal + taras + sobrante + sobrante2;
-                }, 0);
-            }, 0);
-        },
-
-        calcularKilosCrudoCliente() {
-            return this.crudos.reduce((total, crudo) => {
-                if (!crudo || !crudo.items || !Array.isArray(crudo.items)) {
-                    return total;
-                }
-                return total + crudo.items.reduce((itemTotal, item) => {
-                    return itemTotal + this.calcularKilosCrudos(item);
-                }, 0);
-            }, 0);
-        },
+        // Una interpretación compartida para el resumen y los pedidos agrupados.
+        pesadasPorProducto() { return this.productos.map(calcularTotalesPesadas); },
+        totalesLimpioCliente() { return totalesLimpio(this.productos, this.pesadasPorProducto); },
+        calcularTotalLimpioCliente() { return this.totalesLimpioCliente.taras; },
+        calcularKilosLimpioCliente() { return this.totalesLimpioCliente.kilos; },
+        totalesCrudoCliente() { return totalesCrudo(this.crudos); },
+        calcularTotalCrudoCliente() { return this.totalesCrudoCliente.taras; },
+        calcularKilosCrudoCliente() { return this.totalesCrudoCliente.kilos; },
 
         totalesAgrupadosPorClave() {
             const mapa = {};
 
-            const normalizarMedida = (valor) => {
-                const texto = (valor || '').toString();
-                let medida = texto.toLowerCase();
-                let tipoDetectado = '';
-                if (medida.includes('s/h20') || medida.includes('s/h2o')) {
-                    tipoDetectado = 's/h20';
-                    medida = medida.replace(/s\/h2o|s\/h20/gi, ' ');
-                }
-                if (medida.includes('c/h20') || medida.includes('c/h2o')) {
-                    tipoDetectado = 'c/h20';
-                    medida = medida.replace(/c\/h2o|c\/h20/gi, ' ');
-                }
-                medida = medida.replace(/\s+/g, ' ').trim();
-                return { medida, tipoDetectado };
-            };
-
-            this.productos.forEach(producto => {
+            this.productos.forEach((producto, indice) => {
                 if (!producto || (!producto.medida && !producto.nombreAlternativoPDF)) return;
 
-                // Usar nombreAlternativoPDF como medida efectiva para agrupar con el producto del pedido
-                const medidaEfectiva = producto.nombreAlternativoPDF || producto.medida;
-                const { medida, tipoDetectado } = normalizarMedida(medidaEfectiva);
-                if (!medida) return;
+                const clave = claveReferenciaProducto(producto);
+                if (!clave) return;
 
-                const tipoBase = (producto.tipo || tipoDetectado || '').toString().trim().toLowerCase();
-                const tipoPersonalizado = (producto.tipoPersonalizado || '').toString().trim().toLowerCase();
-                const tipoPersonalizadoKey = tipoBase === 'otro' ? tipoPersonalizado : '';
-                const clave = `${medida}__${tipoBase}__${tipoPersonalizadoKey}`;
-
-                const tarasNormales = (producto.taras || []).reduce((sum, tara) => sum + (tara || 0), 0);
-                const tarasExtra = (producto.tarasExtra || []).reduce((sum, tara) => sum + (tara || 0), 0);
-                const totalTaras = tarasNormales + tarasExtra;
-
-                const sumaKilos = (producto.kilos || []).reduce((sum, kilo) => sum + (kilo || 0), 0);
-                const descuentoTaras = producto.restarTaras ? tarasNormales * 3 : 0;
-                const totalKilos = Number((sumaKilos - descuentoTaras).toFixed(1));
+                const { totalTaras, totalKilos } = this.pesadasPorProducto[indice];
 
                 if (!mapa[clave]) {
                     mapa[clave] = { totalKilos: 0, totalTaras: 0 };
@@ -435,11 +442,7 @@ export default {
     },
 
     methods: {
-        extraerNumero(valor) {
-            if (!valor) return 0;
-            const match = valor.toString().match(/^(\d+)/);
-            return match ? parseInt(match[1]) : 0;
-        },
+        extraerNumero(valor) { return extraerNumero(valor); },
 
         actualizarProducto(producto) {
             this.$emit('update:productos', this.productos.map(p =>
@@ -459,78 +462,129 @@ export default {
             this.$emit('seleccionar-medida', producto, medida);
         },
 
-        calcularKilosCrudos(item) {
-            let kilosTotales = 0;
-
-            // Procesar taras
-            if (item.taras) {
-                // Verificar si la tara tiene formato "5-19" o similar
-                const formatoGuion = /^(\d+)-(\d+)$/.exec(item.taras);
-                if (formatoGuion) {
-                    const cantidad = parseInt(formatoGuion[1]) || 0;
-                    let medida = parseInt(formatoGuion[2]) || 0;
-
-                    // Si la medida es 19, sustituirla por 20
-                    if (medida === 19) {
-                        medida = 20;
-                    }
-
-                    kilosTotales += cantidad * medida;
-                } else {
-                    // Formato original si no coincide con el patrón
-                    const [cantidad, medida] = item.taras.split('-').map(Number);
-                    kilosTotales += cantidad * medida;
-                }
+        // Menú del chip de medida: clic derecho en escritorio, pulsación larga
+        // en móvil. El menú siempre aparece en chips de productos limpios:
+        // - Con taras pesadas sin completar ('Pendiente · Reportado' o 'Falta
+        //   reportar'): botón «Marcar como completo», que además llena el
+        //   reporte si falta. El chip pasa a verde (marca manual, sin tocar
+        //   kilos ni pedido) y el menú luego ofrece quitar la marca.
+        // - En los demás estados el menú explica por qué no hay nada que marcar.
+        abrirMenuMedida(event, opcion) {
+            if (!opcion.productoId) return;
+            const motivos = {
+                'Reportado': 'Ya está reportado',
+                'Pendiente': 'Nada pesado todavía',
+                'Sin referencia': 'Sin referencia de pedido',
+                'Completo': 'Ya está completo',
+            };
+            let accion = '';
+            if (opcion.completadoManual) accion = 'quitar';
+            else if (opcion.etiqueta === 'Pendiente · Reportado' || opcion.etiqueta === 'Falta reportar') accion = 'completar';
+            const x = event.clientX != null ? event.clientX : 0;
+            const y = event.clientY != null ? event.clientY : 0;
+            this.menuMedida = {
+                opcion,
+                accion,
+                motivo: motivos[opcion.etiqueta] || 'Nada que marcar',
+                x: Math.max(8, Math.min(x, window.innerWidth - 240)),
+                y: Math.max(8, Math.min(y, window.innerHeight - 110)),
+            };
+        },
+        cerrarMenuMedida() {
+            this.menuMedida = null;
+        },
+        iniciarPulsacionMedida(event, opcion) {
+            this.cancelarPulsacionMedida();
+            if (!opcion.productoId) return;
+            const touch = event.touches && event.touches[0];
+            const x = touch ? touch.clientX : 0;
+            const y = touch ? touch.clientY : 0;
+            this.temporizadorPulsacionMedida = setTimeout(() => {
+                this.pulsacionLargaMedida = true;
+                if (navigator.vibrate) navigator.vibrate(15);
+                this.abrirMenuMedida({ clientX: x, clientY: y }, opcion);
+            }, 600);
+        },
+        cancelarPulsacionMedida() {
+            if (this.temporizadorPulsacionMedida) {
+                clearTimeout(this.temporizadorPulsacionMedida);
+                this.temporizadorPulsacionMedida = null;
             }
-
-            // Procesar sobrante
-            if (item.sobrante) {
-                // Verificar si el sobrante tiene formato "5-19" o similar
-                const formatoGuion = /^(\d+)-(\d+)$/.exec(item.sobrante);
-                if (formatoGuion) {
-                    const cantidadSobrante = parseInt(formatoGuion[1]) || 0;
-                    let medidaSobrante = parseInt(formatoGuion[2]) || 0;
-
-                    // Si la medida es 19, sustituirla por 20
-                    if (medidaSobrante === 19) {
-                        medidaSobrante = 20;
-                    }
-
-                    kilosTotales += cantidadSobrante * medidaSobrante;
-                } else {
-                    // Formato original si no coincide con el patrón
-                    const [cantidadSobrante, medidaSobrante] = item.sobrante.split('-').map(Number);
-                    kilosTotales += cantidadSobrante * medidaSobrante;
-                }
+        },
+        seleccionarMedidaMovil(opcion) {
+            // El clic que sigue a una pulsación larga no cambia el filtro.
+            if (this.pulsacionLargaMedida) {
+                this.pulsacionLargaMedida = false;
+                return;
             }
-
-            // Procesar segundo sobrante
-            if (item.sobrante2) {
-                const formatoGuion2 = /^(\d+)-(\d+)$/.exec(item.sobrante2);
-                if (formatoGuion2) {
-                    const cantidadSobrante2 = parseInt(formatoGuion2[1]) || 0;
-                    let medidaSobrante2 = parseInt(formatoGuion2[2]) || 0;
-
-                    if (medidaSobrante2 === 19) {
-                        medidaSobrante2 = 20;
-                    }
-
-                    kilosTotales += cantidadSobrante2 * medidaSobrante2;
-                } else {
-                    const [cantidadSobrante2, medidaSobrante2] = item.sobrante2.split('-').map(Number);
-                    kilosTotales += cantidadSobrante2 * medidaSobrante2;
-                }
+            this.medidaMovilActiva = opcion.clave;
+        },
+        marcarMedidaCompleta(opcion) {
+            const producto = this.productos.find(p => p.id === opcion.productoId);
+            if (!producto) return;
+            // Si faltan taras por reportar, primero se llena el reporte con
+            // las taras pesadas, para que el reporte también quede completo.
+            if (opcion.etiqueta === 'Falta reportar') {
+                const valores = [...(producto.taras || []), ...(producto.tarasExtra || [])]
+                    .map(valor => parseInt(valor, 10))
+                    .filter(valor => Number.isFinite(valor) && valor > 0);
+                if (valores.length === 0) return;
+                this.$set(producto, 'reporteTaras', valores);
+                this.$set(producto, 'reporteBolsas', valores.map(() => ''));
+                this.$set(producto, 'reportesIds', valores.map(() => uuid()));
             }
-
-            return kilosTotales;
+            this.$set(producto, 'completadoManual', true);
+            this.actualizarProducto(producto);
+            this.cerrarMenuMedida();
+        },
+        quitarMarcaCompleto(opcion) {
+            const producto = this.productos.find(p => p.id === opcion.productoId);
+            if (!producto) return;
+            this.$set(producto, 'completadoManual', false);
+            this.actualizarProducto(producto);
+            this.cerrarMenuMedida();
         },
 
-        formatearKilos(kilos) {
-            return kilos.toLocaleString('en-US', {
-                minimumFractionDigits: 0,
-                maximumFractionDigits: 1
-            });
+        // Menú del cliente: clic derecho en escritorio, pulsación larga en
+        // móvil, sobre el nombre del cliente. Ofrece cambiar el nombre.
+        abrirMenuCliente(event) {
+            if (this.embarqueBloqueado) return;
+            const x = event.clientX != null ? event.clientX : 0;
+            const y = event.clientY != null ? event.clientY : 0;
+            this.menuCliente = {
+                x: Math.max(8, Math.min(x, window.innerWidth - 240)),
+                y: Math.max(8, Math.min(y, window.innerHeight - 110)),
+            };
         },
+        cerrarMenuCliente() {
+            this.menuCliente = null;
+        },
+        iniciarPulsacionCliente(event) {
+            this.cancelarPulsacionCliente();
+            if (this.embarqueBloqueado) return;
+            const touch = event.touches && event.touches[0];
+            const x = touch ? touch.clientX : 0;
+            const y = touch ? touch.clientY : 0;
+            this.temporizadorPulsacionCliente = setTimeout(() => {
+                this.pulsacionLargaCliente = true;
+                if (navigator.vibrate) navigator.vibrate(15);
+                this.abrirMenuCliente({ clientX: x, clientY: y });
+            }, 600);
+        },
+        cancelarPulsacionCliente() {
+            if (this.temporizadorPulsacionCliente) {
+                clearTimeout(this.temporizadorPulsacionCliente);
+                this.temporizadorPulsacionCliente = null;
+            }
+        },
+        pedirCambiarNombreCliente() {
+            this.cerrarMenuCliente();
+            this.$emit('renombrar-cliente', this.clienteId);
+        },
+
+        calcularKilosCrudos(item) { return calcularKilosCrudoItem(item); },
+
+        formatearKilos(kilos) { return formatearKilos(kilos); },
 
         handleJuntarMedidasChange(event) {
             this.$emit('juntarMedidas-change', this.clienteId, event.target.checked);
@@ -628,6 +682,15 @@ export default {
     align-items: center;
     gap: 10px;
     font-size: 1.3rem;
+}
+
+/* Nombre del cliente: clic derecho o pulsación larga abre el menú para
+   cambiar el nombre. Sin selección de texto ni menú nativo al mantener. */
+.cliente-nombre {
+    cursor: context-menu;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
 }
 
 .btn-pdf-mini,
@@ -1052,5 +1115,56 @@ button:disabled {
     .cliente-header-controls .btn { flex: 1 1 130px; justify-content: center; }
     .productos-container { padding: 16px 12px; }
     .botones-agregar { padding: 0 12px 14px; }
+}
+.menu-cliente-toggle { display: none; }
+/* Medidas del pedido: visibles también en escritorio (antes solo en móvil).
+   Mismo orden por prioridad/completado que en móvil (pendiente → incompleto → falta reportar → hecho)
+   y al tocar una medida se filtra para mostrar solo esa, igual que en móvil. */
+.medidas-movil { display: block; min-width: 0; margin: 10px 18px 0; padding: 12px; border: 1px solid rgba(148,163,184,.18); border-radius: 12px; background: #101b2d; color: #e2e8f0; }
+.medidas-movil-titulo { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; margin-bottom: 8px; }
+.medidas-movil-titulo span { color: #94a3b8; font-weight: 400; }
+.medidas-movil-lista { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px; }
+.medida-movil-chip { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 44px; max-width: 220px; padding: 7px 12px; border: 1px solid #334155; border-radius: 10px; background: #172338; color: #e2e8f0; text-align: left; font-size: 14px; cursor: pointer; }
+.medida-movil-chip span { overflow-wrap: anywhere; }
+.medida-movil-chip small { color: #94a3b8; font-size: 11px; }
+.medida-movil-chip[aria-pressed="true"] { background: #23334c; box-shadow: inset 0 0 0 1px #e2e8f0; color: #fff; }
+.medida-movil-chip.medida-pendiente { border: 2px solid #fb7185; }
+.medida-movil-chip.medida-cubierta { border: 2px solid #4ade80; }
+.medida-pendiente .medida-estado { color: #fda4af; }
+.medida-cubierta .medida-estado { color: #86efac; }
+.medida-movil-chip.medida-falta-reportar { border: 2px solid #facc15; }
+.medida-falta-reportar .medida-estado { color: #fde047; }
+
+/* Menú del chip (clic derecho / pulsación larga): un botón que aparece
+   junto al chip y marca la medida como reportada. */
+.menu-medida-fondo { position: fixed; inset: 0; z-index: 10001; background: transparent; }
+.menu-medida { position: fixed; min-width: 210px; max-width: calc(100vw - 16px); background: #0f172a; border: 1px solid #22c55e; border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); padding: 10px; }
+.menu-medida-titulo { color: #a8ffcb; font-size: 13px; font-weight: 700; padding: 2px 6px 8px; }
+.menu-medida-boton { display: block; width: 100%; background: #16a34a; color: #fff; border: 0; border-radius: 8px; padding: 10px 12px; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.menu-medida-boton:hover { background: #22c55e; }
+.menu-medida-boton:focus-visible { outline: 2px solid #a8ffcb; outline-offset: 2px; }
+.menu-medida-boton-quitar { background: transparent; border: 1px solid #f97316; color: #fdba74; }
+.menu-medida-boton-quitar:hover { background: rgba(249, 115, 22, 0.15); }
+.menu-medida-nada { color: #94a3b8; font-size: 14px; padding: 6px; }
+.medida-movil-chip.medida-incompleto { border: 2px solid #fb923c; }
+.medida-incompleto .medida-estado { color: #fdba74; }
+.medida-movil-chip .medida-tipo { display: inline-block; padding: 2px 6px; margin: 4px 0; border-radius: 5px; font-weight: 700; }
+.medida-tipo.tipo-sin-agua { color: #e9d5ff; background: #581c87; }
+.medida-tipo.tipo-con-agua { color: #bae6fd; background: #075985; }
+.medida-tipo.tipo-crudo { color: #fde68a; background: #78350f; }
+.medida-tipo.tipo-otro { color: #e2e8f0; background: #334155; }
+.medidas-movil p { margin: 0; font-size: 12px; color: #94a3b8; }
+.menu-cliente-toggle:focus-visible, .medida-movil-chip:focus-visible { outline: 2px solid #67e8f9; outline-offset: 2px; }
+.productos-container > .fuera-medida-movil { display: none; }
+@media (max-width: 768px) {
+    .cliente-grupo .cliente-header { position: relative; top: auto; gap: 10px; padding: 12px; }
+    .cliente-info { width: 100%; }
+    .cliente-info h3 { margin: 0; font-size: 18px; }
+    .cliente-totales { margin: 8px 0 0; gap: 6px; font-size: 12px; }
+    .cliente-totales span { padding: 5px 8px; }
+    .menu-cliente-toggle { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; gap: 7px; min-height: 44px; padding: 8px 12px; border: 1px solid rgba(148,163,184,.22); border-radius: 10px; color: #dbeafe; background: rgba(148,163,184,.08); font-size: 13px; }
+    .cliente-grupo:not(.menu-cliente-abierto) .cliente-header-controls { display: none; }
+    .medidas-movil { margin: 10px 0; }
+    .medidas-movil-lista { flex-wrap: nowrap; overflow-x: auto; padding: 2px 2px 8px; }
 }
 </style>

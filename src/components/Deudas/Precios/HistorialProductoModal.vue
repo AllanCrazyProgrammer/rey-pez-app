@@ -140,7 +140,7 @@
 
 <script>
 import { preciosService } from '@/services/precios.service';
-import { formatearFecha } from '@/utils/formatters';
+import { formatearFecha, formatearPrecio } from '@/utils/formatters';
 
 export default {
   name: 'HistorialProductoModal',
@@ -273,9 +273,7 @@ export default {
       return `${simbolo}${porcentaje}%`;
     },
 
-    formatearPrecio(precio) {
-      return precio ? precio.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00';
-    }
+    formatearPrecio
   },
 
   watch: {
@@ -312,7 +310,6 @@ export default {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=VT323&display=swap');
 .modal-overlay {
   position: fixed;
   top: 0;

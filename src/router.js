@@ -1,68 +1,110 @@
 import Vue from 'vue';
 import Router from 'vue-router';
-import { useAuthStore } from './stores/auth';
-import Home from './views/Home.vue';
-import NoteMenu from './views/NoteMenu.vue'; // Asegúrate de que la ruta sea correcta
-import SaleNote from '@/views/SaleNote.vue'; // Asegúrate de que la ruta de importación sea correcta
-import AddClient from '@/components/AddClient.vue';
-import Sacadas from '@/views/Sacadas.vue';
-import SacadasMenu from '@/views/SacadasMenu.vue'
-import GestionarProductos from '@/components/GestionarProductos.vue'
-import GestionarMedidas from '@/components/GestionarMedidas.vue'
-import GestionarProveedores from '@/components/GestionarProveedores.vue'
-import Existencias from '@/components/Existencias.vue'
-import AnalisisStock from '@/views/AnalisisStock.vue'
-import AsesorExperto from '@/views/AsesorExperto.vue'
-import CuentasMexico from '@/views/CuentasMexico.vue'
-import OzunaCuentasMenu from '@/views/CuentasClientes/OzunaCuentasMenu.vue'
-import CuentasOzuna from '@/views/CuentasClientes/CuentasOzuna.vue'
-import CatarroCuentasMenu from '@/views/CuentasClientes/CatarroCuentasMenu.vue'
-import JoselitoCuentasMenu from '@/views/CuentasClientes/JoselitoCuentasMenu.vue'
-import EmbarquesMenu from '@/views/Embarques/EmbarquesMenu.vue'; // Asegúrate de que esta ruta de importación sea correcta
-import VentasYGananciasCatarro from '@/views/CuentasClientes/VentasYGananciasCatarro.vue'; // Asegúrate de crear este componente
-import VentasYGananciasJoselito from '@/views/CuentasClientes/VentasYGananciasJoselito.vue';
-import VeronicaCuentasMenu from '@/views/CuentasClientes/VeronicaCuentasMenu.vue'
-import VentasYGananciasVeronica from '@/views/CuentasClientes/VentasYGananciasVeronica.vue';
-import ListaEmbarques from '@/views/Embarques/ListaEmbarques.vue';
-import NuevoEmbarque from '@/views/Embarques/NuevoEmbarque.vue';
-import Rendimientos from '@/views/Embarques/Rendimientos.vue';
-import RecuperacionEmergencia from '@/views/Embarques/RecuperacionEmergencia.vue';
-import GestionCostos from '@/components/GestionCostos.vue';
+const Home = () => import('./views/Home.vue');
+const MenuRapido = () => import('./views/MenuRapido.vue');
+const NoteMenu = () => import('./views/NoteMenu.vue');
+const SaleNote = () => import('@/views/SaleNote.vue');
+const AddClient = () => import('@/components/Clientes/AddClient.vue');
+const Sacadas = () => import('@/views/Sacadas.vue');
+const SacadasMenu = () => import('@/views/SacadasMenu.vue');
+const GestionarProductos = () => import('@/components/Medidas/GestionarProductos.vue');
+const GestionarMedidas = () => import('@/components/Medidas/GestionarMedidas.vue');
+const GestionarProveedores = () => import('@/components/Proveedores/GestionarProveedores.vue');
+const Existencias = () => import('@/components/Existencias/Existencias.vue');
+const AnalisisStock = () => import('@/views/AnalisisStock.vue');
+const AsesorExperto = () => import('@/views/AsesorExperto.vue');
+const CuentasMexico = () => import('@/views/CuentasMexico.vue');
+const OzunaCuentasMenu = () => import('@/views/CuentasClientes/OzunaCuentasMenu.vue');
+const CuentasOzuna = () => import('@/views/CuentasClientes/CuentasOzuna.vue');
+const CatarroCuentasMenu = () => import('@/views/CuentasClientes/CatarroCuentasMenu.vue');
+const JoselitoCuentasMenu = () => import('@/views/CuentasClientes/JoselitoCuentasMenu.vue');
+const EmbarquesMenu = () => import('@/views/Embarques/EmbarquesMenu.vue');
+const VentasYGananciasCatarro = () => import('@/views/CuentasClientes/VentasYGananciasCatarro.vue');
+const VentasYGananciasJoselito = () => import('@/views/CuentasClientes/VentasYGananciasJoselito.vue');
+const VeronicaCuentasMenu = () => import('@/views/CuentasClientes/VeronicaCuentasMenu.vue');
+const VentasYGananciasVeronica = () => import('@/views/CuentasClientes/VentasYGananciasVeronica.vue');
+const ListaEmbarques = () => import('@/views/Embarques/ListaEmbarques.vue');
+const NuevoEmbarque = () => import('@/views/Embarques/NuevoEmbarque.vue');
+const Rendimientos = () => import('@/views/Embarques/Rendimientos.vue');
+const RecuperacionEmergencia = () => import('@/views/Embarques/RecuperacionEmergencia.vue');
+const GestionCostos = () => import('@/components/Costos/GestionCostos.vue');
 import Login from './views/Login.vue';
-import OtilioCuentasMenu from '@/views/CuentasClientes/OtilioCuentasMenu.vue'
-import OtilioIndependienteCuentasMenu from '@/views/CuentasClientes/OtilioIndependienteCuentasMenu.vue'
-import CuentaCliente from '@/views/CuentasClientes/CuentaCliente.vue'
-import CuentasAllanCamaron from '@/views/CuentasClientes/CuentasAllanCamaron.vue'
-import ProcesosMenu from '@/views/Procesos/ProcesosMenu.vue'
-import Preparacion from '@/views/Procesos/Preparacion.vue'
-import PedidosMenu from '@/views/Procesos/PedidosMenu.vue'
-import Pedidos from '@/views/Procesos/Pedidos.vue'
-import PedidosCrudo from '@/views/Procesos/PedidosCrudo.vue'
-import PedidoCrudosImpresion from '@/views/Procesos/PedidoCrudosImpresion.vue'
-import PedidosLimpio from '@/views/Procesos/PedidosLimpio.vue'
-import PedidoLimpioImpresion from '@/views/Procesos/PedidoLimpioImpresion.vue'
-import Bitacoras from '@/views/Procesos/Bitacoras.vue'
-import DeudasMenu from '@/views/Procesos/DeudasMenu.vue'
-import NuevaDeuda from '@/views/Procesos/NuevaDeuda.vue'
-import ListaDeudas from '@/views/Procesos/ListaDeudas.vue'
-import PrestamosMenu from '@/views/Procesos/PrestamosMenu.vue'
-import PrestamosDespicadoras from '@/views/Procesos/PrestamosDespicadoras.vue'
-import PrestamosTrabajadores from '@/views/Procesos/PrestamosTrabajadores.vue'
-import Taras from '@/views/Procesos/Taras.vue'
-import Alan from '@/views/Procesos/Alan.vue'
-import Marie from '@/views/Procesos/Marie.vue'
-import ExistenciasCrudos from '@/views/ExistenciasCrudos.vue'
-import RegistroCrudos from '@/views/RegistroCrudos.vue'
-import BarcosMenu from '@/views/Barcos/BarcosMenu.vue'
-import NuevaDeudaBarco from '@/views/Barcos/NuevaDeudaBarco.vue'
-import ListaDeudasBarcos from '@/views/Barcos/ListaDeudasBarcos.vue'
-import ResumenMensualBarcos from '@/views/Barcos/ResumenMensualBarcos.vue'
-import GestionTripulantes from '@/views/Barcos/GestionTripulantes.vue'
-import EntradaProductoBarco from '@/views/Barcos/EntradaProductoBarco.vue'
+const OtilioCuentasMenu = () => import('@/views/CuentasClientes/OtilioCuentasMenu.vue');
+const OtilioIndependienteCuentasMenu = () => import('@/views/CuentasClientes/OtilioIndependienteCuentasMenu.vue');
+const CuentaCliente = () => import('@/views/CuentasClientes/CuentaCliente.vue');
+const CuentasAllanCamaron = () => import('@/views/CuentasClientes/CuentasAllanCamaron.vue');
+const ProcesosMenu = () => import('@/views/Procesos/ProcesosMenu.vue');
+const Preparacion = () => import('@/views/Procesos/Preparacion.vue');
+const PedidosMenu = () => import('@/views/Procesos/PedidosMenu.vue');
+const Pedidos = () => import('@/views/Procesos/Pedidos.vue');
+const PedidosCrudo = () => import('@/views/Procesos/PedidosCrudo.vue');
+const PedidoCrudosImpresion = () => import('@/views/Procesos/PedidoCrudosImpresion.vue');
+const PedidosLimpio = () => import('@/views/Procesos/PedidosLimpio.vue');
+const PedidoLimpioImpresion = () => import('@/views/Procesos/PedidoLimpioImpresion.vue');
+const Bitacoras = () => import('@/views/Procesos/Bitacoras.vue');
+const DeudasMenu = () => import('@/views/Procesos/DeudasMenu.vue');
+const NuevaDeuda = () => import('@/views/Procesos/NuevaDeuda.vue');
+const ListaDeudas = () => import('@/views/Procesos/ListaDeudas.vue');
+const PrestamosMenu = () => import('@/views/Procesos/PrestamosMenu.vue');
+const PrestamosCuentas = () => import('@/views/Procesos/PrestamosCuentas.vue');
+const PrestamosPablo = () => import('@/views/Procesos/PrestamosPablo.vue');
+const Taras = () => import('@/views/Procesos/Taras.vue');
+const Alan = () => import('@/views/Procesos/Alan.vue');
+const Marie = () => import('@/views/Procesos/Marie.vue');
+const ExistenciasCrudos = () => import('@/views/ExistenciasCrudos.vue');
+const RegistroCrudos = () => import('@/views/RegistroCrudos.vue');
+const BarcosMenu = () => import('@/views/Barcos/BarcosMenu.vue');
+const NuevaDeudaBarco = () => import('@/views/Barcos/NuevaDeudaBarco.vue');
+const ListaDeudasBarcos = () => import('@/views/Barcos/ListaDeudasBarcos.vue');
+const ResumenMensualBarcos = () => import('@/views/Barcos/ResumenMensualBarcos.vue');
+const GestionTripulantes = () => import('@/views/Barcos/GestionTripulantes.vue');
+const EntradaProductoBarco = () => import('@/views/Barcos/EntradaProductoBarco.vue');
+const Journal = () => import('@/views/Procesos/Journal.vue');
 
 Vue.use(Router);
 
 const routes = [
+  {
+    path: '/despicadoras',
+    name: 'DespicadorasMenu',
+    component: () => import('@/views/Pesadas/DespicadorasMenu.vue')
+  },
+  {
+    path: '/pesadas',
+    name: 'PesadasHistorial',
+    component: () => import('@/views/Pesadas/PesadasHistorial.vue')
+  },
+  {
+    // Pesada a granel: después de "Terminé de pesar" en modo rápido. Antes de /pesadas/:fecha.
+    path: '/pesadas/:fecha/granel',
+    name: 'PesadasGranel',
+    component: () => import('@/views/Pesadas/PesadasGranel.vue'),
+    props: true
+  },
+  {
+    // Modo rápido (zoom in): una pesada a la vez. Antes de /pesadas/:fecha.
+    path: '/pesadas/:fecha/rapida',
+    name: 'PesadasRapida',
+    component: () => import('@/views/Pesadas/PesadasRapida.vue'),
+    props: true
+  },
+  {
+    // Ajustes de pesadas (engrane del historial): medidas por defecto de Pesar rápido. Antes de /pesadas/:fecha.
+    path: '/pesadas/ajustes',
+    name: 'PesadasAjustes',
+    component: () => import('@/views/Pesadas/PesadasAjustes.vue')
+  },
+  {
+    path: '/pesadas/:fecha',
+    name: 'PesadasDia',
+    component: () => import('@/views/Pesadas/PesadasDia.vue'),
+    props: true
+  },
+  {
+    path: '/bascula',
+    name: 'BasculaDiagnostico',
+    component: () => import('@/views/Bascula/BasculaDiagnostico.vue')
+  },
   {
     path: '/login',
     name: 'Login',
@@ -77,6 +119,13 @@ const routes = [
     path: '/',
     name: 'home',
     component: Home,
+    meta: { public: true },
+  },
+  {
+    // Menú rápido: solo es inicio en la APK de Android (el guard lo redirige ahí).
+    path: '/menu-rapido',
+    name: 'MenuRapido',
+    component: MenuRapido
   },
   {
     path: '/sale-note/:noteId?',
@@ -370,6 +419,16 @@ const routes = [
     component: ProcesosMenu
   },
   {
+    path: '/procesos/maria',
+    name: 'Maria',
+    component: () => import(/* webpackChunkName: "maria" */ '@/views/Procesos/Maria.vue')
+  },
+  {
+    path: '/procesos/arcade',
+    name: 'MareaArcade',
+    component: () => import(/* webpackChunkName: "marea-arcade" */ '@/views/Procesos/MareaArcade.vue')
+  },
+  {
     path: '/procesos/preparacion',
     name: 'Preparacion',
     component: Preparacion
@@ -412,6 +471,23 @@ const routes = [
     component: Bitacoras
   },
   {
+    path: '/procesos/journal',
+    name: 'Journal',
+    component: Journal
+  },
+  {
+    path: '/procesos/journal/categoria/:id',
+    name: 'JournalCategoria',
+    component: Journal,
+    props: true
+  },
+  {
+    path: '/procesos/journal/entrada/:id',
+    name: 'JournalEntrada',
+    component: Journal,
+    props: true
+  },
+  {
     path: '/procesos/deudas',
     name: 'DeudasMenu',
     component: DeudasMenu
@@ -434,12 +510,19 @@ const routes = [
   {
     path: '/procesos/prestamos/despicadoras',
     name: 'PrestamosDespicadoras',
-    component: PrestamosDespicadoras
+    component: PrestamosCuentas,
+    props: { tipo: 'despicadoras' }
   },
   {
     path: '/procesos/prestamos/trabajadores',
     name: 'PrestamosTrabajadores',
-    component: PrestamosTrabajadores
+    component: PrestamosCuentas,
+    props: { tipo: 'trabajadores' }
+  },
+  {
+    path: '/procesos/prestamos/pablo',
+    name: 'PrestamosPablo',
+    component: PrestamosPablo
   },
   {
     path: '/procesos/taras',
@@ -494,7 +577,8 @@ const routes = [
 ];
 
 const router = new Router({
-  mode: 'history',
+  // En la APK no hay servidor que resuelva rutas, igual que en escritorio: modo hash.
+  mode: ['electron', 'android'].includes(process.env.VUE_APP_TARGET) ? 'hash' : 'history',
   base: process.env.BASE_URL,
   routes
 });
@@ -504,6 +588,27 @@ router.beforeEach((to, from, next) => {
   try {
     // MODO DESARROLLO: Comentar/descomentar las siguientes líneas para bypassing temporal
     if (process.env.NODE_ENV === 'development') {
+      next();
+      return;
+    }
+
+    // APK Android: después de iniciar sesión, el inicio es el menú rápido.
+    // En web y escritorio el inicio sigue siendo el home de siempre.
+    if (to.path === '/' && process.env.VUE_APP_TARGET === 'android') {
+      try {
+        const user = JSON.parse(localStorage.getItem('user') || 'null');
+        if (user && user.username) {
+          next('/menu-rapido');
+          return;
+        }
+      } catch (e) {
+        // Si no se puede leer la sesión, se sigue al home público.
+      }
+    }
+
+    // Home es de acceso libre para que la calculadora pueda usarse sin
+    // solicitar usuario y contraseña.
+    if (to.matched.some(route => route.meta.public)) {
       next();
       return;
     }
@@ -545,8 +650,8 @@ router.beforeEach((to, from, next) => {
     next();
   } catch (error) {
     console.error('Error en navigation guard:', error);
-    // En caso de error, permitir navegación a login
-    if (to.path === '/login') {
+    // En caso de error, conservar accesibles login y las rutas públicas.
+    if (to.path === '/login' || to.matched.some(route => route.meta.public)) {
       next();
     } else {
       next('/login');

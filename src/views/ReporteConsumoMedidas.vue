@@ -10,6 +10,9 @@
         Entradas de producto del {{ formatearFechaCorta(fechaDesde) }} al {{ formatearFechaCorta(fechaHasta) }}
         · Rey Pez
       </p>
+      <p v-if="descripcionFiltroMedidas !== 'Todas las medidas'" class="filtro-aplicado">
+        Filtro: {{ descripcionFiltroMedidas }}
+      </p>
     </header>
 
     <div class="filtros no-print">
@@ -61,6 +64,45 @@
           {{ generandoPdf === 'resumen' ? 'Generando…' : '📄 PDF Resumen' }}
         </button>
       </div>
+      <div v-if="medidasDisponibles.length" class="filtro-medidas">
+        <div class="filtro-medidas-header">
+          <div>
+            <strong>Medidas a mostrar</strong>
+            <span>{{ cantidadMedidasVisibles }} de {{ medidasDisponibles.length }} seleccionadas</span>
+          </div>
+          <div class="filtro-medidas-acciones">
+            <button type="button" @click="mostrarTodasMedidas">Todas</button>
+            <button
+              type="button"
+              class="btn-solo-granja"
+              :class="{ activo: mostrandoSoloGranja }"
+              @click="mostrarSoloGranja"
+            >
+              Solo granja
+            </button>
+            <button type="button" @click="ocultarTodasMedidas">Ninguna</button>
+          </div>
+        </div>
+        <div class="medidas-checklist">
+          <label
+            v-for="medida in medidasDisponibles"
+            :key="`filtro-${medida.nombre}`"
+            :class="{ excluida: !esMedidaVisible(medida.nombre) }"
+          >
+            <input
+              type="checkbox"
+              :checked="esMedidaVisible(medida.nombre)"
+              @change="cambiarVisibilidadMedida(medida.nombre, $event.target.checked)"
+            />
+            <span>{{ medida.nombre }}</span>
+            <small v-if="medida.esGranja">Granja</small>
+          </label>
+        </div>
+        <p class="filtro-medidas-ayuda">
+          “Solo granja” incluye las tallas numéricas (por ejemplo 51/60) y Mixta;
+          excluye Piojo, PAC/SC y las demás medidas.
+        </p>
+      </div>
     </div>
 
     <div v-if="cargando" class="estado-carga">Cargando entradas…</div>
@@ -82,6 +124,11 @@
           <span class="tile-label">Volumen total procesado</span>
           <span class="tile-valor">{{ formatNumber(reporte.totalKilos + reporte.maquilaKilos, 0) }} kg</span>
           <span class="tile-sub">{{ reporte.totalEntradas + reporte.maquilaEntradas }} entradas</span>
+        </div>
+        <div class="tile tile-granja">
+          <span class="tile-label">Granja (compras propias)</span>
+          <span class="tile-valor">{{ formatNumber(reporte.granjaKilos, 0) }} kg</span>
+          <span class="tile-sub">{{ reporte.granjaEntradas }} entradas en el período seleccionado</span>
         </div>
         <div class="tile" v-for="anio in reporte.anios" :key="`tile-${anio}`">
           <span class="tile-label">Compras {{ anio }}</span>
@@ -319,6 +366,72 @@
         </div>
       </section>
 
+      <!-- ============ CONCLUSIÓN PARA NEGOCIACIÓN ============ -->
+      <section class="seccion seccion-relacion-granja">
+        <div class="relacion-granja-encabezado">
+          <h2>Relación anual de granja</h2>
+          <div class="relacion-granja-acciones no-print">
+            <label class="selector-proveedor-resumen">
+              Proveedor para comparar
+              <select v-model="proveedorResumen">
+                <option
+                  v-for="proveedor in proveedoresGranjaDisponibles"
+                  :key="`resumen-${proveedor}`"
+                  :value="proveedor"
+                >
+                  {{ proveedor }}
+                </option>
+              </select>
+            </label>
+            <button
+              class="btn-pdf-relacion"
+              :disabled="!!generandoPdf || cargando || resumenGranjaPorAnio.length === 0"
+              @click="descargarPdf('relacion')"
+            >
+              {{ generandoPdf === 'relacion' ? 'Generando…' : '📄 PDF Relación Granja' }}
+            </button>
+          </div>
+        </div>
+        <p class="relacion-introduccion">
+          Comparación de la granja consumida entre todos tus proveedores contra
+          <strong>{{ proveedorResumen }}</strong>.
+        </p>
+        <div v-if="resumenGranjaPorAnio.length === 0" class="sin-datos">
+          No hay entradas de granja visibles en el período seleccionado.
+        </div>
+        <article
+          v-for="fila in resumenGranjaPorAnio"
+          :key="`relacion-granja-${fila.anio}`"
+          class="relacion-anual-card"
+        >
+          <h3>{{ fila.anio }}</h3>
+          <p>
+            En {{ fila.anio }}, dentro del período seleccionado, consumiste
+            <strong>{{ formatNumber(fila.kilosTotales, 0) }} kg de granja</strong>
+            entre {{ fila.totalProveedores }}
+            {{ fila.totalProveedores === 1 ? 'proveedor' : 'proveedores' }}.
+            De <strong>{{ proveedorResumen }}</strong> fueron
+            <strong>{{ formatNumber(fila.kilosProveedor, 0) }} kg</strong>,
+            equivalentes al <strong>{{ formatNumber(fila.porcentajeProveedor, 1) }}%</strong>
+            del total.
+          </p>
+          <p v-if="fila.kilosAdicionales > 0" class="conclusion-acuerdo">
+            Si acordaras pedir toda la granja con {{ proveedorResumen }}, el acuerdo
+            tendría que cubrir <strong>{{ formatNumber(fila.kilosTotales, 0) }} kg</strong>
+            al ritmo de ese año: serían
+            <strong>{{ formatNumber(fila.kilosAdicionales, 0) }} kg adicionales</strong>
+            sobre lo que ya te surtió.
+          </p>
+          <p v-else class="conclusion-acuerdo conclusion-completa">
+            {{ proveedorResumen }} ya concentró el 100% de la granja de ese año.
+          </p>
+        </article>
+        <p class="relacion-nota">
+          Cálculo basado en entradas/compras propias de tallas numéricas y Mixta;
+          no incluye maquila.
+        </p>
+      </section>
+
     </template>
 
     <!-- ============ MODAL DE DESGLOSE POR FECHA ============ -->
@@ -369,7 +482,7 @@
 import { db } from '@/firebase';
 import { collection, getDocs } from 'firebase/firestore';
 import { formatNumber } from '@/utils/formatters';
-import BackButton from '@/components/BackButton.vue';
+import BackButton from '@/components/layout/BackButton.vue';
 
 // Proveedores que trabajan producto de terceros: se reportan aparte.
 const MAQUILAS = ['Ozuna', 'Joselito'];
@@ -435,6 +548,13 @@ function baseDeMedida(medida) {
   return /\d/.test(token) ? token : depurada;
 }
 
+// Para este reporte, "granja" comprende las tallas numéricas tipo 51/60 y
+// la medida Mixta. Piojo, PAC/SC y cualquier otra medida quedan fuera.
+function esMedidaGranja(medida) {
+  const base = baseDeMedida(medida);
+  return /^\d+\s*\/\s*\d+/.test(base) || /^mixta\b/i.test(base);
+}
+
 function nuevoAcumulador(extra = {}) {
   return { kilos: 0, entradas: 0, porAnio: {}, precioSum: 0, precioKilos: 0, ...extra };
 }
@@ -466,7 +586,10 @@ export default {
       busqueda: '',
       mostrarPrecios: false,
       detalle: null,
-      generandoPdf: null
+      generandoPdf: null,
+      medidasExcluidas: [],
+      modoFiltroMedidas: 'todas',
+      proveedorResumen: 'Selecta'
     };
   },
   computed: {
@@ -485,6 +608,50 @@ export default {
         hasta: this.fechaHasta ? new Date(`${this.fechaHasta}T23:59:59.999`) : null
       };
     },
+    medidasDisponibles() {
+      const { desde, hasta } = this.rangoFechas;
+      const medidas = {};
+
+      this.entradas.forEach(entrada => {
+        if (desde && entrada.fecha < desde) return;
+        if (hasta && entrada.fecha > hasta) return;
+        const nombre = baseDeMedida(medidaDepurada(entrada.medida));
+        if (!medidas[nombre]) {
+          medidas[nombre] = {
+            nombre,
+            kilos: 0,
+            entradas: 0,
+            esGranja: esMedidaGranja(nombre)
+          };
+        }
+        medidas[nombre].kilos += entrada.kilos;
+        medidas[nombre].entradas += 1;
+      });
+
+      return Object.values(medidas).sort((a, b) =>
+        a.nombre.localeCompare(b.nombre, 'es', { numeric: true, sensitivity: 'base' })
+      );
+    },
+    cantidadMedidasVisibles() {
+      return this.medidasDisponibles.filter(medida => this.esMedidaVisible(medida.nombre)).length;
+    },
+    mostrandoSoloGranja() {
+      return this.modoFiltroMedidas === 'solo-granja';
+    },
+    descripcionFiltroMedidas() {
+      if (!this.medidasDisponibles.length || this.cantidadMedidasVisibles === this.medidasDisponibles.length) {
+        return 'Todas las medidas';
+      }
+      if (this.mostrandoSoloGranja) return 'Solo granja (tallas numéricas y Mixta)';
+      if (this.cantidadMedidasVisibles === 0) return 'Ninguna medida seleccionada';
+
+      const visibles = this.medidasDisponibles
+        .filter(medida => this.esMedidaVisible(medida.nombre))
+        .map(medida => medida.nombre);
+      return visibles.length <= 4
+        ? `Medidas: ${visibles.join(', ')}`
+        : `${visibles.length} medidas seleccionadas`;
+    },
     reporte() {
       const { desde, hasta } = this.rangoFechas;
 
@@ -494,6 +661,8 @@ export default {
         porAnio: {},
         maquilaKilos: 0,
         maquilaEntradas: 0,
+        granjaKilos: 0,
+        granjaEntradas: 0,
         anios: [],
         medidas: [],
         proveedores: [],
@@ -508,9 +677,11 @@ export default {
       this.entradas.forEach(entrada => {
         if (desde && entrada.fecha < desde) return;
         if (hasta && entrada.fecha > hasta) return;
-        anios.add(entrada.anio);
 
         const medida = medidaDepurada(entrada.medida);
+        const base = baseDeMedida(medida);
+        if (!this.esMedidaVisible(base)) return;
+        anios.add(entrada.anio);
 
         if (entrada.esMaquila) {
           r.maquilaKilos += entrada.kilos;
@@ -530,8 +701,10 @@ export default {
         r.totalKilos += entrada.kilos;
         r.totalEntradas += 1;
         r.porAnio[entrada.anio] = (r.porAnio[entrada.anio] || 0) + entrada.kilos;
-
-        const base = baseDeMedida(medida);
+        if (esMedidaGranja(base)) {
+          r.granjaKilos += entrada.kilos;
+          r.granjaEntradas += 1;
+        }
 
         if (!proveedores[entrada.proveedor]) {
           proveedores[entrada.proveedor] = nuevoAcumulador({ nombre: entrada.proveedor, medidas: {} });
@@ -657,6 +830,68 @@ export default {
         ...proveedoresIndividuales
       ];
     },
+    proveedoresGranjaDisponibles() {
+      const { desde, hasta } = this.rangoFechas;
+      const proveedores = new Set([this.proveedorResumen || 'Selecta']);
+      this.entradas.forEach(entrada => {
+        if (desde && entrada.fecha < desde) return;
+        if (hasta && entrada.fecha > hasta) return;
+        if (entrada.esMaquila) return;
+        const base = baseDeMedida(medidaDepurada(entrada.medida));
+        if (!esMedidaGranja(base) || !this.esMedidaVisible(base)) return;
+        proveedores.add(entrada.proveedor);
+      });
+      return Array.from(proveedores).sort((a, b) =>
+        a.localeCompare(b, 'es', { sensitivity: 'base' })
+      );
+    },
+    resumenGranjaPorAnio() {
+      const { desde, hasta } = this.rangoFechas;
+      const porAnio = {};
+      const proveedorBuscado = String(this.proveedorResumen || 'Selecta').toLocaleLowerCase('es');
+
+      this.entradas.forEach(entrada => {
+        if (desde && entrada.fecha < desde) return;
+        if (hasta && entrada.fecha > hasta) return;
+        if (entrada.esMaquila) return;
+        const base = baseDeMedida(medidaDepurada(entrada.medida));
+        if (!esMedidaGranja(base) || !this.esMedidaVisible(base)) return;
+
+        if (!porAnio[entrada.anio]) {
+          porAnio[entrada.anio] = {
+            anio: entrada.anio,
+            kilosTotales: 0,
+            entradasTotales: 0,
+            proveedores: new Set(),
+            kilosProveedor: 0,
+            entradasProveedor: 0
+          };
+        }
+        const fila = porAnio[entrada.anio];
+        fila.kilosTotales += entrada.kilos;
+        fila.entradasTotales += 1;
+        fila.proveedores.add(entrada.proveedor);
+        if (entrada.proveedor.toLocaleLowerCase('es') === proveedorBuscado) {
+          fila.kilosProveedor += entrada.kilos;
+          fila.entradasProveedor += 1;
+        }
+      });
+
+      return Object.values(porAnio)
+        .map(fila => ({
+          anio: fila.anio,
+          kilosTotales: fila.kilosTotales,
+          entradasTotales: fila.entradasTotales,
+          totalProveedores: fila.proveedores.size,
+          kilosProveedor: fila.kilosProveedor,
+          entradasProveedor: fila.entradasProveedor,
+          porcentajeProveedor: fila.kilosTotales > 0
+            ? (fila.kilosProveedor / fila.kilosTotales) * 100
+            : 0,
+          kilosAdicionales: Math.max(fila.kilosTotales - fila.kilosProveedor, 0)
+        }))
+        .sort((a, b) => a.anio - b.anio);
+    },
     detalleEntradas() {
       if (!this.detalle) return [];
       const d = this.detalle;
@@ -668,6 +903,7 @@ export default {
           if (d.esMaquila !== undefined && e.esMaquila !== d.esMaquila) return false;
           if (d.proveedor && e.proveedor !== d.proveedor) return false;
           const medida = medidaDepurada(e.medida);
+          if (!this.esMedidaVisible(baseDeMedida(medida))) return false;
           if (d.medidaExacta && medida !== d.medidaExacta) return false;
           if (d.base && baseDeMedida(medida) !== d.base) return false;
           // "grupo" es la fila de la sección por proveedor (la medida base).
@@ -719,6 +955,38 @@ export default {
     cerrarDetalle() {
       this.detalle = null;
     },
+    esMedidaVisible(nombre) {
+      if (this.modoFiltroMedidas === 'solo-granja') return esMedidaGranja(nombre);
+      if (this.modoFiltroMedidas === 'ninguna') return false;
+      return !this.medidasExcluidas.includes(nombre);
+    },
+    cambiarVisibilidadMedida(nombre, visible) {
+      if (this.modoFiltroMedidas !== 'manual') {
+        this.medidasExcluidas = this.medidasDisponibles
+          .filter(medida => !this.esMedidaVisible(medida.nombre))
+          .map(medida => medida.nombre);
+        this.modoFiltroMedidas = 'manual';
+      }
+      if (visible) {
+        this.medidasExcluidas = this.medidasExcluidas.filter(medida => medida !== nombre);
+      } else if (!this.medidasExcluidas.includes(nombre)) {
+        this.medidasExcluidas = [...this.medidasExcluidas, nombre];
+      }
+      this.cerrarDetalle();
+    },
+    mostrarTodasMedidas() {
+      this.medidasExcluidas = [];
+      this.modoFiltroMedidas = 'todas';
+      this.cerrarDetalle();
+    },
+    mostrarSoloGranja() {
+      this.modoFiltroMedidas = 'solo-granja';
+      this.cerrarDetalle();
+    },
+    ocultarTodasMedidas() {
+      this.modoFiltroMedidas = 'ninguna';
+      this.cerrarDetalle();
+    },
     seleccionarAnio(anio) {
       this.fechaDesde = `${anio}-01-01`;
       const hoy = fechaLocalISO();
@@ -748,10 +1016,15 @@ export default {
           maquilas: this.maquilasFiltradas,
           fechaDesde: this.fechaDesde,
           fechaHasta: this.fechaHasta,
-          mostrarPrecios: this.mostrarPrecios
+          mostrarPrecios: this.mostrarPrecios,
+          filtroMedidas: this.descripcionFiltroMedidas,
+          proveedorResumen: this.proveedorResumen,
+          resumenGranja: this.resumenGranjaPorAnio
         };
         if (tipo === 'detallado') {
           modulo.generarReporteConsumoDetalladoPDF(datos);
+        } else if (tipo === 'relacion') {
+          modulo.generarReporteRelacionGranjaPDF(datos);
         } else {
           modulo.generarReporteConsumoResumenPDF(datos);
         }
@@ -788,6 +1061,10 @@ export default {
           });
         });
         this.entradas = entradas;
+        const selecta = entradas.find(entrada =>
+          entrada.proveedor.toLocaleLowerCase('es') === 'selecta'
+        );
+        if (selecta) this.proveedorResumen = selecta.proveedor;
       } catch (error) {
         console.error('Error al cargar entradas para el reporte de consumo:', error);
         this.errorCarga = 'No se pudieron cargar las entradas. Revisa la conexión e intenta de nuevo.';
@@ -821,14 +1098,21 @@ export default {
 
 .reporte-header h1 {
   margin: 0 0 4px;
-  font-size: 1.9rem;
+  font-size: 2.2rem;
   color: #1a5276;
 }
 
 .subtitulo {
   margin: 0;
   color: #6c7a89;
+  font-size: 1.1rem;
+}
+
+.filtro-aplicado {
+  margin: 5px 0 0;
+  color: #1e8449;
   font-size: 0.95rem;
+  font-weight: 700;
 }
 
 .filtros {
@@ -852,7 +1136,7 @@ export default {
 .filtro-fechas label {
   display: flex;
   flex-direction: column;
-  font-size: 0.8rem;
+  font-size: 0.92rem;
   color: #5d6d7e;
   gap: 2px;
 }
@@ -862,7 +1146,7 @@ export default {
   padding: 6px 8px;
   border: 1px solid #b0c4d4;
   border-radius: 5px;
-  font-size: 0.9rem;
+  font-size: 1.02rem;
 }
 
 .filtro-rapidos {
@@ -878,6 +1162,7 @@ export default {
   background: white;
   color: #2980b9;
   cursor: pointer;
+  font-size: 1rem;
   font-weight: 600;
 }
 
@@ -894,6 +1179,110 @@ export default {
   flex-wrap: wrap;
 }
 
+.filtro-medidas {
+  flex: 1 0 100%;
+  border-top: 1px solid #d6e4ef;
+  padding-top: 12px;
+}
+
+.filtro-medidas-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+
+.filtro-medidas-header > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: #34495e;
+  font-size: 1.05rem;
+}
+
+.filtro-medidas-header span {
+  color: #6c7a89;
+  font-size: 0.92rem;
+}
+
+.filtro-medidas-acciones {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.filtro-medidas-acciones button {
+  padding: 5px 10px;
+  border: 1px solid #9fb9cc;
+  border-radius: 5px;
+  background: white;
+  color: #466579;
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.filtro-medidas-acciones button:hover {
+  background: #eaf2f8;
+}
+
+.filtro-medidas-acciones .btn-solo-granja {
+  border-color: #229954;
+  color: #1e8449;
+}
+
+.filtro-medidas-acciones .btn-solo-granja.activo,
+.filtro-medidas-acciones .btn-solo-granja:hover {
+  background: #229954;
+  color: white;
+}
+
+.medidas-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.medidas-checklist label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid #b9ccda;
+  border-radius: 5px;
+  background: white;
+  color: #2c3e50;
+  cursor: pointer;
+  font-size: 0.95rem;
+}
+
+.medidas-checklist label.excluida {
+  opacity: 0.55;
+  background: #edf1f4;
+  text-decoration: line-through;
+}
+
+.medidas-checklist input {
+  margin: 0;
+}
+
+.medidas-checklist small {
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: #d5f5e3;
+  color: #1e8449;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.filtro-medidas-ayuda {
+  margin: 8px 0 0;
+  color: #6c7a89;
+  font-size: 0.88rem;
+}
+
 .busqueda-input {
   min-width: 220px;
 }
@@ -902,7 +1291,7 @@ export default {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.85rem;
+  font-size: 0.98rem;
   color: #5d6d7e;
   cursor: pointer;
 }
@@ -913,6 +1302,7 @@ export default {
   border-radius: 5px;
   background: #27ae60;
   color: white;
+  font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -926,6 +1316,7 @@ export default {
   border: none;
   border-radius: 5px;
   color: white;
+  font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -968,6 +1359,7 @@ export default {
   text-align: center;
   padding: 30px 10px;
   color: #6c7a89;
+  font-size: 1.05rem;
 }
 
 .estado-error {
@@ -1002,21 +1394,26 @@ export default {
   border-color: #b8e6ce;
 }
 
+.tile-granja {
+  background: #eafaf1;
+  border-color: #a9dfbf;
+}
+
 .tile-label {
-  font-size: 0.75rem;
+  font-size: 0.88rem;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: #5d6d7e;
 }
 
 .tile-valor {
-  font-size: 1.3rem;
+  font-size: 1.55rem;
   font-weight: 700;
   color: #1a5276;
 }
 
 .tile-sub {
-  font-size: 0.8rem;
+  font-size: 0.93rem;
   color: #6c7a89;
 }
 
@@ -1029,7 +1426,7 @@ export default {
   border-bottom: 2px solid #2980b9;
   padding-bottom: 6px;
   margin-bottom: 14px;
-  font-size: 1.3rem;
+  font-size: 1.5rem;
 }
 
 .seccion-maquila h2 {
@@ -1037,8 +1434,132 @@ export default {
   border-bottom-color: #e67e22;
 }
 
+.seccion-relacion-granja {
+  margin-top: 44px;
+  padding: 20px;
+  border: 2px solid #239b56;
+  border-radius: 10px;
+  background: #f4fcf7;
+}
+
+.relacion-granja-encabezado {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 2px solid #239b56;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+
+.seccion-relacion-granja h2 {
+  margin: 0;
+  padding: 0;
+  border: none;
+  color: #196f3d;
+}
+
+.selector-proveedor-resumen {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: #496b59;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.relacion-granja-acciones {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.selector-proveedor-resumen select {
+  min-width: 180px;
+  padding: 7px 9px;
+  border: 1px solid #82c99f;
+  border-radius: 5px;
+  background: white;
+  color: #1d5f3a;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.btn-pdf-relacion {
+  min-height: 39px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #196f3d, #27ae60);
+  box-shadow: 0 2px 6px rgba(25, 111, 61, 0.32);
+  color: white;
+  cursor: pointer;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.btn-pdf-relacion:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(25, 111, 61, 0.42);
+}
+
+.btn-pdf-relacion:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.relacion-introduccion {
+  margin: 0 0 14px;
+  color: #496b59;
+  font-size: 1rem;
+}
+
+.relacion-anual-card {
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border: 1px solid #a9dfbf;
+  border-left: 5px solid #239b56;
+  border-radius: 7px;
+  background: white;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.relacion-anual-card h3 {
+  margin: 0 0 7px;
+  color: #196f3d;
+  font-size: 1.35rem;
+}
+
+.relacion-anual-card p {
+  margin: 0;
+  color: #2c3e50;
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.relacion-anual-card .conclusion-acuerdo {
+  margin-top: 9px;
+  padding: 9px 11px;
+  border-radius: 5px;
+  background: #e9f7ef;
+  color: #196f3d;
+}
+
+.relacion-anual-card .conclusion-completa {
+  background: #d5f5e3;
+}
+
+.relacion-nota {
+  margin: 8px 0 0;
+  color: #6c7a89;
+  font-size: 0.88rem;
+}
+
 .seccion-nota {
-  font-size: 0.8rem;
+  font-size: 0.93rem;
   font-weight: 400;
   color: #6c7a89;
 }
@@ -1063,12 +1584,12 @@ export default {
 
 .medida-card-header h3 {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: 1.32rem;
   color: #21618c;
 }
 
 .medida-totales {
-  font-size: 0.9rem;
+  font-size: 1.03rem;
   color: #5d6d7e;
 }
 
@@ -1080,7 +1601,7 @@ export default {
   width: 100%;
   border-collapse: collapse;
   background: white;
-  font-size: 0.88rem;
+  font-size: 1.02rem;
   margin-bottom: 8px;
 }
 
@@ -1088,12 +1609,12 @@ export default {
   background: #f4f8fb;
   color: #34495e;
   text-align: left;
-  padding: 6px 8px;
+  padding: 8px 9px;
   border-bottom: 2px solid #d6e4ef;
 }
 
 .tabla td {
-  padding: 5px 8px;
+  padding: 7px 9px;
   border-bottom: 1px solid #edf3f8;
 }
 
@@ -1170,13 +1691,13 @@ th.col-num {
 .detalle-header h3 {
   margin: 0;
   color: #1a5276;
-  font-size: 1.15rem;
+  font-size: 1.32rem;
 }
 
 .detalle-cerrar {
   border: none;
   background: transparent;
-  font-size: 1.6rem;
+  font-size: 1.9rem;
   line-height: 1;
   color: #6c7a89;
   cursor: pointer;
@@ -1189,7 +1710,7 @@ th.col-num {
 
 .detalle-sub {
   margin: 4px 0 10px;
-  font-size: 0.88rem;
+  font-size: 1rem;
   color: #5d6d7e;
 }
 
@@ -1203,8 +1724,27 @@ th.col-num {
 }
 
 @media (max-width: 700px) {
+  .filtro-medidas-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .relacion-granja-encabezado {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .relacion-granja-acciones {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .selector-proveedor-resumen select {
+    width: 100%;
+  }
+
   .tabla {
-    font-size: 0.78rem;
+    font-size: 0.9rem;
   }
 
   .tabla th,
@@ -1213,7 +1753,7 @@ th.col-num {
   }
 
   .reporte-header h1 {
-    font-size: 1.4rem;
+    font-size: 1.7rem;
   }
 }
 
@@ -1238,7 +1778,7 @@ th.col-num {
   }
 
   .tabla {
-    font-size: 10pt;
+    font-size: 11pt;
   }
 }
 </style>

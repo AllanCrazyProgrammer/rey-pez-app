@@ -1,8 +1,15 @@
-import { getFirestore, doc, onSnapshot, addDoc, collection } from 'firebase/firestore';
+import { copiar, estadoDesdeDoc, iguales } from '@/utils/embarqueColaboracion';
+import { fusionarDocEditor, MAPAS_POR_CLIENTE, UI_PRODUCTO } from '@/utils/embarqueFusion';
+import { parcharCrudos, parcharListaPorId } from '@/utils/embarqueParche';
+import { v4 as uuidv4 } from 'uuid';
+import { getFirestore, doc, onSnapshot } from 'firebase/firestore';
 import EmbarquesOfflineService from '@/services/EmbarquesOfflineService';
 import { normalizarFechaISO, obtenerFechaActualISO } from '@/utils/dateUtils';
-import { crearNuevoProducto } from '@/constants.js/embarque';
-import { embarqueTieneContenidoOperativoDoc, embarqueTieneContenidoOperativoEstado, productoTieneContenido, serializarEstable, fusionarProductoTresVias } from '@/utils/embarqueContenido';
+import { responsableCargaParaFecha } from '@/utils/cargaEmbarque';
+import { crearNuevoProducto } from '@/constants/embarque';
+import { embarqueTieneContenidoOperativoDoc, embarqueTieneContenidoOperativoEstado } from '@/utils/embarqueContenido';
+import { CAMPOS_EDITOR, esSnapshotYaAdoptado, seleccionarCampos } from '@/utils/embarqueRevision';
+import { esClienteCatarro } from '@/constants/clientesConfig';
 
 export const esUUIDValido = (id) => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -12,6 +19,7 @@ export const esUUIDValido = (id) => {
 export const embarqueCargaMixin = {
   methods: {
     async cargarEmbarque(id) {
+      if (id !== this.embarqueId) this.initUndo(this.embarque);
       if (id === 'nuevo') {
         localStorage.removeItem('ultimoEmbarqueId');
         if (this.productosEliminadosLocalmente && this.productosEliminadosLocalmente.size > 0) {
@@ -19,9 +27,6 @@ export const embarqueCargaMixin = {
         }
         if (this.productosNuevosPendientes && this.productosNuevosPendientes.size > 0) {
           this.productosNuevosPendientes.clear();
-        }
-        if (this.camposEnEdicion && this.camposEnEdicion.size > 0) {
-          this.camposEnEdicion.clear();
         }
         this.resetearEmbarque();
         return;
@@ -33,27 +38,21 @@ export const embarqueCargaMixin = {
       if (this.productosNuevosPendientes && this.productosNuevosPendientes.size > 0) {
         this.productosNuevosPendientes.clear();
       }
-      if (this.camposEnEdicion && this.camposEnEdicion.size > 0) {
-        console.log('[cargarEmbarque] Limpiando campos en edición');
-        this.camposEnEdicion.clear();
-      }
 
       if (id !== this.embarqueId) {
         // Cambio de embarque: las bases de fusión de 3 vías del embarque
         // anterior no aplican al nuevo (los ids de cliente se repiten entre
         // embarques). En reconexiones (mismo id) se conservan para proteger
         // las ediciones locales pendientes.
-        this._productosBase = new Map();
-        this._crudosBase = new Map();
-        this._cargaConBase = undefined;
         this._revBase = 0;
+        this._baseCamposEditor = null;
       }
 
       this._inicializandoEmbarque = true;
       this.limpiarConexionesFirestore();
 
+      const cargadoOffline = await this.cargarEmbarqueOffline(id);
       if (!navigator.onLine) {
-        const cargadoOffline = await this.cargarEmbarqueOffline(id);
         if (!cargadoOffline) {
           console.warn('[cargarEmbarque] No se encontró información offline para el embarque solicitado:', id);
           alert('No se encontró información local para este embarque. Conéctate a internet para recuperarlo. Se conservará el estado actual para evitar pérdida de datos.');
@@ -62,6 +61,18 @@ export const embarqueCargaMixin = {
         return;
       }
 
+      this.suscribirEmbarque(id);
+    },
+
+    /**
+     * Escucha en vivo el documento del embarque. Lo llama cargarEmbarque al
+     * abrir, y también la primera subida confirmada de un embarque recién
+     * creado: la ventana que crea el embarque no pasa por cargarEmbarque(id)
+     * (abre con 'nuevo'), así que antes nunca quedaba suscrita y no veía lo
+     * que los demás guardaban hasta recargar la página.
+     */
+    suscribirEmbarque(id) {
+      if (this.unsubscribe) return;
       const db = getFirestore();
       const embarqueRef = doc(db, "embarques", id);
 
@@ -74,34 +85,40 @@ export const embarqueCargaMixin = {
         if (docSnapshot.exists()) {
           const data = docSnapshot.data();
 
-          // Eco de nuestra propia escritura (o snapshot repetido): si el
-          // documento trae exactamente la revisión en la que ya está basado
-          // el estado local, no hay nada nuevo que aplicar. Sin este corte,
-          // re-aplicar el eco dispara watchers y provoca un bucle de
-          // subidas/aplicaciones sin cambios reales.
+          // Eco de nuestra propia escritura, snapshot repetido o ATRASADO: el
+          // canal de escucha es independiente del de escritura y puede
+          // entregar una revisión anterior a la que esta pantalla ya adoptó
+          // al confirmar su subida. Aplicarla haría retroceder lo recién
+          // capturado. (Un documento sin `rev` — versión vieja — siempre se aplica.)
           const revRemota = Number(data.rev) || 0;
-          if (!this._inicializandoEmbarque && revRemota !== 0 &&
-              revRemota === (Number(this._revBase) || 0)) {
+          if (esSnapshotYaAdoptado({
+            revRemota,
+            revBase: this._revBase,
+            inicializando: this._inicializandoEmbarque,
+          })) {
             return;
           }
 
-          if (this.hasPendingChanges) {
-            // Hay cambios locales sin subir: aplicar lo remoto ahora pisaría
-            // lo que se está capturando. Se difiere; la subida transaccional
-            // (subirCambiosEnVivo) detecta la revisión nueva y fusiona.
+          if (this._subiendoEnVivo) {
+            // Hay una subida viajando: lo que llegue se aplica cuando termine
+            // (subirCambiosEnVivo), ya con la base correcta. Solo se guarda
+            // el más reciente.
             this._snapshotRemotoDiferido = data;
-            // Garantía de salida: si por cualquier razón no hay una subida
-            // agendada ni en curso, agendar una — la deferral no puede
-            // quedarse esperando para siempre.
-            if (!this._subiendoEnVivo && !this._timerSubidaEnVivo &&
-                typeof this.programarSubidaEnVivo === 'function') {
-              this.programarSubidaEnVivo();
-            }
             return;
           }
 
+          // Sin subida en vuelo se aplica de inmediato, AUNQUE haya cambios
+          // locales sin subir: la fusión de tres vías conserva lo que se está
+          // capturando aquí. Antes se posponía mientras hubiera pendientes y
+          // quien tecleaba sin parar no veía a los demás.
           this._snapshotRemotoDiferido = null;
           await this.aplicarDocRemoto(id, data);
+          // Garantía de salida: si quedaron cambios locales por subir y no
+          // hay subida agendada ni en curso, agendar una.
+          if (this.hasPendingChanges && !this._subiendoEnVivo && !this._timerSubidaEnVivo &&
+              typeof this.programarSubidaEnVivo === 'function') {
+            this.programarSubidaEnVivo();
+          }
         } else {
           this.cargarEmbarqueOffline(id).then((cargadoOffline) => {
             if (cargadoOffline) {
@@ -138,21 +155,29 @@ export const embarqueCargaMixin = {
     },
 
     /**
-     * Aplica un documento remoto del embarque al estado local, fusionando con
-     * protecciones para lo que se está editando (campos con foco, productos
-     * nuevos sin sincronizar, productos eliminados localmente). También lo usa
-     * la subida transaccional cuando detecta un conflicto de revisión.
+     * Aplica un documento del servidor al estado local.
+     *
+     * Con base conocida hace fusión de tres vías (fusionarDocEditor): lo que
+     * esta pantalla cambió y aún no sube se conserva encima de lo remoto. El
+     * resultado se aplica EN SITIO (parcharListaPorId): los productos, filas
+     * y crudos conservan su identidad, así que un modal abierto o un campo
+     * con foco siguen apuntando al objeto vivo.
+     *
+     * @param {Object} [opciones]
+     * @param {Object} [opciones.baseFusion] Ancestro de la fusión. Por defecto
+     *   la base del editor; al confirmar una subida es lo que se envió.
+     * @param {boolean} [opciones.habiaPendientes] Si había ediciones locales
+     *   sin subir antes de aplicar (por defecto, `hasPendingChanges`).
      */
-    async aplicarDocRemoto(id, data) {
+    async aplicarDocRemoto(id, data, opciones = {}) {
           data.clientes = Array.isArray(data.clientes) ? data.clientes : [];
           this._aplicandoRemoto = true;
-          // Revisión remota sobre la que queda basado el estado local
-          // (subirCambiosEnVivo la usa para detectar conflictos).
-          const revBaseAnterior = Number(this._revBase) || 0;
-          this._revBase = Number(data.rev) || 0;
+          const conBase = Boolean(this._baseCamposEditor && this.embarqueId === id);
+          const fechaAnterior = this.embarque ? this.embarque.fecha : null;
+          let omitidas = 0;
 
           try {
-            if (!this.tieneContenidoOperativo(data)) {
+            if (!this._baseCamposEditor && !this.tieneContenidoOperativo(data)) {
               let hayContenidoOffline = false;
               try {
                 const offlineRecord = await EmbarquesOfflineService.getById(id);
@@ -171,77 +196,50 @@ export const embarqueCargaMixin = {
               }
             }
 
-            this.embarqueBloqueado = data.embarqueBloqueado || false;
-
-            if (data.clientesPersonalizados && Array.isArray(data.clientesPersonalizados)) {
-              this.clientesPersonalizados = data.clientesPersonalizados;
-              localStorage.setItem('clientesPersonalizados', JSON.stringify(this.clientesPersonalizados));
-            }
-
-            if (data.clientesJuntarMedidas) {
-              this.clientesJuntarMedidas = data.clientesJuntarMedidas;
+            let fusion;
+            if (conBase) {
+              // Capturar ediciones síncronas antes de silenciar los watchers.
+              this.registrarEdicionHistorial(this.embarque);
+              const local = JSON.parse(JSON.stringify(seleccionarCampos(this.prepararDatosEmbarque(), CAMPOS_EDITOR)));
+              fusion = fusionarDocEditor({ base: opciones.baseFusion || this._baseCamposEditor, local, remoto: data });
+              omitidas = fusion.omitidas;
             } else {
-              this.clientesJuntarMedidas = {};
-              data.clientes.forEach(cliente => {
-                this.$set(this.clientesJuntarMedidas, cliente.id, false);
-              });
+              // Primera carga (o cambio de embarque): lo remoto tal cual.
+              fusion = fusionarDocEditor({ base: data, local: seleccionarCampos(data, CAMPOS_EDITOR), remoto: data });
             }
-
-            if (data.clientesReglaOtilio) {
-              this.clientesReglaOtilio = data.clientesReglaOtilio;
-            } else {
-              this.clientesReglaOtilio = {};
-              data.clientes.forEach(cliente => {
-                const esOtilio = cliente.nombre && cliente.nombre.toLowerCase().includes('otilio');
-                this.$set(this.clientesReglaOtilio, cliente.id, esOtilio);
-              });
-            }
-
-            if (data.clientesIncluirPrecios) {
-              this.clientesIncluirPrecios = data.clientesIncluirPrecios;
-            } else {
-              this.clientesIncluirPrecios = {};
-              data.clientes.forEach(cliente => {
-                this.$set(this.clientesIncluirPrecios, cliente.id, false);
-              });
-            }
-
-            if (data.clientesCuentaEnPdf) {
-              this.clientesCuentaEnPdf = data.clientesCuentaEnPdf;
-            } else {
-              this.clientesCuentaEnPdf = {};
-              data.clientes.forEach(cliente => {
-                this.$set(this.clientesCuentaEnPdf, cliente.id, false);
-              });
-            }
-
-            if (data.clientesSumarKgCatarro) {
-              this.clientesSumarKgCatarro = data.clientesSumarKgCatarro;
-            } else {
-              this.clientesSumarKgCatarro = {};
-              data.clientes.forEach(cliente => {
-                const esCatarro = cliente.nombre && cliente.nombre.toLowerCase().includes('catarro');
-                this.$set(this.clientesSumarKgCatarro, cliente.id, esCatarro);
-              });
-            }
-
-            let fecha;
-            if (data.fecha && typeof data.fecha.toDate === 'function') {
-              fecha = data.fecha.toDate();
-            } else if (data.fecha instanceof Date) {
-              fecha = data.fecha;
-            } else if (typeof data.fecha === 'string') {
-              fecha = data.fecha;
-            } else {
+            const campos = fusion.campos;
+            const estado = estadoDesdeDoc(campos);
+            if (!estado.fecha) {
               console.warn('Formato de fecha no reconocido, usando la fecha actual');
-              fecha = new Date();
+              estado.fecha = normalizarFechaISO(new Date());
             }
+            const clientes = campos.clientes || [];
 
-            const fechaNormalizada = normalizarFechaISO(fecha);
+            this.embarqueBloqueado = Boolean(campos.embarqueBloqueado);
+
+            // Casillas por cliente: lo fusionado; si el documento nunca las
+            // guardó, los valores por defecto de siempre.
+            const porDefecto = {
+              clientesJuntarMedidas: () => false,
+              clientesReglaOtilio: cliente => Boolean(cliente.nombre && cliente.nombre.toLowerCase().includes('otilio')),
+              clientesIncluirPrecios: () => false,
+              clientesCuentaEnPdf: () => false,
+              clientesSumarKgCatarro: cliente => esClienteCatarro(cliente),
+            };
+            MAPAS_POR_CLIENTE.forEach(mapa => {
+              const valor = campos[mapa];
+              if (valor && typeof valor === 'object') {
+                if (!iguales(this[mapa], valor)) this[mapa] = copiar(valor);
+                return;
+              }
+              if (conBase && this[mapa] && Object.keys(this[mapa]).length) return;
+              const inicial = {};
+              clientes.forEach(cliente => { inicial[cliente.id] = porDefecto[mapa](cliente); });
+              this[mapa] = inicial;
+            });
 
             const clientesPredefinidosMap = new Map(this.clientesPredefinidos.map(c => [c.id.toString(), c]));
-
-            const personalizadosServidor = (data.clientes || [])
+            const personalizadosServidor = clientes
               .filter(cliente => !clientesPredefinidosMap.has(cliente.id.toString()))
               .map(cliente => ({
                 id: cliente.id,
@@ -250,211 +248,60 @@ export const embarqueCargaMixin = {
                 personalizado: true,
                 key: `personalizado_${cliente.id}`
               }));
-
             const mapaPorId = new Map();
-            (this.clientesPersonalizados || []).forEach(c => {
+            (Array.isArray(campos.clientesPersonalizados) ? campos.clientesPersonalizados : (this.clientesPersonalizados || [])).forEach(c => {
               mapaPorId.set(String(c.id), { ...c });
             });
             personalizadosServidor.forEach(c => {
               mapaPorId.set(String(c.id), { ...c });
             });
-            this.clientesPersonalizados = Array.from(mapaPorId.values());
-
-            const productosDesdeServidor = data.clientes.flatMap(cliente => {
-              const clienteInfo = clientesPredefinidosMap.get(cliente.id.toString()) || cliente;
-              return cliente.productos.map(producto => ({
-                ...producto,
-                clienteId: cliente.id,
-                nombreCliente: clienteInfo.nombre,
-                restarTaras: producto.restarTaras || false,
-              }));
-            });
-
-            // Lápidas de borrado del documento: productos que algún editor
-            // eliminó. Sin esto, el producto borrado por la otra persona se
-            // "preservaba" aquí como si fuera un producto nuevo local.
-            const eliminadosRemotos = data.productosEliminados || {};
-            this._productosEliminadosDoc = eliminadosRemotos;
-
-            let productosFiltrados = productosDesdeServidor.filter(p => !eliminadosRemotos[p.id]);
-            if (this.productosEliminadosLocalmente && this.productosEliminadosLocalmente.size > 0) {
-              productosFiltrados = productosFiltrados.filter(p =>
-                !this.productosEliminadosLocalmente.has(p.id)
-              );
+            const personalizados = Array.from(mapaPorId.values());
+            if (!iguales(this.clientesPersonalizados, personalizados)) {
+              this.clientesPersonalizados = personalizados;
+              localStorage.setItem('clientesPersonalizados', JSON.stringify(this.clientesPersonalizados));
             }
 
-            // Fusión de 3 vías por producto contra la ÚLTIMA VERSIÓN
-            // SINCRONIZADA (base). Sin esto, una fusión por conflicto
-            // revertía las ediciones locales aún no subidas:
-            // - Solo lo local cambió → gana lo local completo.
-            // - Solo lo remoto cambió → gana lo remoto completo.
-            // - AMBOS cambiaron el mismo producto → fusión campo por campo
-            //   (usuario 1 borra kilos mientras usuario 2 agrega taras y
-            //   bolsas: sobreviven ambas intenciones).
-            const baseSincronizada = this._productosBase instanceof Map ? this._productosBase : new Map();
-            const productosLocalesParaMerge = this.embarque.productos || [];
-            productosFiltrados = productosFiltrados.map((pServidor) => {
-              const pLocal = productosLocalesParaMerge.find(p => p.id === pServidor.id);
-              if (!pLocal) return pServidor;
-              const entradaBase = baseSincronizada.get(pServidor.id);
-              if (!entradaBase) return pServidor;
-              const localCambio = serializarEstable(pLocal) !== entradaBase.str;
-              if (!localCambio) return pServidor;
-              const remotoCambio = serializarEstable(pServidor) !== entradaBase.str;
-              if (!remotoCambio) {
-                console.log('[onSnapshot] Conservando edición local sin subir del producto:', pServidor.id);
-                return pLocal;
-              }
-              console.log('[onSnapshot] Producto editado por ambos: fusión campo por campo:', pServidor.id);
-              return fusionarProductoTresVias(entradaBase.obj, pLocal, pServidor);
-            });
+            const productosEliminados = campos.productosEliminados || {};
+            this._productosEliminadosDoc = productosEliminados;
+            this.productosEliminadosLocalmente = new Set(Object.keys(productosEliminados).filter(k => productosEliminados[k]));
+            this.productosNuevosPendientes = new Map();
 
-            // La nueva base es lo que el SERVIDOR tiene en esta revisión
-            // (clonada: los objetos del snapshot pasan al estado local y
-            // mutarían la base por referencia).
-            this._productosBase = new Map(
-              productosDesdeServidor.map(p => [
-                p.id,
-                { obj: JSON.parse(JSON.stringify(p)), str: serializarEstable(p) }
-              ])
-            );
-
-            let productosFinales;
-
-            if (this.agregandoProducto) {
-              productosFinales = this.embarque.productos || [];
-              // Fusión PARCIAL: los productos remotos no se integraron, así
-              // que el estado local NO queda basado en esta revisión. Si la
-              // reclamáramos, la siguiente subida escribiría nuestra lista
-              // (sin los productos del otro editor) como si fuera la fusión
-              // completa y los borraría. Mantener la base anterior fuerza un
-              // conflicto→fusión completa en el siguiente intento.
-              this._revBase = revBaseAnterior;
-              // Por lo mismo, la base de productos tampoco puede avanzar a
-              // esta revisión: los cambios remotos no aplicados parecerían
-              // "ya integrados" y la próxima fusión los revertiría.
-              this._productosBase = baseSincronizada;
-            } else if (this.camposEnEdicion && this.camposEnEdicion.size > 0) {
-              productosFinales = this.mergeProductosConCamposEnEdicion(productosDesdeServidor, productosFiltrados);
+            const kilosCrudos = data.kilosCrudos || {};
+            if (conBase && this.embarque && Array.isArray(this.embarque.productos)) {
+              const ayuda = { set: this.$set, del: this.$delete };
+              if (this.embarque.fecha !== estado.fecha) this.$set(this.embarque, 'fecha', estado.fecha);
+              if (this.embarque.cargaCon !== estado.cargaCon) this.$set(this.embarque, 'cargaCon', estado.cargaCon);
+              if (this.embarque.camionNumero !== estado.camionNumero) this.$set(this.embarque, 'camionNumero', estado.camionNumero);
+              if (!iguales(this.embarque.kilosCrudos, kilosCrudos)) this.$set(this.embarque, 'kilosCrudos', copiar(kilosCrudos));
+              // El estado de pantalla de cada renglón (en edición, nuevo) es de este editor.
+              parcharListaPorId(this.embarque, 'productos', estado.productos, ayuda, { conservar: UI_PRODUCTO });
+              parcharCrudos(this.clienteCrudos, estado.clienteCrudos, ayuda);
             } else {
-              // Placeholder redundante: renglón vacío de un cliente que ya
-              // tiene productos en el servidor. Cada editor crea el suyo
-              // automáticamente; si se preservan, cada colaborador duplica
-              // los renglones vacíos del otro.
-              const clientesConProductosEnServidor = new Set(
-                productosDesdeServidor.map(p => String(p.clienteId))
-              );
-              const esPlaceholderRedundante = (producto) =>
-                !productoTieneContenido(producto) &&
-                clientesConProductosEnServidor.has(String(producto.clienteId));
-
-              const productosLocalesActuales = this.embarque.productos || [];
-
-              const productosNuevosAPreservar = [];
-              if (this.productosNuevosPendientes && this.productosNuevosPendientes.size > 0) {
-                this.productosNuevosPendientes.forEach((producto, id) => {
-                  const existeEnServidor = productosDesdeServidor.some(p => p.id === id);
-                  // Preservar la versión local VIVA (lo que se está tecleando
-                  // ahora mismo), no la copia tomada al crear el producto: la
-                  // copia vieja pisaba lo recién escrito al aplicar snapshots.
-                  // Las filas creadas por el usuario se preservan aunque estén
-                  // vacías (las está por llenar); el descarte de placeholders
-                  // aplica solo a los renglones auto-creados (loop de abajo).
-                  const productoVivo = productosLocalesActuales.find(p => p.id === id) || producto;
-                  if (!existeEnServidor && !eliminadosRemotos[id]) {
-                    productosNuevosAPreservar.push(productoVivo);
-                    this.productosNuevosPendientes.set(id, { ...productoVivo });
-                  } else {
-                    this.productosNuevosPendientes.delete(id);
-                  }
-                });
-              }
-              productosLocalesActuales.forEach(productoLocal => {
-                if (esUUIDValido(productoLocal.id) &&
-                    !productosDesdeServidor.some(p => p.id === productoLocal.id) &&
-                    !productosNuevosAPreservar.some(p => p.id === productoLocal.id) &&
-                    !esPlaceholderRedundante(productoLocal) &&
-                    !eliminadosRemotos[productoLocal.id]) {
-                  productosNuevosAPreservar.push(productoLocal);
-                  if (!this.productosNuevosPendientes.has(productoLocal.id)) {
-                    this.productosNuevosPendientes.set(productoLocal.id, { ...productoLocal });
-                  }
-                }
-              });
-
-              productosFinales = [...productosFiltrados, ...productosNuevosAPreservar];
+              this.embarque = {
+                fecha: estado.fecha, cargaCon: estado.cargaCon, camionNumero: estado.camionNumero,
+                productos: estado.productos, kilosCrudos,
+              };
+              this.clienteCrudos = estado.clienteCrudos;
             }
-
-            // cargaCon: fusión de 3 vías simple. Si la selección local difiere
-            // de la última versión sincronizada, es un cambio local sin subir
-            // y se conserva (aplicar lo remoto encima lo "deshacía" ante el
-            // usuario); si no, se toma lo remoto.
-            const cargaConRemoto = data.cargaCon || '';
-            const cargaConLocal = (this.embarque && this.embarque.cargaCon) || '';
-            const cargaConFinal = (this._cargaConBase !== undefined &&
-                cargaConLocal !== this._cargaConBase)
-              ? cargaConLocal
-              : cargaConRemoto;
-            this._cargaConBase = cargaConRemoto;
-
-            this.embarque = {
-              fecha: fechaNormalizada,
-              cargaCon: cargaConFinal,
-              camionNumero: data.camionNumero || 1,
-              productos: productosFinales,
-              kilosCrudos: data.kilosCrudos || {}
-            };
 
             this.costosPorMedida = { ...(data.costosPorMedida || {}) };
             this.aplicarCostoExtra = { ...(data.aplicarCostoExtra || {}) };
             this.costoExtra = data.costoExtra !== undefined ? data.costoExtra : 18;
 
-            // Crudos: fusión por cliente contra la última versión sincronizada
-            // (la misma protección que ya tienen los productos, con
-            // granularidad por cliente). El reemplazo directo con lo remoto
-            // borraba lo que se estaba capturando en los inputs de crudos
-            // (taras/sobrante/barco) cuando otro editor guardaba primero.
-            const crudosBase = this._crudosBase instanceof Map ? this._crudosBase : new Map();
-            const crudosLocales = this.clienteCrudos || {};
-            const nuevaBaseCrudos = new Map();
-            const crudosFinales = {};
-
-            data.clientes.forEach(cliente => {
-              const remotos = Array.isArray(cliente.crudos) ? cliente.crudos : [];
-              nuevaBaseCrudos.set(String(cliente.id), serializarEstable(remotos));
-              crudosFinales[cliente.id] = remotos;
-            });
-
-            Object.keys(crudosLocales).forEach(clienteId => {
-              const locales = Array.isArray(crudosLocales[clienteId]) ? crudosLocales[clienteId] : [];
-              const baseStr = crudosBase.get(String(clienteId));
-              if (baseStr === undefined) {
-                // Sin base conocida (primera carga o cliente nuevo local):
-                // conservar lo local solo si lo remoto no trae nada para este
-                // cliente, para no perder crudos recién capturados.
-                const remotosCliente = crudosFinales[clienteId];
-                if (locales.length > 0 && !(Array.isArray(remotosCliente) && remotosCliente.length > 0)) {
-                  crudosFinales[clienteId] = locales;
-                }
-                return;
-              }
-              if (serializarEstable(locales) !== baseStr) {
-                // Cambio local sin subir: gana lo local. Converge porque la
-                // subida pendiente define el valor final (misma regla que el
-                // conflicto de campo en fusionarProductoTresVias).
-                crudosFinales[clienteId] = locales;
-              }
-            });
-
-            this.clienteCrudos = {};
-            Object.keys(crudosFinales).forEach(clienteId => {
-              this.$set(this.clienteCrudos, clienteId, crudosFinales[clienteId]);
-            });
-            this._crudosBase = nuevaBaseCrudos;
-
             this.embarqueId = id;
             this.modoEdicion = true;
             this.guardadoAutomaticoActivo = true;
+            // Adoptar la revisión solo después de aplicar su contenido.
+            this._revBase = Number(data.rev) || 0;
+            if (typeof this.capturarBaseEditor === 'function') {
+              this.capturarBaseEditor(data);
+            }
+            if (conBase) {
+              // Sigue habiendo pendientes solo si ya los había y el servidor
+              // aún no los tiene. Abrir o recibir nunca "ensucia" el embarque.
+              const habia = opciones.habiaPendientes !== undefined ? opciones.habiaPendientes : this.hasPendingChanges;
+              this.hasPendingChanges = Boolean(habia && Object.keys(fusion.cambios).length);
+            }
 
           } finally {
             this._inicializandoEmbarque = false;
@@ -468,17 +315,19 @@ export const embarqueCargaMixin = {
             });
           }
 
-          // El watcher de embarque.fecha está silenciado por _aplicandoRemoto
-          // durante aplicarDocRemoto, así que la carga inicial en created()
-          // corrió con embarque.fecha=null (sin cargar nada) y el cambio a
-          // la fecha real no dispara el watcher. Cargar aquí con la fecha
-          // recién aplicada asegura que las referencias del pedido lleguen
-          // para embarques guardados.
-          if (typeof this.cargarPedidoReferenciaDelDia === 'function' && this.embarque?.fecha) {
+          if (omitidas) this.avisarCamposEnConflicto(omitidas);
+
+          // El watcher de embarque.fecha está silenciado por _aplicandoRemoto,
+          // así que las referencias del pedido se cargan aquí; solo en la
+          // primera carga o cuando la fecha cambió (no en cada guardado).
+          if (typeof this.cargarPedidoReferenciaDelDia === 'function' && this.embarque?.fecha &&
+              (!conBase || this.embarque.fecha !== fechaAnterior)) {
             this.cargarPedidoReferenciaDelDia(this.embarque.fecha);
           }
 
-          this.guardarSnapshotOffline({ pendingSync: false, docData: data, syncState: 'synced' });
+          await this.guardarSnapshotOffline(this.hasPendingChanges
+            ? { pendingSync: true }
+            : { pendingSync: false, docData: data, syncState: 'synced' });
     },
 
     limpiarConexionesFirestore() {
@@ -494,18 +343,11 @@ export const embarqueCargaMixin = {
     },
 
     configurarReconexionAutomatica() {
-      window.addEventListener('online', () => {
-        console.log('[Reconexión] Conexión restaurada, reestableciendo listeners...');
-        if (this.embarqueId && !this.unsubscribe) {
-          setTimeout(() => {
-            this.cargarEmbarque(this.embarqueId);
-          }, 1000);
-        }
-      });
-
-      window.addEventListener('offline', () => {
-        console.warn('[Conexión] Conexión perdida, modo offline activado');
-      });
+      this._reconexionHandler = () => {
+        if (this.embarqueId && !this.unsubscribe) this.cargarEmbarque(this.embarqueId);
+        this.syncOffline();
+      };
+      window.addEventListener('online', this._reconexionHandler);
     },
 
     async resetearEmbarque() {
@@ -528,12 +370,14 @@ export const embarqueCargaMixin = {
       this.costoExtra = 18;
 
       try {
-        const db = getFirestore();
         const fechaEmbarque = fechaActual;
 
         this.embarque = {
           fecha: fechaEmbarque,
-          cargaCon: '',
+          // Quién carga, automático por día de la semana (regla de Allan):
+          // lun, jue, sáb Caminante; mar, mié, vie Porro; domingo sin asignar.
+          // El select del header lo puede cambiar a mano.
+          cargaCon: responsableCargaParaFecha(fechaEmbarque),
           camionNumero: 1,
           productos: [],
           crudos: []
@@ -543,6 +387,8 @@ export const embarqueCargaMixin = {
         this.clientesReglaOtilio = {};
         this.clientesIncluirPrecios = {};
         this.embarqueId = null;
+        this.hasPendingChanges = false;
+        this._revBase = 0;
         this.modoEdicion = false;
         this.guardadoAutomaticoActivo = false;
         this.embarqueBloqueado = false;
@@ -589,8 +435,12 @@ export const embarqueCargaMixin = {
             try {
               this.embarque.camionNumero = await this.obtenerCamionNumeroParaFecha(this.embarque.fecha);
               const embarqueData = this.prepararDatosEmbarque();
-              const docRef = await addDoc(collection(db, "embarques"), embarqueData);
-              this.embarqueId = docRef.id;
+              this.embarqueId = uuidv4();
+              this._revBase = 0;
+              this._inicializandoEmbarque = false;
+              this.hasPendingChanges = true;
+              await this.guardarSnapshotOffline({ pendingSync: true, docData: embarqueData, syncState: 'pending-create' });
+              if (navigator.onLine) this.programarSubidaEnVivo();
               this.modoEdicion = true;
               this.guardadoAutomaticoActivo = true;
               localStorage.setItem('ultimoEmbarqueId', this.embarqueId);
@@ -605,7 +455,7 @@ export const embarqueCargaMixin = {
         console.error("Error al resetear el embarque:", error);
         this.embarque = {
           fecha: fechaActual,
-          cargaCon: '',
+          cargaCon: responsableCargaParaFecha(fechaActual),
           camionNumero: 1,
           productos: [],
         };
@@ -617,6 +467,8 @@ export const embarqueCargaMixin = {
           this.$set(this.clientesReglaOtilio, cliente.id.toString(), esOtilio);
         });
         this.embarqueId = null;
+        this.hasPendingChanges = false;
+        this._revBase = 0;
         this.modoEdicion = false;
         this.guardadoAutomaticoActivo = false;
         this.embarqueBloqueado = false;
@@ -649,6 +501,7 @@ export const embarqueCargaMixin = {
 
       return {
         id: this.embarqueId,
+        baseRev: Number(this._revBase) || 0,
         fecha: docData?.fecha || this.embarque.fecha || null,
         cargaCon: docData?.cargaCon || this.embarque.cargaCon || '',
         camionNumero: docData?.camionNumero || this.embarque.camionNumero || 1,
@@ -668,11 +521,12 @@ export const embarqueCargaMixin = {
         preciosActuales: safeClone(this.preciosActuales || [], []),
         clientes: safeClone(docData?.clientes || [], []),
         docData: safeClone(docData || {}, {}),
+        baseCamposEditor: safeClone(this._baseCamposEditor || null, null),
       };
     },
 
     aplicarSnapshotOffline(record) {
-      if (!record || !record.id) {
+      if (!record || !record.id || record.deleted) {
         return;
       }
 
@@ -689,13 +543,18 @@ export const embarqueCargaMixin = {
       };
 
       this._inicializandoEmbarque = true;
+      this._aplicandoRemoto = true;
 
       this.embarqueId = record.id;
       this.modoEdicion = true;
       this.guardadoAutomaticoActivo = true;
       this.embarqueBloqueado = Boolean(record.embarqueBloqueado);
       this.hasPendingChanges = Boolean(record.pendingSync);
-
+      this._revBase = Number(record.baseRev ?? record.docData?.rev) || 0;
+      if (typeof this.capturarBaseEditor === 'function') {
+        this.capturarBaseEditor(record.baseCamposEditor || record.docData || record);
+      }
+      this._productosEliminadosDoc = safeClone(record.docData?.productosEliminados || {}, {});
       const fechaRecord = record.fecha || record.docData?.fecha || null;
       const fechaNormalizada = fechaRecord ? normalizarFechaISO(fechaRecord) : null;
 
@@ -734,11 +593,11 @@ export const embarqueCargaMixin = {
         console.warn('[aplicarSnapshotOffline] No se pudo sincronizar clientes personalizados con localStorage:', error);
       }
 
-      this.productosEliminadosLocalmente = new Set();
+      this.productosEliminadosLocalmente = new Set(Object.keys(this._productosEliminadosDoc || {}).filter(k => this._productosEliminadosDoc[k]));
       this.productosNuevosPendientes = new Map();
-      this.camposEnEdicion = new Set();
 
       this._inicializandoEmbarque = false;
+      this.$nextTick(() => { this._aplicandoRemoto = false; });
 
       this.actualizarMedidasUsadas();
       this.initUndo(this.embarque);

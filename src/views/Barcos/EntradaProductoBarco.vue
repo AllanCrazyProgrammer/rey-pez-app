@@ -18,12 +18,49 @@
 
     <!-- ============ VISTA LISTA (por descarga) ============ -->
     <template v-if="currentView === 'lista'">
-      <div class="resumen-cards">
+      <!-- Otros: proveedor -->
+      <div v-if="esOtros" class="proveedor-otros-card">
+        <h3 class="proveedor-otros-titulo">🏷️ Proveedor</h3>
+        <div class="proveedor-otros-fila">
+          <select
+            class="proveedor-otros-select"
+            v-model="proveedorId"
+            aria-label="Proveedor"
+            @change="seleccionarProveedor(proveedorId)"
+          >
+            <option value="">— Selecciona un proveedor —</option>
+            <option v-for="p in proveedoresOtros" :key="p.id" :value="p.id">{{ p.nombre }}</option>
+          </select>
+          <button v-if="!creandoProveedor" class="btn-proveedor-nuevo" @click="creandoProveedor = true">
+            ➕ Nuevo proveedor
+          </button>
+        </div>
+        <div v-if="creandoProveedor" class="proveedor-otros-fila proveedor-nuevo-form">
+          <input
+            v-model="nombreProveedorNuevo"
+            class="proveedor-otros-input"
+            type="text"
+            placeholder="Nombre del proveedor"
+            aria-label="Nombre del proveedor nuevo"
+            @keyup.enter="crearProveedor"
+          >
+          <button class="btn-proveedor-guardar" :disabled="guardandoProveedor" @click="crearProveedor">
+            {{ guardandoProveedor ? 'Guardando...' : 'Guardar' }}
+          </button>
+          <button class="btn-proveedor-cancelar" @click="cancelarProveedor">Cancelar</button>
+        </div>
+        <p v-if="errorProveedor" class="proveedor-otros-error">{{ errorProveedor }}</p>
+        <p v-if="!proveedorActual && !creandoProveedor" class="proveedor-otros-hint">
+          Elige o crea un proveedor para registrar la entrada de su producto.
+        </p>
+      </div>
+
+      <div v-if="!esOtros || proveedorActual" class="resumen-cards">
         <div class="resumen-card barco-card" :style="{ background: gradientePrimario }">
-          <i class="card-icon">{{ barcoSeleccionado === 'galileo' ? '🚢' : '🛥️' }}</i>
+          <i class="card-icon">{{ iconoBarco }}</i>
           <div class="card-content">
             <h3>{{ nombreBarco }}</h3>
-            <p>Barco seleccionado</p>
+            <p>{{ esOtros ? 'Proveedor seleccionado' : 'Barco seleccionado' }}</p>
           </div>
         </div>
 
@@ -53,7 +90,8 @@
       </div>
 
       <!-- Cargando -->
-      <div v-if="cargando" class="estado-mensaje">
+      <div v-if="esOtros && !proveedorActual"></div>
+      <div v-else-if="cargando" class="estado-mensaje">
         <p>Cargando descargas...</p>
       </div>
 
@@ -128,10 +166,14 @@
           v-for="(medida, mIndex) in form.medidas"
           :key="mIndex"
           class="medida-tab"
-          :class="{ 'active': medidaActivaIndex === mIndex && !resumenActivo }"
+          :class="{ 'active': medidaActivaIndex === mIndex && !resumenActivo, 'medida-tab-con-color': normalizarColoresHilo(medida.coloresHilo).length > 0 }"
+          :style="estiloColoresHilo(medida.coloresHilo)"
+          :title="'Hilos: ' + descripcionColoresHilo(medida.coloresHilo)"
+          :aria-pressed="medidaActivaIndex === mIndex && !resumenActivo ? 'true' : 'false'"
           @click="seleccionarMedida(mIndex)"
         >
           <span class="medida-tab-nombre">{{ medida.nombre || `Medida ${mIndex + 1}` }}</span>
+          <span v-if="normalizarColoresHilo(medida.coloresHilo).length" class="medida-hilos-descripcion">{{ descripcionColoresHilo(medida.coloresHilo) }}</span>
           <span class="medida-tab-stats">{{ formatNumber(sumaTaras(medida), 0) }}-t · {{ formatNumber(sumaKilos(medida), 0) }} kg</span>
         </button>
         <button
@@ -176,8 +218,17 @@
               type="text"
               placeholder="Medida (ej. 51/60, U-15, etc.)"
               class="medida-input"
+              :style="estiloColoresHilo(medidaActiva.coloresHilo)"
+              aria-label="Nombre de la medida"
             >
           </div>
+          <button
+            class="btn-scroll-bottom"
+            title="Bajar hasta el final de la tabla"
+            @click="scrollAFinalTabla"
+          >
+            ⬇ Abajo
+          </button>
           <button
             class="btn-delete-medida"
             title="Eliminar esta medida"
@@ -187,7 +238,13 @@
           </button>
         </div>
 
-        <div class="tabla-wrapper" :class="{ 'tabla-scrollable': medidaActiva.filas.length > 9 }">
+        <SelectorColoresHilo
+          :key="medidaActivaIndex"
+          :medida="medidaActiva"
+          v-model="medidaActiva.coloresHilo"
+        />
+
+        <div ref="tablaWrapper" class="tabla-wrapper" :class="{ 'tabla-scrollable': medidaActiva.filas.length > 9 }">
           <table class="tabla-medida">
             <thead>
               <tr>
@@ -243,7 +300,7 @@
           </table>
         </div>
 
-        <div class="acciones-tabla">
+        <div ref="accionesTabla" class="acciones-tabla">
           <button class="btn-add-fila" @click="agregarFila(medidaActiva)">
             <i class="btn-icon">➕</i> Agregar fila
           </button>
@@ -263,7 +320,7 @@
       <!-- Resumen total -->
       <div v-if="resumenActivo" class="resumen-total-card">
         <div class="resumen-barco-banner" :style="{ background: gradientePrimario }">
-          <i class="resumen-barco-icon">{{ barcoSeleccionado === 'galileo' ? '🚢' : '🛥️' }}</i>
+          <i class="resumen-barco-icon">{{ iconoBarco }}</i>
           <span class="resumen-barco-nombre">{{ nombreBarco }}</span>
         </div>
         <h3 class="section-title">
@@ -281,7 +338,15 @@
             </thead>
             <tbody>
               <tr v-for="(medida, mIndex) in form.medidas" :key="mIndex">
-                <td class="medida-col" data-label="Medida">{{ medida.nombre || `Medida ${mIndex + 1}` }}</td>
+                <td
+                  class="medida-col"
+                  data-label="Medida"
+                  :style="estiloColoresHilo(medida.coloresHilo)"
+                  :title="'Hilos: ' + descripcionColoresHilo(medida.coloresHilo)"
+                >
+                  {{ medida.nombre || `Medida ${mIndex + 1}` }}
+                  <span v-if="normalizarColoresHilo(medida.coloresHilo).length" class="medida-hilos-descripcion">{{ descripcionColoresHilo(medida.coloresHilo) }}</span>
+                </td>
                 <td data-label="Taras">{{ formatNumber(sumaTaras(medida), 0) }}</td>
                 <td data-label="Kilos">{{ formatNumber(sumaKilos(medida)) }}</td>
               </tr>
@@ -325,15 +390,29 @@ import {
   where,
   orderBy
 } from 'firebase/firestore';
-import BackButton from '@/components/BackButton.vue';
+import BackButton from '@/components/layout/BackButton.vue';
+import SelectorColoresHilo from '@/components/Barcos/SelectorColoresHilo.vue';
+import { normalizarColoresHilo, estiloColoresHilo, descripcionColoresHilo } from '@/utils/coloresHilo';
 import { formatNumber } from '@/utils/formatters';
+import {
+  COLECCION_PROVEEDORES_OTROS,
+  esOtros,
+  infoBarco,
+  nombreEntrada,
+  validarProveedorNuevo,
+  construirEntrada,
+  filtrarDescargas
+} from '@/utils/barcosEntrada';
+
+const LS_PROVEEDOR_OTROS = 'proveedorOtrosSeleccionado';
 
 const COLECCION = 'entradasProductoBarcos';
 
 export default {
   name: 'EntradaProductoBarco',
   components: {
-    BackButton
+    BackButton,
+    SelectorColoresHilo
   },
   data() {
     return {
@@ -346,6 +425,12 @@ export default {
       medidaActivaIndex: 0,
       resumenActivo: false,
       mostrarExito: false,
+      proveedoresOtros: [],
+      proveedorId: '',
+      creandoProveedor: false,
+      nombreProveedorNuevo: '',
+      guardandoProveedor: false,
+      errorProveedor: '',
       form: {
         fecha: new Date().toISOString().split('T')[0],
         medidas: []
@@ -353,13 +438,20 @@ export default {
     };
   },
   computed: {
+    esOtros() {
+      return esOtros(this.barcoSeleccionado);
+    },
     gradientePrimario() {
-      return this.barcoSeleccionado === 'maria-guadalupe'
-        ? 'linear-gradient(135deg, #27ae60 0%, #2ecc71 100%)'
-        : 'linear-gradient(135deg, #3498db 0%, #2980b9 100%)';
+      return infoBarco(this.barcoSeleccionado).gradiente;
+    },
+    iconoBarco() {
+      return infoBarco(this.barcoSeleccionado).icono;
+    },
+    proveedorActual() {
+      return this.proveedoresOtros.find(p => p.id === this.proveedorId) || null;
     },
     nombreBarco() {
-      return this.barcoSeleccionado === 'galileo' ? 'El Galileo' : 'María Guadalupe';
+      return nombreEntrada(this.barcoSeleccionado, this.proveedorActual);
     },
     fechaFormateadaForm() {
       return this.formatearFecha(this.form.fecha);
@@ -380,10 +472,17 @@ export default {
   mounted() {
     const urlParams = new URLSearchParams(window.location.search);
     this.barcoSeleccionado = urlParams.get('barco') || localStorage.getItem('barcoSeleccionado') || 'galileo';
+    if (this.esOtros) {
+      this.proveedorId = urlParams.get('proveedor') || localStorage.getItem(LS_PROVEEDOR_OTROS) || '';
+      this.cargarProveedoresOtros();
+    }
     this.cargarDescargas();
   },
   methods: {
     formatNumber,
+    estiloColoresHilo,
+    normalizarColoresHilo,
+    descripcionColoresHilo,
     formatearFecha(fechaISO) {
       if (!fechaISO) return '';
       const fecha = new Date(fechaISO + 'T00:00:00');
@@ -413,7 +512,54 @@ export default {
     totalTarasDescarga(descarga) {
       return (descarga.medidas || []).reduce((s, m) => s + this.sumaTaras(m), 0);
     },
+    async cargarProveedoresOtros() {
+      try {
+        const snap = await getDocs(query(collection(db, COLECCION_PROVEEDORES_OTROS), orderBy('nombre')));
+        this.proveedoresOtros = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (this.proveedorId && !this.proveedorActual) this.proveedorId = '';
+      } catch (error) {
+        console.error('Error al cargar proveedores de Otros:', error);
+        alert('Error al cargar proveedores');
+      }
+    },
+    seleccionarProveedor(id) {
+      this.proveedorId = id || '';
+      this.errorProveedor = '';
+      localStorage.setItem(LS_PROVEEDOR_OTROS, this.proveedorId);
+      this.cargarDescargas();
+    },
+    cancelarProveedor() {
+      this.creandoProveedor = false;
+      this.nombreProveedorNuevo = '';
+      this.errorProveedor = '';
+    },
+    async crearProveedor() {
+      if (this.guardandoProveedor) return;
+      const v = validarProveedorNuevo(this.nombreProveedorNuevo, this.proveedoresOtros);
+      if (!v.ok) {
+        this.errorProveedor = v.error;
+        if (v.existente) this.seleccionarProveedor(v.existente.id);
+        return;
+      }
+      this.guardandoProveedor = true;
+      try {
+        const ref = await addDoc(collection(db, COLECCION_PROVEEDORES_OTROS), { nombre: v.nombre, createdAt: new Date() });
+        this.proveedoresOtros = [...this.proveedoresOtros, { id: ref.id, nombre: v.nombre }]
+          .sort((a, b) => a.nombre.localeCompare(b.nombre));
+        this.cancelarProveedor();
+        this.seleccionarProveedor(ref.id);
+      } catch (error) {
+        console.error('Error al crear proveedor:', error);
+        this.errorProveedor = 'Error al crear el proveedor';
+      } finally {
+        this.guardandoProveedor = false;
+      }
+    },
     async cargarDescargas() {
+      if (this.esOtros && !this.proveedorId) {
+        this.descargas = [];
+        return;
+      }
       this.cargando = true;
       try {
         const q = query(
@@ -422,15 +568,15 @@ export default {
           orderBy('fecha', 'desc')
         );
         const snapshot = await getDocs(q);
-        this.descargas = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        this.descargas = filtrarDescargas(snapshot.docs.map(d => ({ id: d.id, ...d.data() })), this.barcoSeleccionado, this.proveedorId);
       } catch (error) {
         console.error('Error al cargar descargas:', error);
         // Fallback sin orderBy por si falta el índice
         try {
           const q2 = query(collection(db, COLECCION), where('barco', '==', this.barcoSeleccionado));
           const snapshot2 = await getDocs(q2);
-          this.descargas = snapshot2.docs
-            .map(d => ({ id: d.id, ...d.data() }))
+          this.descargas = filtrarDescargas(snapshot2.docs
+            .map(d => ({ id: d.id, ...d.data() })), this.barcoSeleccionado, this.proveedorId)
             .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
         } catch (error2) {
           console.error('Error en fallback al cargar descargas:', error2);
@@ -443,10 +589,15 @@ export default {
     crearMedidaVacia() {
       return {
         nombre: '',
+        coloresHilo: [],
         filas: [{ taras: null, kilos: null }]
       };
     },
     nuevaDescarga() {
+      if (this.esOtros && !this.proveedorActual) {
+        this.errorProveedor = 'Selecciona un proveedor primero';
+        return;
+      }
       this.editandoId = null;
       this.form = {
         fecha: new Date().toISOString().split('T')[0],
@@ -462,6 +613,7 @@ export default {
         fecha: descarga.fecha || new Date().toISOString().split('T')[0],
         medidas: (descarga.medidas || []).map(m => ({
           nombre: m.nombre || '',
+          coloresHilo: normalizarColoresHilo(m.coloresHilo),
           filas: (m.filas && m.filas.length > 0)
             ? m.filas.map(f => ({ taras: f.taras, kilos: f.kilos }))
             : [{ taras: null, kilos: null }]
@@ -527,6 +679,16 @@ export default {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     },
+    scrollAFinalTabla() {
+      const wrapper = this.$refs.tablaWrapper;
+      if (wrapper && typeof wrapper.scrollTo === 'function') {
+        wrapper.scrollTo({ top: wrapper.scrollHeight, behavior: 'smooth' });
+      }
+      const el = this.$refs.accionesTabla;
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      }
+    },
     eliminarFila(medida, index) {
       if (medida.filas.length === 1) {
         medida.filas.splice(0, 1, { taras: null, kilos: null });
@@ -537,6 +699,7 @@ export default {
     prepararMedidasParaGuardar() {
       return this.form.medidas.map(m => ({
         nombre: (m.nombre || '').trim(),
+        coloresHilo: normalizarColoresHilo(m.coloresHilo),
         filas: m.filas
           .filter(f => f.taras !== null && f.taras !== '' || f.kilos !== null && f.kilos !== '')
           .map(f => ({
@@ -557,12 +720,12 @@ export default {
       this.guardando = true;
       try {
         const data = {
-          barco: this.barcoSeleccionado,
-          nombreBarco: this.nombreBarco,
-          fecha: this.form.fecha,
-          medidas,
-          totalTaras: medidas.reduce((s, m) => s + m.totalTaras, 0),
-          totalKilos: medidas.reduce((s, m) => s + m.totalKilos, 0),
+          ...construirEntrada({
+            barco: this.barcoSeleccionado,
+            proveedor: this.proveedorActual,
+            fecha: this.form.fecha,
+            medidas
+          }),
           updatedAt: new Date()
         };
 
@@ -587,12 +750,12 @@ export default {
       this.guardando = true;
       try {
         const data = {
-          barco: this.barcoSeleccionado,
-          nombreBarco: this.nombreBarco,
-          fecha: this.form.fecha,
-          medidas,
-          totalTaras: medidas.reduce((s, m) => s + m.totalTaras, 0),
-          totalKilos: medidas.reduce((s, m) => s + m.totalKilos, 0),
+          ...construirEntrada({
+            barco: this.barcoSeleccionado,
+            proveedor: this.proveedorActual,
+            fecha: this.form.fecha,
+            medidas
+          }),
           updatedAt: new Date()
         };
 
@@ -629,7 +792,48 @@ export default {
 </script>
 
 <style scoped>
+.proveedor-otros-card {
+  background: white;
+  border-radius: 15px;
+  padding: 20px 25px;
+  margin-bottom: 24px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  border-left: 5px solid #e67e22;
+}
+.proveedor-otros-titulo { margin: 0 0 12px; color: #2c3e50; font-size: 1.15em; }
+.proveedor-otros-fila { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.proveedor-nuevo-form { margin-top: 12px; }
+.proveedor-otros-select, .proveedor-otros-input {
+  flex: 1 1 280px;
+  min-width: 0;
+  max-width: 480px;
+  padding: 12px 14px;
+  font-size: 16px;
+  border: 2px solid #e0e0e0;
+  border-radius: 10px;
+  background: white;
+}
+.proveedor-otros-select:focus, .proveedor-otros-input:focus { outline: none; border-color: #e67e22; }
+.btn-proveedor-nuevo, .btn-proveedor-guardar, .btn-proveedor-cancelar {
+  padding: 12px 18px; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.btn-proveedor-nuevo, .btn-proveedor-guardar { background: linear-gradient(135deg, #e67e22 0%, #d35400 100%); color: white; }
+.btn-proveedor-guardar:disabled { opacity: 0.6; cursor: default; }
+.btn-proveedor-cancelar { background: #ecf0f1; color: #34495e; }
+.proveedor-otros-error { color: #c0392b; margin: 10px 0 0; font-weight: 600; }
+.proveedor-otros-hint { color: #7f8c8d; margin: 10px 0 0; }
+@media (max-width: 640px) {
+  .proveedor-otros-card { padding: 16px; }
+  .proveedor-otros-select, .proveedor-otros-input { flex-basis: 100%; max-width: none; }
+  .btn-proveedor-nuevo, .btn-proveedor-guardar, .btn-proveedor-cancelar { flex: 1 1 auto; }
+}
+
 .entrada-producto-barco {
+  /* El contenedor de la app es flex con overflow oculto: sin min-width: 0 la
+     vista se estira al ancho de su contenido y en móvil se corta a la derecha. */
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
   padding: 20px;
   max-width: 1200px;
   margin: 0 auto;
@@ -1006,6 +1210,7 @@ export default {
 }
 
 .medida-titulo {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1017,6 +1222,7 @@ export default {
 }
 
 .medida-input {
+  min-width: 0;
   flex: 1;
   max-width: 350px;
   padding: 12px 15px;
@@ -1044,6 +1250,25 @@ export default {
   font-size: 1.1em;
   transition: all 0.3s ease;
   flex-shrink: 0;
+}
+
+.btn-scroll-bottom {
+  background: #eaf2fb;
+  color: #1f618d;
+  border: 2px solid #3498db;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 0.95em;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.btn-scroll-bottom:hover {
+  background: #d6eaf8;
+  transform: translateY(2px);
 }
 
 .btn-delete-medida:hover {
@@ -1243,6 +1468,28 @@ export default {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   color: white;
   box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.medida-tab-con-color.active {
+  border-color: #1d4ed8;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1d4ed8;
+}
+
+.medida-tab:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 3px;
+}
+
+.medida-hilos-descripcion {
+  display: block;
+  font-size: 0.75em;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.medida-tab.medida-tab-con-color .medida-tab-stats {
+  opacity: 1;
 }
 
 .medida-tab-nombre {
@@ -1603,6 +1850,11 @@ export default {
   .medida-card-header {
     gap: 10px;
     margin-bottom: 14px;
+  }
+
+  .btn-scroll-bottom {
+    padding: 8px 10px;
+    font-size: 0.85em;
   }
 
   .tabla-medida th {

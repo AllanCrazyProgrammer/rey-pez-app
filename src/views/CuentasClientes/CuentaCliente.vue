@@ -1,23 +1,26 @@
 <template>
-  <div class="cuenta-cliente-container">
+  <div class="cuenta-cliente-container" :class="{ 'cuenta-catarro-ui': clienteId === 'catarro', 'cuenta-lorena-ui': clienteId === 'veronica', 'cuenta-moderna-ui': ['catarro', 'veronica'].includes(clienteId), 'mostrando-ganancias': clienteId === 'veronica' && pestanaCuenta === 'ganancias' }">
     <div v-if="isSaving && !showSaveMessage" class="auto-save-indicator">
       <span class="save-dot"></span> Guardando...
     </div>
 
     <div class="back-button-container">
       <BackButton :to="config.backPath" />
-      <PreciosHistorialModal :clienteActual="config.clienteId" />
+      <PreciosHistorialModal :clienteActual="config.clienteId" :compact="clienteId === 'veronica'" />
       <StashModalV2 :cliente="config.clienteId" />
     </div>
-    <h1>{{ config.titulo }}</h1>
+    <header class="cabecera-cuenta">
+    <h1>{{ clienteId === 'veronica' ? 'Cuentas de Lorena' : config.titulo }}</h1>
 
-    <div class="precios-button-container">
+    <div v-if="!['catarro', 'veronica'].includes(clienteId)" class="precios-button-container">
       <PreciosClienteButton :clienteId="config.clienteId" />
     </div>
 
     <div class="fecha-actual" :class="{ 'bloque-sin-nota': config.features.verificarEmbarques && faltaNotaCliente }">
       <div class="fecha-input">
+        <label v-if="['catarro', 'veronica'].includes(clienteId)" for="fecha-cuenta-cliente" class="fecha-label">Fecha de la cuenta</label>
         <input
+          id="fecha-cuenta-cliente"
           type="date"
           v-model="fechaSeleccionada"
           :class="{ 'fecha-sin-nota': config.features.verificarEmbarques && faltaNotaCliente }"
@@ -31,6 +34,30 @@
         Existe un embarque sin nota para este día.
       </p>
     </div>
+    </header>
+
+    <!-- Lorena: pestañas Cuenta / Ganancias del día -->
+    <div v-if="clienteId === 'veronica'" class="pestanas-cuenta" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="pestanaCuenta === 'cuenta'"
+        :class="{ activa: pestanaCuenta === 'cuenta' }"
+        @click="pestanaCuenta = 'cuenta'"
+      >Cuenta</button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="pestanaCuenta === 'ganancias'"
+        :class="{ activa: pestanaCuenta === 'ganancias' }"
+        @click="pestanaCuenta = 'ganancias'"
+      >💰 Ganancias del día</button>
+    </div>
+    <GananciasDiaLorena
+      v-if="clienteId === 'veronica' && pestanaCuenta === 'ganancias'"
+      :fecha="fechaSeleccionada"
+      class="panel-ganancias-dia"
+    />
 
     <!-- Nota lock — solo Veronica -->
     <div v-if="config.features.notaLock" class="nota-lock card">
@@ -48,7 +75,7 @@
       </p>
     </div>
 
-    <div class="input-section card">
+    <div v-if="!['catarro', 'veronica'].includes(clienteId)" class="input-section card">
       <h2>Ingresar Datos</h2>
       <div class="input-row">
         <input v-model.number="newItem.kilos" type="number" placeholder="Kilos" inputmode="decimal" pattern="[0-9]*" class="responsive-input" :disabled="isNotaLocked">
@@ -59,13 +86,13 @@
       </div>
     </div>
 
-    <div class="toggle-costos-row">
+    <div v-if="!['catarro', 'veronica'].includes(clienteId)" class="toggle-costos-row">
       <button class="toggle-costos-btn" @click="mostrarTablaCostos = !mostrarTablaCostos">
         {{ mostrarTablaCostos ? 'Ocultar tabla de costos' : 'Mostrar tabla de costos' }}
       </button>
     </div>
 
-    <div v-if="mostrarTablaCostos" class="table-card table-responsive">
+    <div v-if="!['catarro', 'veronica'].includes(clienteId) && mostrarTablaCostos" class="table-card table-responsive">
       <table class="tabla-principal">
         <thead>
           <tr>
@@ -130,9 +157,11 @@
       </table>
     </div>
 
-    <h2>Precios de Venta</h2>
-    <div class="add-product-button">
-      <button @click="showAddProductModal = true" :disabled="isNotaLocked">Agregar Producto</button>
+    <div class="venta-encabezado">
+      <h2>{{ clienteId === 'catarro' ? 'Detalle de venta' : 'Precios de Venta' }}</h2>
+      <div class="add-product-button">
+        <button @click="showAddProductModal = true" :disabled="isNotaLocked">Agregar Producto</button>
+      </div>
     </div>
     <div class="table-card table-responsive">
       <table class="tabla-venta">
@@ -142,11 +171,11 @@
             <th>Medida</th>
             <th>Precio</th>
             <th>Total</th>
-            <th class="desktop-only">Ganancias</th>
+            <th v-if="mostrarGanancias" class="desktop-only">Ganancias</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(item, index) in itemsVenta" :key="index" @click="toggleGananciasMobile(index)">
+          <tr v-for="(item, index) in itemsVenta" :key="index" :class="{ 'medida-con-cabeza': clienteId === 'veronica' && esMedidaConCabeza(item.medida) }" @click="toggleGananciasMobile(index)">
             <td @click="editKilos(index)" @touchstart="startLongPress(index)" @touchend="endLongPress">
               {{ editingKilosIndex === index ? '' : formatNumber(item.kilosVenta) }}
               <input
@@ -178,17 +207,18 @@
                 type="number"
                 @input="calcularTotalVenta(index)"
                 class="precio-venta-input"
+                :aria-label="'Precio de venta de ' + item.medida"
                 inputmode="decimal"
                 pattern="[0-9]*"
                 :disabled="isNotaLocked"
               >
             </td>
             <td>${{ formatNumber(item.totalVenta) }}</td>
-            <td :class="{ 'desktop-only': true, 'ganancia-positiva': item.ganancia > 0, 'ganancia-negativa': item.ganancia < 0 }">
+            <td v-if="mostrarGanancias" :class="{ 'desktop-only': true, 'ganancia-positiva': item.ganancia > 0, 'ganancia-negativa': item.ganancia < 0 }">
               ${{ formatNumber(item.ganancia) }}
             </td>
           </tr>
-          <tr v-if="selectedRowIndex !== null" class="mobile-only ganancia-row">
+          <tr v-if="mostrarGanancias && selectedRowIndex !== null" class="mobile-only ganancia-row">
             <td colspan="4">
               <strong>Ganancias:</strong>
               <span :class="{ 'ganancia-positiva': itemsVenta[selectedRowIndex].ganancia > 0, 'ganancia-negativa': itemsVenta[selectedRowIndex].ganancia < 0 }">
@@ -201,24 +231,26 @@
           <tr class="total">
             <td colspan="3" class="text-right"><strong>Total General Venta:</strong></td>
             <td><strong>${{ formatNumber(totalGeneralVenta) }}</strong></td>
-            <td class="desktop-only"><strong>${{ formatNumber(gananciaTotal) }}</strong></td>
+            <td v-if="mostrarGanancias" class="desktop-only"><strong>${{ formatNumber(gananciaTotal) }}</strong></td>
           </tr>
         </tfoot>
       </table>
     </div>
 
-    <div class="ganancia-del-dia">
+    <div v-if="mostrarGanancias" class="ganancia-del-dia">
       <h3>Ganancia del Día</h3>
       <p :class="{ 'ganancia-positiva': gananciaDelDia > 0, 'ganancia-negativa': gananciaDelDia < 0 }">
         ${{ formatNumber(gananciaDelDia) }}
       </p>
     </div>
 
-    <h2>Saldo pendiente</h2>
-    <div class="saldo-pendiente card">
+    <div class="gestion-cuenta">
+    <div class="movimientos-cuenta">
+    <h2 v-if="clienteId !== 'veronica'">{{ clienteId === 'catarro' ? 'Saldo anterior y fletes' : 'Saldo pendiente' }}</h2>
+    <div v-if="clienteId !== 'veronica'" class="saldo-pendiente card">
       <div class="input-row verificacion-saldo-row">
-        <span>Saldo Acumulado Anterior: ${{ formatNumber(saldoAcumuladoAnterior) }}</span>
-        <div class="verificacion-saldo">
+        <span :class="{ 'saldo-a-favor': saldoAnteriorAFavor }">{{ saldoAnteriorAFavor ? 'Saldo a favor' : 'Saldo Acumulado Anterior' }}: ${{ formatNumber(saldoAnteriorAFavor ? -saldoAcumuladoAnterior : saldoAcumuladoAnterior) }}</span>
+        <div v-if="clienteId !== 'catarro'" class="verificacion-saldo">
           <input
             v-model.number="saldoAnteriorEsperado"
             type="number"
@@ -240,63 +272,82 @@
       <button @click="addCobro" class="add-btn" :disabled="isNotaLocked">Agregar Flete</button>
     </div>
 
-    <h2>Correcciones</h2>
-    <div class="correcciones card">
-      <div class="input-row" v-for="(correccion, index) in correcciones" :key="index">
-        <input v-model="correccion.descripcion" type="text" placeholder="Descripción (ej: SI 406x5)" class="responsive-input" :disabled="isNotaLocked">
-        <input v-model.number="correccion.monto" type="number" placeholder="Monto" class="responsive-input" :disabled="isNotaLocked">
-        <button @click="removeCorreccion(index)" class="delete-btn" :disabled="isNotaLocked">Eliminar</button>
+    <template v-if="!['catarro', 'veronica'].includes(clienteId)">
+      <h2>Correcciones</h2>
+      <div class="correcciones card">
+        <div class="input-row" v-for="(correccion, index) in correcciones" :key="index">
+          <input v-model="correccion.descripcion" type="text" placeholder="Descripción (ej: SI 406x5)" class="responsive-input" :disabled="isNotaLocked">
+          <input v-model.number="correccion.monto" type="number" placeholder="Monto" class="responsive-input" :disabled="isNotaLocked">
+          <button @click="removeCorreccion(index)" class="delete-btn" :disabled="isNotaLocked">Eliminar</button>
+        </div>
+        <button @click="addCorreccion" class="add-btn correccion-btn" :disabled="isNotaLocked">Agregar Corrección</button>
       </div>
-      <button @click="addCorreccion" class="add-btn correccion-btn" :disabled="isNotaLocked">Agregar Corrección</button>
-    </div>
+    </template>
 
     <h2>Abonos</h2>
     <div class="abonos card">
-      <div v-if="$route.params.id && !config.features.abonosGenerales" class="abonos-tools">
+      <div v-if="clienteId === 'catarro' && abonos.length" class="abonos-etiquetas" aria-hidden="true">
+        <span>Descripción del abono</span><span>Monto ($)</span><span></span>
+      </div>
+      <div v-if="clienteId !== 'catarro' && $route.params.id && !config.features.abonosGenerales" class="abonos-tools">
         <button @click="reacomodarAbonosPosteriores" class="secondary-button" type="button">
           Reacomodar abonos posteriores
         </button>
       </div>
-      <div class="input-row" v-for="(abono, index) in abonos" :key="index">
-        <input v-model="abono.descripcion" type="text" placeholder="Descripción" class="responsive-input">
-        <input v-model.number="abono.monto" type="number" placeholder="Monto" class="responsive-input">
-        <button @click="removeAbono(index)" class="delete-btn">Eliminar</button>
+      <div class="abono-fila" v-for="(abono, index) in abonos" :key="index">
+        <SelectorMetodoPagoCatarro
+          v-if="clienteId === 'catarro' && abonoUsaMetodoPago(abono)"
+          :metodo="abono.metodoPago"
+          :otro="abono.metodoPagoOtro"
+          :error="errorMetodoAbono(index)"
+          @cambiar="cambiarMetodoAbono(index, $event)"
+        />
+        <div class="input-row">
+          <input v-model="abono.descripcion" type="text" placeholder="Descripción" aria-label="Descripción del abono" class="responsive-input" @focus="abonoDescripcionEnFoco = index" @blur="cerrarDescripcionAbono(index)">
+          <input v-model.number="abono.monto" type="number" placeholder="Monto" aria-label="Monto del abono" class="responsive-input">
+          <button @click="removeAbono(index)" class="delete-btn">Eliminar</button>
+        </div>
       </div>
       <button @click="addAbono" class="add-btn">Agregar Abono</button>
     </div>
 
-    <table class="tabla-saldo">
-      <tr>
+    </div>
+    <div class="resumen-cuenta">
+    <h2 v-if="['catarro', 'veronica'].includes(clienteId)">Resumen de la cuenta</h2>
+    <table class="tabla-saldo" :class="{ 'cuenta-catarro': clienteId === 'catarro' }">
+      <tr v-if="!sinSaldoAnteriorCatarro || cobros.length > 0" class="saldo-hoy">
         <td>Saldo Hoy</td>
         <td>${{ formatNumber(totalGeneralVenta) }}</td>
       </tr>
-      <tr v-for="(cobro, index) in cobros" :key="index">
+      <tr v-for="(cobro, index) in cobros" :key="index" class="flete">
         <td>{{ cobro.descripcion }}</td>
         <td>-${{ formatNumber(cobro.monto) }}</td>
       </tr>
-      <tr v-if="cobros.length > 0" class="subtotal-neto-row">
-        <td>Subtotal</td>
+      <tr v-if="cobros.length > 0 || sinSaldoAnteriorCatarro" class="subtotal-neto-row subtotal" :class="{ 'total-catarro-principal': sinSaldoAnteriorCatarro }">
+        <td>{{ sinSaldoAnteriorCatarro ? 'Total de hoy' : 'Subtotal' }}</td>
         <td>${{ formatNumber(subtotalSinFlete) }}</td>
       </tr>
-      <tr>
-        <td>Saldo Acumulado Anterior</td>
-        <td>${{ formatNumber(saldoAcumuladoAnterior) }}</td>
+      <tr v-if="!sinSaldoAnteriorCatarro" class="saldo-anterior" :class="{ 'saldo-a-favor': saldoAnteriorAFavor }">
+        <td>{{ saldoAnteriorAFavor ? 'Saldo a favor' : 'Saldo Acumulado Anterior' }}</td>
+        <td>${{ formatNumber(saldoAnteriorAFavor ? -saldoAcumuladoAnterior : saldoAcumuladoAnterior) }}</td>
       </tr>
-      <tr class="subtotal-neto-row">
-        <td><strong>Total sin abono</strong></td>
+      <tr v-if="!sinSaldoAnteriorCatarro" class="subtotal-neto-row" :class="{ 'total-catarro-principal': clienteId === 'catarro' }">
+        <td><strong>{{ etiquetaTotalHoy }}</strong></td>
         <td><strong>${{ formatNumber(totalSinAbono) }}</strong></td>
       </tr>
-      <tr v-for="(correccion, index) in correcciones" :key="'correccion-'+index" class="correccion-row">
-        <td>{{ correccion.descripcion }} (Corrección)</td>
-        <td>-${{ formatNumber(correccion.monto) }}</td>
-      </tr>
-      <tr v-for="(abono, index) in abonos" :key="'abono-'+index">
+      <template v-if="clienteId !== 'veronica'">
+        <tr v-for="(correccion, index) in correcciones" :key="'correccion-'+index" class="correccion-row correccion">
+          <td>{{ correccion.descripcion }} (Corrección)</td>
+          <td>-${{ formatNumber(correccion.monto) }}</td>
+        </tr>
+      </template>
+      <tr v-for="(abono, index) in abonos" :key="'abono-'+index" class="abono">
         <td>{{ abono.descripcion }} (Abono)</td>
         <td>-${{ formatNumber(abono.monto) }}</td>
       </tr>
-      <tr class="total">
-        <td>Nuevo Saldo Acumulado</td>
-        <td>${{ formatNumber(nuevoSaldoAcumulado) }}</td>
+      <tr v-if="mostrarSaldoFinal" class="total" :class="{ highlight: clienteId === 'catarro', pendiente: clienteId === 'catarro' && nuevoSaldoAcumulado > 0, 'saldo-a-favor': clienteId === 'catarro' && nuevoSaldoAcumulado < 0 }">
+        <td>{{ etiquetaSaldoFinal }}</td>
+        <td>${{ formatNumber(clienteId === 'catarro' && nuevoSaldoAcumulado < 0 ? -nuevoSaldoAcumulado : nuevoSaldoAcumulado) }}</td>
       </tr>
     </table>
 
@@ -305,6 +356,11 @@
         {{ isGuardando ? 'Guardando...' : 'Guardar Nota' }}
       </button>
       <button @click="imprimirTablas" class="print-button">Imprimir</button>
+      <button v-if="clienteId === 'catarro'" type="button" @click="generarPdf" class="pdf-button" :disabled="generandoPdf">
+        {{ generandoPdf ? 'Generando PDF…' : 'Generar PDF' }}
+      </button>
+    </div>
+    </div>
     </div>
 
     <!-- Modal acciones móviles -->
@@ -399,17 +455,38 @@
 <script>
 import { db } from '@/firebase';
 import {
-  collection, getDocs, doc, updateDoc, deleteDoc, getDoc, writeBatch,
-  query, where, orderBy, limit,
+  collection,
+  getDocs,
+  doc,
+  deleteDoc,
+  getDoc,
+  writeBatch,
+  query,
+  where,
+  orderBy,
+  limit
 } from 'firebase/firestore';
-import BackButton from '@/components/BackButton.vue';
-import PreciosHistorialModal from '@/components/PreciosHistorialModal.vue';
-import StashModalV2 from '@/components/StashModalV2.vue';
-import PreciosClienteButton from '@/components/PreciosClienteButton.vue';
+import BackButton from '@/components/layout/BackButton.vue';
+import PreciosHistorialModal from '@/components/Precios/PreciosHistorialModal.vue';
+import StashModalV2 from '@/components/Pedidos/StashModalV2.vue';
+import PreciosClienteButton from '@/components/Precios/PreciosClienteButton.vue';
+import GananciasDiaLorena from '@/components/Cuentas/GananciasDiaLorena.vue';
+import { cargarGananciasLorenaDelDia } from '@/services/gananciasCuentaService';
 import { formatNumber } from '@/utils/formatters';
 import { normalizarFechaISO } from '@/utils/dateUtils';
 import { redondearCentavos, sumarMontos } from '@/utils/dinero';
-import { crearCuentaSegura as crearCuentaSeguraEnColeccion } from '@/utils/services/EmbarqueCuentasService';
+import { aplicarCadenaCatarro, estaPagadoCatarro, resumenExcedenteCatarro, redondearTotalVentaCatarro } from '@/utils/saldosCatarro';
+import {
+  abonoCatarroParaGuardar,
+  abonoUsaMetodoPago,
+  aplicarMetodoPagoAbono,
+  crearAbonoCatarro,
+  errorMetodoPagoAbono,
+  normalizarAbonoCatarro,
+  validarAbonosCatarro,
+} from '@/utils/fechaAbonoCatarro';
+import SelectorMetodoPagoCatarro from '@/components/Cuentas/SelectorMetodoPagoCatarro.vue';
+import { crearCuentaSegura as crearCuentaSeguraEnColeccion } from '@/services/EmbarqueCuentasService';
 import {
   joselitoCuentas,
   veronicaCuentas,
@@ -418,6 +495,8 @@ import {
   otilioIndependienteCuentas,
 } from '@/services/cuentas.service';
 import { CLIENTES_CONFIG } from '@/constants/clientesConfig';
+import { crearPdfCuentaCliente } from '@/utils/pdf/cuentaCliente';
+import { entregarPdf } from '@/utils/pdf/delivery';
 
 const SERVICE_MAP = {
   joselito: joselitoCuentas,
@@ -429,7 +508,7 @@ const SERVICE_MAP = {
 
 export default {
   name: 'CuentaCliente',
-  components: { BackButton, PreciosHistorialModal, StashModalV2, PreciosClienteButton },
+  components: { BackButton, PreciosHistorialModal, StashModalV2, PreciosClienteButton, SelectorMetodoPagoCatarro, GananciasDiaLorena },
   props: {
     clienteId: {
       type: String,
@@ -444,8 +523,15 @@ export default {
       cobros: [],
       correcciones: [],
       abonos: [],
+      abonoDescripcionEnFoco: null,
+      mostrarErroresMetodoPago: false,
+      cuentasPosterioresCatarro: [],
+      cuentasPosterioresCargadas: false,
+      errorCuentasPosteriores: false,
       saldoAnteriorEsperado: null,
       fechaSeleccionada: this.obtenerFechaActual(),
+      // Lorena: 'cuenta' | 'ganancias'
+      pestanaCuenta: 'cuenta',
       showMobileActions: false,
       selectedItemIndex: null,
       presionTimer: null,
@@ -470,6 +556,7 @@ export default {
       showObservacionModal: false,
       observacion: '',
       isGuardando: false,
+      generandoPdf: false,
       lastSaveMessage: '',
       showSaveMessage: false,
       saveMessageTimer: null,
@@ -484,6 +571,9 @@ export default {
     };
   },
   computed: {
+    mostrarGanancias() {
+      return !['catarro', 'veronica'].includes(this.clienteId);
+    },
     config() {
       return CLIENTES_CONFIG[this.clienteId] || {};
     },
@@ -502,7 +592,8 @@ export default {
       return this.items.reduce((sum, item) => sum + (item.total || 0), 0);
     },
     totalGeneralVenta() {
-      return this.itemsVenta.reduce((sum, item) => sum + (item.totalVenta || 0), 0);
+      const total = this.itemsVenta.reduce((sum, item) => sum + (item.totalVenta || 0), 0);
+      return this.clienteId === 'catarro' ? redondearTotalVentaCatarro(total) : total;
     },
     totalSaldo() {
       const totalCobros = this.cobros.reduce((sum, c) => sum + (c.monto || 0), 0);
@@ -510,7 +601,11 @@ export default {
       return this.saldoAcumuladoAnterior + this.totalGeneralVenta + totalCobros - totalAbonos;
     },
     nuevoSaldoAcumulado() {
-      return (this.saldoAcumuladoAnterior || 0) + (this.totalDiaActual || 0);
+      const saldo = (this.saldoAcumuladoAnterior || 0) + (this.totalDiaActual || 0);
+      return this.clienteId === 'catarro' ? redondearCentavos(saldo) : saldo;
+    },
+    excedenteCatarro() {
+      return resumenExcedenteCatarro(this.nuevoSaldoAcumulado, this.cuentasPosterioresCatarro);
     },
     gananciaDelDia() {
       const costoTotal = this.items.reduce((sum, item) => sum + (item.total || 0), 0);
@@ -520,6 +615,7 @@ export default {
       return this.totalGeneralVenta - this.abonos.reduce((sum, a) => sum + (a.monto || 0), 0);
     },
     estadoCuenta() {
+      if (this.clienteId === 'catarro') return estaPagadoCatarro(this.nuevoSaldoAcumulado) ? 'Pagado' : 'No Pagado';
       return this.nuevoSaldoAcumulado <= 0.01 ? 'Pagado' : 'No Pagado';
     },
     gananciaTotal() {
@@ -531,6 +627,24 @@ export default {
     },
     totalSinAbono() {
       return this.subtotalSinFlete + this.saldoAcumuladoAnterior;
+    },
+    sinSaldoAnteriorCatarro() {
+      return this.clienteId === 'catarro' && redondearCentavos(this.saldoAcumuladoAnterior) === 0;
+    },
+    mostrarSaldoFinal() {
+      return this.clienteId !== 'catarro' ||
+        Math.round(this.nuevoSaldoAcumulado * 100) !== Math.round(this.totalSinAbono * 100);
+    },
+    saldoAnteriorAFavor() {
+      return this.clienteId === 'catarro' && this.saldoAcumuladoAnterior < 0;
+    },
+    etiquetaTotalHoy() {
+      if (this.clienteId !== 'catarro') return 'Total sin abono';
+      return this.saldoAnteriorAFavor ? 'Total de hoy menos saldo a favor' : 'Total de hoy + pendiente';
+    },
+    etiquetaSaldoFinal() {
+      if (this.clienteId !== 'catarro') return 'Nuevo Saldo Acumulado';
+      return this.nuevoSaldoAcumulado < 0 ? 'Saldo a favor — se abonará a la siguiente nota' : 'Saldo pendiente';
     },
     saldoAnteriorDiscrepancia() {
       if (this.saldoAnteriorEsperado === null || this.saldoAnteriorEsperado === '') return null;
@@ -549,6 +663,7 @@ export default {
       async handler(newFecha, oldFecha) {
         if (!newFecha || newFecha === oldFecha) return;
         await this.loadSaldoAcumuladoAnterior();
+        this.escucharCuentasPosterioresCatarro();
         if (this.config.features.verificarEmbarques) {
           await this.verificarNotaFaltante();
         }
@@ -573,9 +688,36 @@ export default {
     if (this.config.features.verificarEmbarques) {
       await this.verificarNotaFaltante();
     }
+    this.escucharCuentasPosterioresCatarro();
+  },
+  beforeDestroy() {
+    if (this._cancelarPosterioresCatarro) this._cancelarPosterioresCatarro();
+    clearTimeout(this.autoSaveTimer);
+    clearTimeout(this.saveMessageTimer);
   },
   methods: {
     formatNumber,
+    esMedidaConCabeza(medida) {
+      return /\bc\s*\/\s*c\b/i.test(String(medida || ''));
+    },
+
+    fechaExcedente(fecha) {
+      return fecha.split('-').reverse().join('/');
+    },
+
+    escucharCuentasPosterioresCatarro() {
+      if (this.clienteId !== 'catarro') return;
+      if (this._cancelarPosterioresCatarro) this._cancelarPosterioresCatarro();
+      this.cuentasPosterioresCargadas = false;
+      this.errorCuentasPosteriores = false;
+      this.cuentasPosterioresCatarro = [];
+      this._cancelarPosterioresCatarro = this.service.subscribe({
+        where: ['fecha', '>', this.fechaSeleccionada], orderBy: 'fecha',
+      }, snap => {
+        this.cuentasPosterioresCatarro = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        this.cuentasPosterioresCargadas = true;
+      }, () => { this.errorCuentasPosteriores = true; });
+    },
 
     obtenerFechaActual() {
       const fecha = new Date();
@@ -597,7 +739,7 @@ export default {
       try {
         const data = await this.service.getById(id);
         if (!data) throw new Error('No se encontró la cuenta con el ID proporcionado');
-        this.$nextTick(() => {
+        await this.$nextTick(() => {
           this.items = (data.items || []).map(item => {
             const kilos = parseFloat(item.kilos) || 0;
             return { ...item, kilos, total: kilos * (item.costo || 0) };
@@ -651,11 +793,67 @@ export default {
         return 0;
       } catch (error) {
         console.error('Error al obtener saldo acumulado anterior:', error);
+        if (this.clienteId === 'catarro') throw error;
         return 0;
       }
     },
 
+    async escribirCadenaCatarro(escrituras) {
+      const tamano = 450;
+      for (let inicio = 0; inicio < escrituras.length; inicio += tamano) {
+        const batch = this.service.newBatch();
+        escrituras.slice(inicio, inicio + tamano).forEach(({ id, data }) => {
+          batch.update(this.service._docRef(id), data);
+        });
+        await batch.commit();
+      }
+    },
+
+    async persistirCadenaCatarro(notaData, id) {
+      const fecha = this.fechaSeleccionada;
+      const cuentas = await this.service.listarDesdeFecha(fecha);
+      const cadena = aplicarCadenaCatarro({
+        saldoAnterior: this.saldoAcumuladoAnterior || 0,
+        cuentaActual: { ...notaData, id, fecha },
+        cuentas,
+      });
+      const actual = cadena.find(cuenta => cuenta.id === id);
+      await this.escribirCadenaCatarro(cadena.map(cuenta => ({
+        id: cuenta.id,
+        data: cuenta.id === id
+          ? {
+            ...notaData,
+            fecha,
+            saldoAcumuladoAnterior: actual.saldoAcumuladoAnterior,
+            nuevoSaldoAcumulado: actual.nuevoSaldoAcumulado,
+            estadoPagado: actual.estadoPagado,
+          }
+          : {
+            saldoAcumuladoAnterior: cuenta.saldoAcumuladoAnterior,
+            nuevoSaldoAcumulado: cuenta.nuevoSaldoAcumulado,
+            estadoPagado: cuenta.estadoPagado,
+          },
+      })));
+    },
+
     async actualizarCuentasPosteriores(fechaActual) {
+      if (this.clienteId === 'catarro') {
+        const id = this.$route.params.id;
+        await this.persistirCadenaCatarro({
+          fecha: fechaActual,
+          items: this.items,
+          itemsVenta: this.itemsVenta,
+          cobros: this.cobros,
+          correcciones: this.correcciones,
+          abonos: this.abonosParaPersistir(),
+          totalGeneral: this.totalGeneral,
+          totalGeneralVenta: this.totalGeneralVenta,
+          gananciaDelDia: this.gananciaDelDia,
+          tieneObservacion: this.tieneObservacion,
+          observacion: this.observacion,
+        }, id);
+        return;
+      }
       try {
         const q = query(
           this.service._ref(),
@@ -732,6 +930,7 @@ export default {
 
     async crearNuevaCuenta() {
       try {
+        if (!this.abonosCatarroPuedenGuardarse()) return null;
         const notaData = {
           fecha: this.fechaSeleccionada,
           items: this.items.map(item => { const kilos = parseFloat(item.kilos) || 0; return { ...item, kilos, total: kilos * (item.costo || 0) }; }),
@@ -747,7 +946,17 @@ export default {
           tieneObservacion: this.tieneObservacion,
           observacion: this.observacion,
         };
+        if (this.clienteId === 'catarro') {
+          this.saldoAcumuladoAnterior = notaData.saldoAcumuladoAnterior;
+          Object.assign(notaData, {
+            cobros: this.cobros, correcciones: this.correcciones, abonos: this.abonosParaPersistir(),
+            totalGeneralVenta: this.totalGeneralVenta,
+            nuevoSaldoAcumulado: this.nuevoSaldoAcumulado,
+            estadoPagado: estaPagadoCatarro(this.nuevoSaldoAcumulado),
+          });
+        }
         const nuevoId = await this.crearCuentaSegura(notaData);
+        if (this.clienteId === 'catarro') await this.persistirCadenaCatarro(notaData, nuevoId);
         this.$router.replace({ name: this.$route.name, params: { id: nuevoId }, query: { edit: 'true' } });
         return nuevoId;
       } catch (error) {
@@ -771,13 +980,15 @@ export default {
 
     async guardarNota() {
       try {
+        if (this.avisarMetodoPagoPendiente()) return;
         this.isGuardando = true;
         // Misma fórmula que el auto-guardado (computed totalDiaActual): incluye
         // cobros, correcciones y abonos, para que ambos caminos den el mismo saldo.
         const totalDia = this.totalDiaActual;
         const saldoActualizado = await this.obtenerSaldoAcumuladoAnterior();
+        if (this.clienteId === 'catarro') this.saldoAcumuladoAnterior = saldoActualizado;
         const nuevoSaldo = saldoActualizado + totalDia;
-        const estadoPagado = nuevoSaldo <= 0.01;
+        const estadoPagado = this.clienteId === 'catarro' ? estaPagadoCatarro(redondearCentavos(nuevoSaldo)) : nuevoSaldo <= 0.01;
         const notaData = {
           fecha: this.fechaSeleccionada,
           items: this.items.map(item => { const kilos = parseFloat(item.kilos) || 0; return { ...item, kilos, total: kilos * (item.costo || 0) }; }),
@@ -785,10 +996,10 @@ export default {
           saldoAcumuladoAnterior: saldoActualizado,
           cobros: this.cobros,
           correcciones: this.correcciones,
-          abonos: this.abonos,
+          abonos: this.abonosParaPersistir(),
           totalGeneral: this.totalGeneral,
           totalGeneralVenta: this.totalGeneralVenta,
-          nuevoSaldoAcumulado: estadoPagado ? 0 : nuevoSaldo,
+          nuevoSaldoAcumulado: this.clienteId === 'catarro' ? redondearCentavos(nuevoSaldo) : (estadoPagado ? 0 : nuevoSaldo),
           gananciaDelDia: this.gananciaDelDia,
           estadoPagado,
           tieneObservacion: this.tieneObservacion,
@@ -797,17 +1008,22 @@ export default {
         };
         const id = this.$route.params.id;
         const isEditing = this.$route.query.edit === 'true';
-        if (id && isEditing) {
+        if (this.clienteId === 'catarro') {
+          if (id && isEditing) {
+            await this.persistirCadenaCatarro(notaData, id);
+          } else {
+            const nuevoId = await this.crearCuentaSegura(notaData);
+            await this.persistirCadenaCatarro(notaData, nuevoId);
+          }
+        } else if (id && isEditing) {
           await this.service.update(id, notaData);
-          this.actualizarCuentasPosteriores(this.fechaSeleccionada).catch(console.error);
-          this.showMessage('Cuenta guardada exitosamente');
-          setTimeout(() => { this.$router.push(this.config.backPath); }, 500);
+          await this.actualizarCuentasPosteriores(this.fechaSeleccionada);
         } else {
           await this.crearCuentaSegura(notaData);
-          this.actualizarCuentasPosteriores(this.fechaSeleccionada).catch(console.error);
-          this.showMessage('Cuenta guardada exitosamente');
-          setTimeout(() => { this.$router.push(this.config.backPath); }, 500);
+          await this.actualizarCuentasPosteriores(this.fechaSeleccionada);
         }
+        this.showMessage('Cuenta guardada exitosamente');
+        setTimeout(() => { this.$router.push(this.config.backPath); }, 500);
       } catch (error) {
         if (error.esDuplicado) {
           alert('Ya existe una nota registrada para esta fecha. No se puede crear una nueva.');
@@ -835,7 +1051,53 @@ export default {
     removeCobro(index) { this.cobros.splice(index, 1); },
     addCorreccion() { this.correcciones.push({ descripcion: '', monto: 0 }); },
     removeCorreccion(index) { this.correcciones.splice(index, 1); },
-    addAbono() { this.abonos.push({ descripcion: '', monto: 0 }); },
+    addAbono() {
+      if (this.clienteId === 'catarro') {
+        this.abonos.push(crearAbonoCatarro());
+        return;
+      }
+      this.abonos.push({ descripcion: '', monto: 0 });
+    },
+    abonoUsaMetodoPago,
+    errorMetodoAbono(index) {
+      if (!this.mostrarErroresMetodoPago) return '';
+      return errorMetodoPagoAbono(this.abonos[index]);
+    },
+    cambiarMetodoAbono(index, { metodoPago, metodoPagoOtro }) {
+      const actual = this.abonos[index];
+      if (!actual) return;
+      this.$set(this.abonos, index, aplicarMetodoPagoAbono(actual, metodoPago, metodoPagoOtro));
+    },
+    abonosCatarroPuedenGuardarse() {
+      if (this.clienteId !== 'catarro') return true;
+      return validarAbonosCatarro(this.abonos).valido;
+    },
+    avisarMetodoPagoPendiente() {
+      if (this.clienteId !== 'catarro') return false;
+      const validacion = validarAbonosCatarro(this.abonos);
+      if (validacion.valido) return false;
+      this.mostrarErroresMetodoPago = true;
+      this.showMessage(validacion.mensaje, 4500);
+      return true;
+    },
+    cerrarDescripcionAbono(index) {
+      if (this.abonoDescripcionEnFoco === index) this.abonoDescripcionEnFoco = null;
+      if (this.clienteId !== 'catarro') return;
+      const actual = this.abonos[index];
+      const normalizado = normalizarAbonoCatarro(actual);
+      if (normalizado !== actual) this.$set(this.abonos, index, normalizado);
+    },
+    abonosParaPersistir() {
+      if (this.clienteId !== 'catarro') return this.abonos;
+      return this.abonos.map((abono, index) => {
+        const normalizado = abonoCatarroParaGuardar(abono);
+        const descripcionCambio = normalizado && normalizado.descripcion !== abono.descripcion;
+        if (descripcionCambio && index !== this.abonoDescripcionEnFoco) {
+          this.$set(this.abonos, index, normalizado);
+        }
+        return normalizado;
+      });
+    },
 
     redondearMonto(monto) {
       return redondearCentavos(monto);
@@ -1249,6 +1511,7 @@ export default {
     },
 
     toggleGananciasMobile(index) {
+      if (!this.mostrarGanancias) return;
       if (window.innerWidth <= 600) {
         this.selectedRowIndex = this.selectedRowIndex === index ? null : index;
       }
@@ -1284,6 +1547,7 @@ export default {
         this.showMessage('Ya existe una nota para esta fecha; los cambios NO se están guardando.');
         return;
       }
+      if (!this.abonosCatarroPuedenGuardarse()) return;
       this.saveQueue.push({
         timestamp: Date.now(),
         operation: async () => {
@@ -1326,9 +1590,12 @@ export default {
 
     async autoSaveNota() {
       if (!this.$route.params.id) return;
+      if (!this.abonosCatarroPuedenGuardarse()) return;
       try {
         const id = this.$route.params.id;
+        if (this.clienteId === 'catarro') this.saldoAcumuladoAnterior = await this.obtenerSaldoAcumuladoAnterior();
         const notaData = {
+          ...(this.clienteId === 'catarro' ? { saldoAcumuladoAnterior: this.saldoAcumuladoAnterior } : {}),
           items: this.items.map(item => { const k = parseFloat(item.kilos) || 0; return { kilos: k, medida: item.medida, costo: item.costo, total: k * (item.costo || 0) }; }),
           itemsVenta: this.itemsVenta.map(item => { const k = parseFloat(item.kilosVenta) || 0; return { kilosVenta: k, medida: item.medida, precioVenta: item.precioVenta, totalVenta: k * (item.precioVenta || 0), ganancia: item.ganancia, ...(item.verificado !== undefined ? { verificado: item.verificado } : {}) }; }),
           totalGeneral: this.totalGeneral,
@@ -1336,13 +1603,17 @@ export default {
           nuevoSaldoAcumulado: this.nuevoSaldoAcumulado,
           cobros: this.cobros,
           correcciones: this.correcciones,
-          abonos: this.abonos,
+          abonos: this.abonosParaPersistir(),
           estadoPagado: this.estadoCuenta === 'Pagado',
           tieneObservacion: this.tieneObservacion,
           observacion: this.observacion,
           ultimaActualizacion: new Date().toISOString(),
         };
-        await this.service.update(id, notaData);
+        if (this.clienteId === 'catarro') {
+          await this.persistirCadenaCatarro(notaData, id);
+        } else {
+          await this.service.update(id, notaData);
+        }
         this.lastSaveMessage = '';
         this.showSaveMessage = false;
       } catch (error) {
@@ -1428,29 +1699,116 @@ export default {
       return kilosOriginales;
     },
 
-    imprimirTablas() {
-      const html = `<html><head><title>${this.config.titulo} - ${this.fechaFormateada}</title>
+    crearHtmlImpresion({ ganancias = null } = {}) {
+      const esCatarro = this.clienteId === 'catarro';
+      const escapar = valor => String(valor == null ? '' : valor).replace(/[&<>"']/g,
+        caracter => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[caracter]));
+      const seccionGanancias = this.clienteId === 'veronica' ? this.htmlGananciasDia(ganancias, escapar) : '';
+      const resumenCatarro = `
+        ${!this.sinSaldoAnteriorCatarro || this.cobros.length ? `<tr class="saldo-hoy"><td>Saldo Hoy</td><td>$${this.formatNumber(this.totalGeneralVenta)}</td></tr>` : ''}
+        ${this.cobros.map(c => `<tr class="flete"><td>${escapar(c.descripcion)}</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
+        ${this.cobros.length || this.sinSaldoAnteriorCatarro ? `<tr class="subtotal${this.sinSaldoAnteriorCatarro ? ' total-sin-abono total-hoy' : ''}"><td>${this.sinSaldoAnteriorCatarro ? 'Total de hoy' : 'Subtotal'}</td><td>$${this.formatNumber(this.subtotalSinFlete)}</td></tr>` : ''}
+        ${!this.sinSaldoAnteriorCatarro ? `<tr class="saldo-anterior${this.saldoAnteriorAFavor ? ' saldo-a-favor' : ''}"><td>${this.saldoAnteriorAFavor ? 'Saldo a favor' : 'Saldo Acumulado Anterior'}</td><td>$${this.formatNumber(this.saldoAnteriorAFavor ? -this.saldoAcumuladoAnterior : this.saldoAcumuladoAnterior)}</td></tr>
+        <tr class="total-sin-abono"><td>${this.etiquetaTotalHoy}</td><td>$${this.formatNumber(this.totalSinAbono)}</td></tr>` : ''}
+        ${this.correcciones.map(c => `<tr class="correccion"><td>${escapar(c.descripcion)} (Corrección)</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
+        ${this.abonos.map(a => `<tr class="abono"><td>${escapar(a.descripcion)} (Abono)</td><td>-$${this.formatNumber(a.monto)}</td></tr>`).join('')}`;
+      const html = `<html lang="es"><head><meta charset="utf-8"><title>${escapar(this.config.titulo)} - ${escapar(this.fechaFormateada)}</title>
         <style>body{font-family:Arial,sans-serif;font-size:14pt;max-width:800px;margin:0 auto;padding:15px;text-align:center}
         h1{font-size:22pt}h2{font-size:18pt;margin-top:20px}table{width:100%;border-collapse:collapse;margin-bottom:20px}
         th,td{border:1px solid #ddd;padding:8px 10px;text-align:left}th{background-color:#f2f2f2;font-weight:bold}
-        .total{font-weight:bold}.highlight{background-color:#e8f5e9;font-weight:bold}</style></head>
-        <body><h1>${this.config.titulo} - ${this.fechaFormateada}</h1>
+        .total{font-weight:bold}.highlight{background-color:#e8f5e9;font-weight:bold}
+        .cuenta-catarro{color:#243047;font-size:11pt;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+        .cuenta-catarro h1{font-size:21pt;color:#a91f27;margin:8px 0 24px}
+        .cuenta-catarro h2{font-size:15pt;color:#a91f27;background:#fff1f2;border-left:6px solid #a91f27;padding:8px 12px;text-align:left;margin:20px 0 10px;break-after:avoid}
+        .cuenta-catarro table{border:3px solid #a91f27}
+        .cuenta-catarro th{background:#a91f27;color:#fff}
+        .cuenta-catarro th,.cuenta-catarro td{padding:9px 12px;border-color:#ead3d5;overflow-wrap:anywhere}
+        .cuenta-catarro td:last-child,.cuenta-catarro th:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+        .cuenta-catarro .tabla-resumen td:last-child{width:28%}
+        .cuenta-catarro .flete{background:#fff7e6;color:#92400e}
+        .cuenta-catarro .subtotal{background:#eff6ff;color:#1d4ed8;font-weight:bold}
+        .cuenta-catarro .saldo-anterior{background:#fff1f2;color:#a91f27;font-weight:bold}
+        .cuenta-catarro .total-sin-abono{background:#dbeafe;color:#1e40af;font-weight:bold;font-size:14pt;border-top:2px solid #2563eb;border-bottom:2px solid #2563eb}
+        .cuenta-catarro .total-sin-abono td{padding:14px 12px}
+        .cuenta-catarro .correccion{background:#f5f3ff;color:#6d28d9}
+        .cuenta-catarro .abono{background:#ecfdf5;color:#166534}
+        .cuenta-catarro .total{background:#eef2f6}
+        .cuenta-catarro .highlight{background:#dcfce7;color:#166534;font-size:12pt;border-top:2px solid #86efac}
+        .cuenta-catarro .highlight.pendiente{background:#fff1f2;color:#9f2020;border-top-color:#fda4af}
+        .cuenta-catarro .saldo-a-favor{background:#fff7ed;color:#c2410c;font-weight:bold;border-color:#fdba74}
+        .cuenta-catarro .saldo-hoy{background:#fff;color:#243047}
+        .cuenta-catarro tr{break-inside:avoid;page-break-inside:avoid}
+        .cuenta-catarro thead{display:table-header-group}
+        .cuenta-catarro tfoot{display:table-row-group}
+        .marco-catarro{position:fixed;inset:8px;border:2px solid #a91f27;border-radius:10px;pointer-events:none}
+        ${esCatarro ? '@page{margin:14mm}' : ''}
+        .seccion-ganancias{break-before:page;page-break-before:always}
+        .tabla-ganancias td:not(:first-child),.tabla-ganancias th:not(:first-child){text-align:right;white-space:nowrap}
+        .nota-ganancias{font-size:11pt;color:#92400e}
+        @media print{.cuenta-catarro{max-width:none;padding:6mm}.marco-catarro{inset:0;border-radius:3mm}}
+        </style></head>
+        <body class="${esCatarro ? 'cuenta-catarro' : ''}">${esCatarro ? '<div class="marco-catarro" aria-hidden="true"></div>' : ''}<h1>${escapar(this.config.titulo)} - ${escapar(this.fechaFormateada)}</h1>
         <h2>Precios de Venta</h2><table><thead><tr><th>Kilos</th><th>Medida</th><th>Precio</th><th>Total</th></tr></thead>
-        <tbody>${this.itemsVenta.map(i => `<tr><td>${this.formatNumber(i.kilosVenta)}</td><td>${i.medida}</td><td>$${this.formatNumber(i.precioVenta)}</td><td>$${this.formatNumber(i.totalVenta)}</td></tr>`).join('')}</tbody>
+        <tbody>${this.itemsVenta.map(i => `<tr><td>${this.formatNumber(i.kilosVenta)}</td><td>${escapar(i.medida)}</td><td>$${this.formatNumber(i.precioVenta)}</td><td>$${this.formatNumber(i.totalVenta)}</td></tr>`).join('')}</tbody>
         <tfoot><tr class="total"><td colspan="3">Total Venta</td><td>$${this.formatNumber(this.totalGeneralVenta)}</td></tr></tfoot></table>
-        <h2>Resumen de saldo</h2><table>
+        <h2>Resumen de saldo</h2><table class="tabla-resumen">
+        ${esCatarro ? resumenCatarro : `
         <tr><td>Saldo Acumulado Anterior</td><td>$${this.formatNumber(this.saldoAcumuladoAnterior)}</td></tr>
         <tr><td>Saldo Hoy</td><td>$${this.formatNumber(this.totalGeneralVenta)}</td></tr>
-        ${this.cobros.map(c => `<tr><td>${c.descripcion}</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
-        ${this.correcciones.map(c => `<tr><td>${c.descripcion} (Corrección)</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
-        ${this.abonos.map(a => `<tr><td>${a.descripcion} (Abono)</td><td>-$${this.formatNumber(a.monto)}</td></tr>`).join('')}
-        <tr class="total"><td>Total</td><td>$${this.formatNumber(this.totalDiaActual)}</td></tr>
-        <tr class="highlight"><td>Nuevo Saldo Acumulado</td><td>$${this.formatNumber(this.nuevoSaldoAcumulado)}</td></tr>
-        </table></body></html>`;
+        ${this.cobros.map(c => `<tr><td>${escapar(c.descripcion)}</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
+        ${this.correcciones.map(c => `<tr><td>${escapar(c.descripcion)} (Corrección)</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
+        ${this.abonos.map(a => `<tr><td>${escapar(a.descripcion)} (Abono)</td><td>-$${this.formatNumber(a.monto)}</td></tr>`).join('')}
+        <tr class="total"><td>Total</td><td>$${this.formatNumber(this.totalDiaActual)}</td></tr>`}
+        ${this.mostrarSaldoFinal ? `<tr class="highlight${esCatarro && this.nuevoSaldoAcumulado > 0 ? ' pendiente' : ''}${esCatarro && this.nuevoSaldoAcumulado < 0 ? ' saldo-a-favor' : ''}"><td>${this.etiquetaSaldoFinal}</td><td>$${this.formatNumber(esCatarro && this.nuevoSaldoAcumulado < 0 ? -this.nuevoSaldoAcumulado : this.nuevoSaldoAcumulado)}</td></tr>` : ''}
+        </table>${seccionGanancias}</body></html>`;
+      return html;
+    },
+
+    // Lorena: sección "Ganancias del día" para la impresión (por separado de la cuenta).
+    htmlGananciasDia(datos, escapar) {
+      if (!datos) return '';
+      const dinero = (v) => { const n = Math.round(Number(v) || 0); return `${n < 0 ? '-' : ''}$${this.formatNumber(Math.abs(n))}`; };
+      let cuerpo;
+      if (!datos.embarques.length) cuerpo = '<p>No hay embarque con producto de Lorena este día.</p>';
+      else if (!datos.filas.length) cuerpo = '<p>El embarque no tiene análisis de ganancia guardado (abrir Rendimientos).</p>';
+      else {
+        cuerpo = `<table class="tabla-ganancias"><thead><tr><th>Medida</th><th>Kilos</th><th>Precio</th><th>Costo/kg</th><th>Ganancia</th></tr></thead>
+        <tbody>${datos.filas.map(f => `<tr><td>${escapar(f.medida)}${f.tipo !== 'limpio' ? ` (${f.tipo})` : ''}${f.sinCosto ? ' · sin costo' : ''}</td><td>${this.formatNumber(f.kilos)}</td><td>$${this.formatNumber(f.precio)}</td><td>$${this.formatNumber(f.costoKg)}</td><td>${dinero(f.ganancia)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr class="total"><td>Total</td><td>${this.formatNumber(datos.kilos)}</td><td colspan="2">Venta $${this.formatNumber(datos.venta)}</td><td>${dinero(datos.total)}</td></tr></tfoot></table>`;
+      }
+      const sinAnalisis = !datos.sinResumen && datos.sinAnalisis && datos.sinAnalisis.length
+        ? `<p class="nota-ganancias">Sin análisis de ganancia: ${datos.sinAnalisis.map(escapar).join(', ')}</p>` : '';
+      return `<div class="seccion-ganancias"><h2>Ganancias del día</h2>${cuerpo}${sinAnalisis}</div>`;
+    },
+
+    async imprimirTablas() {
+      // Lorena: la ventana se abre antes de leer las ganancias (bloqueador de ventanas).
       const w = window.open('', '_blank');
+      let ganancias = null;
+      if (this.clienteId === 'veronica') {
+        try {
+          ganancias = await cargarGananciasLorenaDelDia(this.fechaSeleccionada);
+        } catch (error) {
+          console.error('Error al leer las ganancias del día para imprimir:', error);
+        }
+      }
+      const html = this.crearHtmlImpresion({ ganancias });
+      if (!w) return;
       w.document.write(html);
       w.document.close();
       w.print();
+    },
+    async generarPdf() {
+      if (this.generandoPdf) return;
+      this.generandoPdf = true;
+      try {
+        const bytes = await crearPdfCuentaCliente(this.crearHtmlImpresion());
+        await entregarPdf(null, `Cuenta-Catarro-${this.fechaSeleccionada}.pdf`, 'download', bytes);
+      } catch (error) {
+        this.showMessage(error.message || 'No se pudo generar el PDF. Intenta de nuevo.', 6000);
+      } finally {
+        this.generandoPdf = false;
+      }
     },
 
     agregarObservacion() { this.showObservacionModal = true; },
@@ -1576,6 +1934,11 @@ export default {
 </script>
 
 <style scoped>
+.pestanas-cuenta { display: flex; gap: 6px; margin: 0 0 18px; padding: 4px; border-radius: 12px; background: #eef1f5; }
+.pestanas-cuenta button { flex: 1 1 0; min-height: 42px; padding: 8px 12px; border: 0; border-radius: 9px; background: transparent; color: #475569; font-size: 15px; font-weight: 800; cursor: pointer; }
+.pestanas-cuenta button.activa { background: var(--cuenta-acento, #a41021); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); }
+/* En la pestaña de ganancias se ocultan las secciones de la cuenta. */
+.mostrando-ganancias > *:not(.back-button-container):not(.cabecera-cuenta):not(.pestanas-cuenta):not(.panel-ganancias-dia) { display: none !important; }
 .cuenta-cliente-container {
   max-width: 1200px;
   width: 95%;
@@ -1719,6 +2082,20 @@ th { background-color: #4CAF50; color: white; position: sticky; top: 0; z-index:
 .correccion-row td { color: #e65100; font-style: italic; }
 
 .subtotal-neto-row td { border-top: 1px solid #ddd; padding-top: 8px; color: #1565c0; }
+.tabla-saldo .total-catarro-principal td { background: #dbeafe; color: #1e40af; font-size: 1.2em; font-weight: 800; padding: 16px 12px; border-top: 2px solid #2563eb; border-bottom: 2px solid #2563eb; }
+.saldo-a-favor, .tabla-saldo .saldo-a-favor td { color: #c2410c; background: #fff7ed; font-weight: 700; }
+.tabla-saldo.cuenta-catarro { color: #243047; }
+.tabla-saldo.cuenta-catarro tr > td { color: inherit; background: inherit; }
+.cuenta-catarro .saldo-hoy { background: #fff; color: #243047; }
+.cuenta-catarro .flete { background: #fff7e6; color: #92400e; }
+.cuenta-catarro .subtotal { background: #eff6ff; color: #1d4ed8; font-weight: bold; }
+.cuenta-catarro .saldo-anterior { background: #fff1f2; color: #a91f27; font-weight: bold; }
+.cuenta-catarro .total-catarro-principal { background: #dbeafe; color: #1e40af; }
+.cuenta-catarro .correccion { background: #f5f3ff; color: #6d28d9; }
+.cuenta-catarro .abono { background: #ecfdf5; color: #166534; }
+.cuenta-catarro .highlight { background: #dcfce7; color: #166534; border-top: 2px solid #86efac; }
+.cuenta-catarro .highlight.pendiente { background: #fff1f2; color: #9f2020; border-top-color: #fda4af; }
+.cuenta-catarro .saldo-a-favor { background: #fff7ed; color: #c2410c; border-color: #fdba74; }
 .abonos-tools { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 
 .button-container { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
@@ -1726,6 +2103,9 @@ th { background-color: #4CAF50; color: white; position: sticky; top: 0; z-index:
 .save-button:hover { background-color: #1976D2; }
 .print-button { background-color: #FF9800; }
 .print-button:hover { background-color: #F57C00; }
+.pdf-button { background-color: #a91f27; color: #fff; }
+.pdf-button:hover { background-color: #891921; }
+.pdf-button:disabled { opacity: .65; cursor: wait; }
 
 .mobile-actions-modal, .edit-modal {
   position: fixed; bottom: 0; left: 0; right: 0;
@@ -1771,6 +2151,103 @@ th { background-color: #4CAF50; color: white; position: sticky; top: 0; z-index:
 
 .ganancia-row td { font-size: 1.1rem; }
 
+/* Diseño compartido de Catarro y Lorena. Los estilos de impresión son independientes. */
+.cuenta-moderna-ui {
+  box-sizing: border-box;
+  background: #e9edf2;
+  border: 1px solid #c5cdd6;
+  border-top: 5px solid var(--cuenta-acento, #a41021);
+  border-radius: 12px;
+  padding: 24px;
+}
+.cuenta-moderna-ui .back-button-container {
+  background: #e9edf2;
+  border-bottom: 1px solid #c5cdd6;
+  margin-bottom: 18px;
+}
+.cuenta-moderna-ui .cabecera-cuenta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  padding: 24px;
+  margin-bottom: 24px;
+  border-radius: 10px;
+  background: var(--cuenta-cabecera, #991326);
+  border-left: 7px solid var(--cuenta-borde, #dc263a);
+  color: #fff;
+}
+.cuenta-moderna-ui .cabecera-cuenta h1 {
+  color: #fff;
+  font-size: clamp(28px, 3vw, 36px);
+  line-height: 1.15;
+  letter-spacing: -.5px;
+  margin: 0;
+}
+.cuenta-moderna-ui .fecha-actual { margin: 0; gap: 8px; align-items: flex-end; }
+.cuenta-moderna-ui .fecha-input { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.cuenta-moderna-ui .fecha-label { color: #fff; font-size: 13px; font-weight: 600; }
+.cuenta-moderna-ui .fecha-input input { padding: 8px 10px; border: 1px solid #fff; border-radius: 6px; background: #fff; color: var(--cuenta-oscuro, #671222); font: inherit; font-weight: 600; }
+.cuenta-moderna-ui .fecha-display { color: #fff; font-size: 14px; font-weight: 500; }
+.cuenta-moderna-ui .venta-encabezado {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  margin: 0; padding: 14px 18px; border-radius: 8px 8px 0 0; background: #202b3c; color: #fff;
+}
+.cuenta-moderna-ui .venta-encabezado h2 { color: #fff; font-size: 20px; line-height: 1.3; margin: 0; }
+.cuenta-moderna-ui .add-product-button { margin: 0; }
+.cuenta-moderna-ui .table-card { margin-bottom: 26px; border: 1px solid var(--cuenta-acento, #a41021); border-radius: 0 0 8px 8px; background: #fff; }
+.cuenta-moderna-ui .tabla-venta { margin: 0; border-radius: 0; box-shadow: none; font-variant-numeric: tabular-nums; }
+.cuenta-moderna-ui .tabla-venta th { background: var(--cuenta-acento, #a41021); padding: 14px 16px; font-size: 14px; font-weight: 700; }
+.cuenta-moderna-ui .tabla-venta td { padding: 12px 16px; color: #202b3c; border-color: #d7dde4; }
+.cuenta-moderna-ui .tabla-venta th:not(:nth-child(2)), .cuenta-moderna-ui .tabla-venta td:not(:nth-child(2)) { text-align: right; }
+.cuenta-moderna-ui .tabla-venta tbody tr:nth-child(even) { background: #f0f2f5; }
+.cuenta-moderna-ui .tabla-venta tbody tr:hover { background: #e2e7ee; }
+.cuenta-moderna-ui .tabla-venta tbody td:first-child,
+.cuenta-moderna-ui .tabla-venta td:nth-child(2) { font-weight: 700; }
+.cuenta-moderna-ui .tabla-venta tfoot td { background: var(--cuenta-oscuro, #831122); color: #fff; border-top: 2px solid var(--cuenta-acento, #a41021); padding: 16px; font-size: 17px; }
+.cuenta-moderna-ui .tabla-venta tfoot td:last-child { text-align: right; }
+.cuenta-moderna-ui .precio-venta-input { width: 100px; max-width: 100%; min-height: 38px; box-sizing: border-box; padding: 8px 10px; text-align: right; font: inherit; font-weight: 600; color: #202b3c; background: #fff; border: 1px solid #98a4b3; border-radius: 6px; }
+.cuenta-moderna-ui .gestion-cuenta { display: grid; gap: 24px; align-items: start; margin-bottom: 24px; }
+.cuenta-moderna-ui .movimientos-cuenta, .cuenta-moderna-ui .resumen-cuenta { min-width: 0; }
+.cuenta-moderna-ui .movimientos-cuenta > h2 { color: #202b3c; font-size: 20px; line-height: 1.3; margin: 0 0 12px; padding-left: 10px; border-left: 5px solid var(--cuenta-acento, #b5162a); }
+.cuenta-moderna-ui .movimientos-cuenta > h2:not(:first-child) { margin-top: 24px; }
+.cuenta-moderna-ui .saldo-pendiente, .cuenta-moderna-ui .abonos { background: #fff; border: 1px solid #bdc6d2; border-top: 3px solid var(--cuenta-acento, #a41021); border-radius: 8px; padding: 16px; box-shadow: 0 3px 9px #202b3c0a; margin-bottom: 0; }
+.cuenta-moderna-ui .movimientos-cuenta .input-row:not(.verificacion-saldo-row) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, .6fr) auto; gap: 10px; }
+.cuenta-moderna-ui .movimientos-cuenta .responsive-input { max-width: none; width: 100%; min-width: 0; box-sizing: border-box; min-height: 40px; border: 1px solid #a2adba; background: #fff; color: #202b3c; }
+.cuenta-moderna-ui .movimientos-cuenta input[type=number] { text-align: right; font-variant-numeric: tabular-nums; }
+.cuenta-moderna-ui .verificacion-saldo-row { color: #202b3c; line-height: 1.5; }
+.cuenta-moderna-ui .verificacion-input { max-width: 100%; box-sizing: border-box; min-height: 36px; border-color: #a2adba; }
+.cuenta-moderna-ui .abonos-etiquetas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, .6fr) 70px; gap: 10px; color: #354256; font-size: 12px; font-weight: 700; margin-bottom: 8px; }
+.cuenta-moderna-ui .abono-fila { min-width: 0; }
+.cuenta-moderna-ui .abono-fila + .abono-fila { margin-top: 14px; padding-top: 14px; border-top: 1px solid #e6ebf1; }
+.cuenta-moderna-ui .abonos-etiquetas span:nth-child(2) { text-align: right; }
+.cuenta-moderna-ui .movimientos-cuenta .delete-btn { min-width: 70px; padding: 7px 10px; background: #fff; color: var(--cuenta-acento, #a41021); border: 1px solid var(--cuenta-acento, #a41021); font-size: 12px; font-weight: 600; }
+.cuenta-moderna-ui .movimientos-cuenta .delete-btn:hover { background: var(--cuenta-acento, #a41021); color: #fff; }
+.cuenta-moderna-ui .add-btn, .cuenta-moderna-ui .add-product-button button { padding: 7px 12px; min-height: 36px; border: 1px solid var(--cuenta-acento, #bd182e); border-radius: 6px; background: var(--cuenta-acento, #bd182e); color: #fff; font-size: 13px; font-weight: 700; }
+.cuenta-moderna-ui .add-btn:hover, .cuenta-moderna-ui .add-product-button button:hover { background: var(--cuenta-oscuro, #8e1023); border-color: var(--cuenta-oscuro, #8e1023); transform: none; }
+.cuenta-moderna-ui .add-btn:disabled, .cuenta-moderna-ui .add-product-button button:disabled { opacity: .5; cursor: not-allowed; }
+.cuenta-moderna-ui .resumen-cuenta { padding: 18px; border: 1px solid #a3aebd; border-top: 4px solid #202b3c; border-radius: 8px; background: #fff; }
+.cuenta-moderna-ui .resumen-cuenta > h2 { margin: 0 0 16px; color: #202b3c; font-size: 20px; line-height: 1.3; }
+.cuenta-moderna-ui .resumen-cuenta .tabla-saldo { margin-bottom: 18px; }
+.cuenta-moderna-ui .button-container { margin: 0; gap: 8px; }
+.cuenta-moderna-ui .button-container button { min-height: 42px; font-size: 13px; font-weight: 600; border-radius: 6px; flex: 1 1 auto; }
+.cuenta-moderna-ui .save-button { background: var(--cuenta-acento, #a41021); }
+.cuenta-moderna-ui .save-button:hover { background: var(--cuenta-oscuro, #7f0f1d); }
+.cuenta-moderna-ui .print-button { background: #fff; color: #202b3c; border: 1px solid #67758a; }
+.cuenta-moderna-ui .print-button:hover { background: #e2e7ee; }
+.cuenta-moderna-ui .pdf-button { background: #202b3c; }
+.cuenta-moderna-ui .pdf-button:hover { background: #0f172a; }
+.cuenta-moderna-ui .estado-cuenta { width: fit-content; padding: 8px 18px; border-radius: 6px; font-size: 15px; text-align: left; }
+.cuenta-moderna-ui .estado-cuenta.pagado { background: #166534; color: #fff; }
+.cuenta-moderna-ui .estado-cuenta.no-pagado { background: var(--cuenta-acento, #a41021); color: #fff; }
+.cuenta-moderna-ui .btn-agregar-observacion { background: #354256; }
+.cuenta-moderna-ui .precio-venta-input:focus-visible, .cuenta-moderna-ui .movimientos-cuenta input:focus-visible, .cuenta-moderna-ui .fecha-input input:focus-visible { outline: 2px solid var(--cuenta-acento, #a41021); outline-offset: 2px; border-color: var(--cuenta-acento, #a41021); }
+.cuenta-moderna-ui button:focus-visible { outline: 2px solid var(--cuenta-acento, #a41021); outline-offset: 3px; }
+@media (min-width: 960px) {
+  .cuenta-moderna-ui .gestion-cuenta { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
+}
+
 @media (max-width: 600px) {
   .back-button-container { justify-content: center; gap: 10px; }
   .back-button-container a, .back-button-container button { min-width: 100px; padding: 8px 15px; font-size: 14px; }
@@ -1783,8 +2260,78 @@ th { background-color: #4CAF50; color: white; position: sticky; top: 0; z-index:
   th, td { padding: 8px 10px; font-size: 13px; }
   .button-container { flex-direction: column; }
   .save-button, .print-button { width: 100%; }
+  .cuenta-moderna-ui { box-sizing: border-box; width: 100%; padding: 14px; }
+  .cuenta-moderna-ui .cabecera-cuenta { padding: 18px; gap: 18px; }
+  .cuenta-moderna-ui .fecha-actual { align-items: flex-start; }
+  .cuenta-moderna-ui .fecha-input { align-items: flex-start; }
+  .cuenta-moderna-ui .venta-encabezado { padding: 12px; }
+  .cuenta-moderna-ui .venta-encabezado h2 { font-size: 18px; }
+  .cuenta-moderna-ui .tabla-venta th, .cuenta-moderna-ui .tabla-venta td { padding: 10px 8px; font-size: 13px; }
+  .cuenta-moderna-ui .precio-venta-input { width: 84px; padding: 7px 6px; }
+  .cuenta-moderna-ui .movimientos-cuenta .input-row:not(.verificacion-saldo-row) { grid-template-columns: minmax(0, 1fr) auto; }
+  .cuenta-moderna-ui .movimientos-cuenta .input-row > input[type=text] { grid-column: 1 / -1; }
+  .cuenta-moderna-ui .abonos-etiquetas { display: none; }
+  .cuenta-moderna-ui .resumen-cuenta { padding: 12px; }
+  .cuenta-moderna-ui .add-btn, .cuenta-moderna-ui .add-product-button button, .cuenta-moderna-ui .abonos .delete-btn { min-height: 44px; }
 }
 @media (min-width: 601px) {
   .mobile-only { display: none; }
+}
+
+/* Lorena mantiene sus herramientas de costos, correcciones y bloqueo. */
+.cuenta-lorena-ui {
+  --cuenta-acento: #b45309;
+  --cuenta-cabecera: #92400e;
+  --cuenta-borde: #f59e0b;
+  --cuenta-oscuro: #78350f;
+}
+.cuenta-lorena-ui .back-button-container { position: static; display: flex; justify-content: flex-start; gap: 10px; padding: 0 0 16px; }
+.cuenta-lorena-ui .back-button-container ::v-deep .precio-historial-btn,
+.cuenta-lorena-ui .back-button-container ::v-deep .stash-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; min-width: 100px; margin: 0; padding: 10px 16px; border: 1px solid #b7c2d0; border-radius: 7px; background: #fff; color: #334155; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1.3; letter-spacing: normal; text-transform: none; box-shadow: none; text-shadow: none; animation: none; }
+.cuenta-lorena-ui .back-button-container ::v-deep .precio-historial-btn:hover,
+.cuenta-lorena-ui .back-button-container ::v-deep .stash-button:hover { background: #fff7ed; border-color: #b45309; transform: none; }
+.cuenta-lorena-ui .cabecera-cuenta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; padding: 24px; margin-bottom: 16px; }
+.cuenta-lorena-ui .cabecera-cuenta h1 { text-align: left; min-width: 0; }
+.cuenta-lorena-ui .fecha-actual { align-items: flex-start; min-width: 0; text-align: left; }
+.cuenta-lorena-ui .fecha-input { display: grid; gap: 6px; width: 100%; }
+.cuenta-lorena-ui .fecha-input input { box-sizing: border-box; min-height: 42px; width: 100%; min-width: 0; }
+.cuenta-lorena-ui .fecha-display { margin-top: 6px; font-size: 13px; }
+.cuenta-lorena-ui .nota-lock { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border: 1px solid #c5cdd6; border-left: 4px solid #b45309; border-radius: 8px; padding: 18px 20px; gap: 6px 24px; margin-bottom: 24px; text-align: left; }
+.cuenta-lorena-ui .nota-lock-info { grid-column: 1; grid-row: 1; justify-content: flex-start; flex-wrap: wrap; }
+.cuenta-lorena-ui .nota-lock-label { color: #334155; }
+.cuenta-lorena-ui .nota-lock-btn { grid-column: 2; grid-row: 1 / 3; justify-self: end; width: auto; margin: 0; background: #243047; min-height: 42px; border-radius: 6px; }
+.cuenta-lorena-ui .nota-lock-help { grid-column: 1; grid-row: 2; width: auto; font-size: 13px; line-height: 1.5; }
+.cuenta-lorena-ui .input-section { border: 1px solid #c5cdd6; margin-bottom: 16px; }
+.cuenta-lorena-ui .input-section h2 { margin: 0 0 16px; color: #243047; font-size: 20px; }
+.cuenta-lorena-ui .input-section .input-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.cuenta-lorena-ui .input-section input { flex: 1 1 130px; min-width: 0; max-width: none; min-height: 42px; border: 1px solid #a2adba; background: #fff; color: #243047; box-sizing: border-box; }
+.cuenta-lorena-ui .input-section button { background: #b45309; min-height: 42px; border-radius: 6px; }
+.cuenta-lorena-ui .toggle-costos-btn { background: #fff; border: 1px solid #a2adba; color: #334155; min-height: 40px; border-radius: 6px; }
+.cuenta-lorena-ui .tabla-principal { margin: 0; box-shadow: none; font-variant-numeric: tabular-nums; }
+.cuenta-lorena-ui .tabla-principal th { background: #334155; }
+.cuenta-lorena-ui .tabla-venta tbody tr.medida-con-cabeza > td { background: #eff6ff; }
+.cuenta-lorena-ui .tabla-venta tbody tr.medida-con-cabeza > td:nth-child(2) { color: #1d4ed8; }
+.cuenta-lorena-ui .tabla-venta tbody tr.medida-con-cabeza > td:first-child { box-shadow: inset 4px 0 #2563eb; }
+.cuenta-lorena-ui .tabla-venta tbody tr.medida-con-cabeza:hover > td { background: #dbeafe; }
+.cuenta-lorena-ui .tabla-venta td.ganancia-positiva { color: #166534; }
+.cuenta-lorena-ui .tabla-venta td.ganancia-negativa { color: #b91c1c; }
+.cuenta-lorena-ui .ganancia-del-dia { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px 20px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
+.cuenta-lorena-ui .ganancia-del-dia h3 { margin: 0; font-size: 17px; color: #334155; }
+.cuenta-lorena-ui .ganancia-del-dia p { margin: 0; font-size: 24px; font-variant-numeric: tabular-nums; }
+.cuenta-lorena-ui .correcciones { background: #fff; border: 1px solid #bdc6d2; border-top: 3px solid #b45309; border-radius: 8px; padding: 16px; margin-bottom: 0; }
+.cuenta-lorena-ui .tabla-saldo { box-shadow: none; font-variant-numeric: tabular-nums; }
+.cuenta-lorena-ui .tabla-saldo td:last-child { text-align: right; white-space: nowrap; }
+.cuenta-lorena-ui .tabla-saldo .total td { background: #fff7ed; color: #78350f; border-top: 2px solid #b45309; }
+.cuenta-lorena-ui .fecha-actual.bloque-sin-nota { background: #fff1f2; border-radius: 6px; padding: 12px; }
+.cuenta-lorena-ui .bloque-sin-nota .fecha-label, .cuenta-lorena-ui .bloque-sin-nota .fecha-display, .cuenta-lorena-ui .alerta-sin-nota { color: #9f1239; }
+.cuenta-lorena-ui button:disabled, .cuenta-lorena-ui input:disabled { opacity: .6; cursor: not-allowed; }
+@media (max-width: 600px) {
+  .cuenta-lorena-ui .back-button-container { justify-content: flex-start; }
+  .cuenta-lorena-ui .cabecera-cuenta { grid-template-columns: minmax(0, 1fr); padding: 18px; gap: 20px; }
+  .cuenta-lorena-ui .fecha-actual { width: 100%; }
+  .cuenta-lorena-ui .nota-lock { grid-template-columns: minmax(0, 1fr); padding: 16px; gap: 10px; }
+  .cuenta-lorena-ui .nota-lock-btn { grid-column: 1; grid-row: 3; justify-self: stretch; width: 100%; margin-top: 4px; }
+  .cuenta-lorena-ui .input-section input { flex-basis: calc(50% - 10px); width: calc(50% - 10px); }
+  .cuenta-lorena-ui .input-section button { width: 100%; }
 }
 </style>

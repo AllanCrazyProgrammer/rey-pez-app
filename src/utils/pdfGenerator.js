@@ -1,9 +1,14 @@
+import { paginaCuentaOzunaPdf } from './ozunaCuentaNota';
 //Generador de Notas de Venta Pdf
 
 import pdfMake from 'pdfmake/build/pdfmake';
+import { entregarPdf, obtenerBufferPdf } from './pdf/delivery';
+import { nombreArchivoNota, periodoNota } from './pdf/filename';
 import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 import { db } from '@/firebase';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, getDocs } from 'firebase/firestore';
+import { normalizarNombreProductoPrecio } from './preciosHistoricos';
+import { prepararKilosCatarroParaNota, normalizarKilosCatarro, formatearKilosCatarro } from './kilosCatarro';
 
 let activePdfMake = pdfMake;
 
@@ -74,21 +79,26 @@ const contarPaginasDesdeBuffer = (buffer) => {
 };
 
 // URLs de logos
-const LOGO_DEFAULT_URL = 'https://res.cloudinary.com/hwkcovsmr/image/upload/v1620946647/samples/REY_PEZ_LOGO_nsotww.png';
-const LOGO_VERONICA_URL = 'https://res.cloudinary.com/hwkcovsmr/image/upload/w_1000,c_fill,ar_1:1,g_auto,r_max,bo_5px_solid_red,f_png,b_transparent/v1757615801/allan_logo_ra8ruv.jpg';
+const LOGO_DEFAULT_URL = `${process.env.BASE_URL}pdf/rey-pez.png`;
+const LOGO_VERONICA_URL = `${process.env.BASE_URL}pdf/veronica.png`;
+
+async function loadOptionalLogo(url) {
+  try {
+    return await loadImageAsBase64(url);
+  } catch (error) {
+    console.warn('[PDF] Logo remoto no disponible; se continuará sin logo.', error);
+    return '';
+  }
+}
 
 // Función para obtener el precio actual de un producto para un cliente específico
-async function obtenerPrecioProductoCatarro(nombreProducto) {
+async function obtenerPrecioProductoCatarro(nombreProducto, cargarPrecios = () => getDocs(query(collection(db, 'precios')))) {
   try {
-    const preciosRef = collection(db, 'precios');
-    
-    // Buscar todos los precios para este producto
-    const q = query(
-      preciosRef, 
-      where('producto', '==', nombreProducto)
-    );
-    
-    const snapshot = await getDocs(q);
+    // Firestore compara strings con mayúsculas: filtrar el catálogo de venta
+    // por nombre completo en memoria, sin consultar precios de entrada.
+    const clave = normalizarNombreProductoPrecio(nombreProducto)?.toLowerCase().trim();
+    if (!clave) return null;
+    const snapshot = await cargarPrecios();
     if (snapshot.empty) {
       return null;
     }
@@ -99,6 +109,7 @@ async function obtenerPrecioProductoCatarro(nombreProducto) {
     
     snapshot.docs.forEach(doc => {
       const data = doc.data();
+      if (normalizarNombreProductoPrecio(data.producto)?.toLowerCase().trim() !== clave) return;
       if (data.clienteId === 'catarro') {
         preciosCatarro.push(data);
       } else if (!data.clienteId) {
@@ -132,7 +143,14 @@ async function obtenerPrecioProductoCatarro(nombreProducto) {
   }
 }
 
-export async function generarNotaVentaPDF(embarque, clientesDisponibles, clientesJuntarMedidas, clientesReglaOtilio = {}, clientesIncluirPrecios = {}, clientesSumarKgCatarro = {}, clientesCuentaEnPdf = {}) {
+export async function generarNotaVentaPDF(embarque, clientesDisponibles, clientesJuntarMedidas, clientesReglaOtilio = {}, clientesIncluirPrecios = {}, clientesSumarKgCatarro = {}, clientesCuentaEnPdf = {}, options = {}) {
+  // Una sola lectura por PDF, compartida incluso entre productos en paralelo.
+  // Se renueva en cada generación para incluir precios recién agregados.
+  let catalogoPreciosPromise;
+  const cargarPreciosPDF = () => {
+    if (!catalogoPreciosPromise) catalogoPreciosPromise = getDocs(query(collection(db, 'precios')));
+    return catalogoPreciosPromise;
+  };
   try {
     // Validación más robusta de los datos de entrada
     if (!embarque || !embarque.productos || !Array.isArray(embarque.productos)) {
@@ -164,7 +182,7 @@ export async function generarNotaVentaPDF(embarque, clientesDisponibles, cliente
     const footerTextoDefault = ' 2025 Rey Pez - Tampico, Tamps.';
     const footerTextoVeronica = 'Allan Estuardo Reyes Garcia.  C.P 8920.  Tampico, Tamps.';
     const footerTexto = esNotaVeronica ? footerTextoVeronica : footerTextoDefault;
-    const logoBase64 = await loadImageAsBase64(
+    const logoBase64 = await loadOptionalLogo(
       esNotaVeronica ? LOGO_VERONICA_URL : LOGO_DEFAULT_URL
     );
     
@@ -178,12 +196,12 @@ export async function generarNotaVentaPDF(embarque, clientesDisponibles, cliente
 
     const columnasEncabezadoNotaVenta = {
       columns: [
-        {
+        ...(logoBase64 ? [{
           image: logoBase64,
           width: 100,
           alignment: 'left',
           margin: [0, 0, 0, 10]
-        },
+        }] : []),
         {
           text: 'Nota de Venta',
           style: 'notaVentaHeader',
@@ -257,7 +275,9 @@ export async function generarNotaVentaPDF(embarque, clientesDisponibles, cliente
           clientesReglaOtilio,
           clientesIncluirPrecios,
           clientesSumarKgCatarro,
-          clientesCuentaEnPdf
+          clientesCuentaEnPdf,
+          20,
+          cargarPreciosPDF
         )),
         ...generarSeccionRendimientos(embarqueRendimientos, clientesDisponibles)
       ];
@@ -361,7 +381,8 @@ export async function generarNotaVentaPDF(embarque, clientesDisponibles, cliente
             clientesIncluirPrecios,
             clientesSumarKgCatarro,
             clientesCuentaEnPdf,
-            19.5
+            19.5,
+            cargarPreciosPDF
           )),
           ...generarSeccionRendimientos(embarqueRendimientos, clientesDisponibles)
         ]
@@ -377,6 +398,10 @@ export async function generarNotaVentaPDF(embarque, clientesDisponibles, cliente
         ...contenidoSinPrecios,
         ...(esNotaVeronica
           ? [{ text: '', pageBreak: 'before' }, ...contenidoTerceraLorenaVeronicaReferencia]
+          : []),
+        // Cuenta del día de Ozuna (solo nota de Ozuna desde embarques)
+        ...(options.cuentaOzuna
+          ? [{ text: '', pageBreak: 'before' }, ...paginaCuentaOzunaPdf(options.cuentaOzuna)]
           : [])
       ],
       styles: {
@@ -510,7 +535,8 @@ export async function generarNotaVentaPDF(embarque, clientesDisponibles, cliente
     };
 
     // Crear el documento PDF y verificar número de páginas
-    activePdfMake.createPdf(docDefinition).getBuffer((buffer) => {
+    const buffer = await obtenerBufferPdf(activePdfMake.createPdf(docDefinition));
+    {
       const numPages = contarPaginasDesdeBuffer(buffer);
       
       // Contamos el total de productos para ambas páginas
@@ -582,17 +608,22 @@ export async function generarNotaVentaPDF(embarque, clientesDisponibles, cliente
         };
         
         // Crear y descargar el PDF con los ajustes
-        activePdfMake.createPdf(docDefinitionAjustado).download('nota-venta.pdf');
+        const pdf = activePdfMake.createPdf(docDefinitionAjustado);
+        if (options.returnForDrive) return { data: new Uint8Array(await obtenerBufferPdf(pdf)), name: nombreArchivoNota(embarque, clientesDisponibles), period: periodoNota(embarque) };
+        await entregarPdf(pdf, nombreArchivoNota(embarque, clientesDisponibles), 'download', null, periodoNota(embarque));
         console.log(`PDF generado con nivel de reducción: ${nivelReduccion}`);
       } else {
         // Si son pocos productos, descargar el original
-        activePdfMake.createPdf(docDefinition).download('nota-venta.pdf');
+        const pdf = activePdfMake.createPdf(docDefinition);
+        if (options.returnForDrive) return { data: new Uint8Array(buffer), name: nombreArchivoNota(embarque, clientesDisponibles), period: periodoNota(embarque) };
+        await entregarPdf(pdf, nombreArchivoNota(embarque, clientesDisponibles), 'download', buffer, periodoNota(embarque));
         console.log('PDF generado sin reducción de escala');
       }
-    });
+    }
 
   } catch (error) {
     console.error('Error al generar el PDF:', error);
+    throw error;
   }
 }
 
@@ -628,7 +659,7 @@ function contarTotalProductos(embarque) {
   return contador;
 }
 
-async function generarContenidoClientes(embarque, clientesDisponibles, clientesJuntarMedidas, clientesReglaOtilio = {}, clientesIncluirPrecios = {}, clientesSumarKgCatarro = {}, clientesCuentaEnPdf = {}, multiplicadorLorenaGdeCc = 20) {
+async function generarContenidoClientes(embarque, clientesDisponibles, clientesJuntarMedidas, clientesReglaOtilio = {}, clientesIncluirPrecios = {}, clientesSumarKgCatarro = {}, clientesCuentaEnPdf = {}, multiplicadorLorenaGdeCc = 20, cargarPreciosPDF) {
   const contenido = [];
   let totalTarasLimpio = 0;
   let totalTarasCrudos = 0;
@@ -648,6 +679,8 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
     console.warn('Lista de clientes no válida');
     clientesDisponibles = [];
   }
+
+  embarque = prepararKilosCatarroParaNota(embarque, clientesDisponibles, clientesSumarKgCatarro);
 
   // Agrupar productos por cliente
   const productosPorCliente = embarque.productos.reduce((acc, producto) => {
@@ -756,6 +789,11 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
               }))
             };
           } else {
+            if (producto.kilosNotaCatarro !== undefined) {
+              productosAgrupados[clave].kilosNotaCatarro = normalizarKilosCatarro(
+                productosAgrupados[clave].kilosNotaCatarro + producto.kilosNotaCatarro
+              );
+            }
             // Combinar los kilos y taras
             productosAgrupados[clave].kilos.push(...producto.kilos);
             productosAgrupados[clave].taras.push(...producto.taras);
@@ -800,7 +838,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
             // Solo asignar precio automático si no lo tiene Y no fue borrado manualmente
             if (!producto.precio && !producto.precioBorradoManualmente) {
               const nombreProducto = producto.nombreAlternativoPDF || producto.medida;
-              const precio = await obtenerPrecioProductoCatarro(nombreProducto);
+              const precio = await obtenerPrecioProductoCatarro(nombreProducto, cargarPreciosPDF);
               if (precio) {
                 producto.precio = precio;
               }
@@ -853,7 +891,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
               // Solo asignar precio automático si no lo tiene Y no fue borrado manualmente
               if (!item.precio && !item.precioBorradoManualmente && item.talla) {
                 // Buscar precio basado en la talla del crudo
-                const precio = await obtenerPrecioProductoCatarro(item.talla);
+                const precio = await obtenerPrecioProductoCatarro(item.talla, cargarPreciosPDF);
                 if (precio) {
                   item.precio = precio;
                 }
@@ -943,7 +981,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
             // Usar exactamente los mismos kilos que se muestran en la tabla
             const esLorena = nombreCliente.toLowerCase().includes('lorena') || nombreCliente.toLowerCase().includes('veronica');
             const mostrarDecimales = nombreCliente.toLowerCase().includes('ozuna') || esLorena;
-            const kilosMostrados = mostrarDecimales ? 
+            const kilosMostrados = producto.kilosNotaCatarro !== undefined ? kilos : mostrarDecimales ?
               Number(kilos.toFixed(1)) : Math.round(kilos);
             totalProducto = kilosMostrados * Number(producto.precio);
           }
@@ -961,7 +999,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
       const esClienteEspecial = nombreLower.includes('catarro');
       let totalDineroLimpiosConFlete = totalDineroLimpiosCliente;
       if (esClienteEspecial && totalDineroLimpiosCliente > 0) {
-        const fleteTarifaLimpio = 70;
+        const fleteTarifaLimpio = 100;
         const fleteLimpios = Math.round(totalTarasLimpiosCliente * fleteTarifaLimpio);
         totalDineroLimpiosConFlete = Math.max(0, Math.round(totalDineroLimpiosCliente) - fleteLimpios);
       }
@@ -976,7 +1014,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
             const kilos = parseFloat(calcularKilosCrudos(item, nombreCliente, multiplicadorLorenaGdeCc));
             // Usar exactamente los mismos kilos que se muestran en la tabla (redondeados)
             const esLorena = nombreCliente.toLowerCase().includes('lorena') || nombreCliente.toLowerCase().includes('veronica');
-            const kilosMostrados = esLorena ? Number(kilos.toFixed(1)) : Math.round(kilos);
+            const kilosMostrados = item.kilosNotaCatarro !== undefined ? kilos : esLorena ? Number(kilos.toFixed(1)) : Math.round(kilos);
             totalDineroCrudosCliente += kilosMostrados * Number(item.precio);
             
             // Acumular taras para calcular flete de crudos
@@ -988,7 +1026,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
       // Calcular y restar flete de crudos para clientes especiales
       let totalDineroCrudosConFlete = totalDineroCrudosCliente;
       if (esClienteEspecial && totalDineroCrudosCliente > 0) {
-        const fleteTarifaCrudo = 60;
+        const fleteTarifaCrudo = 100;
         const fleteCrudos = Math.round(totalTarasCrudosCliente * fleteTarifaCrudo);
         totalDineroCrudosConFlete = Math.max(0, Math.round(totalDineroCrudosCliente) - fleteCrudos);
       }
@@ -1192,9 +1230,8 @@ function calcularKilosLimpios(producto) {
     // Para productos sin agua
     const sumaKilos = producto.kilos.reduce((sum, kilo) => sum + (Number(kilo) || 0), 0);
     const sumaTaras = producto.taras.reduce((sum, tara) => sum + (Number(tara) || 0), 0);
-    const sumaTarasExtra = (producto.tarasExtra || []).reduce((sum, tara) => sum + (Number(tara) || 0), 0);
-    const totalTaras = sumaTaras + sumaTarasExtra;
-    const descuentoTaras = producto.restarTaras ? totalTaras * 3 : 0;
+    // Las taras extra corrigen el conteo de taras, no los kilos de rendimiento.
+    const descuentoTaras = producto.restarTaras ? sumaTaras * 3 : 0;
     
     return sumaKilos - descuentoTaras;
   }
@@ -1340,12 +1377,12 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
       const esLorena = nombreCliente.toLowerCase().includes('lorena') || nombreCliente.toLowerCase().includes('veronica');
       const mostrarDecimales = nombreCliente.toLowerCase().includes('ozuna') || esLorena;
 
-      const kilosMostrados = mostrarDecimales ? 
+      const kilosMostrados = producto.kilosNotaCatarro !== undefined ? kilos : mostrarDecimales ?
         Number(kilos.toFixed(1)) : Math.round(kilos);
       
       const row = [
         // Mostrar un decimal para Ozuna y Lorena
-        mostrarDecimales ? `${kilos.toFixed(1)} kg` : `${Math.round(kilos)} kg`,
+        producto.kilosNotaCatarro !== undefined ? `${formatearKilosCatarro(kilos)} kg` : mostrarDecimales ? `${kilos.toFixed(1)} kg` : `${Math.round(kilos)} kg`,
         // Construir el texto del producto según los casos
         hayPrecios 
           ? (mostrarColumnaPrecio 
@@ -1486,7 +1523,7 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
     const nombreLower = (nombreCliente || '').toLowerCase();
     const esClienteEspecial = nombreLower.includes('catarro');
     if (esClienteEspecial) {
-      const fleteTarifa = 70; // limpio
+      const fleteTarifa = 100; // limpio
       const flete = Math.round((totalTarasParaFlete || 0) * fleteTarifa);
       const totalConFlete = Math.max(0, Math.round(granTotal) - flete);
 
@@ -1691,10 +1728,10 @@ function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false
     
     // Calcular los kilos que se mostrarán en la tabla (exactamente como aparecen)
     const esLorena = nombreCliente.toLowerCase().includes('lorena') || nombreCliente.toLowerCase().includes('veronica');
-    const kilosMostrados = esLorena ? Number(kilos.toFixed(1)) : Math.round(kilos);
+    const kilosMostrados = item.kilosNotaCatarro !== undefined ? kilos : esLorena ? Number(kilos.toFixed(1)) : Math.round(kilos);
     
     const row = [
-      esLorena ? `${kilos.toFixed(1)} kg` : `${kilosMostrados} kg`,
+      item.kilosNotaCatarro !== undefined ? `${formatearKilosCatarro(kilos)} kg` : esLorena ? `${kilos.toFixed(1)} kg` : `${kilosMostrados} kg`,
       {
         text: item.talla.replace(/\s*c\/\s*c$/i, ' c/c'),
         // Aplicar estilo azul si la talla contiene "c/c" (que indica "con cascaron")
@@ -1774,7 +1811,7 @@ function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false
     const nombreLower = (nombreCliente || '').toLowerCase();
     const esClienteEspecial = nombreLower.includes('catarro');
     if (esClienteEspecial) {
-      const fleteTarifa = 60; // crudo
+      const fleteTarifa = 100; // crudo
       const flete = Math.round((totalTarasParaFlete || 0) * fleteTarifa);
       const totalConFlete = Math.max(0, Math.round(granTotal) - flete);
 
@@ -1957,6 +1994,7 @@ function totalTaras(producto) {
 }
 
 function totalKilos(producto, nombreCliente, aplicarReglaOtilio = true, sumarKgCatarro = true) {
+  if (producto.kilosNotaCatarro !== undefined) return producto.kilosNotaCatarro;
   const sumaKilos = (producto.kilos || []).reduce((sum, kilo) => sum + (kilo || 0), 0);
   
   // Calcular el descuento de taras
@@ -2024,6 +2062,7 @@ function totalKilos(producto, nombreCliente, aplicarReglaOtilio = true, sumarKgC
 }
 
 function calcularKilosCrudos(item, clienteNombre, multiplicadorLorenaGdeCc = 20) {
+  if (item.kilosNotaCatarro !== undefined) return formatearKilosCatarro(item.kilosNotaCatarro);
   let kilosTotales = 0;
   const nombreClienteNormalizado = (clienteNombre || '').toLowerCase();
   const tallaNormalizada = (item?.talla || '')
@@ -2244,7 +2283,7 @@ export async function generarNotaVentaSinPreciosPDF(embarque, clientesDisponible
     const footerTextoDefault = ' 2025 Rey Pez - Tampico, Tamps.';
     const footerTextoVeronica = 'Allan Estuardo Reyes Garcia.  C.P 8920.  Tampico, Tamps.';
     const footerTexto = esNotaVeronica ? footerTextoVeronica : footerTextoDefault;
-    const logoBase64 = await loadImageAsBase64(
+    const logoBase64 = await loadOptionalLogo(
       esNotaVeronica ? LOGO_VERONICA_URL : LOGO_DEFAULT_URL
     );
     
@@ -2252,12 +2291,12 @@ export async function generarNotaVentaSinPreciosPDF(embarque, clientesDisponible
       content: [
         {
           columns: [
-            {
+            ...(logoBase64 ? [{
               image: logoBase64,
               width: 100,
               alignment: 'left',
               margin: [0, 0, 0, 10]
-            },
+            }] : []),
             {
               text: 'Nota de Embarque',
               style: 'notaVentaHeader',
@@ -2380,7 +2419,8 @@ export async function generarNotaVentaSinPreciosPDF(embarque, clientesDisponible
     };
 
     // Crear el documento PDF y verificar número de páginas
-    activePdfMake.createPdf(docDefinition).getBuffer((buffer) => {
+    const buffer = await obtenerBufferPdf(activePdfMake.createPdf(docDefinition));
+    {
       const numPages = contarPaginasDesdeBuffer(buffer);
       
       // Contamos el total de productos
@@ -2445,17 +2485,18 @@ export async function generarNotaVentaSinPreciosPDF(embarque, clientesDisponible
         };
         
         // Crear y descargar el PDF con los ajustes
-        activePdfMake.createPdf(docDefinitionAjustado).download('nota-embarque.pdf');
+        await entregarPdf(activePdfMake.createPdf(docDefinitionAjustado), nombreArchivoNota(embarque, clientesDisponibles), 'download', null, periodoNota(embarque));
         console.log(`PDF sin precios generado con nivel de reducción: ${nivelReduccion}`);
       } else {
         // Si es una sola página y menos de 8 productos, descargar el original
-        activePdfMake.createPdf(docDefinition).download('nota-embarque.pdf');
+        await entregarPdf(activePdfMake.createPdf(docDefinition), nombreArchivoNota(embarque, clientesDisponibles), 'download', buffer, periodoNota(embarque));
         console.log('PDF sin precios generado sin reducción de escala');
       }
-    });
+    }
 
   } catch (error) {
     console.error('Error al generar el PDF sin precios:', error);
+    throw error;
   }
 }
 
@@ -2479,6 +2520,8 @@ async function generarContenidoClientesSinPrecios(embarque, clientesDisponibles,
     console.warn('Lista de clientes no válida');
     clientesDisponibles = [];
   }
+
+  embarque = prepararKilosCatarroParaNota(embarque, clientesDisponibles, clientesSumarKgCatarro);
 
   // Agrupar productos por cliente
   const productosPorCliente = embarque.productos.reduce((acc, producto) => {
@@ -2585,6 +2628,11 @@ async function generarContenidoClientesSinPrecios(embarque, clientesDisponibles,
               }))
             };
           } else {
+            if (producto.kilosNotaCatarro !== undefined) {
+              productosAgrupados[clave].kilosNotaCatarro = normalizarKilosCatarro(
+                productosAgrupados[clave].kilosNotaCatarro + producto.kilosNotaCatarro
+              );
+            }
             // Combinar los kilos y taras
             productosAgrupados[clave].kilos.push(...producto.kilos);
             productosAgrupados[clave].taras.push(...producto.taras);
@@ -2727,7 +2775,7 @@ async function generarContenidoClientesSinPrecios(embarque, clientesDisponibles,
           // Usar exactamente los mismos kilos que se muestran en la tabla
           const esLorena = nombreCliente.toLowerCase().includes('lorena') || nombreCliente.toLowerCase().includes('veronica');
           const mostrarDecimales = nombreCliente.toLowerCase().includes('ozuna') || esLorena;
-          const kilosMostrados = mostrarDecimales ? 
+          const kilosMostrados = producto.kilosNotaCatarro !== undefined ? kilos : mostrarDecimales ?
             Number(kilos.toFixed(1)) : Math.round(kilos);
           totalProducto = kilosMostrados * Number(producto.precio);
         }
@@ -2741,7 +2789,7 @@ async function generarContenidoClientesSinPrecios(embarque, clientesDisponibles,
         if (item.precio) {
           const kilos = parseFloat(calcularKilosCrudos(item, nombreCliente, multiplicadorLorenaGdeCc));
           // Usar exactamente los mismos kilos que se muestran en la tabla (redondeados)
-          const kilosMostrados = Math.round(kilos);
+          const kilosMostrados = item.kilosNotaCatarro !== undefined ? kilos : Math.round(kilos);
           totalDineroCliente += kilosMostrados * Number(item.precio);
         }
       });
@@ -2824,7 +2872,7 @@ function generarTablaProductosSinPrecios(productos, estiloCliente, nombreCliente
 
       const row = [
         // Mostrar decimales para Ozuna y Lorena
-        mostrarDecimales ? `${kilos.toFixed(1)} kg` : `${Math.round(kilos)} kg`,
+        producto.kilosNotaCatarro !== undefined ? `${formatearKilosCatarro(kilos)} kg` : mostrarDecimales ? `${kilos.toFixed(1)} kg` : `${Math.round(kilos)} kg`,
         // Formatear el nombre del producto según configuración de precios
         incluirPreciosCliente 
           ? (cuentaEnPdfCliente 
@@ -2973,7 +3021,7 @@ function generarTablaCrudosSinPrecios(crudos, estiloCliente) {
       // Solo procesar items con kilos > 0
       if (kilos > 0) {
         const esLorena = nombreCliente.toLowerCase().includes('lorena') || nombreCliente.toLowerCase().includes('veronica');
-        const kilosMostrados = esLorena ? kilos.toFixed(1) : Math.round(kilos);
+        const kilosMostrados = item.kilosNotaCatarro !== undefined ? formatearKilosCatarro(kilos) : esLorena ? kilos.toFixed(1) : Math.round(kilos);
         
         const row = [
           // Mostrar decimales para Lorena

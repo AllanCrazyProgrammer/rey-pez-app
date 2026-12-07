@@ -13,7 +13,7 @@
     }">
         <!-- Checkbox de venta para Ozuna -->
         <div v-if="isClienteOzuna" class="venta-checkbox-container">
-            <input type="checkbox" v-model="producto.esVenta" class="form-check-input venta-checkbox"
+            <input type="checkbox" v-model="producto.esVenta" v-campo-colaborativo="presenciaCampo('esVenta')" class="form-check-input venta-checkbox"
                 :id="'ventaCheck-' + producto.id" :disabled="embarqueBloqueado" @change="actualizarProducto">
             <label :for="'ventaCheck-' + producto.id">Venta</label>
         </div>
@@ -34,7 +34,7 @@
                         N
                     </button>
                     <div class="kg-radio">
-                        <input type="checkbox" v-model="producto.noSumarKilos" class="kg-checkbox"
+                        <input type="checkbox" v-model="producto.noSumarKilos" v-campo-colaborativo="presenciaCampo('noSumarKilos')" class="kg-checkbox"
                             :id="'kg-' + producto.id" :disabled="embarqueBloqueado">
                         <label :for="'kg-' + producto.id">kg</label>
                     </div>
@@ -68,7 +68,7 @@
         </h2>
         <div v-if="mostrarIndicadoresProducto" class="producto-indicadores">
             <PedidoReferencia
-                :pedido-referencia="producto.pedidoReferencia"
+                :pedido-referencia="pedidoReferenciaEfectiva || {}"
                 :total-kilos="totalesCompartidos.totalKilos"
                 :total-taras="totalesCompartidos.totalTaras"
             />
@@ -88,7 +88,7 @@
             <div class="medida-input-container">
                 <input 
                     type="text" 
-                    v-model="producto.medida" 
+                    v-model="producto.medida" v-campo-colaborativo="presenciaCampo('medida')"
                     class="medida-input" 
                     placeholder="Medida"
                     @input="onMedidaInput" 
@@ -131,7 +131,7 @@
             </div>
             
             <div
-                class="tipo-dropdown"
+                class="tipo-dropdown" v-campo-colaborativo="presenciaCampo('tipo')"
                 :class="{
                     'tipo-c-h20': producto.tipo === 'c/h20',
                     'tipo-s-h20': producto.tipo === 's/h20',
@@ -209,7 +209,7 @@
                 </transition>
             </div>
 
-            <input v-if="producto.tipo === 'otro'" type="text" v-model="producto.tipoPersonalizado"
+            <input v-if="producto.tipo === 'otro'" type="text" v-model="producto.tipoPersonalizado" v-campo-colaborativo="presenciaCampo('tipoPersonalizado')"
                 class="form-control tipo-input" placeholder="Especificar" :disabled="embarqueBloqueado">
             <button type="button" @click="eliminarProducto" class="btn btn-danger btn-sm eliminar-producto"
                 :disabled="embarqueBloqueado">X</button>
@@ -217,7 +217,7 @@
         
         <!-- Checkbox de refrigeración - Solo para clientes agregados -->
         <div v-if="esClienteAgregado" class="refrigeracion-checkbox-container">
-            <input type="checkbox" v-model="producto.refrigerar" class="form-check-input refrigeracion-checkbox"
+            <input type="checkbox" v-model="producto.refrigerar" v-campo-colaborativo="presenciaCampo('refrigerar')" class="form-check-input refrigeracion-checkbox"
                 :id="'refrigerarCheck-' + producto.id" :disabled="embarqueBloqueado"
                 @change="actualizarProducto">
             <label :for="'refrigerarCheck-' + producto.id" class="refrigeracion-label">
@@ -229,37 +229,45 @@
         <div v-if="producto.tipo === 'c/h20'" class="valores-container-debajo">
             <div class="valor-neto-container">
                 <label>Valor neto:</label>
-                <input type="number" v-model="producto.camaronNeto" class="camaron-neto-input ios-numeric"
+                <input type="number" v-model="producto.camaronNeto" v-campo-colaborativo="presenciaCampo('camaronNeto')" class="camaron-neto-input ios-numeric"
                     step="0.01" min="0" max="1" inputmode="numeric" pattern="[0-9]*" :disabled="embarqueBloqueado">
             </div>
         </div>
         
+        <p v-if="totalesPesadas.hayValoresInvalidos" class="aviso-pesadas-invalidas" role="status">
+            Revisa los campos marcados de kilos y taras: los valores no numéricos no se incluyen en los totales.
+        </p>
         <div class="sumas-verticales">
             <div class="columna">
                 <div class="taras-header">
                     <h5>Taras</h5>
                     <div class="checkbox-container">
-                        <input type="checkbox" v-model="producto.restarTaras" :disabled="embarqueBloqueado">
+                        <input type="checkbox" v-model="producto.restarTaras" v-campo-colaborativo="presenciaCampo('restarTaras')" :disabled="embarqueBloqueado">
                         <label>-3</label>
                     </div>
                 </div>
-                <div v-for="(tara, taraIndex) in producto.taras" :key="taraIndex" class="input-group">
-                    <input v-model.number="producto.taras[taraIndex]" type="tel" class="form-control tara-input"
-                        ref="taraInputs"
+                <div v-for="(tara, taraIndex) in producto.taras" :key="producto.pesadasIds[taraIndex]" class="input-group">
+                    <input v-model.number="producto.taras[taraIndex]" v-campo-colaborativo="presenciaCampo('taras', producto.pesadasIds[taraIndex])" type="tel" class="form-control tara-input"
+                        ref="taraInputs" :aria-invalid="totalesPesadas.invalidos.taras.includes(taraIndex)"
                         placeholder="Tara" :size="String(producto.taras[taraIndex] || '').length || 1"
-                        @focus="onTaraFocus(taraIndex, $event)"
-                        @blur="onTaraBlur(taraIndex)"
+                        @focus="$event.target.select()"
+                        @blur="actualizarProducto"
                         :disabled="embarqueBloqueado"
-                        @input="onTaraInput(taraIndex)"
-                        @keydown.tab="handleTaraTab($event, taraIndex)">
+                        enterkeyhint="enter"
+                        @keydown.tab="handleTaraTab($event, taraIndex)"
+                        data-pesada
+                        @keydown="handlePesadaEnter($event, 'tara')"
+                        @keyup="handlePesadaEnter($event, 'tara')"
+                        @beforeinput="handlePesadaEnter($event, 'tara')"
+                        @focusout="handlePesadaSiguienteNativo($event, 'tara')">
                     <button type="button" @click="eliminarTara(taraIndex)" class="btn btn-danger btn-sm"
                         tabindex="-1" :disabled="embarqueBloqueado">-</button>
                 </div>
-                <div v-for="(taraExtra, taraExtraIndex) in producto.tarasExtra" :key="'extra-' + taraExtraIndex"
+                <div v-for="(taraExtra, taraExtraIndex) in producto.tarasExtra" :key="producto.tarasExtraIds[taraExtraIndex]"
                     class="input-group">
-                    <input v-model.number="producto.tarasExtra[taraExtraIndex]" type="tel"
+                    <input v-model.number="producto.tarasExtra[taraExtraIndex]" v-campo-colaborativo="presenciaCampo('tarasExtra', producto.tarasExtraIds[taraExtraIndex])" type="tel"
                         class="form-control tara-input" placeholder="Tara Extra"
-                        ref="taraExtraInputs"
+                        ref="taraExtraInputs" :aria-invalid="totalesPesadas.invalidos.tarasExtra.includes(taraExtraIndex)"
                         :size="String(producto.tarasExtra[taraExtraIndex] || '').length || 1"
                         @focus="$event.target.select()" :disabled="embarqueBloqueado">
                     <button type="button" @click="eliminarTaraExtra(taraExtraIndex)" class="btn btn-danger btn-sm"
@@ -275,15 +283,22 @@
             </div>
             <div class="columna">
                 <h5>Kilos</h5>
-                <div v-for="(kilo, kiloIndex) in producto.kilos" :key="kiloIndex" class="input-group">
-                    <input v-model.number="producto.kilos[kiloIndex]" type="tel" class="form-control kilo-input"
-                        ref="kiloInputs"
+                <div v-for="(kilo, kiloIndex) in producto.kilos" :key="producto.pesadasIds[kiloIndex]" class="input-group">
+                    <input v-model.number="producto.kilos[kiloIndex]" v-campo-colaborativo="presenciaCampo('kilos', producto.pesadasIds[kiloIndex])" type="tel" class="form-control kilo-input"
+                        ref="kiloInputs" :aria-invalid="totalesPesadas.invalidos.kilos.includes(kiloIndex)"
                         placeholder="Kilos" :size="String(producto.kilos[kiloIndex] || '').length || 1"
-                        @focus="onKiloFocus(kiloIndex, $event)"
-                        @blur="onKiloBlur(kiloIndex)"
+                        @focus="$event.target.select()"
+                        @blur="actualizarProducto"
                         :disabled="embarqueBloqueado"
-                        @input="onKiloInput(kiloIndex)"
-                        @keydown.tab="handleKiloTab($event, kiloIndex)">
+                        enterkeyhint="enter"
+                        @bascula-registrado="actualizarProducto"
+                        @keydown.tab="handleKiloTab($event, kiloIndex)"
+                        data-pesada
+                        :data-bascula-decimales="decimalesBascula"
+                        @keydown="handlePesadaEnter($event, 'kilo')"
+                        @keyup="handlePesadaEnter($event, 'kilo')"
+                        @beforeinput="handlePesadaEnter($event, 'kilo')"
+                        @focusout="handlePesadaSiguienteNativo($event, 'kilo')">
                 </div>
                 <div style="height: 38px"></div>
                 <div class="total">Total: {{ totalKilos }}</div>
@@ -292,8 +307,8 @@
         <div class="reporte-taras-bolsas">
             <div class="reporte-item">
                 <h5>Taras</h5>
-                <div v-for="(tara, index) in producto.reporteTaras" :key="index" class="input-group mb-2">
-                    <input type="tel" v-model="producto.reporteTaras[index]" class="form-control reporte-input"
+                <div v-for="(tara, index) in producto.reporteTaras" :key="producto.reportesIds[index]" class="input-group mb-2">
+                    <input type="tel" v-model="producto.reporteTaras[index]" v-campo-colaborativo="presenciaCampo('reporteTaras', producto.reportesIds[index])" class="form-control reporte-input"
                         ref="reporteTaraInputs"
                         @focus="$event.target.select()" :disabled="embarqueBloqueado" @input="actualizarProducto"
                         @keydown.tab="handleReporteTaraTab($event, index)">
@@ -308,8 +323,8 @@
             </div>
             <div class="reporte-item">
                 <h5>Bolsas</h5>
-                <div v-for="(bolsa, index) in producto.reporteBolsas" :key="index" class="input-group mb-2">
-                    <input type="tel" v-model="producto.reporteBolsas[index]" class="form-control reporte-input"
+                <div v-for="(bolsa, index) in producto.reporteBolsas" :key="producto.reportesIds[index]" class="input-group mb-2">
+                    <input type="tel" v-model="producto.reporteBolsas[index]" v-campo-colaborativo="presenciaCampo('reporteBolsas', producto.reportesIds[index])" class="form-control reporte-input"
                         ref="reporteBolsaInputs"
                         @focus="$event.target.select()" :disabled="embarqueBloqueado" @input="actualizarProducto"
                         @keydown.tab="handleReporteBolsaTab($event, index)">
@@ -328,6 +343,11 @@
 
 
 <script>
+import { claveReferenciaProducto, referenciaPedidoProducto, estadoPedido, totalTarasReportadas } from '@/utils/embarquePedidoEstado';
+import { calcularTotalesPesadas } from '@/utils/embarquePesadas';
+import { decimalesPorCliente } from '@/utils/basculaFlotante';
+import campoColaborativo from '@/directives/campoColaborativo';
+import { insertarFilaProducto, eliminarFilaProducto } from '@/utils/embarqueColaboracion';
 import PedidoReferencia from './PedidoReferencia.vue';
 import {
     obtenerDetallePrecioParaMedida,
@@ -335,13 +355,16 @@ import {
     PRECIO_MAQUILA_OZUNA_FALLBACK
 } from '@/utils/preciosHistoricos';
 import { normalizarFechaISO, obtenerFechaActualISO } from '@/utils/dateUtils';
+import { esEnterPesada, inputDestinoEnter, destinoSiguienteNativo, esTeclaNavegacion } from '@/utils/pesadasEnterFoco';
 
 export default {
+    directives: { campoColaborativo },
     name: 'ProductoItem',
     components: {
         PedidoReferencia
     },
     props: {
+        editoresColaboracion: { type: Array, default: () => [] },
         producto: {
             type: Object,
             required: true
@@ -388,9 +411,11 @@ export default {
         return {
             mostrarSugerencias: false,
             sugerenciasMedidas: [],
-            // Solo la medida operativa determina el precio. El nombre para PDF
-            // nunca modifica esta referencia.
-            medidaPrecioAnteriorNormalizada: normalizarMedida(this.producto?.medida)
+            // El precio se busca primero con el nombre de la nota (PDF) y luego
+            // con la medida operativa; esta referencia guarda esa combinación.
+            medidaPrecioAnteriorNormalizada: normalizarMedida(
+                String(this.producto?.nombreAlternativoPDF || '').trim() || this.producto?.medida
+            )
         };
     },
 
@@ -429,28 +454,20 @@ export default {
                 (!this.producto.medida || (this.medidasConfiguradas.length === 0 && this.sugerenciasMedidas.length === 0));
         },
 
+        // Decimales del peso de la báscula para este cliente (BasculaPesoFlotante lo lee del campo).
+        decimalesBascula() {
+            return decimalesPorCliente(this.nombreCliente);
+        },
+
         // Detectar si es un cliente agregado (no predefinido)
         esClienteAgregado() {
             const clientesPredefinidos = ['joselito', 'catarro', 'ozuna', 'otilio', 'elizabeth', 'veronica', 'lorena'];
             return !clientesPredefinidos.includes(this.nombreCliente.toLowerCase());
         },
 
-        // Cálculo del total de taras
-        totalTaras() {
-            const tarasNormales = (this.producto.taras || []).reduce((sum, tara) => sum + (tara || 0), 0);
-            const tarasExtra = (this.producto.tarasExtra || []).reduce((sum, tara) => sum + (tara || 0), 0);
-            return tarasNormales + tarasExtra;
-        },
-
-        // Cálculo del total de kilos
-        totalKilos() {
-            const sumaKilos = (this.producto.kilos || []).reduce((sum, kilo) => sum + (kilo || 0), 0);
-            const sumaTarasNormales = (this.producto.taras || []).reduce((sum, tara) => sum + (tara || 0), 0);
-            // No incluimos las taras extra en el descuento
-            const descuentoTaras = this.producto.restarTaras ? sumaTarasNormales * 3 : 0;
-            const resultado = Number((sumaKilos - descuentoTaras).toFixed(1));
-            return resultado;
-        },
+        totalesPesadas() { return calcularTotalesPesadas(this.producto); },
+        totalTaras() { return this.totalesPesadas.totalTaras; },
+        totalKilos() { return this.totalesPesadas.totalKilos; },
 
         // Obtiene el tipo de producto
         obtenerTipoProducto() {
@@ -460,16 +477,7 @@ export default {
             return this.producto.tipo || 'Sin Tipo';
         },
 
-        claveReferenciaProducto() {
-            // Usar nombreAlternativoPDF como medida efectiva para agrupar con el producto del pedido
-            const medidaEfectiva = this.producto.nombreAlternativoPDF || this.producto.medida;
-            const { medida, tipoDetectado } = this.normalizarMedidaParaReferencia(medidaEfectiva);
-            if (!medida) return null;
-            const tipoBase = (this.producto.tipo || tipoDetectado || '').toString().trim().toLowerCase();
-            const tipoPersonalizado = (this.producto.tipoPersonalizado || '').toString().trim().toLowerCase();
-            const tipoPersonalizadoKey = tipoBase === 'otro' ? tipoPersonalizado : '';
-            return `${medida}__${tipoBase}__${tipoPersonalizadoKey}`;
-        },
+        claveReferenciaProducto() { return claveReferenciaProducto(this.producto); },
 
         totalesCompartidos() {
             if (!this.claveReferenciaProducto || !this.totalesAgrupadosPorClave[this.claveReferenciaProducto]) {
@@ -478,29 +486,10 @@ export default {
             return this.totalesAgrupadosPorClave[this.claveReferenciaProducto];
         },
 
-        tienePedidoReferencia() {
-            const referencia = this.producto.pedidoReferencia || {};
-            const normalizar = valor => Number(
-                typeof valor === 'string' ? valor.replace(',', '.') : (valor || 0)
-            ) || 0;
-            return normalizar(referencia.kilos) > 0 || normalizar(referencia.taras) > 0;
-        },
-
-        pedidoCubierto() {
-            if (!this.tienePedidoReferencia) return false;
-
-            const referencia = this.producto.pedidoReferencia || {};
-            const normalizar = valor => Number(
-                typeof valor === 'string' ? valor.replace(',', '.') : (valor || 0)
-            ) || 0;
-            const kilosPedido = normalizar(referencia.kilos);
-            const tarasPedido = normalizar(referencia.taras);
-
-            if (kilosPedido > 0) {
-                return this.totalesCompartidos.totalKilos >= kilosPedido;
-            }
-            return this.totalesCompartidos.totalTaras >= tarasPedido;
-        },
+        pedidoReferenciaEfectiva() { return referenciaPedidoProducto(this.producto, this.pedidoReferenciaCliente); },
+        estadoPedidoReferencia() { return estadoPedido(this.pedidoReferenciaEfectiva, this.totalesCompartidos); },
+        tienePedidoReferencia() { return this.estadoPedidoReferencia.tieneReferencia; },
+        pedidoCubierto() { return this.estadoPedidoReferencia.cubierto; },
 
         mostrarIndicadoresProducto() {
             return Boolean(this.producto.precio) || this.tienePedidoReferencia;
@@ -519,11 +508,7 @@ export default {
         },
 
         // Total de taras reportadas
-        totalTarasReportadas() {
-            return (this.producto.reporteTaras || []).reduce((total, tara) => {
-                return total + (parseInt(tara) || 0);
-            }, 0);
-        },
+        totalTarasReportadas() { return totalTarasReportadas(this.producto); },
 
         // Total de bolsas reportadas
         totalBolsasReportadas() {
@@ -573,10 +558,21 @@ export default {
         }
     },
 
+    beforeDestroy() {
+        if (this._marcarInteraccion) {
+            ['pointerdown', 'mousedown', 'touchstart', 'keydown'].forEach((tipo) => document.removeEventListener(tipo, this._marcarInteraccion, true));
+        }
+    },
     mounted() {
+        // Marca toques/clics/Tab/Enter para distinguirlos del "siguiente" nativo de Android.
+        this._ultimaInteraccion = 0;
+        this._marcarInteraccion = (event) => {
+            if (event.type !== 'keydown' || esTeclaNavegacion(event)) this._ultimaInteraccion = Date.now();
+        };
+        ['pointerdown', 'mousedown', 'touchstart', 'keydown'].forEach((tipo) => document.addEventListener(tipo, this._marcarInteraccion, true));
+
         // Asignar precio automático para todos los clientes
         this.asignarPrecioAutomatico();
-        this.actualizarPedidoReferencia();
         
         if (this.nombreCliente.trim().toLowerCase().includes('catarro')) {
             this.$emit('activar-incluir-precios-catarro');
@@ -585,18 +581,10 @@ export default {
     watch: {
         'producto.medida': function() {
             this.asignarPrecioAutomatico();
-            this.actualizarPedidoReferencia();
         },
-        'producto.tipo': function() {
-            this.actualizarPedidoReferencia();
-        },
-        'producto.tipoPersonalizado': function() {
-            this.actualizarPedidoReferencia();
-        },
+        // El nombre de la nota (PDF) decide el precio (ej. rezaga mandada como 31/35).
         'producto.nombreAlternativoPDF': function() {
-            // El alias es exclusivamente visual/PDF. No recalcular contra el
-            // alias: el precio debe seguir ligado a producto.medida.
-            this.actualizarPedidoReferencia();
+            this.asignarPrecioAutomatico();
         },
         nombreCliente: function() {
             this.asignarPrecioAutomatico();
@@ -604,11 +592,10 @@ export default {
                 this.$emit('activar-incluir-precios-catarro');
             }
         },
-        preciosActuales: {
-            handler() {
-                this.asignarPrecioAutomatico();
-            },
-            deep: true
+        // The catalog is replaced atomically by the snapshot listener. Avoid
+        // traversing the entire price history once per product on every update.
+        preciosActuales() {
+            this.asignarPrecioAutomatico();
         },
         precioMaquilaOzunaDefault() {
             if (this.isClienteOzuna) {
@@ -621,12 +608,6 @@ export default {
                     this.asignarPrecioAutomatico();
                 }
             }
-        },
-        pedidoReferenciaCliente: {
-            handler() {
-                this.actualizarPedidoReferencia();
-            },
-            deep: true
         },
         'producto.esVenta': {
             handler() {
@@ -644,6 +625,9 @@ export default {
     },
 
     methods: {
+        presenciaCampo(campo, filaId) {
+            return { campo: { tipo: 'producto', productoId: this.producto.id, campo, ...(filaId ? { filaId } : {}) }, editores: this.editoresColaboracion };
+        },
         // Método para actualizar el componente padre
         actualizarProducto() {
             this.$emit('update:producto', this.producto);
@@ -663,111 +647,6 @@ export default {
                 this.$delete(this.producto, campo);
             });
         },
-        normalizarMedidaParaReferencia(valor) {
-            const texto = (valor || '').toString();
-            let medida = texto.toLowerCase();
-            let tipoDetectado = '';
-
-            if (medida.includes('s/h20') || medida.includes('s/h2o')) {
-                tipoDetectado = 's/h20';
-                medida = medida.replace(/s\/h2o|s\/h20/gi, ' ');
-            }
-            if (medida.includes('c/h20') || medida.includes('c/h2o')) {
-                tipoDetectado = 'c/h20';
-                medida = medida.replace(/c\/h2o|c\/h20/gi, ' ');
-            }
-
-            medida = medida.replace(/\s+/g, ' ').trim();
-            return { medida, tipoDetectado };
-        },
-        actualizarPedidoReferencia() {
-            const referenciaCliente = this.pedidoReferenciaCliente;
-            if (!referenciaCliente || !this.producto) {
-                this.producto.pedidoReferencia = null;
-                return;
-            }
-
-            const tipoPersonalizado = (this.producto.tipoPersonalizado || '').toString().trim().toLowerCase();
-
-            const buscarReferenciaPorMedida = (medidaTexto) => {
-                const { medida, tipoDetectado } = this.normalizarMedidaParaReferencia(medidaTexto);
-                if (!medida) return null;
-
-                const tipoBase = (this.producto.tipo || tipoDetectado || '').toString().trim().toLowerCase();
-
-                let ref = null;
-                if (tipoBase) {
-                    const tipoPersonalizadoKey = tipoBase === 'otro' ? tipoPersonalizado : '';
-                    const clave = `${medida}__${tipoBase}__${tipoPersonalizadoKey}`;
-                    ref = referenciaCliente.porClave?.[clave] || null;
-                }
-
-                if (!ref && !tipoBase) {
-                    ref = referenciaCliente.porMedida?.[medida] || null;
-                }
-
-                return ref;
-            };
-
-            // Usar nombreAlternativoPDF como medida efectiva cuando exista,
-            // para mantener consistente la referencia con lo mostrado en el encabezado.
-            let referencia = null;
-            if (this.producto.nombreAlternativoPDF) {
-                referencia = buscarReferenciaPorMedida(this.producto.nombreAlternativoPDF);
-            }
-
-            if (!referencia) {
-                referencia = buscarReferenciaPorMedida(this.producto.medida);
-            }
-
-            this.producto.pedidoReferencia = referencia
-                ? { kilos: referencia.kilos || 0, taras: referencia.taras || 0 }
-                : null;
-        },
-
-        // Métodos para manejar edición de kilos
-        onKiloFocus(kiloIndex, event) {
-            event.target.select();
-            this.$emit('marcar-campo-edicion', { 
-                productoId: this.producto.id, 
-                campo: `kilos-${kiloIndex}` 
-            });
-        },
-
-        onKiloBlur(kiloIndex) {
-            this.$emit('desmarcar-campo-edicion', { 
-                productoId: this.producto.id, 
-                campo: `kilos-${kiloIndex}` 
-            });
-            this.actualizarProducto();
-        },
-
-        onKiloInput(kiloIndex) {
-            // No llamar actualizarProducto inmediatamente para evitar guardado frecuente
-            // Solo actualizar cuando el usuario termine de escribir (onBlur)
-        },
-
-        // Métodos para manejar edición de taras
-        onTaraFocus(taraIndex, event) {
-            event.target.select();
-            this.$emit('marcar-campo-edicion', { 
-                productoId: this.producto.id, 
-                campo: `taras-${taraIndex}` 
-            });
-        },
-
-        onTaraBlur(taraIndex) {
-            this.$emit('desmarcar-campo-edicion', { 
-                productoId: this.producto.id, 
-                campo: `taras-${taraIndex}` 
-            });
-            this.actualizarProducto();
-        },
-
-        onTaraInput(taraIndex) {
-            // No llamar actualizarProducto inmediatamente
-        },
-
         // Hace que Tab alterne entre la tara y el kilo de la misma fila
         enfocarInput(inputs, index) {
             const input = Array.isArray(inputs) ? inputs[index] : null;
@@ -895,6 +774,38 @@ export default {
             this.enfocarInput(this.$refs.kiloInputs, taraIndex);
         },
 
+        handlePesadaSiguienteNativo(event, campo) {
+            const destino = destinoSiguienteNativo({
+                contenedor: this.$el,
+                campo,
+                inputActual: event.target,
+                relacionado: event.relatedTarget,
+                msDesdeInteraccion: Date.now() - (this._ultimaInteraccion || 0)
+            });
+            if (!destino) return;
+            // Se espera a que Chrome termine de enfocar su destino y luego se corrige.
+            setTimeout(() => {
+                if (document.activeElement !== event.relatedTarget) return;
+                // Marca la corrección como interacción para que su propio focusout no encadene otra.
+                this._ultimaInteraccion = Date.now();
+                destino.focus();
+            }, 0);
+        },
+
+        handlePesadaEnter(event, campo) {
+            // Android: según el teclado, Enter llega como keydown 13, como keydown 229 + keyup
+            // Enter, o como beforeinput insertLineBreak. Se atiende el primero que llegue.
+            if (!esEnterPesada(event)) return;
+            event.preventDefault();
+            const input = event.target;
+            const ahora = Date.now();
+            if (this._ultimoEnterPesada && this._ultimoEnterPesada.input === input && ahora - this._ultimoEnterPesada.t < 400) return;
+            const destino = inputDestinoEnter(this.$el, campo, input);
+            if (!destino) return;
+            this._ultimoEnterPesada = { input: destino, t: ahora };
+            destino.focus();
+        },
+
         handleKiloTab(event, kiloIndex) {
             if (event.shiftKey) {
                 event.preventDefault();
@@ -905,7 +816,13 @@ export default {
             if (siguienteTaraIndex < (this.producto.taras || []).length) {
                 event.preventDefault();
                 this.enfocarInput(this.$refs.taraInputs, siguienteTaraIndex);
+                return;
             }
+
+            // Tab desde el último campo de Kilos replica el botón "+":
+            // agrega otro par Taras/Kilos y enfoca la nueva Tara.
+            event.preventDefault();
+            if (!event.repeat) this.agregarTara();
         },
 
         handleReporteTaraTab(event, index) {
@@ -930,7 +847,13 @@ export default {
             if (siguienteIndex < (this.producto.reporteTaras || []).length) {
                 event.preventDefault();
                 this.enfocarInput(this.$refs.reporteTaraInputs, siguienteIndex);
+                return;
             }
+
+            // Tab desde la última bolsa replica el botón "+": crea el siguiente
+            // par Taras/Bolsas y deja el foco en la nueva captura de Taras.
+            event.preventDefault();
+            if (!event.repeat) this.agregarReporteTara();
         },
 
         // Método para manejar el clic en el nombre para abrir el modal
@@ -942,8 +865,7 @@ export default {
 
         // Métodos para taras
         agregarTara() {
-            this.producto.taras.push(null);
-            this.producto.kilos.push(null);
+            insertarFilaProducto(this.producto, 'pesadasIds', this.$set);
             this.actualizarProducto();
             this.$nextTick(() => {
                 const inputs = this.$refs.taraInputs;
@@ -955,8 +877,7 @@ export default {
         },
 
         eliminarTara(index) {
-            this.producto.taras.splice(index, 1);
-            this.producto.kilos.splice(index, 1);
+            eliminarFilaProducto(this.producto, 'pesadasIds', index, this.$set);
             this.actualizarProducto();
         },
 
@@ -964,7 +885,7 @@ export default {
             if (!Array.isArray(this.producto.tarasExtra)) {
                 this.$set(this.producto, 'tarasExtra', []);
             }
-            this.producto.tarasExtra.push(null);
+            insertarFilaProducto(this.producto, 'tarasExtraIds', this.$set);
             this.actualizarProducto();
             this.$nextTick(() => {
                 const inputs = this.$refs.taraExtraInputs;
@@ -976,7 +897,7 @@ export default {
         },
 
         eliminarTaraExtra(index) {
-            this.producto.tarasExtra.splice(index, 1);
+            eliminarFilaProducto(this.producto, 'tarasExtraIds', index, this.$set);
             this.actualizarProducto();
         },
 
@@ -988,8 +909,7 @@ export default {
             if (!Array.isArray(this.producto.reporteBolsas)) {
                 this.$set(this.producto, 'reporteBolsas', []);
             }
-            this.producto.reporteTaras.push(null);
-            this.producto.reporteBolsas.push(null);
+            insertarFilaProducto(this.producto, 'reportesIds', this.$set);
             this.actualizarProducto();
             this.$nextTick(() => {
                 const inputs = this.$refs.reporteTaraInputs;
@@ -1001,8 +921,7 @@ export default {
         },
 
         eliminarReporteTara(index) {
-            this.producto.reporteTaras.splice(index, 1);
-            this.producto.reporteBolsas.splice(index, 1);
+            eliminarFilaProducto(this.producto, 'reportesIds', index, this.$set);
             this.actualizarProducto();
         },
 
@@ -1025,7 +944,12 @@ export default {
 
         // Método para asignar el precio automáticamente según la medida y el cliente
         asignarPrecioAutomatico() {
-            const medidaBasePrecio = this.producto.medida;
+            const medidaOperativa = this.producto.medida;
+            // Medida de la nota PDF (ej. "31/35" en una línea de rezaga): el precio
+            // es el de lo que se le manda al cliente. Sin precio para ese nombre,
+            // se usa la medida operativa.
+            const nombreNota = String(this.producto.nombreAlternativoPDF || '').trim();
+            const medidaBasePrecio = medidaOperativa ? (nombreNota || medidaOperativa) : medidaOperativa;
             const medidaNormalizada = normalizarMedida(medidaBasePrecio);
             const medidaCambio = Boolean(
                 this.medidaPrecioAnteriorNormalizada &&
@@ -1038,10 +962,11 @@ export default {
                 return;
             }
 
-            // Un precio capturado con el botón "$" pertenece a la medida
-            // operativa. Cambiar solo nombreAlternativoPDF lo conserva.
+            // Un precio capturado con el botón "$" se conserva mientras siga la
+            // misma medida (de la nota o la operativa, para precios ya guardados).
+            const medidaManual = normalizarMedida(this.producto.precioMedidaBase);
             const esManualMismaMedida = this.producto.precioOrigen === 'manual' &&
-                normalizarMedida(this.producto.precioMedidaBase) === medidaNormalizada;
+                (medidaManual === medidaNormalizada || medidaManual === normalizarMedida(medidaOperativa));
             if (esManualMismaMedida) {
                 this.medidaPrecioAnteriorNormalizada = medidaNormalizada;
                 return;
@@ -1072,7 +997,7 @@ export default {
                 this.establecerDatoPrecio('precioOrigen', 'maquila');
                 this.establecerDatoPrecio('precioFecha', this.fechaEmbarque || obtenerFechaActualISO());
                 this.establecerDatoPrecio('precioClienteId', 'ozuna');
-                this.establecerDatoPrecio('precioMedidaBase', medidaBasePrecio);
+                this.establecerDatoPrecio('precioMedidaBase', medidaOperativa);
                 this.medidaPrecioAnteriorNormalizada = medidaNormalizada;
                 
                 // Emitir evento para notificar que se asignó precio automáticamente
@@ -1107,12 +1032,14 @@ export default {
             // Usar las nuevas utilidades para normalizar fecha
             const fechaParaPrecios = this.fechaEmbarque ? normalizarFechaISO(this.fechaEmbarque) : obtenerFechaActualISO();
 
-            const detallePrecio = obtenerDetallePrecioParaMedida(
-                this.preciosActuales, 
-                medidaBasePrecio,
-                fechaParaPrecios, 
+            const buscarPrecio = (medida) => obtenerDetallePrecioParaMedida(
+                this.preciosActuales,
+                medida,
+                fechaParaPrecios,
                 clienteId
             );
+            const detallePrecio = buscarPrecio(medidaBasePrecio) ||
+                (medidaBasePrecio !== medidaOperativa ? buscarPrecio(medidaOperativa) : null);
             
             if (detallePrecio && detallePrecio.precio !== null && detallePrecio.precio !== undefined) {
                 this.producto.precio = detallePrecio.precio;
@@ -1166,7 +1093,6 @@ export default {
             }
             
             this.asignarPrecioAutomatico();
-            this.actualizarPedidoReferencia();
             this.actualizarProducto();
         },
 
@@ -1213,7 +1139,6 @@ export default {
             }
             
             this.asignarPrecioAutomatico();
-            this.actualizarPedidoReferencia();
             this.actualizarProducto();
             this.$emit('seleccionar-medida', this.producto, medida);
         },
@@ -1233,7 +1158,6 @@ export default {
             }
             
             this.asignarPrecioAutomatico();
-            this.actualizarPedidoReferencia();
             this.actualizarProducto();
         },
 
@@ -1269,6 +1193,9 @@ export default {
 </script>
 
 <style scoped>
+.aviso-pesadas-invalidas { color: #9f1239; background: #fff1f2; padding: 8px; border-radius: 6px; font-size: 12px; }
+input[aria-invalid="true"] { border: 2px solid #be123c; background: #fff1f2; }
+
 /* Estilos específicos del componente ProductoItem */
 .productos-container {
     display: flex;

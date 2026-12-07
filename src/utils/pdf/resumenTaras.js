@@ -1,5 +1,10 @@
 import jsPDF from 'jspdf';
-import 'jspdf-autotable';
+// Desde jspdf-autotable 5 importar el paquete ya no agrega doc.autoTable a jsPDF;
+// applyPlugin lo hace explícito (también funciona con la versión 3).
+import { applyPlugin } from 'jspdf-autotable';
+import { periodoNota, nombreArchivoReporte } from './filename';
+import { useUIStore } from '@/stores/ui';
+applyPlugin(jsPDF);
 
 // Agregar constantes para los colores de los clientes
 const COLORES_CLIENTES = {
@@ -10,7 +15,8 @@ const COLORES_CLIENTES = {
   'Lorena': '#e67e22'    // Naranja (Verónica/Lorena)
 };
 
-export function generarResumenTarasPDF(embarqueData, clientesDisponibles) {
+export async function generarResumenTarasPDF(embarqueData, clientesDisponibles, options = {}) {
+  const name = nombreArchivoReporte('taras', embarqueData);
   const doc = new jsPDF();
 
   // Configurar el título con el estilo de Rey Pez
@@ -21,9 +27,8 @@ export function generarResumenTarasPDF(embarqueData, clientesDisponibles) {
   // Fecha con nuevo estilo
   doc.setFontSize(18);
   doc.setTextColor(0, 0, 0);
-  const fechaEmbarque = new Date(embarqueData.fecha);
-  fechaEmbarque.setDate(fechaEmbarque.getDate() + 1);
-  const fecha = fechaEmbarque.toLocaleDateString();
+  const periodo = periodoNota(embarqueData);
+  const fecha = `${periodo.day}/${periodo.month}/${periodo.year}`;
   doc.text(`Fecha: ${fecha}`, 14, 30);
 
   // Agregar información de quién carga
@@ -79,8 +84,11 @@ export function generarResumenTarasPDF(embarqueData, clientesDisponibles) {
     }
   });
 
-  // Guardar el PDF
-  doc.save('resumen-taras.pdf');
+  // Mantener el PDF en memoria para verlo o respaldarlo con autorización.
+  const data = new Uint8Array(doc.output('arraybuffer'));
+  if (options.returnForDrive) return { name, period: periodoNota(embarqueData), data };
+  useUIStore().showPdfPreview(data, name);
+  return { name };
 }
 
 function prepararDatosTabla(embarqueData, clientesDisponibles) {

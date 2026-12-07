@@ -64,7 +64,9 @@ function nuevoDocumento() {
 
 // ---------------------------------------------------------------- encabezados
 
-function dibujarEncabezado(doc, subtitulo, rango) {
+function dibujarEncabezado(doc, subtitulo, rango, titulo = 'Reporte de Consumo por Medida') {
+  doc.setFillColor(255, 255, 255);
+  doc.rect(0, 0, PAGINA.ancho, PAGINA.alto, 'F');
   doc.setFillColor(...COLOR.azulOscuro);
   doc.rect(0, 0, PAGINA.ancho, ALTO_ENCABEZADO, 'F');
   doc.setFillColor(...COLOR.azul);
@@ -75,7 +77,7 @@ function dibujarEncabezado(doc, subtitulo, rango) {
   doc.setFontSize(9);
   doc.text('R E Y   P E Z', PAGINA.margen, 24);
   doc.setFontSize(18);
-  doc.text('Reporte de Consumo por Medida', PAGINA.margen, 46);
+  doc.text(titulo, PAGINA.margen, 46);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(190, 215, 235);
@@ -92,6 +94,8 @@ function dibujarEncabezado(doc, subtitulo, rango) {
 }
 
 function dibujarEncabezadoContinuacion(doc, subtitulo) {
+  doc.setFillColor(255, 255, 255);
+  doc.rect(0, 0, PAGINA.ancho, PAGINA.alto, 'F');
   doc.setFillColor(...COLOR.azulOscuro);
   doc.rect(0, 0, PAGINA.ancho, ALTO_ENCABEZADO_CONT - 8, 'F');
   doc.setTextColor(255, 255, 255);
@@ -356,6 +360,15 @@ function nombreArchivo(tipo, rango) {
   return `reporte-consumo-${tipo}-${rango.desde}-a-${rango.hasta}.pdf`;
 }
 
+function nombreSeguro(texto) {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/gi, '-')
+    .replace(/^-|-$/g, '')
+    .toLowerCase();
+}
+
 function opcionesTablaBase(ctx, startY, extras = {}) {
   return {
     startY,
@@ -443,6 +456,14 @@ function tilesPrincipales(reporte) {
       fondo: [232, 248, 240],
       borde: [184, 230, 206],
       acento: COLOR.verde
+    },
+    {
+      etiqueta: 'Granja (compras propias)',
+      valor: kg(reporte.granjaKilos || 0),
+      sub: `${reporte.granjaEntradas || 0} entradas`,
+      fondo: [234, 250, 241],
+      borde: [169, 223, 191],
+      acento: COLOR.verde
     }
   ];
 }
@@ -459,6 +480,168 @@ function segmentosProveedores(proveedores, limite) {
   }));
 }
 
+function dibujarRelacionGranja(ctx, y, datos) {
+  const filas = datos.resumenGranja || [];
+  if (filas.length === 0) return y;
+  const proveedor = datos.proveedorResumen || 'Selecta';
+
+  y = tituloSeccion(
+    ctx,
+    y,
+    'Relación anual de granja',
+    `(comparación contra ${proveedor})`,
+    [25, 111, 61],
+    COLOR.verde
+  );
+
+  filas.forEach(fila => {
+    const proveedoresTexto = fila.totalProveedores === 1 ? 'proveedor' : 'proveedores';
+    const textoConsumo =
+      `En ${fila.anio}, dentro del período seleccionado, consumiste ${kg(fila.kilosTotales)} ` +
+      `de granja entre ${fila.totalProveedores} ${proveedoresTexto}. De ${proveedor} fueron ` +
+      `${kg(fila.kilosProveedor)}, equivalentes al ${formatNumber(fila.porcentajeProveedor, 1)}% del total.`;
+    const textoAcuerdo = fila.kilosAdicionales > 0
+      ? `Para pedir toda la granja con ${proveedor}, el acuerdo tendría que cubrir ${kg(fila.kilosTotales)}: ` +
+        `${kg(fila.kilosAdicionales)} adicionales sobre lo que ya surtió.`
+      : `${proveedor} ya concentró el 100% de la granja de ese año.`;
+    const lineasConsumo = ctx.doc.splitTextToSize(textoConsumo, PAGINA.ancho - 2 * PAGINA.margen - 60);
+    const lineasAcuerdo = ctx.doc.splitTextToSize(textoAcuerdo, PAGINA.ancho - 2 * PAGINA.margen - 42);
+    const alto = 31 + lineasConsumo.length * 11 + lineasAcuerdo.length * 11;
+    y = asegurarEspacio(ctx, y, alto + 12);
+
+    ctx.doc.setFillColor(244, 252, 247);
+    ctx.doc.setDrawColor(169, 223, 191);
+    ctx.doc.setLineWidth(0.75);
+    ctx.doc.roundedRect(PAGINA.margen, y, PAGINA.ancho - 2 * PAGINA.margen, alto, 4, 4, 'FD');
+    ctx.doc.setFillColor(...COLOR.verde);
+    ctx.doc.roundedRect(PAGINA.margen, y, 4, alto, 2, 2, 'F');
+
+    ctx.doc.setFont('helvetica', 'bold');
+    ctx.doc.setFontSize(10.5);
+    ctx.doc.setTextColor(25, 111, 61);
+    ctx.doc.text(String(fila.anio), PAGINA.margen + 14, y + 16);
+
+    ctx.doc.setFont('helvetica', 'normal');
+    ctx.doc.setFontSize(8.5);
+    ctx.doc.setTextColor(...COLOR.texto);
+    ctx.doc.text(lineasConsumo, PAGINA.margen + 14, y + 30);
+    const yAcuerdo = y + 34 + lineasConsumo.length * 11;
+
+    ctx.doc.setFillColor(233, 247, 239);
+    ctx.doc.roundedRect(
+      PAGINA.margen + 12,
+      yAcuerdo - 9,
+      PAGINA.ancho - 2 * PAGINA.margen - 24,
+      lineasAcuerdo.length * 11 + 8,
+      3,
+      3,
+      'F'
+    );
+    ctx.doc.setFont('helvetica', 'bold');
+    ctx.doc.setTextColor(25, 111, 61);
+    ctx.doc.text(lineasAcuerdo, PAGINA.margen + 20, yAcuerdo);
+    y += alto + 12;
+  });
+
+  ctx.doc.setFont('helvetica', 'italic');
+  ctx.doc.setFontSize(7.5);
+  ctx.doc.setTextColor(...COLOR.grisTexto);
+  ctx.doc.text(
+    'Cálculo basado en entradas/compras propias de tallas numéricas y Mixta; no incluye maquila.',
+    PAGINA.margen,
+    y
+  );
+  return y + 14;
+}
+
+// ===================================================== RELACIÓN DE GRANJA
+
+export function generarReporteRelacionGranjaPDF(datos) {
+  const filas = datos.resumenGranja || [];
+  const proveedor = datos.proveedorResumen || 'Selecta';
+  const rango = { desde: datos.fechaDesde, hasta: datos.fechaHasta };
+  const doc = nuevoDocumento();
+  const ctx = { doc, subtitulo: `Relación de granja contra ${proveedor}` };
+  let y = dibujarEncabezado(
+    doc,
+    `Relación anual de granja · Comparación contra ${proveedor}`,
+    rango,
+    'Relación de Granja por Proveedor'
+  );
+
+  const totalGranja = filas.reduce((suma, fila) => suma + fila.kilosTotales, 0);
+  const totalProveedor = filas.reduce((suma, fila) => suma + fila.kilosProveedor, 0);
+  const totalOtros = Math.max(totalGranja - totalProveedor, 0);
+  const participacion = totalGranja > 0 ? (totalProveedor / totalGranja) * 100 : 0;
+
+  y = dibujarTiles(doc, y, [
+    {
+      etiqueta: 'Granja total',
+      valor: kg(totalGranja),
+      sub: `${filas.length} ${filas.length === 1 ? 'año' : 'años'}`,
+      fondo: [234, 250, 241],
+      borde: [169, 223, 191],
+      acento: COLOR.verde
+    },
+    {
+      etiqueta: proveedor,
+      valor: kg(totalProveedor),
+      sub: `${formatNumber(participacion, 1)}% de la granja`,
+      acento: COLOR.azul
+    },
+    {
+      etiqueta: 'Otros proveedores',
+      valor: kg(totalOtros),
+      sub: `${formatNumber(100 - participacion, 1)}% de la granja`,
+      fondo: COLOR.naranjaSuave,
+      borde: [245, 217, 168],
+      acento: COLOR.naranja
+    }
+  ]);
+
+  y = tituloSeccion(ctx, y, 'Kilos de granja por año', `(total vs. ${proveedor})`);
+  autoTable(doc, opcionesTablaBase(ctx, y, {
+    head: [[
+      'Año',
+      'Granja total',
+      proveedor,
+      'Otros proveedores',
+      `% ${proveedor}`
+    ]],
+    body: filas.map(fila => [
+      String(fila.anio),
+      formatNumber(fila.kilosTotales, 0),
+      formatNumber(fila.kilosProveedor, 0),
+      formatNumber(fila.kilosAdicionales, 0),
+      `${formatNumber(fila.porcentajeProveedor, 1)}%`
+    ]),
+    foot: [[
+      'Total',
+      formatNumber(totalGranja, 0),
+      formatNumber(totalProveedor, 0),
+      formatNumber(totalOtros, 0),
+      `${formatNumber(participacion, 1)}%`
+    ]],
+    footStyles: {
+      fillColor: [234, 250, 241],
+      textColor: [25, 111, 61],
+      fontStyle: 'bold',
+      fontSize: 8.2,
+      lineColor: [169, 223, 191]
+    },
+    showFoot: 'lastPage',
+    didParseCell: data => alinearNumericasDerecha(data)
+  }));
+  y = doc.lastAutoTable.finalY + 16;
+
+  y = dibujarRelacionGranja(ctx, y, datos);
+
+  dibujarPiesDePagina(doc);
+  doc.save(
+    `relacion-granja-${nombreSeguro(proveedor) || 'proveedor'}-${rango.desde}-a-${rango.hasta}.pdf`
+  );
+}
+
 // ================================================================== RESUMEN
 
 export function generarReporteConsumoResumenPDF(datos) {
@@ -468,7 +651,8 @@ export function generarReporteConsumoResumenPDF(datos) {
   const doc = nuevoDocumento();
   const ctx = { doc, subtitulo: 'Resumen ejecutivo' };
 
-  let y = dibujarEncabezado(doc, 'Resumen ejecutivo · Entradas de producto', rango);
+  const filtro = datos.filtroMedidas ? ` · ${datos.filtroMedidas}` : '';
+  let y = dibujarEncabezado(doc, `Resumen ejecutivo · Entradas de producto${filtro}`, rango);
 
   // ---- KPIs
   y = dibujarTiles(doc, y, tilesPrincipales(reporte));
@@ -598,6 +782,8 @@ export function generarReporteConsumoResumenPDF(datos) {
     y += 34;
   }
 
+  y = dibujarRelacionGranja(ctx, y + 16, datos);
+
   dibujarPiesDePagina(doc);
   doc.save(nombreArchivo('resumen', rango));
 }
@@ -611,7 +797,8 @@ export function generarReporteConsumoDetalladoPDF(datos) {
   const doc = nuevoDocumento();
   const ctx = { doc, subtitulo: 'Versión detallada' };
 
-  let y = dibujarEncabezado(doc, 'Versión detallada · Entradas de producto', rango);
+  const filtro = datos.filtroMedidas ? ` · ${datos.filtroMedidas}` : '';
+  let y = dibujarEncabezado(doc, `Versión detallada · Entradas de producto${filtro}`, rango);
 
   // ---- KPIs principales + por año
   y = dibujarTiles(doc, y, tilesPrincipales(reporte));
@@ -973,6 +1160,8 @@ export function generarReporteConsumoDetalladoPDF(datos) {
       y = doc.lastAutoTable.finalY + 14;
     });
   }
+
+  y = dibujarRelacionGranja(ctx, y + 10, datos);
 
   dibujarPiesDePagina(doc);
   doc.save(nombreArchivo('detallado', rango));

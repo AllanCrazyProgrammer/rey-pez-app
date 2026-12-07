@@ -1,18 +1,56 @@
 <!-- HeaderEmbarque.vue -->
 <template>
-  <div class="header-embarque">
+  <div class="header-embarque" :class="{ 'menu-movil-abierto': menuMovilAbierto }">
     <div class="header-hero">
       <div class="titulo-embarque">
         <h1>
           <span class="titulo-icono"><i class="fas fa-ship"></i></span>
           {{ modoEdicion ? 'Embarque' : 'Nuevo embarque' }}
         </h1>
+        <div class="resumen-embarque" aria-label="Fecha y responsable del embarque">
+          <time :datetime="embarque.fecha || null">{{ fechaResumen }}</time>
+          <span>Carga: {{ embarque.cargaCon || 'Sin asignar' }}</span>
+        </div>
       </div>
       <div class="estado-operacion">
         <span class="estado-punto" :class="{ 'estado-punto--alerta': embarqueBloqueado }"></span>
         <strong>{{ embarqueBloqueado ? 'Protegido' : 'Editable' }}</strong>
       </div>
-      <div class="botones">
+      <button type="button" class="menu-movil-toggle" :aria-expanded="menuMovilAbierto ? 'true' : 'false'"
+        aria-controls="embarque-herramientas embarque-acciones embarque-datos" @click="menuMovilAbierto = !menuMovilAbierto">
+        <i class="fas" :class="menuMovilAbierto ? 'fa-times' : 'fa-sliders-h'" aria-hidden="true"></i>
+        {{ menuMovilAbierto ? 'Cerrar menú' : 'Menú del embarque' }}
+      </button>
+      <div id="embarque-herramientas" class="botones">
+        <!-- Báscula Bluetooth: conecta/reconecta; el peso se ve al enfocar un campo de kilos. -->
+        <button
+          type="button"
+          class="btn-bascula"
+          :class="{ 'btn-bascula--conectada': bascula.conectada, 'btn-bascula--conectando': bascula.conectando }"
+          :disabled="!bascula.soportada || bascula.conectando"
+          :title="tituloBascula"
+          :aria-pressed="bascula.conectada ? 'true' : 'false'"
+          data-bascula-conectar
+          @click="alternarBascula"
+        >
+          <i :class="['fas', bascula.conectando ? 'fa-spinner fa-spin' : 'fa-weight-scale']" aria-hidden="true"></i>
+          {{ textoBascula }}
+        </button>
+        <button
+          type="button"
+          class="btn-sonidos"
+          data-toggle-sonidos
+          :aria-pressed="sonidosActivados ? 'true' : 'false'"
+          aria-label="Sonidos de terminal retro electrónica"
+          :title="sonidosActivados ? 'Silenciar terminal retro electrónica' : 'Activar terminal retro electrónica'"
+          @click="$emit('toggle-sonidos')"
+        >
+          <i :class="['fas', sonidosActivados ? 'fa-volume-up' : 'fa-volume-mute']" aria-hidden="true"></i>
+          {{ sonidosActivados ? 'Sonido activo' : 'Sin sonido' }}
+        </button>
+        <button type="button" class="btn-sonidos" title="Conexión y respaldos" aria-label="Conexión y respaldos" aria-haspopup="dialog" @click="$emit('open-offline-options')">
+          <i class="fas fa-cloud" aria-hidden="true"></i>
+        </button>
         <button type="button" @click="volverAEmbarquesMenu" class="btn-volver">
           <i class="fas fa-arrow-left"></i> Menú
         </button>
@@ -32,10 +70,11 @@
         <button type="button" @click="abrirConfiguracionMedidas" class="btn-configuracion-medidas">
           <i class="fas fa-sliders-h"></i> Medidas
         </button>
+        <configuracion-tema-embarque />
       </div>
     </div>
 
-    <div class="botones-accion">
+    <div id="embarque-acciones" class="botones-accion">
       <!-- Siempre renderizado: evita que el encabezado salte durante cada
            ciclo de guardado automático. Solo cambia su estado visual. -->
       <button
@@ -48,7 +87,7 @@
         <i class="fas" :class="isSyncing ? 'fa-spinner fa-spin' : (hasPendingChanges ? 'fa-cloud-upload-alt' : 'fa-check-circle')"></i>
         {{ isSyncing ? 'Subiendo...' : (hasPendingChanges ? 'Subir Cambios' : 'Guardado') }}
       </button>
-      <button @click="verPedidoDelDia" class="btn btn-success" title="Ver pedido del día de hoy">
+      <button @click="$emit('ver-pedido-dia')" class="btn btn-success" title="Ver pedido del día de hoy">
         <i class="fas fa-clipboard-list"></i> Pedido del Día
       </button>
       <GenerarEsqueletoEmbarqueButton
@@ -81,13 +120,13 @@
       </precios-historial-modal>
     </div>
 
-    <div class="header datos-operacion">
+    <div id="embarque-datos" class="header datos-operacion">
       <div class="header-row">
         <div class="fecha-selector">
           <span class="selector-icono"><i class="far fa-calendar-alt"></i></span>
           <div class="selector-campo">
           <label for="fecha">Fecha de embarque</label>
-          <input type="date" id="fecha" v-model="fechaLocal" class="form-control" required :disabled="embarqueBloqueado"
+          <input type="date" id="fecha" v-model="fechaLocal" v-campo-colaborativo="presenciaCampo('fecha')" class="form-control" required :disabled="embarqueBloqueado"
             @change="actualizarFecha">
           </div>
         </div>
@@ -95,7 +134,7 @@
           <span class="selector-icono"><i class="fas fa-truck-loading"></i></span>
           <div class="selector-campo">
           <label for="cargaCon">Responsable de carga</label>
-          <select id="cargaCon" v-model="cargaConLocal" class="form-control" required :disabled="embarqueBloqueado"
+          <select id="cargaCon" v-model="cargaConLocal" v-campo-colaborativo="presenciaCampo('cargaCon')" class="form-control" required :disabled="embarqueBloqueado"
             @change="actualizarCargaCon">
             <option value="">Seleccionar</option>
             <option value="Porro">Porro</option>
@@ -117,30 +156,31 @@
         </div>
       </div>
     </div>
-
-    <!-- Modal del Pedido del Día -->
-    <PedidoDelDiaModal 
-      :mostrar="mostrarModalPedido"
-      :fechaEmbarque="fechaLocal"
-      @cerrar="cerrarModalPedido"
-    />
   </div>
 </template>
 
 <script>
-import PreciosHistorialModal from '@/components/PreciosHistorialModal.vue';
-import PedidoDelDiaModal from './PedidoDelDiaModal.vue';
+import campoColaborativo from '@/directives/campoColaborativo';
+import PreciosHistorialModal from '@/components/Precios/PreciosHistorialModal.vue';
 import GenerarEsqueletoEmbarqueButton from './GenerarEsqueletoEmbarqueButton.vue';
+import ConfiguracionTemaEmbarque from './ConfiguracionTemaEmbarque.vue';
 import { useUIStore } from '@/stores/ui';
+import { useBasculaStore } from '@/stores/bascula';
 
 export default {
+    directives: { campoColaborativo },
   name: 'HeaderEmbarque',
   components: {
     PreciosHistorialModal,
-    PedidoDelDiaModal,
-    GenerarEsqueletoEmbarqueButton
+    GenerarEsqueletoEmbarqueButton,
+    ConfiguracionTemaEmbarque
   },
   props: {
+        editoresColaboracion: { type: Array, default: () => [] },
+    sonidosActivados: {
+      type: Boolean,
+      default: true
+    },
     modoEdicion: {
       type: Boolean,
       default: false
@@ -183,17 +223,41 @@ export default {
   },
   data() {
     return {
+      menuMovilAbierto: false,
       fechaLocal: this.embarque.fecha,
-      cargaConLocal: this.embarque.cargaCon,
-      mostrarModalPedido: false
+      cargaConLocal: this.embarque.cargaCon
     };
   },
   computed: {
+    fechaResumen() {
+      const fecha = /^\d{4}-\d{2}-\d{2}$/.test(this.embarque.fecha || '')
+        ? new Date(this.embarque.fecha + 'T12:00:00Z') : null;
+      if (!fecha || Number.isNaN(fecha.getTime())) return 'Sin fecha';
+      return new Intl.DateTimeFormat('es-MX', {
+        weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC',
+      }).format(fecha);
+    },
     navbarPrincipalVisible() {
       return useUIStore().navbarVisibleEnEmbarque;
+    },
+    bascula() {
+      return useBasculaStore();
+    },
+    textoBascula() {
+      if (this.bascula.conectando) return 'Conectando…';
+      if (this.bascula.conectada) return 'Báscula conectada';
+      if (this.bascula.puedeReconectar) return 'Reconectar báscula';
+      return 'Conectar báscula';
+    },
+    tituloBascula() {
+      if (!this.bascula.soportada) return 'Este dispositivo no soporta Bluetooth para la báscula. Abre el embarque en Chrome (computadora o Android), en la app de escritorio (Mac) o en la APK de Android.';
+      if (this.bascula.conectada) return `${this.bascula.nombre}: toca un campo de kilos para ver el peso. Clic aquí para desconectar.`;
+      if (this.bascula.puedeReconectar) return 'Se perdió la conexión con la báscula. Enciéndela y toca para reconectar.';
+      return 'Conectar la báscula por Bluetooth y registrar su peso en los campos de kilos';
     }
   },
   watch: {
+    embarqueId() { this.menuMovilAbierto = false; },
     'embarque.fecha'(newVal) {
       this.fechaLocal = newVal;
     },
@@ -202,8 +266,13 @@ export default {
     }
   },
   methods: {
+    presenciaCampo(campo) { return { campo: { tipo: 'cabecera', campo }, editores: this.editoresColaboracion }; },
     toggleNavbarPrincipal() {
       useUIStore().toggleNavbarEnEmbarque();
+    },
+    alternarBascula() {
+      if (this.bascula.conectada) this.bascula.desconectar();
+      else this.bascula.conectar();
     },
     volverAEmbarquesMenu() {
       this.$emit('volver');
@@ -219,12 +288,6 @@ export default {
     },
     actualizarCargaCon() {
       this.$emit('update:cargaCon', this.cargaConLocal);
-    },
-    verPedidoDelDia() {
-      this.mostrarModalPedido = true;
-    },
-    cerrarModalPedido() {
-      this.mostrarModalPedido = false;
     },
     abrirConfiguracionMedidas() {
       this.$emit('abrir-configuracion-medidas');
@@ -534,14 +597,15 @@ label {
   flex-wrap: wrap;
 }
 
-.titulo-embarque { margin-right: auto; }
+.titulo-embarque { margin-right: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.resumen-embarque { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 11px; line-height: 1.4; color: var(--embarque-etiquetas, #b8c6db); }
 
 .titulo-embarque h1 {
   display: flex;
   align-items: center;
   gap: 7px;
   margin: 0;
-  color: #f8fbff;
+  color: var(--embarque-etiquetas, #f8fbff);
   font-size: clamp(1.05rem, 1.8vw, 1.35rem);
   font-weight: 780;
   letter-spacing: -.045em;
@@ -553,10 +617,10 @@ label {
   width: 28px;
   height: 28px;
   place-items: center;
-  color: #06101c;
+  color: var(--embarque-acento-texto, #06101c);
   font-size: .72rem;
   border-radius: 8px;
-  background: linear-gradient(135deg, #b8f4ff, #38d9ff 55%, #8b5cf6);
+  background: var(--embarque-icono-fondo, linear-gradient(135deg, #b8f4ff, #38d9ff 55%, #8b5cf6));
   box-shadow: 0 0 32px rgba(56, 217, 255, .32);
 }
 
@@ -602,6 +666,8 @@ label {
 .btn-volver,
 .btn-bloqueo,
 .btn-navbar-principal,
+.btn-sonidos,
+.btn-bascula,
 .btn-configuracion-medidas,
 .btn {
   display: inline-flex;
@@ -614,7 +680,7 @@ label {
   font-weight: 700;
   line-height: 1;
   color: #dbe7f8;
-  border: 1px solid rgba(148, 163, 184, .17);
+  border: 1px solid var(--embarque-acento, rgba(148, 163, 184, .17));
   border-radius: 8px;
   background: rgba(20, 33, 55, .78);
   box-shadow: inset 0 1px rgba(255,255,255,.06);
@@ -625,11 +691,13 @@ label {
 .btn-volver:hover,
 .btn-bloqueo:hover,
 .btn-navbar-principal:hover,
+.btn-sonidos:hover,
 .btn-configuracion-medidas:hover,
+.btn-bascula:hover:not(:disabled),
 .btn:hover:not(:disabled) {
   transform: translateY(-2px);
   color: #fff;
-  border-color: rgba(56, 217, 255, .5);
+  border-color: var(--embarque-acento, rgba(56, 217, 255, .5));
   background: rgba(28, 48, 78, .95);
   box-shadow: 0 8px 24px rgba(0,0,0,.22), 0 0 18px rgba(56,217,255,.08);
 }
@@ -640,9 +708,47 @@ label {
 .btn-configuracion-medidas { background: rgba(20, 33, 55, .78); }
 
 .btn-navbar-principal i { color: #fbbf24; }
+.btn-sonidos i { color: #a5b4fc; }
+.btn-sonidos:focus-visible { outline: 2px solid var(--embarque-acento, #38d9ff); outline-offset: 3px; }
 .btn-bloqueo:not(.bloqueado) i { color: #4ade80; }
 .btn-bloqueo.bloqueado i { color: #fb7185; }
-.btn-configuracion-medidas i { color: #38d9ff; }
+.btn-configuracion-medidas i { color: var(--embarque-acento, #38d9ff); }
+
+/* Conectar báscula: el botón que más se usa al pesar. Resalta con color propio (ámbar mientras
+   está desconectada, verde al conectar) para que se distinga del resto de la barra. */
+.btn-bascula {
+  color: #1a0f00;
+  border-color: #fbbf24;
+  background: linear-gradient(135deg, #fbbf24, #f97316);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, .35), 0 6px 18px rgba(249, 115, 22, .4);
+  font-weight: 800;
+  animation: bascula-latido 2.4s ease-in-out infinite;
+}
+.btn-bascula i { color: #1a0f00; font-size: 1rem; }
+.btn-bascula:hover:not(:disabled) {
+  color: #1a0f00;
+  border-color: #fde68a;
+  background: linear-gradient(135deg, #fcd34d, #fb923c);
+}
+.btn-bascula:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.btn-bascula:disabled { animation: none; opacity: .55; cursor: not-allowed; filter: grayscale(.45); }
+.btn-bascula--conectando { animation: none; }
+.btn-bascula--conectada,
+.btn-bascula--conectada:hover:not(:disabled) {
+  color: #02170b;
+  border-color: #4ade80;
+  background: linear-gradient(135deg, #4ade80, #22c55e);
+  box-shadow: 0 0 0 1px rgba(74, 222, 128, .35), 0 6px 18px rgba(34, 197, 94, .4);
+  animation: none;
+}
+.btn-bascula--conectada i { color: #02170b; }
+@keyframes bascula-latido {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(251, 191, 36, .35), 0 6px 18px rgba(249, 115, 22, .3); }
+  50% { box-shadow: 0 0 0 4px rgba(251, 191, 36, .22), 0 6px 24px rgba(249, 115, 22, .6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-bascula { animation: none; }
+}
 
 .btn-volver i,
 .btn-bloqueo i,
@@ -670,7 +776,7 @@ label {
   background: rgba(20, 33, 55, .78);
 }
 
-.btn-info i { color: #38d9ff; }
+.btn-info i { color: var(--embarque-acento, #38d9ff); }
 .btn-success i { color: #4ade80; }
 .btn-warning i { color: #fbbf24; }
 .btn-multi-notas i { color: #c4b5fd; }
@@ -727,8 +833,8 @@ label {
   height: 25px;
   flex: 0 0 25px;
   place-items: center;
-  color: #38d9ff;
-  border: 1px solid rgba(56,217,255,.2);
+  color: var(--embarque-acento, #38d9ff);
+  border: 1px solid var(--embarque-acento, rgba(56,217,255,.2));
   border-radius: 7px;
   background: rgba(56,217,255,.08);
 }
@@ -738,7 +844,7 @@ label {
 .selector-campo label {
   display: block;
   margin: 0 0 2px;
-  color: #71839f;
+  color: var(--embarque-etiquetas, #71839f);
   font-size: .53rem;
   font-weight: 800;
   letter-spacing: .08em;
@@ -791,4 +897,20 @@ label {
   }
 }
 
+.menu-movil-toggle { display: none; }
+@media (max-width: 768px) {
+  .header-embarque { padding: 12px; margin-bottom: 10px; }
+  .header-hero { margin-bottom: 0; }
+  .header-embarque:not(.menu-movil-abierto) .botones-accion,
+  .header-embarque:not(.menu-movil-abierto) .datos-operacion { display: none; }
+  .header-embarque:not(.menu-movil-abierto) .botones {
+    display: flex;
+    flex: 1 0 100%;
+    margin-top: 8px;
+  }
+  .header-embarque:not(.menu-movil-abierto) .botones > :not(.tema-embarque) { display: none; }
+  .menu-movil-toggle { display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1 0 100%; min-height: 44px; padding: 8px 12px; margin-top: 4px; color: #dbeafe; background: rgba(148,163,184,.08); border: 1px solid rgba(148,163,184,.22); border-radius: 10px; font-size: 13px; font-weight: 650; }
+  .menu-movil-toggle:focus-visible { outline: 2px solid var(--embarque-acento, #38d9ff); outline-offset: 2px; }
+  .menu-movil-abierto .botones { margin-top: 8px; }
+}
 </style>

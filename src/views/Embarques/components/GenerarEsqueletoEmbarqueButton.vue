@@ -15,6 +15,8 @@
 
 <script>
 import { getFirestore, collection, getDocs, query, where } from 'firebase/firestore';
+import { factorAgua } from '@/utils/factorAgua';
+import { normalizarMedidaCrudoEmbarque } from '@/utils/medidasPedidoCrudo';
 
 const LIMPIO_CLIENTES_MAP = {
   joselito: '1',
@@ -30,23 +32,6 @@ const CRUDO_CLIENTES_MAP = {
   'otilio': '3',
   'ozuna': '4',
   'veronica': '5'
-};
-
-// Mapeo de medidas del pedido de crudos al formato del embarque
-const MEDIDAS_CRUDOS_MAP = {
-  'chico': 'Chico c/c',
-  'med': 'Med c/c',
-  'med-esp': 'Med-Esp c/c',
-  'med-gde': 'Med-Gde c/c',
-  'gde': 'Gde c/c',
-  'gde c/ extra': 'Gde c/ Extra c/c',
-  'extra': 'Extra c/c',
-  'jumbo': 'Jumbo c/c',
-  'linea': 'Linea',
-  'lag gde': 'Lag gde c/c',
-  'acamaya': 'Acamaya',
-  'rechazo': 'Rechazo',
-  'cam s/c': 'Cam s/c'
 };
 
 const MEDIDAS_CRUDOS_ORDEN = [
@@ -164,12 +149,18 @@ export default {
               return;
             }
 
-            const medida = (item.medida || '').toString().trim();
+            let medida = (item.medida || '').toString().trim();
             if (!medida) {
               return;
             }
 
-            const tipoNormalizado = this.normalizarTipo(item.tipo);
+            // El valor neto pertenece a la fila del pedido limpio. Al generar
+            // el esqueleto debe viajar junto con el tipo C/H20 para que la
+            // tarjeta del embarque no vuelva al valor genérico de 0.65.
+            const tipoNormalizado = this.normalizarTipo(item.tipo, factorAgua(item));
+            if (tipoNormalizado.tipo === 'crudo') {
+              medida = normalizarMedidaCrudoEmbarque(medida);
+            }
             // Obtener la nota original (sellado/kileado) del item
             const notaRaw = (item.nota || '').toString().trim();
             const notaLower = notaRaw.toLowerCase();
@@ -237,6 +228,7 @@ export default {
       return esqueletoPorCliente;
     },
     agregarCrudosAlEsqueleto(esqueletoPorCliente, pedidosCrudos) {
+      const crudosGenerados = new Map();
       const ordenMedidas = new Map(
         MEDIDAS_CRUDOS_ORDEN.map((medida, index) => [medida.toLowerCase(), index])
       );
@@ -277,29 +269,36 @@ export default {
               return;
             }
 
-            // Normalizar el nombre de la medida usando el mapa
-            const medidaLowerCase = medida.toLowerCase().trim();
-            const medidaNormalizada = MEDIDAS_CRUDOS_MAP[medidaLowerCase] || medida;
+            // Resolver el nombre de embarque/precio sin cambiar el pedido original.
+            const medidaEmbarque = normalizarMedidaCrudoEmbarque(medida);
             
             // Crear clave única para crudo: usar "crudo" como tipo
-            const claveCrudo = `${medidaNormalizada}__crudo__`;
+            const claveCrudo = `${medidaEmbarque.toLowerCase()}__crudo__`;
+
+            const claveGenerada = `${clienteId}__${claveCrudo}`;
+            if (crudosGenerados.has(claveGenerada)) {
+              crudosGenerados.get(claveGenerada).pedidoReferencia.taras += cantidadNormalizada;
+              return;
+            }
 
             // Verificar si ya existe esta medida como crudo
             const yaExiste = esqueletoPorCliente[clienteId].some(item => {
-              const claveExistente = `${item.medida}__${item.tipo || ''}__${item.tipoPersonalizado || ''}`;
+              const claveExistente = `${normalizarMedidaCrudoEmbarque(item.medida).toLowerCase()}__${item.tipo || ''}__${item.tipoPersonalizado || ''}`;
               return claveExistente === claveCrudo;
             });
 
             // Solo agregar si no existe
             if (!yaExiste) {
-              esqueletoPorCliente[clienteId].push({
-                medida: medidaNormalizada,
+              const crudo = {
+                medida: medidaEmbarque,
                 tipo: 'crudo',
                 tipoPersonalizado: '',
                 pedidoReferencia: {
                   taras: cantidadNormalizada
                 }
-              });
+              };
+              esqueletoPorCliente[clienteId].push(crudo);
+              crudosGenerados.set(claveGenerada, crudo);
             }
           });
         });
@@ -315,8 +314,10 @@ export default {
         }
 
         const ordenados = [...crudos].sort((a, b) => {
-          const keyA = (a.medida || '').toString().trim().toLowerCase();
-          const keyB = (b.medida || '').toString().trim().toLowerCase();
+          const nombreA = (a.medida || '').toString().trim().toLowerCase();
+          const nombreB = (b.medida || '').toString().trim().toLowerCase();
+          const keyA = normalizarMedidaCrudoEmbarque(nombreA).toLowerCase();
+          const keyB = normalizarMedidaCrudoEmbarque(nombreB).toLowerCase();
           const indexA = ordenMedidas.has(keyA) ? ordenMedidas.get(keyA) : Number.MAX_SAFE_INTEGER;
           const indexB = ordenMedidas.has(keyB) ? ordenMedidas.get(keyB) : Number.MAX_SAFE_INTEGER;
           if (indexA !== indexB) {
@@ -329,7 +330,7 @@ export default {
         esqueletoPorCliente[clienteId] = [...noCrudos, ...ordenados];
       });
     },
-    normalizarTipo(tipo) {
+    normalizarTipo(tipo, camaronNetoPedido = 0.65) {
       const tipoTexto = (tipo || '').toString().trim();
       const valor = tipoTexto.toLowerCase();
 
@@ -340,7 +341,7 @@ export default {
         return { tipo: 's/h20' };
       }
       if (valor === 'c/h20' || valor === 'c/h2o') {
-        return { tipo: 'c/h20' };
+        return { tipo: 'c/h20', camaronNeto: camaronNetoPedido };
       }
       if (valor === 'crudo') {
         return { tipo: 'crudo' };

@@ -1,4 +1,3 @@
-import { getFirestore, collection, getDocs } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
 import EmbarquesOfflineService from '@/services/EmbarquesOfflineService';
 import { normalizarFechaISO } from '@/utils/dateUtils';
@@ -47,50 +46,10 @@ export const embarqueClientesMixin = {
         return 1;
       }
 
-      try {
-        if (!navigator.onLine) {
-          await EmbarquesOfflineService.init();
-          const registrosLocales = await EmbarquesOfflineService.getAll();
-          const totalLocales = registrosLocales.filter(registro => {
-            if (!registro || !registro.fecha) {
-              return false;
-            }
-            try {
-              const registroISO = normalizarFechaISO(registro.fecha);
-              return registroISO === fechaISO;
-            } catch (_) {
-              return false;
-            }
-          }).length;
-          return totalLocales + 1;
-        }
-
-        const db = getFirestore();
-        const embarquesRef = collection(db, 'embarques');
-        const snapshot = await getDocs(embarquesRef);
-        const totalRemotos = snapshot.docs.filter(doc => {
-          const data = doc.data();
-          let fechaEmbarque;
-
-          if (data.fecha && typeof data.fecha.toDate === 'function') {
-            fechaEmbarque = data.fecha.toDate();
-          } else if (data.fecha instanceof Date) {
-            fechaEmbarque = data.fecha;
-          } else if (typeof data.fecha === 'string') {
-            fechaEmbarque = data.fecha;
-          } else {
-            return false;
-          }
-
-          const fechaEmbarqueISO = normalizarFechaISO(fechaEmbarque);
-          return fechaEmbarqueISO === fechaISO;
-        }).length;
-
-        return totalRemotos + 1;
-      } catch (error) {
-        console.warn('[obtenerCamionNumeroParaFecha] Error al calcular camión, usando 1:', error);
-        return 1;
-      }
+      const registros = await EmbarquesOfflineService.getAll();
+      const numeros = registros.filter(r => r.id !== this.embarqueId && r.fecha && normalizarFechaISO(r.fecha) === fechaISO)
+        .map(r => Number(r.camionNumero) || 1);
+      return Math.max(0, ...numeros) + 1;
     },
 
     async eliminarCliente(clienteId) {
@@ -152,14 +111,18 @@ export const embarqueClientesMixin = {
         return 'Cliente Desconocido';
       }
 
-      const clienteEnLista = this.clientesDisponibles.find(c => c.id.toString() === clienteId.toString());
-      if (clienteEnLista && clienteEnLista.nombre) {
-        return clienteEnLista.nombre;
-      }
-
+      // El nombre guardado en los productos de ESTE embarque manda: es el
+      // que se actualiza al renombrar un cliente (clic derecho / pulsación
+      // larga sobre su nombre), incluidos los predefinidos, sin tocar la
+      // lista global de clientes.
       const productoConCliente = this.embarque.productos.find(p => p.clienteId.toString() === clienteId.toString());
       if (productoConCliente && productoConCliente.nombreCliente) {
         return productoConCliente.nombreCliente;
+      }
+
+      const clienteEnLista = this.clientesDisponibles.find(c => c.id.toString() === clienteId.toString());
+      if (clienteEnLista && clienteEnLista.nombre) {
+        return clienteEnLista.nombre;
       }
 
       const clientePersonalizado = this.clientesPersonalizados.find(c => c.id.toString() === clienteId.toString());
@@ -191,19 +154,39 @@ export const embarqueClientesMixin = {
       }));
     },
 
-    editarNombreCliente(clienteId) {
-      const cliente = this.clientesDisponibles.find(c => c.id === clienteId);
-      if (cliente && cliente.editable) {
-        const nuevoNombre = prompt('Ingrese el nuevo nombre del cliente:', cliente.nombre);
-        if (nuevoNombre !== null && nuevoNombre.trim() !== '') {
-          cliente.nombre = nuevoNombre.trim();
-          this.embarque.productos.forEach(producto => {
-            if (producto.clienteId === clienteId) {
-              producto.nombreCliente = nuevoNombre.trim();
-            }
-          });
+    // Cambiar el nombre de un cliente del embarque (menú por clic derecho en
+    // escritorio o pulsación larga en móvil sobre el nombre del cliente).
+    // Funciona con cualquier cliente del embarque: en los personalizados
+    // actualiza también la lista (y queda guardado para otros embarques); en
+    // los predefinidos el cambio es solo de este embarque, guardado en el
+    // nombreCliente de sus productos.
+    renombrarCliente(clienteId) {
+      if (this.embarqueBloqueado) return;
+      const nombreActual = this.obtenerNombreCliente(clienteId);
+      const nuevoNombre = prompt('Cambiar nombre del cliente:', nombreActual);
+      if (nuevoNombre === null) return;
+      const nombreLimpio = nuevoNombre.trim();
+      if (!nombreLimpio || nombreLimpio === nombreActual) return;
+
+      this.embarque.productos.forEach(producto => {
+        if (String(producto.clienteId) === String(clienteId)) {
+          this.$set(producto, 'nombreCliente', nombreLimpio);
         }
+      });
+
+      const clientePersonalizado = this.clientesPersonalizados.find(c => c.id.toString() === clienteId.toString());
+      if (clientePersonalizado) {
+        clientePersonalizado.nombre = nombreLimpio;
+        localStorage.setItem('clientesPersonalizados', JSON.stringify(this.clientesPersonalizados));
       }
+
+      this.guardarCambiosEnTiempoReal();
+      this.$forceUpdate();
+      this.cambios.push(`Cliente ${nombreActual} renombrado a ${nombreLimpio}`);
+    },
+
+    editarNombreCliente(clienteId) {
+      this.renombrarCliente(clienteId);
     },
 
     async agregarNuevoCliente(cliente) {
@@ -212,7 +195,14 @@ export const embarqueClientesMixin = {
       const nombreNormalizado = String(cliente.nombre).trim();
       if (!nombreNormalizado) return;
 
-      const nombresExistentes = new Set([...this.clientesPredefinidos, ...this.clientesPersonalizados]
+      // Solo cuentan los clientes que realmente están en ESTE embarque: la lista
+      // clientesPersonalizados también trae clientes de embarques anteriores
+      // (localStorage), y con ellos un nombre nuevo salía como "refri (4)".
+      const idsEnEmbarque = new Set(((this.embarque && this.embarque.productos) || [])
+        .map(p => String(p.clienteId)));
+      const personalizadosEnEmbarque = (this.clientesPersonalizados || [])
+        .filter(c => idsEnEmbarque.has(String(c.id)));
+      const nombresExistentes = new Set([...this.clientesPredefinidos, ...personalizadosEnEmbarque]
         .map(c => String(c.nombre).toLowerCase()));
       let nombreFinal = nombreNormalizado;
       if (nombresExistentes.has(nombreFinal.toLowerCase())) {

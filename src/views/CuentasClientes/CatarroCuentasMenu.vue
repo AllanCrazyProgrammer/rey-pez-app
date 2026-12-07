@@ -1,43 +1,56 @@
 <template>
   <div class="catarro-cuentas-menu-container">
-    <h1>Menú de Cuentas Catarro</h1>
-    
-    <div class="actions-container actions-sticky">
-      <router-link to="/cuentas-mexico" class="action-button back-btn">
-        Cuentas México
-      </router-link>
+    <router-link to="/cuentas-mexico" class="action-button menu-regresar">
+      <span aria-hidden="true">←</span> Cuentas México
+    </router-link>
+    <header class="menu-encabezado">
+      <h1>Cuentas de Catarro</h1>
       <router-link to="/cuentas-catarro/nueva" class="action-button new-cuenta-btn">
-        Nueva Cuenta
+        <span aria-hidden="true">+</span> Nueva Cuenta
       </router-link>
-      <router-link to="/ventas-ganancias-catarro" class="action-button ventas-ganancias-btn">
-        Ventas y Ganancias
-      </router-link>
-      <PreciosHistorialModal />
-      <StashModalV2 cliente="catarro" />
-    </div>
+    </header>
 
-    <div class="filter-container">
+    <DeudasCatarro :saldo-cuentas-centavos="saldoCuentasCentavos" :cargando-cuentas="isLoading"
+      :error-cuentas="!!errorCuentas" @seleccion="pestanaActiva = $event">
+      <template v-slot:acciones>
+        <button type="button" class="ver-abonos-btn" @click="mostrarAbonos = true">Ver abonos</button>
+      </template>
+    </DeudasCatarro>
+
+    <ModalAbonosCatarro v-if="mostrarAbonos" :cuentas="cuentas" @cerrar="mostrarAbonos = false" />
+
+    <div v-show="pestanaActiva === 'actuales'" id="cuentas-actuales-catarro" role="tabpanel" aria-labelledby="pestana-catarro-actuales">
+    <div class="cuentas-list card">
+    <div class="registros-encabezado">
+      <h2>Registros de Cuentas</h2>
+      <div class="filter-container">
       <label for="filter-select">Filtrar por estado:</label>
       <select id="filter-select" v-model="filtroEstado">
         <option value="todas">Todas</option>
         <option value="pagadas">Pagadas</option>
         <option value="no-pagadas">No Pagadas</option>
+        <option value="sin-nota">Sin cuenta</option>
       </select>
+      </div>
     </div>
-
-    <div class="cuentas-list card">
-      <h2>Registros de Cuentas</h2>
+      <p v-if="cargandoEmbarques" class="loading">Buscando cuentas faltantes desde el 15 de octubre de 2026…</p>
+      <p v-if="errorEmbarques" class="error-pendientes" role="alert">
+        No se pudieron consultar las cuentas faltantes.
+        <button type="button" @click="escucharEmbarques">Reintentar</button>
+      </p>
+      <p v-if="errorCreacion" class="error-pendientes" role="alert">{{ errorCreacion }}</p>
       <div v-if="isLoading" class="loading">Cargando registros...</div>
       <div v-else-if="cuentasFiltradas.length === 0" class="no-records">
         No hay registros de cuentas que coincidan con el filtro.
       </div>
       <ul v-else>
-        <li v-for="cuenta in cuentasPaginadas" :key="cuenta.id" class="cuenta-item" :class="{ 'tiene-observacion': cuenta.tieneObservacion || (cuenta.observacion && cuenta.observacion.trim().length) }">
+        <li v-for="cuenta in cuentasPaginadas" :key="cuenta.id" class="cuenta-item" :class="{ 'cuenta-sin-nota': cuenta.missingNota, 'tiene-observacion': cuenta.tieneObservacion || (cuenta.observacion && cuenta.observacion.trim().length) }">
           <div class="cuenta-content">
             <span class="cuenta-date">{{ formatDate(cuenta.fecha) }}</span>
-            <p class="cuenta-summary">
+            <p v-if="cuenta.missingNota" class="texto-sin-nota">Sin cuenta registrada</p>
+            <p v-else class="cuenta-summary">
               <span>Saldo Hoy: ${{ formatNumber(cuenta.saldoHoy) }}</span>
-              <span>Total Acumulado: ${{ formatNumber(cuenta.totalNota) }}</span>
+              <span v-if="cuenta.totalNota > 0">Saldo pendiente: ${{ formatNumber(cuenta.totalNota) }}</span>
             </p>
             <div v-if="cuenta.tieneObservacion || (cuenta.observacion && cuenta.observacion.trim().length)" class="observacion-container">
               <p class="observacion-texto">{{ cuenta.observacion }}</p>
@@ -50,13 +63,15 @@
                 <span class="abono-descripcion">{{ abono.descripcion || 'Sin descripción' }}</span>
               </p>
             </div>
-            <span :class="['estado-cuenta', cuenta.estadoPagado ? 'pagado' : 'no-pagado']">
-              {{ cuenta.estadoPagado ? 'Pagado' : 'No Pagado' }}
-            </span>
           </div>
           <div class="cuenta-actions">
-            <button @click="editarCuenta(cuenta.id)" class="edit-btn">Editar</button>  
-            <button @click="borrarCuenta(cuenta.id)" class="delete-btn">Borrar</button>
+            <template v-if="!cuenta.missingNota">
+              <button @click="editarCuenta(cuenta.id)" class="edit-btn">Editar</button>
+              <button @click="borrarCuenta(cuenta.id)" class="delete-btn">Borrar</button>
+            </template>
+            <button v-else type="button" class="nota-pendiente-hint" :disabled="creatingFecha !== null" @click="crearNota(cuenta.fecha)">
+              {{ creatingFecha === cuenta.fecha ? 'Creando...' : 'Crear nota' }}
+            </button>
           </div>
         </li>
       </ul>
@@ -67,6 +82,7 @@
         <button @click="paginaActual++" :disabled="paginaActual === totalPaginas" class="pagination-btn">Siguiente &rsaquo;</button>
         <button @click="paginaActual = totalPaginas" :disabled="paginaActual === totalPaginas" class="pagination-btn">&raquo;</button>
       </div>
+    </div>
     </div>
 
     <template v-if="showSaveMessage && lastSaveMessage">
@@ -79,42 +95,62 @@
 
 <script>
 import { db } from '@/firebase';
-import { collection, query, orderBy, doc, onSnapshot, where, updateDoc } from 'firebase/firestore';
+import { collection, query, orderBy, doc, onSnapshot, where, updateDoc, getDoc } from 'firebase/firestore';
+import EmbarqueCuentasService from '@/services/EmbarqueCuentasService';
+import { normalizarFechaValor } from '@/utils/dateUtils';
+import { INICIO_CUENTAS_PENDIENTES_CATARRO, cuentasPendientesCatarro, combinarEmbarquesCatarro } from '@/utils/cuentasPendientesCatarro';
 import PapeleraService from '@/services/PapeleraService';
-import BackButton from '@/components/BackButton.vue';
-import PreciosHistorialModal from '@/components/PreciosHistorialModal.vue';
-import StashModalV2 from '@/components/StashModalV2.vue';
+import DeudasCatarro from '@/components/Cuentas/DeudasCatarro.vue';
+import ModalAbonosCatarro from '@/components/Cuentas/ModalAbonosCatarro.vue';
 import { formatNumber, formatearFecha as formatDate } from '@/utils/formatters';
-import { sonMontosIguales } from '@/utils/dinero';
+import { encadenarSaldosCatarro } from '@/utils/saldosCatarro';
 
 export default {
   name: 'CatarroCuentasMenu',
   components: {
-    BackButton,
-    PreciosHistorialModal,
-    StashModalV2
+    DeudasCatarro,
+    ModalAbonosCatarro,
   },
   data() {
     return {
+      pestanaActiva: 'actuales',
       cuentas: [],
+      embarques: [],
+      cargandoEmbarques: true,
+      errorEmbarques: false,
+      errorCreacion: '',
+      creatingFecha: null,
+      unsubscribeEmbarques: null,
       isLoading: true,
+      errorCuentas: '',
       filtroEstado: 'todas',
       unsubscribe: null,
       lastSaveMessage: '',
       showSaveMessage: false,
       saveMessageTimer: null,
-      paginaActual: 1
+      paginaActual: 1,
+      mostrarAbonos: false
     };
   },
   computed: {
+    saldoCuentasCentavos() {
+      // La primera cuenta es la más reciente y ya incluye las anteriores.
+      return Math.max(0, Math.round(Number(this.cuentas[0]?.nuevoSaldoAcumulado || 0) * 100));
+    },
+    cuentasConPendientes() {
+      return [...this.cuentas, ...cuentasPendientesCatarro(this.cuentas, this.embarques)]
+        .sort((a, b) => normalizarFechaValor(b.fecha).localeCompare(normalizarFechaValor(a.fecha)));
+    },
     cuentasFiltradas() {
       switch (this.filtroEstado) {
         case 'pagadas':
-          return this.cuentas.filter(cuenta => cuenta.estadoPagado);
+          return this.cuentasConPendientes.filter(cuenta => cuenta.estadoPagado);
         case 'no-pagadas':
-          return this.cuentas.filter(cuenta => !cuenta.estadoPagado);
+          return this.cuentasConPendientes.filter(cuenta => !cuenta.estadoPagado);
+        case 'sin-nota':
+          return this.cuentasConPendientes.filter(cuenta => cuenta.missingNota);
         default:
-          return this.cuentas;
+          return this.cuentasConPendientes;
       }
     },
     totalPaginas() {
@@ -126,6 +162,9 @@ export default {
     }
   },
   watch: {
+    totalPaginas(total) {
+      this.paginaActual = Math.min(this.paginaActual, total);
+    },
     filtroEstado() {
       this.paginaActual = 1;
     }
@@ -133,99 +172,74 @@ export default {
   methods: {
     formatNumber,
     formatDate,
+    escucharEmbarques() {
+      if (this.unsubscribeEmbarques) this.unsubscribeEmbarques();
+      this.cargandoEmbarques = true;
+      this.errorEmbarques = false;
+      this.unsubscribeEmbarques = onSnapshot(query(collection(db, 'embarques'),
+        where('fecha', '>=', INICIO_CUENTAS_PENDIENTES_CATARRO), orderBy('fecha', 'desc')), snapshot => {
+        this.embarques = snapshot.docs.map(documento => ({ ...documento.data(), id: documento.id }));
+        this.cargandoEmbarques = false;
+      }, () => {
+        this.errorEmbarques = true;
+        this.cargandoEmbarques = false;
+      });
+    },
+    async crearNota(fecha) {
+      if (this.creatingFecha) return;
+      const fechaNormalizada = normalizarFechaValor(fecha);
+      if (!fechaNormalizada || fechaNormalizada < INICIO_CUENTAS_PENDIENTES_CATARRO) return;
+      this.creatingFecha = fechaNormalizada;
+      this.errorCreacion = '';
+      try {
+        const fuentes = this.embarques.filter(embarque => normalizarFechaValor(embarque.fecha) === fechaNormalizada);
+        const documentos = await Promise.all(fuentes.map(embarque => getDoc(doc(db, 'embarques', embarque.id))));
+        const actuales = documentos.filter(documento => documento.exists()).map(documento => documento.data());
+        const datos = combinarEmbarquesCatarro(actuales, fechaNormalizada);
+        const id = await EmbarqueCuentasService.crearCuentaCatarro(datos, null);
+        this.editarCuenta(id);
+      } catch (error) {
+        this.errorCreacion = error.code === 'cuenta-duplicada'
+          ? 'Esta cuenta ya fue creada. Abre la cuenta existente desde la lista.'
+          : `No se pudo crear la cuenta: ${error.message || error}`;
+      } finally {
+        this.creatingFecha = null;
+      }
+    },
     async loadCuentas() {
       try {
         this.isLoading = true;
+        this.errorCuentas = '';
         const cuentasRef = collection(db, 'cuentasCatarro');
         const q = query(cuentasRef, orderBy('fecha', 'asc'));
         
         // Usar onSnapshot para actualizaciones en tiempo real
-        this.unsubscribe = onSnapshot(q, async (querySnapshot) => {
-          const cuentasActualizadas = querySnapshot.docs.map((doc) => {
-            const data = doc.data();
-            const totalCobros = (data.cobros || []).reduce((sum, cobro) => 
-              sum + (parseFloat(cobro.monto) || 0), 0);
-            const totalAbonos = (data.abonos || []).reduce((sum, abono) => 
-              sum + (parseFloat(abono.monto) || 0), 0);
-            const totalDiaActual = (data.totalGeneralVenta || 0) - totalCobros - totalAbonos;
-
-            return {
-              id: doc.id,
-              fecha: data.fecha,
-              saldoHoy: data.totalGeneralVenta || 0,
-              totalCobros,
-              totalAbonos,
-              totalNota: data.nuevoSaldoAcumulado || 0,
-              estadoPagado: totalDiaActual === 0,
-              nuevoSaldoAcumulado: data.nuevoSaldoAcumulado || 0,
-              saldoAcumuladoAnterior: data.saldoAcumuladoAnterior || 0,
-              abonos: data.abonos || [],
-              tieneObservacion: data.tieneObservacion || false,
-              observacion: data.observacion || ''
-            };
-          });
-
-          // Ordenar las cuentas por fecha
-          const cuentasOrdenadas = cuentasActualizadas.sort((a, b) => 
-            new Date(a.fecha) - new Date(b.fecha)
-          );
-
-          let saldoAcumulado = 0;
-          const actualizaciones = [];
-
-          // Procesar cada cuenta y preparar las actualizaciones
-          for (let i = 0; i < cuentasOrdenadas.length; i++) {
-            const cuenta = cuentasOrdenadas[i];
-            const totalDia = cuenta.saldoHoy - cuenta.totalCobros - cuenta.totalAbonos;
-            saldoAcumulado += totalDia;
-
-            const saldoAnterior = i === 0 ? 0 : cuentasOrdenadas[i-1].nuevoSaldoAcumulado;
-            
-            // Solo actualizar si los valores han cambiado (con tolerancia de centavos)
-            if (!sonMontosIguales(cuenta.saldoAcumuladoAnterior, saldoAnterior) ||
-                !sonMontosIguales(cuenta.nuevoSaldoAcumulado, saldoAcumulado)) {
-              
-              actualizaciones.push({
-                id: cuenta.id,
-                updates: {
-                  saldoAcumuladoAnterior: saldoAnterior,
-                  nuevoSaldoAcumulado: saldoAcumulado,
-                  estadoPagado: totalDia === 0
-                }
-              });
-            }
-
-            // Actualizar el objeto local
-            cuenta.totalNota = saldoAcumulado;
-            cuenta.saldoAcumuladoAnterior = saldoAnterior;
-            cuenta.estadoPagado = totalDia === 0;
-
-            // Reiniciar saldo si la cuenta está pagada
-            if (saldoAcumulado <= 0) {
-              saldoAcumulado = 0;
-            }
-          }
-
-          // Realizar todas las actualizaciones en paralelo (evitando recálculos solapados)
-          if (actualizaciones.length > 0 && !this._recalculandoSaldos) {
-            this._recalculandoSaldos = true;
-            try {
-              await Promise.all(actualizaciones.map(({ id, updates }) =>
-                updateDoc(doc(db, 'cuentasCatarro', id), updates)
-              ));
-            } finally {
-              this._recalculandoSaldos = false;
-            }
-          }
-
-          // Actualizar el estado local con las cuentas ordenadas por fecha descendente
-          this.cuentas = cuentasOrdenadas.reverse(); // Revertir para mostrar las más recientes primero
+        // Solo lectura: los saldos se muestran con la cadena compartida y se
+        // escriben al guardar una cuenta, no cada vez que se abre el menú.
+        this.unsubscribe = onSnapshot(q, (querySnapshot) => {
+          const crudas = querySnapshot.docs.map((documento) => ({ id: documento.id, ...documento.data() }));
+          const cadena = encadenarSaldosCatarro(crudas);
+          this.cuentas = cadena.map((cuenta) => ({
+            id: cuenta.id,
+            fecha: cuenta.fecha,
+            saldoHoy: Number(cuenta.totalGeneralVenta) || 0,
+            totalNota: cuenta.nuevoSaldoAcumulado,
+            estadoPagado: cuenta.estadoPagado,
+            nuevoSaldoAcumulado: cuenta.nuevoSaldoAcumulado,
+            saldoAcumuladoAnterior: cuenta.saldoAcumuladoAnterior,
+            abonos: cuenta.abonos || [],
+            tieneObservacion: cuenta.tieneObservacion || false,
+            observacion: cuenta.observacion || '',
+          })).sort((a, b) => normalizarFechaValor(b.fecha).localeCompare(normalizarFechaValor(a.fecha)));
+          this.isLoading = false;
+        }, error => {
+          this.errorCuentas = error.message || 'No se pudieron cargar las cuentas.';
           this.isLoading = false;
         });
 
       } catch (error) {
         console.error("Error al cargar cuentas: ", error);
-        this.error = error.message;
+        this.errorCuentas = error.message;
         this.cuentas = [];
         this.isLoading = false;
       }
@@ -236,7 +250,7 @@ export default {
     async borrarCuenta(id) {
       const cuenta = this.cuentas.find(c => c.id === id);
       const detalleCuenta = cuenta
-        ? `la cuenta del ${this.formatDate(cuenta.fecha)} (Saldo Hoy: $${this.formatNumber(cuenta.saldoHoy)}, Total Acumulado: $${this.formatNumber(cuenta.totalNota)})`
+        ? `la cuenta del ${this.formatDate(cuenta.fecha)} (Saldo Hoy: $${this.formatNumber(cuenta.saldoHoy)}${cuenta.totalNota > 0 ? `, Saldo pendiente: $${this.formatNumber(cuenta.totalNota)}` : ''})`
         : 'este registro de cuenta';
       if (confirm(`¿Estás seguro de que quieres borrar ${detalleCuenta}?`)) {
         try {
@@ -293,71 +307,56 @@ export default {
   },
   mounted() {
     this.loadCuentas();
+    this.escucharEmbarques();
   },
-  beforeUnmount() {
+  beforeDestroy() {
     // Limpiar el listener cuando el componente se desmonte
     if (this.unsubscribe) {
       this.unsubscribe();
     }
+    if (this.unsubscribeEmbarques) this.unsubscribeEmbarques();
+    if (this.saveMessageTimer) clearTimeout(this.saveMessageTimer);
   }
 };
 </script>
 
 <style scoped>
 .catarro-cuentas-menu-container {
-  max-width: 800px;
-  width: 95%;
-  margin: 0 auto;
-  padding: 20px;
+  box-sizing: border-box;
+  max-width: 1000px;
+  width: calc(100% - 32px);
+  margin: 24px auto;
+  padding: 24px;
   min-height: calc(100vh - 160px);
   display: flex;
   flex-direction: column;
+  background: #e9edf2;
+  border: 1px solid #c5cdd6;
+  border-top: 5px solid #a41021;
+  border-radius: 14px;
+  color: #243047;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
-
-h1, h2 {
-  color: #d32f2f;
-  text-align: center;
+.menu-encabezado { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
+.menu-encabezado h1 { margin: 0; color: #8e1424; font-size: clamp(25px, 3vw, 32px); line-height: 1.2; letter-spacing: -.5px; text-align: left; }
+h2 { color: #243047; }
+.action-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; min-height: 44px; padding: 10px 16px; border: 1px solid #a41021; border-radius: 7px; font-size: 14px; font-weight: 600; line-height: 1.2; cursor: pointer; text-decoration: none; text-align: center; background: #a41021; color: #fff; transition: background-color .2s; }
+.menu-encabezado .new-cuenta-btn:hover { background: #7f0f1d; }
+.menu-regresar { align-self: flex-start; margin-bottom: 16px; background: #fff; color: #243047; border-color: #a3afbe; }
+.menu-regresar:hover { background: #243047; color: #fff; }
+.menu-regresar span { font-size: 20px; line-height: 1; }
+.action-button:focus-visible { outline: 3px solid #a41021; outline-offset: 3px; }
+.ver-abonos-btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 40px; color: #a41021; background: #fff; border: 1px solid #a41021; border-radius: 7px; padding: 9px 14px; font-size: 13px; font-weight: 700; line-height: 1.2; cursor: pointer; }
+.ver-abonos-btn:hover { background: #a41021; color: #fff; }
+.ver-abonos-btn:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+@media (max-width: 600px) {
+  .ver-abonos-btn { width: 100%; }
 }
-
-.actions-container {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 20px;
-}
-
-.actions-sticky {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  background: linear-gradient(180deg, rgba(255,255,255,1) 70%, rgba(255,255,255,0));
-  padding-top: 8px;
-  padding-bottom: 8px;
-}
-
-.action-button {
-  background-color: #d32f2f;
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 4px;
-  cursor: pointer;
-  text-decoration: none;
-  display: inline-block;
-  font-size: 16px;
-  transition: background-color 0.3s ease;
-}
-
-.action-button:hover {
-  background-color: #b71c1c;
-}
-
-.back-btn {
-  background-color: #6c757d;
-}
-
-.back-btn:hover {
-  background-color: #5a6268;
-}
+.registros-encabezado { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+.registros-encabezado h2 { margin: 0; font-size: 21px; }
+.registros-encabezado .filter-container { display: flex; align-items: center; gap: 10px; margin: 0; text-align: left; font-size: 13px; }
+.registros-encabezado select { min-height: 38px; padding: 6px 10px; background: #fff; color: #243047; border: 1px solid #a3afbe; border-radius: 6px; }
+.cuentas-list > ul { margin: 0; padding: 0; list-style: none; }
 
 .card {
   background: #fff;
@@ -367,8 +366,9 @@ h1, h2 {
 }
 
 .cuentas-list {
-  background-color: #f0f4f8;
-  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #c5cdd6;
+  border-radius: 10px;
   padding: 20px;
   flex-grow: 1;
 }
@@ -393,6 +393,12 @@ h1, h2 {
 .cuenta-item:hover {
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
 }
+
+.cuenta-item.cuenta-sin-nota { background: #f2f2f2; border-left: 4px solid #bdbdbd; }
+.texto-sin-nota { color: #666; font-weight: 600; }
+.error-pendientes { color: #b71c1c; }
+.nota-pendiente-hint { color: #b71c1c; font-weight: 700; background: #fff2e6; border: 1px dashed #d32f2f; border-radius: 8px; padding: 8px 14px; cursor: pointer; min-width: 140px; }
+.nota-pendiente-hint:disabled { opacity: 0.7; cursor: not-allowed; }
 
 .cuenta-content {
   margin-bottom: 10px;
@@ -458,15 +464,12 @@ h1, h2 {
     width: 100%;
   }
 
-  .actions-container {
-    flex-direction: column;
-    gap: 10px;
-  }
+  .menu-encabezado { align-items: flex-start; }
+  .menu-encabezado .new-cuenta-btn { width: auto; }
+  .registros-encabezado { align-items: flex-start; }
+  .registros-encabezado .filter-container { flex-wrap: wrap; }
+  .cuentas-list { padding: 14px; }
 
-  .action-button {
-    width: 100%;
-    text-align: center;
-  }
 
   .cuenta-item {
     padding: 10px;
@@ -506,24 +509,6 @@ h1, h2 {
   padding: 5px;
   border-radius: 4px;
   border: 1px solid #ccc;
-}
-
-.estado-cuenta {
-  font-weight: bold;
-  padding: 5px 10px;
-  border-radius: 4px;
-  display: inline-block;
-  margin-top: 10px;
-}
-
-.pagado {
-  background-color: #4CAF50;
-  color: white;
-}
-
-.no-pagado {
-  background-color: #f44336;
-  color: white;
 }
 
 .ventas-ganancias-btn {

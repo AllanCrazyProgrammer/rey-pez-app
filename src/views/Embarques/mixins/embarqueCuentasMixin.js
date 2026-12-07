@@ -1,9 +1,35 @@
-import EmbarqueCuentasService from '@/utils/services/EmbarqueCuentasService';
+import { useUIStore } from '@/stores/ui';
+import EmbarqueCuentasService from '@/services/EmbarqueCuentasService';
+import { catarrosCuentas, ozunaCuentas, veronicaCuentas } from '@/services/cuentas.service';
+import { normalizarFechaISO } from '@/utils/dateUtils';
+import {
+  CUENTAS_AUTOMATICAS_RESUMEN,
+  cuentasFaltantesParaResumen,
+} from '@/utils/cuentasResumenEmbarque';
+import { esClienteCatarro as clienteEsCatarro } from '@/constants/clientesConfig';
+
+const SERVICIOS_CUENTA_RESUMEN = {
+  ozuna: ozunaCuentas,
+  veronica: veronicaCuentas,
+  catarro: catarrosCuentas,
+};
+
+const CREADORES_CUENTA_RESUMEN = {
+  ozuna: (datos) => EmbarqueCuentasService.crearCuentaOzuna(datos, null),
+  veronica: (datos) => EmbarqueCuentasService.crearCuentaVeronica(datos, null),
+  catarro: (datos) => EmbarqueCuentasService.crearCuentaCatarro(datos, null),
+};
 
 export const embarqueCuentasMixin = {
   data() {
     return {
       isCreatingAccount: false,
+      verificandoCuentasResumen: false,
+      mostrarModalCuentasResumen: false,
+      cuentasFaltantesResumen: [],
+      creandoCuentasResumen: false,
+      errorCuentasResumen: '',
+      escalaResumenPendiente: 100,
     };
   },
 
@@ -14,8 +40,7 @@ export const embarqueCuentasMixin = {
     },
 
     esClienteCatarro(clienteId) {
-      const clienteInfo = this.clientesDisponibles.find(c => c.id.toString() === clienteId.toString());
-      return clienteInfo && clienteInfo.nombre.toLowerCase().includes('catarro');
+      return clienteEsCatarro(clienteId);
     },
 
     esClienteVeronica(clienteId) {
@@ -36,7 +61,136 @@ export const embarqueCuentasMixin = {
         productos: clienteProductos,
         clienteCrudos: { [clienteId]: clienteCrudos },
         kilosCrudos: this.embarque.kilosCrudos || {},
+        clientesSumarKgCatarro: { ...this.clientesSumarKgCatarro },
       };
+    },
+
+    async existeCuentaParaResumen(servicio, fecha) {
+      const cuentaConIdFecha = await servicio.getById(fecha);
+      if (cuentaConIdFecha) return true;
+
+      // Compatibilidad con cuentas antiguas creadas con un ID aleatorio.
+      const cuentasConFecha = await servicio.getByFecha(fecha);
+      return cuentasConFecha.length > 0;
+    },
+
+    async verificarCuentasResumenAntesDeGenerar(escala) {
+      this.verificandoCuentasResumen = true;
+      this.errorCuentasResumen = '';
+      this.cuentasFaltantesResumen = [];
+      this.mostrarModalCuentasResumen = false;
+      let timeout;
+
+      try {
+        if (!this.embarque?.fecha) {
+          useUIStore().showPdfAlert('Selecciona la fecha del embarque antes de generar el resumen.');
+          return false;
+        }
+
+        // El resumen usa la captura local; revisar cuentas es opcional y nunca
+        // debe impedir imprimir cuando la nube no responde.
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+
+        const fecha = normalizarFechaISO(this.embarque?.fecha);
+        const existencia = await Promise.race([
+          Promise.all(CUENTAS_AUTOMATICAS_RESUMEN.map((cuenta) =>
+            this.existeCuentaParaResumen(SERVICIOS_CUENTA_RESUMEN[cuenta.id], fecha)
+          )),
+          new Promise((_, reject) => {
+            timeout = setTimeout(() => reject(new Error('La consulta de cuentas no respondió.')), 5000);
+          }),
+        ]);
+        const existePorId = {};
+        CUENTAS_AUTOMATICAS_RESUMEN.forEach((cuenta, index) => {
+          existePorId[cuenta.id] = existencia[index];
+        });
+        const faltantes = cuentasFaltantesParaResumen(existePorId);
+
+        if (faltantes.length === 0) return true;
+
+        this.cuentasFaltantesResumen = faltantes;
+        this.escalaResumenPendiente = escala;
+        this.mostrarModalCuentasResumen = true;
+        return false;
+      } catch (error) {
+        console.warn('[Resumen Embarque] Se generará solo el PDF; no se verificaron ni crearon cuentas:', error);
+        return true;
+      } finally {
+        clearTimeout(timeout);
+        this.verificandoCuentasResumen = false;
+      }
+    },
+
+    construirDatosCuentaResumen(clienteId) {
+      return {
+        ...this.embarque,
+        productos: this.productosPorCliente[clienteId] || [],
+        clienteCrudos: { [clienteId]: this.clienteCrudos[clienteId] || [] },
+        clientesSumarKgCatarro: { ...this.clientesSumarKgCatarro },
+        productosTotales: this.embarque.productos,
+        clienteCrudosTotales: this.clienteCrudos,
+        costosPorMedida: { ...this.costosPorMedida },
+        aplicarCostoExtra: { ...this.aplicarCostoExtra },
+        costoExtra: this.costoExtra,
+      };
+    },
+
+    async crearCuentasFaltantesYGenerarResumen() {
+      if (this.creandoCuentasResumen) return;
+
+      this.creandoCuentasResumen = true;
+      this.errorCuentasResumen = '';
+
+      try {
+        while (this.cuentasFaltantesResumen.length > 0) {
+          const cuenta = this.cuentasFaltantesResumen[0];
+          const datosCuenta = this.construirDatosCuentaResumen(cuenta.clienteId);
+
+          try {
+            const crearCuenta = CREADORES_CUENTA_RESUMEN[cuenta.id];
+            if (!crearCuenta) {
+              throw new Error(`No hay creación automática de cuenta para ${cuenta.nombre || cuenta.id}.`);
+            }
+            await crearCuenta(datosCuenta);
+          } catch (error) {
+            // Si otro dispositivo la creó después de la verificación, ya se
+            // cumplió el objetivo y podemos continuar con la siguiente.
+            if (error?.code !== 'cuenta-duplicada') {
+              throw error;
+            }
+          }
+
+          this.cuentasFaltantesResumen = this.cuentasFaltantesResumen.slice(1);
+        }
+
+        await this.generarResumenPendiente();
+      } catch (error) {
+        console.error('[Resumen Embarque] Error al crear cuentas faltantes:', error);
+        this.errorCuentasResumen =
+          error?.message || 'No se pudieron crear las cuentas. Puedes intentar nuevamente o generar solo el resumen.';
+      } finally {
+        this.creandoCuentasResumen = false;
+      }
+    },
+
+    async generarResumenPendiente() {
+      const escala = Number(this.escalaResumenPendiente) || 100;
+      this.mostrarModalCuentasResumen = false;
+      this.mostrarEscalaResumen = false;
+      this.errorCuentasResumen = '';
+      await this.generarPDF('resumen', null, { escala });
+    },
+
+    async omitirCuentasResumenYGenerar() {
+      if (this.creandoCuentasResumen) return;
+      await this.generarResumenPendiente();
+    },
+
+    cerrarModalCuentasResumen() {
+      if (this.creandoCuentasResumen) return;
+      this.mostrarModalCuentasResumen = false;
+      this.cuentasFaltantesResumen = [];
+      this.errorCuentasResumen = '';
     },
 
     async crearCuentaJoselito(clienteId, clienteProductos, clienteCrudos) {
@@ -68,6 +222,7 @@ export const embarqueCuentasMixin = {
           ...this.embarque,
           productos: clienteProductos,
           clienteCrudos: { '2': clienteCrudos },
+          clientesSumarKgCatarro: { ...this.clientesSumarKgCatarro },
           productosTotales: this.embarque.productos,
           clienteCrudosTotales: this.clienteCrudos,
           costosPorMedida: { ...this.costosPorMedida },
@@ -75,7 +230,7 @@ export const embarqueCuentasMixin = {
           costoExtra: this.costoExtra,
         };
         await EmbarqueCuentasService.crearCuentaCatarro(embarqueCliente, this.$router);
-        alert('Cuenta de Catarro creada exitosamente y abierta en una nueva pestaña.');
+        alert('Cuenta de Catarro creada exitosamente.');
       } catch (error) {
         console.error('Error al crear cuenta para Catarro:', error);
         alert(`Error al crear cuenta para Catarro: ${error.message}`);

@@ -1,6 +1,7 @@
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import { RendimientosService } from '../services/rendimientosService';
-import { calcularCostoFinal, calcularKilosCrudosItem, calcularGananciaMaquila } from '../utils/calculations';
+import { obtenerGrupoPreciosPorNombre } from '@/utils/preciosAliasCatalogo';
+import { calcularCostoFinal, calcularKilosCrudosItem, calcularTotalKilos } from '../utils/calculations';
 
 /**
  * Composable para manejar los cálculos de ganancias
@@ -46,13 +47,15 @@ export function useGanancias() {
   const obtenerPrecioVentaParaFecha = (medida, fechaEmbarque, clienteId = null) => {
     const medidaNormalizada = medida.toLowerCase().trim().replace(' maquila ozuna', '');
     
-    let preciosProducto = preciosVenta.value[medidaNormalizada];
+    const grupoAlias = obtenerGrupoPreciosPorNombre(preciosVenta.value, medidaNormalizada);
+    let preciosProducto = grupoAlias ? grupoAlias.precios : preciosVenta.value[medidaNormalizada];
     
     if (!preciosProducto || preciosProducto.length === 0) {
       const medidaConEspacio = medidaNormalizada.replace(/-/g, ' ');
       const medidaConGuion = medidaNormalizada.replace(/ /g, '-');
       
-      preciosProducto = preciosVenta.value[medidaConEspacio] || preciosVenta.value[medidaConGuion];
+      preciosProducto = obtenerGrupoPreciosPorNombre(preciosVenta.value, medidaConEspacio)?.precios ||
+        obtenerGrupoPreciosPorNombre(preciosVenta.value, medidaConGuion)?.precios;
     }
     
     if (!preciosProducto || preciosProducto.length === 0) {
@@ -148,11 +151,7 @@ export function useGanancias() {
             const valorNeto = parseFloat(producto.camaronNeto) || 0.65;
             totalEmbarcado += (sumaTotalKilos * valorNeto);
           } else {
-            const sumaKilos = producto.kilos.reduce((sum, kilo) => sum + (Number(kilo) || 0), 0);
-            const sumaTaras = (producto.taras || []).reduce((sum, tara) => sum + (Number(tara) || 0), 0) +
-                             (producto.tarasExtra || []).reduce((sum, tara) => sum + (Number(tara) || 0), 0);
-            const descuentoTaras = producto.restarTaras ? sumaTaras * 3 : 0;
-            totalEmbarcado += (sumaKilos - descuentoTaras);
+            totalEmbarcado += calcularTotalKilos(producto);
           }
         }
       });

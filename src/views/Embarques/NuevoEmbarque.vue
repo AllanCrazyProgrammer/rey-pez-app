@@ -1,5 +1,6 @@
 <template>
-  <div class="nuevo-embarque-container">
+  <div class="nuevo-embarque-container" @focusin="enfocarCampoColaborativo" @focusout="salirCampoColaborativo"
+    @input="escribirCampoColaborativo" @change="escribirCampoColaborativo">
     <!-- Sidebar Component -->
     <Sidebar 
       :embarque="embarque" 
@@ -14,7 +15,9 @@
 
     <div class="nuevo-embarque" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
       <!-- Header Component -->
-      <header-embarque 
+      <header-embarque
+        :editores-colaboracion="editoresEmbarque"
+        @open-offline-options="$emit('open-offline-options')"
         :modo-edicion="modoEdicion" 
         :embarque-bloqueado="embarqueBloqueado" 
         :embarque="embarque"
@@ -22,12 +25,14 @@
         :pdf-type="pdfType" 
         :embarque-id="embarqueId"
         :has-pending-changes="hasPendingChanges"
-        :is-syncing="isSyncing"
+        :is-syncing="isSyncing || subiendoEnVivo"
+        :sonidos-activados="sonidosActivados"
+        @toggle-sonidos="alternarSonidosEmbarque"
         @sync-manual="sincronizarConNube"
         @volver="volverAEmbarquesMenu" 
         @toggle-bloqueo="toggleBloqueo" 
         @update:fecha="embarque.fecha = $event"
-        @update:cargaCon="embarque.cargaCon = $event" 
+        @update:cargaCon="cambiarCargaCon" 
         @generar-taras="generarPDF('taras')"
         @generar-resumen="mostrarEscalaResumen = true"
         @verificar-fecha="verificarFechaExistente"
@@ -37,16 +42,24 @@
         @esqueleto-error="onEsqueletoError"
         @abrir-rendimientos="irARendimientos"
         @abrir-multi-notas="abrirModalNotasMultiple"
+        @ver-pedido-dia="mostrarModalPedidoDia = true"
       />
 
-      <!-- Aviso de edición colaborativa: quién más está editando este embarque -->
-      <div v-if="editoresEmbarque.length > 0" class="banner-colaboracion">
-        <span class="banner-colaboracion-icono">👥</span>
-        <span>
-          También editando ahora: <strong>{{ editoresEmbarque.join(', ') }}</strong>.
-          Los cambios de ambos se sincronizan en vivo.
-        </span>
-      </div>
+      <!-- Peso de la báscula Bluetooth junto al campo de kilos enfocado (se cuelga del body). -->
+      <bascula-peso-flotante />
+
+      <!-- Barra de progreso: kilos pesados en el embarque frente al pedido
+           del día (limpios + crudos), de 0 a 100 %. -->
+      <progreso-embarque
+        :pesado="resumenEmbarqueTotal"
+        :pedido-limpio="pedidoReferenciaPorCliente"
+        :pedido-crudo="pedidoReferenciaCrudosPorCliente"
+        :cargando="pedidoReferenciaCargando"
+      />
+
+      <ColaboracionEmbarque v-if="embarqueId && embarqueId !== 'nuevo'" :editores="colaboradoresVisibles" :user-id="authStore.userId || ''"
+        :pendientes="hasPendingChanges" :subiendo="subiendoEnVivo" :online="redDisponible"
+        :error="errorSincronizacion" :presencia="estadoPresencia" />
 
       <!-- Slider de escala para el resumen PDF -->
       <div v-if="mostrarEscalaResumen" class="scale-control scale-control-resumen">
@@ -60,16 +73,33 @@
           class="scale-slider"
         >
         <span class="scale-value">{{ escalaResumen }}%</span>
-        <button class="btn btn-primary" @click="generarPDFResumenConEscala">Generar PDF Resumen</button>
+        <button
+          class="btn btn-primary"
+          data-sonido="mision-cumplida"
+          :disabled="verificandoCuentasResumen || isGeneratingPdf"
+          @click="generarPDFResumenConEscala"
+        >
+          <i v-if="verificandoCuentasResumen" class="fas fa-spinner fa-spin"></i>
+          {{ verificandoCuentasResumen ? 'Revisando cuentas...' : 'Generar PDF Resumen' }}
+        </button>
         <button class="btn btn-secondary" @click="mostrarEscalaResumen = false">Cancelar</button>
       </div>
 
+      <!-- Resumen del embarque completo (todos los clientes) -->
+      <div class="resumen-embarque-total" role="status" aria-live="polite" aria-label="Resumen del embarque">
+        <span class="resumen-embarque-etiqueta">Total embarque</span>
+        <span class="resumen-embarque-dato">Limpio {{ resumenEmbarqueTotal.limpio.taras }}T / {{ formatearKilosResumen(resumenEmbarqueTotal.limpio.kilos) }} kg</span>
+        <span class="resumen-embarque-sep" aria-hidden="true">·</span>
+        <span class="resumen-embarque-dato">Crudo {{ resumenEmbarqueTotal.crudo.taras }}T / {{ formatearKilosResumen(resumenEmbarqueTotal.crudo.kilos) }} kg</span>
+      </div>
+
       <!-- Botones Undo/Redo -->
+      <p v-if="mensajeHistorial" role="status" class="alert alert-info">{{ mensajeHistorial }}</p>
       <div class="botones-undo-redo">
         <button 
           type="button" 
           @click="undo" 
-          :disabled="undoStack.length <= 1"
+          :disabled="undoStack.length === 0 || embarqueBloqueado"
           class="btn btn-secondary btn-sm"
         >
           Deshacer
@@ -77,7 +107,7 @@
         <button 
           type="button" 
           @click="redo" 
-          :disabled="redoStack.length === 0"
+          :disabled="redoStack.length === 0 || embarqueBloqueado"
           class="btn btn-secondary btn-sm"
         >
           Rehacer
@@ -86,7 +116,7 @@
 
       <!-- Formulario Principal -->
       <form @submit.prevent="guardarEmbarque" @keydown.enter.prevent>
-        <ClienteProductos 
+        <ClienteProductos :editores-colaboracion="editoresEmbarque"
           v-for="(clienteProductos, clienteId) in productosPorCliente" 
           :key="clienteId"
           :cliente-id="clienteId" 
@@ -117,8 +147,6 @@
           @incluirPrecios-change="handleIncluirPreciosChange"
           @cuentaEnPdf-change="handleCuentaEnPdfChange"
           @sumarKgCatarro-change="handleSumarKgCatarroChange"
-          @marcar-campo-edicion="marcarCampoEnEdicion"
-          @desmarcar-campo-edicion="desmarcarCampoEnEdicion"
           @eliminar-cliente="eliminarCliente" 
           @eliminar-producto="eliminarProducto" 
           @eliminar-crudo="eliminarCrudo"
@@ -140,18 +168,27 @@
           @crear-cuenta-otilio="crearCuentaOtilio"
           @crear-cuenta-veronica="crearCuentaVeronica"
           @ver-pedido-cliente="abrirModalPedidoCliente(clienteId)"
+          @renombrar-cliente="renombrarCliente"
         />
       </form>
     </div>
 
     <!-- Modales Refactorizados -->
+    <!-- Fuera de .nuevo-embarque: evita que los paneles con overflow y
+         stacking context recorten o cubran el modal de pantalla completa. -->
+    <PedidoDelDiaModal
+      :mostrar="mostrarModalPedidoDia"
+      :fecha-embarque="embarque.fecha"
+      @cerrar="mostrarModalPedidoDia = false"
+    />
+
     <NuevoClienteModal 
       :mostrar="mostrarModalNuevoCliente" 
       @cerrar="mostrarModalNuevoCliente = false" 
       @agregar="agregarNuevoCliente"
     />
 
-    <NombreAlternativoModal 
+    <NombreAlternativoModal :colaboracion="presenciaModal('nombreAlternativoPDF', productoSeleccionado)"
       :mostrar="mostrarModalNombreAlternativo" 
       :nombre-original="productoSeleccionado?.medida || ''" 
       :nombre-alternativo="productoSeleccionado?.nombreAlternativoPDF || ''" 
@@ -159,7 +196,7 @@
       @guardar="guardarNombreAlternativo"
     />
 
-    <PrecioModal 
+    <PrecioModal :colaboracion="presenciaModal('precio', itemSeleccionado)"
       :mostrar="mostrarModalPrecio" 
       :precio="itemSeleccionado?.precio || ''" 
       :guardando="guardandoModal"
@@ -167,7 +204,7 @@
       @guardar="guardarPrecio"
     />
 
-    <HilosModal 
+    <HilosModal :colaboracion="presenciaModal('hilos', itemSeleccionado)"
       :mostrar="mostrarModalHilos" 
       :hilos="itemSeleccionado?.hilos || ''" 
       :guardando="guardandoModal"
@@ -175,7 +212,7 @@
       @guardar="guardarHilos"
     />
 
-    <NotaModal 
+    <NotaModal :colaboracion="presenciaModal('nota', itemSeleccionado)"
       :mostrar="mostrarModalNota" 
       :nota="itemSeleccionado?.nota || ''" 
       :guardando="guardandoModal"
@@ -183,7 +220,7 @@
       @guardar="guardarNota"
     />
 
-    <AltModal 
+    <AltModal :colaboracion="presenciaModal('textoAlternativo', itemSeleccionado)"
       :mostrar="mostrarModalAlt" 
       :alt="itemSeleccionado?.textoAlternativo || ''" 
       :guardando="guardandoModal"
@@ -218,6 +255,18 @@
       @confirmar="generarNotasPdfMultiples"
     />
 
+    <SubirResumenModal ref="subirResumen" />
+    <CuentasResumenModal
+      :mostrar="mostrarModalCuentasResumen"
+      :cuentas="cuentasFaltantesResumen"
+      :fecha="embarque.fecha"
+      :cargando="creandoCuentasResumen"
+      :error="errorCuentasResumen"
+      @cerrar="cerrarModalCuentasResumen"
+      @omitir="omitirCuentasResumenYGenerar"
+      @confirmar="crearCuentasFaltantesYGenerarResumen"
+    />
+
     <!-- Indicador de estado del guardado -->
     <SaveStatusIndicator />
     
@@ -231,16 +280,19 @@
 </template>
 
 <script>
-import { getFirestore, collection, addDoc, doc, getDoc, updateDoc, onSnapshot, serverTimestamp, getDocs, setDoc, deleteDoc, query, where, orderBy, runTransaction } from 'firebase/firestore';
-import { debounce } from 'lodash';
+import ColaboracionEmbarque from './components/ColaboracionEmbarque.vue';
+import { getFirestore } from 'firebase/firestore';
+import { escribirCamposEmbarque } from '@/services/embarqueEscritura';
+import { esErrorConflictoEmbarque, pedirRecargaPorConflicto } from '@/utils/embarqueRevision';
 import { useAuthStore } from '@/stores/auth'
 import { getSaveManager } from '@/services/SaveManager'
-import SaveStatusIndicator from '@/components/SaveStatusIndicator.vue'
-import AuthErrorNotification from '@/components/AuthErrorNotification.vue'
+import SaveStatusIndicator from '@/components/layout/SaveStatusIndicator.vue'
+import AuthErrorNotification from '@/components/layout/AuthErrorNotification.vue'
 import authDiagnostic from '@/utils/authDiagnostic.js'
-import { ref as vueRef, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
-import Sidebar from '@/components/Sidebar.vue'
+import Sidebar from '@/components/layout/Sidebar.vue'
 import HeaderEmbarque from '../Embarques/components/HeaderEmbarque.vue'
+import BasculaPesoFlotante from './components/BasculaPesoFlotante.vue'
+import ProgresoEmbarque from './components/ProgresoEmbarque.vue'
 import pdfGenerationMixin from './mixins/pdfGenerationMixin';
 import calculosMixin from './mixins/calculosMixin';
 import { embarqueUndoMixin } from './mixins/embarqueUndoMixin';
@@ -254,15 +306,15 @@ import { embarqueDatosMixin } from './mixins/embarqueDatosMixin';
 import { embarqueCargaMixin, esUUIDValido } from './mixins/embarqueCargaMixin';
 import { embarqueSyncMixin } from './mixins/embarqueSyncMixin';
 import { embarqueClientesMixin } from './mixins/embarqueClientesMixin';
+import { embarqueSonidosMixin } from './mixins/embarqueSonidosMixin';
 import ClienteProductos from './components/ClienteProductos.vue';
+import { resumenEmbarque, formatearKilos as formatearKilosResumen } from '@/utils/embarqueTotales';
+import { responsableCargaParaFecha } from '@/utils/cargaEmbarque';
 import { v4 as uuidv4 } from 'uuid';
 
 // Importar constantes y utilidades
-import { 
-  CLIENTES_PREDEFINIDOS, 
-  crearNuevoProducto, 
-  crearNuevoCrudoItem 
-} from '@/constants.js/embarque';
+import { esClienteCatarro } from '@/constants/clientesConfig';
+import { CLIENTES_PREDEFINIDOS, crearNuevoProducto } from '@/constants/embarque';
 
 // Importar componentes modaless
 import NuevoClienteModal from './components/modals/NuevoClienteModal.vue';
@@ -274,10 +326,12 @@ import AltModal from './components/modals/AltModal.vue';
 import ConfiguracionMedidasModal from './components/modals/ConfiguracionMedidasModal.vue';
 import PedidoClienteModal from './components/modals/PedidoClienteModal.vue';
 import NotasPdfMultipleModal from './components/modals/NotasPdfMultipleModal.vue';
+import CuentasResumenModal from './components/modals/CuentasResumenModal.vue';
+import SubirResumenModal from './components/modals/SubirResumenModal.vue';
+import PedidoDelDiaModal from './components/PedidoDelDiaModal.vue';
 
 
 // Lazy loaded components
-const Rendimientos = defineAsyncComponent(() => import('./Rendimientos.vue'))
 
 // Importar utilidades de fecha y precios
 import { 
@@ -286,9 +340,9 @@ import {
 } from '@/utils/dateUtils';
 import { obtenerPrecioMaquilaOzunaDefault } from '@/utils/preciosHistoricos';
 import { generarNotaVentaPDF } from '@/utils/pdfGenerator';
-import { embarqueTieneContenidoOperativoDoc, embarqueTieneContenidoOperativoEstado, productoTieneContenido } from '@/utils/embarqueContenido';
 
 // Después de las imports existentes, agregar:
+import EmbarquesSync from '@/services/EmbarquesSync';
 import EmbarquesOfflineService from '@/services/EmbarquesOfflineService';
 
 export default {
@@ -306,14 +360,17 @@ export default {
     embarqueCargaMixin,
     embarqueSyncMixin,
     embarqueClientesMixin,
+    embarqueSonidosMixin,
   ],
 
   name: 'NuevoEmbarque',
   
   components: {
-    Rendimientos,
+    ColaboracionEmbarque,
     Sidebar,
     HeaderEmbarque,
+    BasculaPesoFlotante,
+    ProgresoEmbarque,
         ClienteProductos,
     // Registrar los componentes modales
     NuevoClienteModal,
@@ -325,6 +382,9 @@ export default {
     ConfiguracionMedidasModal,
     PedidoClienteModal,
     NotasPdfMultipleModal,
+    CuentasResumenModal,
+    SubirResumenModal,
+    PedidoDelDiaModal,
     SaveStatusIndicator,
     AuthErrorNotification
   },
@@ -377,6 +437,7 @@ export default {
       
       mostrarModalConfiguracionMedidas: false,
       medidasConfiguracion: [],
+      mostrarModalPedidoDia: false,
       mostrarModalPedidoCliente: false,
       clienteSeleccionadoPedido: null,
       
@@ -409,7 +470,6 @@ export default {
       productosEliminadosLocalmente: new Set(), // Set para rastrear productos eliminados localmente
       productosNuevosPendientes: new Map(), // Map para rastrear productos nuevos pendientes de sincronización
       agregandoProducto: false, // Bandera para indicar cuando estamos agregando un producto
-      camposEnEdicion: new Set(), // Set para rastrear qué campos están siendo editados activamente
       productoNombreAlternativoEnEdicionId: null,
       nombreAlternativoPendienteSync: new Map(),
       // Control de backoff para auto-guardado cuando hay errores de cuota
@@ -486,6 +546,9 @@ export default {
       return resultado;
     },
     
+    resumenEmbarqueTotal() {
+      return resumenEmbarque(this.productosPorCliente, this.clienteCrudos);
+    },
     productosPorCliente() {
       
       const productosPorCliente = {};
@@ -627,6 +690,14 @@ export default {
   },
   
   methods: {
+    formatearKilosResumen(kilos) { return formatearKilosResumen(kilos); },
+    async guardarAntesDeExportar() {
+      await this.$nextTick();
+      if (this._guardandoInicial || this._creandoEmbarque || this._inicializandoEmbarque) {
+        throw new Error('Espera a que termine de abrirse o crearse el embarque e intenta exportar de nuevo.');
+      }
+      if (this.embarqueId) await this.guardarSnapshotOffline({ pendingSync: Boolean(this.hasPendingChanges) });
+    },
     volverAEmbarquesMenu() {
       this.$router.push({ name: 'EmbarquesMenu' });
     },
@@ -652,6 +723,13 @@ export default {
       }
     },
 
+    // Cambio manual de quién carga (select del header): queda como Allan lo
+    // deja; al cambiar la fecha solo se vuelve a aplicar la regla si el valor
+    // actual sigue siendo el de la regla (o está vacío).
+    cambiarCargaCon(valor) {
+      this.embarque.cargaCon = valor;
+    },
+
     async verificarFechaExistente(nuevaFecha) {
       if (this.embarqueBloqueado) {
         alert('El embarque está bloqueado. No se puede cambiar la fecha.');
@@ -663,7 +741,14 @@ export default {
         if (this.embarqueId) {
           localStorage.setItem('ultimoEmbarqueId', this.embarqueId);
         }
+        const fechaAnterior = this.embarque.fecha;
+        const cargaAnterior = this.embarque.cargaCon;
         this.embarque.fecha = nuevaFecha;
+        // Al cambiar de día, quién carga sigue la regla, salvo que Allan lo
+        // haya cambiado a mano a otro distinto del de ese día.
+        if (!cargaAnterior || cargaAnterior === responsableCargaParaFecha(fechaAnterior)) {
+          this.embarque.cargaCon = responsableCargaParaFecha(fechaISO);
+        }
         this.embarque.camionNumero = await this.obtenerCamionNumeroParaFecha(fechaISO);
         if (this.modoEdicion && this.embarqueId) {
           this.guardarCambiosEnTiempoReal();
@@ -675,24 +760,14 @@ export default {
     },
 
     async syncOffline() {
-      try {
-        await EmbarquesOfflineService.init();
-        const pendientes = await EmbarquesOfflineService.getPendingSync(true);
-        if (Array.isArray(pendientes) && pendientes.length > 0) {
-          for (const record of pendientes) {
-            await this.sincronizarRegistroOffline(record);
-          }
-        }
-        if (this.embarqueId) {
-          this.guardarCambiosEnTiempoReal();
-        }
-      } catch (error) {
-        console.error('[syncOffline] Error general al sincronizar embarques offline:', error);
+      if (this.embarqueId && this.hasPendingChanges && navigator.onLine) {
+        this.programarSubidaEnVivo(100);
       }
     },
 
     // Advertir al usuario si cierra la pestaña con cambios pendientes de subir
     handleBeforeUnload(event) {
+      if (window.desktop?.isClosing?.()) return;
       if (this.hasPendingChanges) {
         event.preventDefault();
         event.returnValue = '';
@@ -721,7 +796,7 @@ export default {
         }
       }
 
-      this.guardarSnapshotOffline({ pendingSync: !navigator.onLine }).catch(error => {
+      this.guardarSnapshotOffline({ pendingSync: this.hasPendingChanges || !navigator.onLine }).catch(error => {
         console.warn('[mostrarError] No se pudo registrar snapshot offline del error:', error);
       });
     },
@@ -741,144 +816,6 @@ export default {
       }
     },
 
-    // Métodos para manejar campos en edición
-    marcarCampoEnEdicion(productoId, campo) {
-      const clave = `${productoId}-${campo}`;
-      this.camposEnEdicion.add(clave);
-    },
-
-    desmarcarCampoEnEdicion(productoId, campo) {
-      const clave = `${productoId}-${campo}`;
-      this.camposEnEdicion.delete(clave);
-    },
-
-    esCampoEnEdicion(productoId, campo) {
-      const clave = `${productoId}-${campo}`;
-      return this.camposEnEdicion.has(clave);
-    },
-
-    // Método para hacer merge de productos preservando campos en edición
-    mergeProductosConCamposEnEdicion(productosServidor, productosFiltrados) {
-      const productosLocales = this.embarque.productos || [];
-      const productosFinales = [];
-
-      // Primero, agregar productos del servidor, pero preservando campos en edición
-      productosFiltrados.forEach(productoServidor => {
-        const productoLocal = productosLocales.find(p => p.id === productoServidor.id);
-        
-        if (!productoLocal) {
-          // Producto no existe localmente, usar el del servidor
-          productosFinales.push(productoServidor);
-          return;
-        }
-
-        // Hacer merge del producto preservando campos en edición
-        const productoMergeado = { ...productoServidor };
-        
-
-        // Verificar si hay campos de kilos en edición
-        if (productoLocal.kilos && Array.isArray(productoLocal.kilos)) {
-          productoLocal.kilos.forEach((kilo, index) => {
-            if (this.esCampoEnEdicion(productoServidor.id, `kilos-${index}`)) {
-              console.log(`[MERGE] Preservando kilo en edición: ${productoServidor.id}-kilos-${index}`);
-              if (!productoMergeado.kilos) productoMergeado.kilos = [];
-              productoMergeado.kilos[index] = kilo;
-            }
-          });
-        }
-
-        // Verificar si hay campos de taras en edición
-        if (productoLocal.taras && Array.isArray(productoLocal.taras)) {
-          productoLocal.taras.forEach((tara, index) => {
-            if (this.esCampoEnEdicion(productoServidor.id, `taras-${index}`)) {
-              console.log(`[MERGE] Preservando tara en edición: ${productoServidor.id}-taras-${index}`);
-              if (!productoMergeado.taras) productoMergeado.taras = [];
-              productoMergeado.taras[index] = tara;
-            }
-          });
-        }
-
-        if (this.esCampoEnEdicion(productoServidor.id, 'nombreAlternativoPDF')) {
-          if (Object.prototype.hasOwnProperty.call(productoLocal, 'nombreAlternativoPDF')) {
-            productoMergeado.nombreAlternativoPDF = productoLocal.nombreAlternativoPDF;
-          } else {
-            delete productoMergeado.nombreAlternativoPDF;
-          }
-        } else if (Object.prototype.hasOwnProperty.call(productoLocal, 'nombreAlternativoPDF')) {
-          // Fallback: si hay un valor local presente y difiere del servidor, preferir el local
-          if (productoLocal.nombreAlternativoPDF !== productoServidor.nombreAlternativoPDF) {
-            productoMergeado.nombreAlternativoPDF = productoLocal.nombreAlternativoPDF;
-          }
-        }
-
-        if (this.nombreAlternativoPendienteSync.has(productoServidor.id)) {
-          const valorPendiente = this.nombreAlternativoPendienteSync.get(productoServidor.id);
-          if (valorPendiente) {
-            productoMergeado.nombreAlternativoPDF = valorPendiente;
-          } else {
-            delete productoMergeado.nombreAlternativoPDF;
-          }
-
-          const valorServidor = productoServidor.nombreAlternativoPDF || null;
-          if ((valorPendiente || null) === valorServidor) {
-            this.nombreAlternativoPendienteSync.delete(productoServidor.id);
-          }
-        }
-
-        
-        productosFinales.push(productoMergeado);
-      });
-
-      // Placeholder redundante: renglón vacío de un cliente que ya tiene
-      // productos en el servidor (cada editor crea el suyo; preservarlos
-      // duplica renglones vacíos entre colaboradores).
-      const clientesConProductosEnServidor = new Set(
-        productosServidor.map(p => String(p.clienteId))
-      );
-      const esPlaceholderRedundante = (producto) =>
-        !productoTieneContenido(producto) &&
-        clientesConProductosEnServidor.has(String(producto.clienteId));
-
-      // Lápidas de borrado: productos eliminados por algún editor no se
-      // preservan (sin esto, el borrado de la otra persona "revivía" aquí).
-      const eliminadosRemotos = this._productosEliminadosDoc || {};
-
-      // Preservar productos nuevos pendientes de sincronización
-      const productosNuevosAPreservar = [];
-      if (this.productosNuevosPendientes && this.productosNuevosPendientes.size > 0) {
-        this.productosNuevosPendientes.forEach((producto, id) => {
-          const existeEnServidor = productosServidor.some(p => p.id === id);
-          // Preservar la versión local VIVA (lo que se está tecleando), no la
-          // copia tomada al crear el producto: la copia vieja pisaba lo escrito.
-          // Las filas creadas por el usuario se preservan aunque estén vacías;
-          // el descarte de placeholders aplica solo a renglones auto-creados.
-          const productoVivo = productosLocales.find(p => p.id === id) || producto;
-          if (!existeEnServidor && !eliminadosRemotos[id]) {
-            productosNuevosAPreservar.push(productoVivo);
-            this.productosNuevosPendientes.set(id, { ...productoVivo });
-          } else {
-            this.productosNuevosPendientes.delete(id);
-          }
-        });
-      }
-
-      // También preservar productos locales con UUID no sincronizados
-      productosLocales.forEach(productoLocal => {
-        if (esUUIDValido(productoLocal.id) &&
-            !productosServidor.some(p => p.id === productoLocal.id) &&
-            !productosNuevosAPreservar.some(p => p.id === productoLocal.id) &&
-            !esPlaceholderRedundante(productoLocal) &&
-            !eliminadosRemotos[productoLocal.id]) {
-          productosNuevosAPreservar.push(productoLocal);
-          if (!this.productosNuevosPendientes.has(productoLocal.id)) {
-            this.productosNuevosPendientes.set(productoLocal.id, { ...productoLocal });
-          }
-        }
-      });
-
-      return [...productosFinales, ...productosNuevosAPreservar];
-    },
-    
     async triggerGuardadoInicial() {
       // Solo proceder si es un nuevo embarque sin ID
       if (this.embarqueId) {
@@ -1133,32 +1070,11 @@ export default {
 
       console.log(`[ELIMINAR-PRODUCTO] ✅ Producto eliminado exitosamente. Productos restantes: ${this.embarque.productos.length}`);
 
-      // Publicar la lápida DE INMEDIATO con un update puntual: si otro editor
-      // está tecleando, la subida completa puede perder la carrera de
-      // revisiones una y otra vez, pero este update pequeño entra igual y la
-      // fusión del otro lado respeta la lápida (el borrado no se pierde).
-      if (this.embarqueId && navigator.onLine) {
-        const db = getFirestore();
-        const marcaLapida = Date.now();
-        const revNueva = (Number(this._revBase) || 0) + 1;
-        updateDoc(doc(db, "embarques", this.embarqueId), {
-          [`productosEliminados.${producto.id}`]: marcaLapida,
-          rev: revNueva
-        }).then(() => {
-          this._revBase = revNueva;
-          this._productosEliminadosDoc = {
-            ...(this._productosEliminadosDoc || {}),
-            [producto.id]: marcaLapida
-          };
-        }).catch((error) => {
-          console.warn('[ELIMINAR-PRODUCTO] No se pudo publicar la lápida de inmediato (se subirá con el guardado normal):', error);
-        });
-      }
-
-      // Guardar cambios si es necesario
-      if (this.embarqueId) {
-        this.guardarCambiosEnTiempoReal();
-      }
+      // La eliminación y su lápida viajan juntas por la misma transacción.
+      // Publicarla por separado permitía que una respuesta tardía anulase undo.
+      this._productosEliminadosDoc = { ...(this._productosEliminadosDoc || {}), [producto.id]: Date.now() };
+      this.productosNuevosPendientes.delete(producto.id);
+      if (this.embarqueId) this.guardarCambiosEnTiempoReal();
 
       // Actualizar las medidas usadas después de eliminar
       this.actualizarMedidasUsadas();
@@ -1287,8 +1203,7 @@ export default {
     // Métodos de carga y guardado
     // Métodos auxiliares
     setTipoDefaultParaCliente(producto) {
-      const clienteNombre = this.obtenerNombreCliente(producto.clienteId);
-      if (clienteNombre === 'Catarro') {
+      if (esClienteCatarro(producto.clienteId)) {
         producto.tipo = 's/h20';
       }
     },
@@ -1443,23 +1358,40 @@ export default {
       this.sidebarCollapsed = !this.sidebarCollapsed;
     },
 
-    toggleBloqueo() {
+    async toggleBloqueo() {
+      const anterior = this.embarqueBloqueado;
       this.embarqueBloqueado = !this.embarqueBloqueado;
 
-      // Guardar el estado en Firebase si estamos en modo edición.
-      // Incrementar rev: sin señal de cambio, los demás editores descartan
-      // el snapshot como eco repetido y no se enteran del bloqueo.
-      if (this.modoEdicion && this.embarqueId) {
+      if (!(this.modoEdicion && this.embarqueId)) return;
+
+      if (!navigator.onLine) {
+        this.guardarCambiosEnTiempoReal();
+        return;
+      }
+
+      try {
         const db = getFirestore();
-        const revNueva = (Number(this._revBase) || 0) + 1;
-        updateDoc(doc(db, "embarques", this.embarqueId), {
-          embarqueBloqueado: this.embarqueBloqueado,
-          rev: revNueva
-        }).then(() => {
-          this._revBase = revNueva;
-        }).catch(error => {
-          console.error("Error al guardar estado de bloqueo:", error);
+        const resultado = await escribirCamposEmbarque(db, this.embarqueId, {
+          baseRev: Number(this._revBase) || 0,
+          baseCampos: { embarqueBloqueado: anterior },
+          campos: { embarqueBloqueado: this.embarqueBloqueado },
         });
+        if (!resultado.fusiono && !resultado.omitida) {
+          // Nunca hacia atrás: una subida en vivo pudo adoptar ya una revisión mayor.
+          this._revBase = Math.max(Number(this._revBase) || 0, resultado.rev);
+        }
+        if (this._baseCamposEditor) {
+          this._baseCamposEditor = {
+            ...this._baseCamposEditor,
+            embarqueBloqueado: this.embarqueBloqueado,
+          };
+        }
+      } catch (error) {
+        this.embarqueBloqueado = anterior;
+        console.error("Error al guardar estado de bloqueo:", error);
+        if (esErrorConflictoEmbarque(error) && pedirRecargaPorConflicto(error)) {
+          window.location.reload();
+        }
       }
     },
 
@@ -1564,41 +1496,57 @@ export default {
     },
 
     // Métodos para la persistencia de clientes
+
+    esRutaDelEmbarqueActual(ruta) {
+      return Boolean(ruta && ruta.name === 'EditarEmbarque' && this.embarqueId &&
+        ruta.params.id === this.embarqueId);
+    },
+
+    // Mantiene el id del embarque abierto en la URL (/embarques/:id) para que
+    // al presionar F5 o recargar la página se vuelva a abrir el mismo embarque
+    // en lugar de uno en blanco.
+    sincronizarUrlConEmbarque(id) {
+      if (!id || id === 'nuevo' || this._destruido) return;
+      const ruta = this.$route;
+      if (!ruta || !['NuevoEmbarque', 'EditarEmbarque'].includes(ruta.name)) return;
+      if (ruta.name === 'EditarEmbarque' && ruta.params.id === id) return;
+      this.$router.replace({ name: 'EditarEmbarque', params: { id }, query: ruta.query, hash: ruta.hash })
+        .catch(() => {});
+    },
   },
 
   watch: {
     embarqueId(nuevoId) {
+      EmbarquesSync.editorId = nuevoId;
       // Presencia colaborativa: registrar/retirar a este usuario como editor
       if (nuevoId) {
         this.iniciarPresenciaEmbarque(nuevoId);
       } else {
         this.detenerPresenciaEmbarque();
       }
+      this.sincronizarUrlConEmbarque(nuevoId);
     },
     embarque: {
       handler(nuevoValor) {
-        if (this.isUndoRedo) {
-          this.isUndoRedo = false;
-          return;
-        }
-        
         // Evitar guardado excesivo durante la inicialización
         if (this._inicializandoEmbarque) {
+          this.registrarEdicionHistorial(nuevoValor, true);
           return;
         }
 
         // Si estamos aplicando cambios remotos, no dispare guardado inmediato
         if (this._aplicandoRemoto) {
+          this.registrarEdicionHistorial(nuevoValor, true);
           return;
         }
         
+        const snapshot = JSON.stringify(nuevoValor);
         try {
-          localStorage.setItem('embarque', JSON.stringify(nuevoValor));
+          localStorage.setItem('embarque', snapshot);
         } catch (error) {
           console.warn('[watch embarque] No se pudo guardar el embarque en localStorage:', error);
         }
-        this.undoStack.push(JSON.stringify(nuevoValor));
-        this.redoStack = [];
+        this.registrarEdicionHistorial(nuevoValor);
 
         // Disparar auto-guardado si hay productos con medida válida (tipo opcional)
         const hayProductosConMedida = (nuevoValor.productos || []).some(p => 
@@ -1614,6 +1562,7 @@ export default {
     },
     clienteCrudos: {
       handler() {
+        this.registrarEdicionHistorial(this.embarque, Boolean(this._inicializandoEmbarque || this._aplicandoRemoto));
         // No marcar cambios pendientes cuando lo que cambió vino del servidor
         // (aplicarDocRemoto): eso creaba un bucle de subidas sin cambios.
         if (this._inicializandoEmbarque || this._aplicandoRemoto) {
@@ -1626,14 +1575,6 @@ export default {
           console.warn('[watch clienteCrudos] No se pudo guardar en localStorage:', error);
         }
         this.guardarCambiosEnTiempoReal();
-      },
-      deep: true
-    },
-    'embarque.productos': {
-      handler(newProductos) {
-        newProductos.forEach(producto => {
-          // Eliminando console.log de "Producto actualizado"
-        });
       },
       deep: true
     },
@@ -1670,6 +1611,7 @@ export default {
   },
 
   async created() {
+    EmbarquesSync.editorId = this.$route.params.id || 'nuevo';
     
     // Verificar autenticación al inicializar el componente
     try {
@@ -1718,65 +1660,44 @@ export default {
     await EmbarquesOfflineService.init();
     window.addEventListener('online', this.syncOffline);
 
-    if (navigator.onLine) {
-      await this.syncOffline();
-    }
-
-    const embarqueId = this.$route.params.id;
-
-    if (!navigator.onLine) {
-      let cargadoOffline = false;
-
-      if (embarqueId && embarqueId !== 'nuevo') {
-        cargadoOffline = await this.cargarEmbarqueOffline(embarqueId);
-      } else {
-        const registrosLocales = await EmbarquesOfflineService.getAll();
-        if (registrosLocales.length > 0) {
-          this.aplicarSnapshotOffline(registrosLocales[0]);
-          cargadoOffline = true;
-        }
-      }
-
-      if (!cargadoOffline) {
-        const localEmbarque = localStorage.getItem('embarque');
-        if (localEmbarque) {
-          try {
-            this.embarque = JSON.parse(localEmbarque);
-            const localCrudos = localStorage.getItem('clienteCrudos');
-            if (localCrudos) this.clienteCrudos = JSON.parse(localCrudos);
-            cargadoOffline = true;
-          } catch (error) {
-            console.warn('[NuevoEmbarque] Error al restaurar embarque desde localStorage:', error);
-          }
-        }
-      }
-
-      if (cargadoOffline) {
-        this.initUndo(this.embarque);
-        this.actualizarMedidasUsadas();
-        await this.cargarClientesPersonalizados();
-        await this.cargarPedidoReferenciaDelDia();
-        this.guardadoAutomaticoActivo = true;
-        // Mantener el catálogo guardado en el snapshot offline y dejar una
-        // escucha preparada para actualizarlo en cuanto regrese la conexión.
-        this.iniciarEscuchaPreciosActuales();
-        return;
-      }
-
-      console.warn('[NuevoEmbarque] No se encontraron datos offline para el embarque solicitado.');
-    }
-
+    const embarqueId = this.$route.params.id || 'nuevo';
     await this.cargarEmbarque(embarqueId);
+    this.syncOffline();
     this.initUndo(this.embarque);
     this.actualizarMedidasUsadas();
     await this.cargarClientesPersonalizados();
     await this.cargarPedidoReferenciaDelDia();
-    await this.iniciarPresenciaUsuario();
+    this.iniciarPresenciaUsuario();
     this.escucharUsuariosActivos();
     await this.iniciarEscuchaPreciosActuales();
   },
 
+  async beforeRouteUpdate(to, from, next) {
+    // Solo se actualizó la URL al id del embarque ya abierto: nada que recargar.
+    if (this.esRutaDelEmbarqueActual(to)) {
+      next();
+      return;
+    }
+    try {
+      if (this.hasPendingChanges) await this.guardarSnapshotOffline({ pendingSync: true });
+      if (this._timerSubidaEnVivo) clearTimeout(this._timerSubidaEnVivo);
+      this.hasPendingChanges = false;
+      await this.cargarEmbarque(to.params.id || 'nuevo');
+      this.syncOffline();
+      next();
+    } catch (error) {
+      alert('No se pudo guardar el embarque antes de cambiar: ' + error.message);
+      next(false);
+    }
+  },
+
   async beforeRouteLeave(to, from, next) {
+    // /nuevo-embarque -> /embarques/:id del mismo embarque (ver
+    // sincronizarUrlConEmbarque): es el mismo editor, no se está saliendo.
+    if (this.esRutaDelEmbarqueActual(to)) {
+      next();
+      return;
+    }
     // 1. Procesar operaciones pendientes en el SaveManager (guardado local)
     if (this.saveManager && this.embarqueId && this.guardadoAutomaticoActivo) {
       const status = this.saveManager.getStatus();
@@ -1797,19 +1718,14 @@ export default {
       }
     }
 
-    // 2. Subir cambios a la nube automáticamente si hay pendientes
+    // Navigation waits only for durable local storage, never for a network request.
     if (this.hasPendingChanges && this.embarqueId) {
-      if (navigator.onLine) {
-        console.log('[NuevoEmbarque] Subiendo cambios a la nube antes de salir...');
-        try {
-          await this.sincronizarConNube();
-          console.log('[NuevoEmbarque] Cambios subidos a la nube exitosamente');
-        } catch (error) {
-          console.error('[NuevoEmbarque] Error al subir cambios a la nube al salir:', error);
-          // No bloqueamos la navegación si falla la subida a la nube
-        }
-      } else {
-        console.warn('[NuevoEmbarque] Sin conexión al salir: los cambios quedan pendientes de sincronización.');
+      try {
+        await this.guardarSnapshotOffline({ pendingSync: true });
+      } catch (error) {
+        alert(error.message);
+        next(false);
+        return;
       }
     }
 
@@ -1817,28 +1733,10 @@ export default {
   },
 
   beforeDestroy() {
-    // Intentar forzar guardado local y subida a la nube antes de destruir
-    if (this.embarqueId) {
-      // Guardar en saveManager si hay operaciones pendientes
-      if (this.saveManager && this.guardadoAutomaticoActivo) {
-        const status = this.saveManager.getStatus();
-        if (status.pendingOperations > 0) {
-          console.log('[NuevoEmbarque] Forzando guardado local antes de destruir componente');
-          this.saveManager.forceProcessAll().catch(error => {
-            console.error('[NuevoEmbarque] Error al forzar guardado local en destrucción:', error);
-          });
-        }
-      }
-
-      // Subir a la nube si hay cambios pendientes y hay conexión
-      if (this.hasPendingChanges && navigator.onLine) {
-        console.log('[NuevoEmbarque] Subiendo cambios a la nube antes de destruir componente');
-        this.sincronizarConNube().catch(error => {
-          console.error('[NuevoEmbarque] Error al subir a la nube en destrucción:', error);
-        });
-      }
-    }
-    
+    this._destruido = true;
+    EmbarquesSync.editorId = null;
+    // The global queue resumes after the editor has released its live writer.
+    EmbarquesSync.sync();
     // Cancelar la suscripción a los cambios en tiempo real
     this.limpiarConexionesFirestore();
     this.detenerEscuchaPreciosActuales();
@@ -1863,8 +1761,7 @@ export default {
     // Eliminar los escuchadores de recarga y reconexión
     window.removeEventListener('beforeunload', this.handleBeforeUnload);
     window.removeEventListener('online', this.syncOffline);
-    window.removeEventListener('online', this.configurarReconexionAutomatica);
-    window.removeEventListener('offline', this.configurarReconexionAutomatica);
+    window.removeEventListener('online', this._reconexionHandler);
   },
 
   updated() {
@@ -1874,25 +1771,19 @@ export default {
 </script>
 
 <style scoped>
+.resumen-embarque-total {
+  /* Solo móvil: en escritorio ya existe el resumen de la barra lateral. */
+  display: none; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px;
+  max-width: 100%; margin: 12px auto 4px; padding: 8px 14px; border-radius: 12px;
+  border: 1px solid rgba(148,163,184,.25); background: rgba(16,27,45,.85); color: #e2e8f0;
+  font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; width: fit-content;
+}
+.resumen-embarque-etiqueta { color: var(--embarque-etiquetas, #94a3b8); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+@media (max-width: 768px) {
+  .resumen-embarque-total { display: flex; margin: 10px 0 2px; width: auto; font-size: 13px; padding: 8px 10px; }
+  .resumen-embarque-etiqueta { flex-basis: 100%; text-align: center; }
+}
 /* Aviso de edición colaborativa */
-.banner-colaboracion {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 12px;
-  padding: 10px 14px;
-  background-color: #e8f4fd;
-  border: 1px solid #7cc0ef;
-  border-left: 4px solid #2196f3;
-  border-radius: 6px;
-  color: #0d47a1;
-  font-size: 0.95rem;
-}
-
-.banner-colaboracion-icono {
-  font-size: 1.2rem;
-}
-
 /* Estilos base */
 .nuevo-embarque-container {
   position: relative;
@@ -2342,22 +2233,6 @@ input[type="number"]::-webkit-outer-spin-button {
   z-index: 1;
 }
 
-.banner-colaboracion {
-  margin: 0 0 18px;
-  padding: 14px 18px;
-  color: #bfefff;
-  background: linear-gradient(90deg, rgba(56, 217, 255, 0.16), rgba(56, 217, 255, 0.05));
-  border: 1px solid rgba(56, 217, 255, 0.28);
-  border-left: 3px solid var(--cian);
-  border-radius: 14px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18), inset 0 1px rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(16px);
-}
-
-.banner-colaboracion-icono {
-  filter: drop-shadow(0 0 8px var(--cian));
-}
-
 .botones-undo-redo {
   justify-content: flex-end;
   gap: 8px;
@@ -2377,7 +2252,7 @@ input[type="number"]::-webkit-outer-spin-button {
 .botones-undo-redo .btn:hover:not(:disabled),
 .scale-control-resumen .btn:hover:not(:disabled) {
   transform: translateY(-2px);
-  border-color: rgba(56, 217, 255, 0.48);
+  border-color: var(--embarque-acento, rgba(56, 217, 255, 0.48));
   background: rgba(27, 45, 74, 0.92);
 }
 

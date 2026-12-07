@@ -1,0 +1,395 @@
+.pesadas-page { position: relative; z-index: 1; width: calc(100% - 40px); max-width: 1680px; margin: 30px auto 48px; color: #25233c; font-family: Arial, sans-serif; }
+.pesadas-day-page { width: calc(100% - 24px); max-width: none; margin: 12px auto 0; }
+.pesadas-page * { box-sizing: border-box; }
+.pesadas-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 24px; color: #fff; }
+.pesadas-heading h1 { font-size: clamp(28px, 3vw, 40px); font-weight: 800; margin: 8px 0; letter-spacing: -1px; }
+.pesadas-heading h1 span { font-weight: 400; color: #d5cef5; }
+.pesadas-heading p { color: #d5cef5; margin: 8px 0; }
+.pesadas-heading .pesadas-eyebrow { font-size: 12px; font-weight: bold; letter-spacing: 2px; color: #ace8ee; }
+.pesadas-page .pesadas-back { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 16px 8px 8px; margin-bottom: 12px; border: 1px solid #ace8ee66; border-radius: 12px; background: #241739; color: #d4f8fc; font-size: 14px; font-weight: 700; line-height: 1.2; text-decoration: none; box-shadow: 0 3px 12px #10062533; transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.pesadas-back-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex-shrink: 0; border-radius: 8px; background: #ace8ee1f; color: #ace8ee; font-size: 21px; line-height: 1; }
+.pesadas-page .pesadas-back:hover { background: #33234b; border-color: #ace8ee; color: #fff; text-decoration: none; box-shadow: 0 3px 16px #ace8ee1f; }
+.pesadas-page .pesadas-back:focus-visible { outline-color: #ace8ee; outline-offset: 3px; }
+.pesadas-page .pesadas-back:active { background: #1b102d; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .pesadas-page .pesadas-back { transition: none; } }
+.pesadas-card { background: #fff; border: 1px solid #dedbea; border-radius: 16px; padding: 24px; margin-bottom: 20px; box-shadow: 0 8px 32px #10062526; }
+.pesadas-page .pesadas-button, .pesadas-rapida-alerta-acciones .pesadas-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #453575; border: 1px solid #cec7e0; border-radius: 9px; min-height: 42px; padding: 10px 16px; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.pesadas-page .pesadas-button:hover, .pesadas-rapida-alerta-acciones .pesadas-button:hover { background: #f0edf8; }
+.pesadas-page .pesadas-button.primary, .pesadas-rapida-alerta-acciones .pesadas-button.primary { background: #583d92; color: #fff; border-color: #583d92; }
+.pesadas-page .pesadas-button.primary:hover, .pesadas-rapida-alerta-acciones .pesadas-button.primary:hover { background: #453073; }
+.pesadas-page .pesadas-button:disabled { opacity: .5; cursor: not-allowed; }
+.pesadas-page :is(button, a, input, [tabindex]):focus-visible { outline: 3px solid #138698; outline-offset: 2px; }
+.pesadas-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+.pesadas-toolbar label, .pesadas-day-controls label { display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; margin: 0; }
+.pesadas-toolbar input, .pesadas-day-controls input { border: 1px solid #cec7e0; border-radius: 8px; background: white; color: #25233c; padding: 10px; min-height: 42px; font: inherit; }
+.pesadas-day-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.pesadas-status { background: #e9f5f3; color: #165a52; border-radius: 20px; font-size: 12px; padding: 7px 12px; font-weight: bold; }
+.pesadas-hint { color: #69637b; font-size: 13px; }
+.pesadas-alert { color: #833719; background: #fff0e5; border: 1px solid #eec8af; border-radius: 8px; padding: 12px 14px; font-size: 14px; margin: 12px 0; }
+.pesadas-empty { padding: 36px 16px; text-align: center; color: #69637b; }
+.pesadas-list-heading { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin: 28px 0 12px; }
+.pesadas-list-heading h2 { font-size: 20px; margin: 0; }
+.pesadas-list-heading span { color: #69637b; font-size: 13px; }
+.pesadas-history { list-style: none; padding: 0; margin: 0; }
+.pesadas-history li + li { border-top: 1px solid #eeeaf4; }
+.pesadas-history a { display: flex; gap: 24px; align-items: center; padding: 20px 12px; color: #25233c; text-decoration: none; border-radius: 8px; }
+.pesadas-history a:hover { background: #f6f3fb; }
+.pesadas-history a > div:first-child { flex: 1; }
+.pesadas-history small { display: block; font-size: 12px; color: #736985; font-weight: normal; }
+.pesadas-history-metrics { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; }
+.pesadas-history-metrics > strong { min-width: 155px; text-align: right; }
+/* Ajustes de pesadas: botón de engrane en el historial y editor de medidas. */
+.pesadas-heading-acciones { display: flex; align-items: center; gap: 12px; }
+.pesadas-gear-button { min-width: 42px; padding: 10px 12px; font-size: 18px; }
+.pesadas-ajustes-opcion { width: 100%; justify-content: space-between; min-height: 56px; text-align: left; }
+.pesadas-ajustes-opcion small { display: block; font-size: 12px; color: #736985; font-weight: normal; margin-top: 2px; }
+.pesadas-ajustes-lista { list-style: none; padding: 0; margin: 0; }
+.pesadas-ajustes-lista li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 4px; border-top: 1px solid #eeeaf4; }
+.pesadas-ajustes-lista li:first-child { border-top: 0; }
+.pesadas-ajustes-acciones { display: flex; gap: 8px; }
+.pesadas-ajustes-acciones .pesadas-button { min-width: 42px; min-height: 38px; padding: 6px 10px; }
+.pesadas-summary-cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px; }
+.pesadas-summary-cards > div + div { border-left: 1px solid #e9e5f0; padding-left: 20px; }
+.pesadas-summary-cards small { display: block; color: #716780; font-size: 13px; margin-bottom: 6px; }
+.pesadas-summary-cards strong { font-size: 27px; font-variant-numeric: tabular-nums; color: #453575; }
+.pesadas-summary-cards strong span { font-size: 16px; font-weight: 400; }
+.pesadas-summary-cards .pesadas-best-card strong { display: block; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pesadas-summary-cards .pesadas-best-card > span { display: block; color: #716780; font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.pesadas-sheet-card { padding: 20px 0 0; overflow: hidden; }
+
+.pesadas-sheet-card > .pesadas-toolbar, .pesadas-sheet-card > .pesadas-alert { margin-left: 20px; margin-right: 20px; }
+.pesadas-grid-scroll { overflow: auto; max-height: 65vh; min-height: 230px; border-top: 1px solid #d5cfdf; border-bottom: 1px solid #d5cfdf; scrollbar-width: thin; scrollbar-color: #b9aec9 #f4f1f8; }
+.pesadas-grid-scroll::-webkit-scrollbar { height: 10px; width: 10px; }
+.pesadas-grid-scroll::-webkit-scrollbar-thumb { background: #cfc6dd; border-radius: 6px; border: 2px solid #fff; }
+.pesadas-grid-scroll::-webkit-scrollbar-track { background: #f4f1f8; }
+.pesadas-day-page .pesadas-heading { margin-bottom: 12px; }
+.pesadas-day-page .pesadas-heading h1 { margin: 4px 0; }
+.pesadas-day-page .pesadas-heading p { margin: 4px 0; }
+.pesadas-day-page .pesadas-summary-cards { padding: 14px 18px; margin-bottom: 12px; }
+.pesadas-day-page .pesadas-summary-cards small { margin-bottom: 3px; }
+.pesadas-day-page .pesadas-sheet-card { padding-top: 12px; margin-bottom: 0; }
+.pesadas-day-page .pesadas-toolbar { margin-bottom: 10px; }
+.pesadas-day-page .pesadas-grid-scroll { max-height: 65vh; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; }
+.pesadas-day-page .pesadas-sheet-footer { padding: 10px 20px; }
+.pesadas-grid { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: auto; font-size: 15px; margin: 0; }
+.pesadas-grid th, .pesadas-grid td { padding: 0; border-right: 1px solid #ded9e7; border-bottom: 1px solid #ded9e7; background: white; min-width: 140px; height: 50px; }
+.pesadas-grid thead th, .pesadas-grid thead td { position: sticky; z-index: 3; text-align: center; }
+.pesadas-grid thead .number-row th { top: 0; background: #ece8f2; color: #613775; height: 44px; }
+.pesadas-grid thead .measure-row th, .pesadas-grid thead .measure-row td { top: 44px; background: #f4f1f8; }
+.pesadas-grid thead .price-row th, .pesadas-grid thead .price-row td { top: 94px; background: #faf9fc; box-shadow: 0 2px 4px rgba(37, 35, 60, .10); }
+.pesadas-grid thead .number-row .total-header { background: #e8f3fc; color: #215d82; }
+.pesadas-grid thead .number-row .pay-header { background: #eaf7f1; color: #23654c; }
+.pesadas-grid thead small { display: block; font-size: 11px; color: #746780; margin-top: 6px; }
+.pesadas-grid .name-cell { position: sticky; left: 0; z-index: 2; min-width: 240px; width: 240px; background: #f5f3f8; text-align: left; box-shadow: 3px 0 6px -3px rgba(37, 35, 60, .20); }
+.pesadas-grid .name-cell.active-person { box-shadow: inset 4px 0 0 #1976a8, inset 0 0 0 2px #1976a8; background: #edf7fd; }
+.pesadas-grid thead .number-row .active-column { background: #dceefa; color: #155d85; box-shadow: inset 0 0 0 3px #1976a8; }
+.pesadas-search-results { list-style: none; padding: 0; max-height: 45vh; overflow-y: auto; }
+.pesadas-search-results li { margin-bottom: 8px; }
+.pesadas-search-results button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
+.pesadas-search-results small { white-space: nowrap; color: #746780; }
+.pesadas-grid thead .name-cell { z-index: 5; padding: 10px 16px; }
+.pesadas-grid input { width: 100%; min-width: 100px; height: 49px; padding: 10px 12px; border: 0; border-radius: 0; background: transparent; color: #262039; font: inherit; text-align: right; font-variant-numeric: tabular-nums; }
+.pesadas-grid input:focus { outline: 2px solid #7251aa; outline-offset: -2px; background: #fff; }
+.pesadas-grid input[aria-invalid="true"] { background: #ffede9; box-shadow: inset 0 0 0 2px #ba442e; }
+.pesadas-grid input:disabled { background: #fafafa; color: #b7b0bd; }
+.pesadas-grid .measure-row input { text-align: center; font-weight: 700; }
+.pesadas-grid .name-input, .pesadas-grid .price-input { display: flex; align-items: center; }
+.pesadas-grid .name-input input { text-align: left; width: 170px; font-weight: 700; }
+.pesadas-grid .name-input button, .pesadas-grid .remove-column { border: 0; background: transparent; color: #83768f; cursor: pointer; padding: 8px; font-size: 20px; }
+.pesadas-grid .name-input button:hover, .pesadas-grid .remove-column:hover { color: #a62f2f; background: #ffede9; }
+.pesadas-grid .remove-column { position: absolute; right: 4px; top: 2px; }
+.pesadas-grid .number-row th > span { font-size: 20px; }
+.pesadas-grid .add-column-cell { min-width: 72px; width: 72px; background: #fff; }
+.pesadas-grid .add-column-cell button { width: 100%; height: 100%; min-height: 144px; border: 0; background: #fff; color: #917eaf; cursor: pointer; font-size: 30px; font-weight: 300; }
+.pesadas-grid .add-column-cell button:hover { background: #f4effb; color: #583d92; }
+.pesadas-grid .add-column-body { min-width: 72px; width: 72px; background: #fff; }
+.pesadas-grid .row-number { font-size: 11px; color: #8d819b; padding-left: 10px; }
+.pesadas-grid .price-input > span { padding-left: 12px; color: #736885; }
+.pesadas-grid .total-cell { padding: 10px 16px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pesadas-grid .total-cell:not(.final-cell) { background: #f0f7fc; color: #215d82; }
+.pesadas-grid .final-cell { background: #f1f8f5; color: #23654c; }
+.pesadas-grid .column-totals-row th, .pesadas-grid .column-totals-row td { background: #e9f3fb; color: #215d82; font-weight: 800; text-align: right; }
+/* Filas alternas: se sigue la fila al desplazar en horizontal. */
+.pesadas-grid tbody tr:nth-child(even) td { background: #faf9fc; }
+.pesadas-grid .column-totals-row .name-cell { text-align: left; }
+.pesadas-grid .negative { color: #a12e2e; background: #fff0ec; }
+.pesadas-sheet-footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 20px; font-size: 13px; color: #746880; background: #faf9fc; }
+.pesadas-sheet-footer strong { font-weight: 700; }
+.pesadas-preview-overlay { position: fixed; inset: 0; width: auto; max-width: none; margin: 0; background: #100625b8; z-index: 20000; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.pesadas-preview-dialog { display: flex; flex-direction: column; background: #fff; border-radius: 14px; width: min(1100px, 100%); height: 94vh; padding: 20px; overflow: auto; }
+.pesadas-preview-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.pesadas-preview-dialog h2 { font-size: 22px; margin: 0 0 8px; }
+.pesadas-preview-dialog header p { color: #746880; font-size: 13px; }
+.pesadas-preview-dialog .pesadas-toolbar { margin-top: 12px; }
+.pesadas-pdf-frame { width: 100%; flex: 1; min-height: 300px; border: 1px solid #ded9e7; background: #e9e7ee; }
+@media (max-width: 760px) {
+  .pesadas-page { width: calc(100% - 20px); margin-top: 20px; }
+  .pesadas-day-page { margin-bottom: 0; }
+  .pesadas-heading { flex-direction: column; align-items: stretch; gap: 14px; }
+  .pesadas-day-controls { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+  .pesadas-card { padding: 16px; }
+  .pesadas-sheet-card { padding: 16px 0 0; }
+  .pesadas-summary-cards { grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  .pesadas-summary-cards > div + div { padding-left: 0; border: 0; }
+  .pesadas-summary-cards strong { font-size: 24px; }
+  .pesadas-history a { flex-wrap: wrap; gap: 12px; padding: 18px 0; }
+  .pesadas-history-metrics { width: 100%; order: 3; gap: 14px; font-size: 13px; justify-content: space-between; }
+  .pesadas-history-metrics > strong { min-width: 0; }
+  .pesadas-grid .name-cell { min-width: 180px; width: 180px; }
+  .pesadas-grid .name-input input { width: 118px; }
+  .pesadas-grid input { font-size: 16px; }
+  .pesadas-preview-overlay { padding: 8px; }
+  .pesadas-preview-dialog { padding: 14px; height: 96vh; }
+}
+
+/* El nombre más largo determina el ancho, con un límite para pantallas pequeñas. */
+.pesadas-grid .name-cell { width: 1%; min-width: 0; }
+.pesadas-grid .name-input { width: max-content; }
+.pesadas-grid .name-editor { position: relative; display: block; min-width: 0; max-width: min(240px, 32vw); }
+.pesadas-grid .name-width { display: block; padding: 10px 12px; white-space: pre; font-weight: 700; visibility: hidden; overflow: hidden; }
+.pesadas-grid .name-input .name-editor input { position: absolute; inset: 0; width: 100%; min-width: 0; }
+
+/* Captura con nombres, kilos y pagos grandes y legibles. */
+.pesadas-grid tbody { font-size: 28px; }
+.pesadas-grid tbody th, .pesadas-grid tbody td { height: 66px; }
+.pesadas-grid tbody input { height: 65px; font-size: inherit; font-weight: 700; }
+.pesadas-grid .name-width { min-height: 65px; line-height: 45px; }
+.pesadas-grid .measure-row input { font-size: 26px; }
+.pesadas-grid .price-row input { font-size: 20px; }
+@media (max-width: 760px) {
+  .pesadas-grid tbody { font-size: 24px; }
+  .pesadas-grid .measure-row input { font-size: 24px; }
+}
+
+/* Móvil: nombres más angostos y celdas más compactas para que quepan más
+   columnas y el desplazamiento horizontal sea con un dedo. */
+@media (max-width: 760px) {
+  .pesadas-day-page .pesadas-toolbar { gap: 8px; margin-bottom: 8px; }
+  .pesadas-grid .name-editor { max-width: min(150px, 30vw); }
+  .pesadas-grid .name-width { padding: 8px 10px; min-height: 56px; line-height: 40px; }
+  .pesadas-grid tbody { font-size: 20px; }
+  .pesadas-grid tbody th, .pesadas-grid tbody td { height: 56px; }
+  .pesadas-grid tbody input { height: 55px; }
+  .pesadas-grid .measure-row input { font-size: 20px; }
+  .pesadas-grid .price-row input { font-size: 16px; }
+  .pesadas-grid th, .pesadas-grid td { min-width: 112px; }
+  .pesadas-grid input { padding: 8px 10px; }
+  .pesadas-grid .row-number { padding-left: 6px; }
+  .pesadas-grid .name-input button { padding: 6px; }
+}
+
+.pesadas-page .pesadas-cuentas-button {
+  background: #071a0c;
+  color: #00ff41;
+  border: 2px solid #00ff41;
+  border-radius: 3px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 16px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  text-shadow: 0 0 8px #00ff4166;
+  box-shadow: 0 0 12px #00ff4140, inset 0 0 12px #00ff4114;
+  transition: background-color .2s ease, box-shadow .2s ease;
+}
+.pesadas-page .pesadas-cuentas-button:hover:not(:disabled) {
+  background: #0b3015;
+  box-shadow: 0 0 20px #00ff4170, inset 0 0 16px #00ff4126;
+}
+.pesadas-cuentas-button .cuentas-bracket { color: #ffcc00; }
+.pesadas-cuentas-button .cuentas-symbol { color: #00d4ff; font-size: 20px; }
+.pesadas-page .pesadas-cuentas-button:disabled { box-shadow: none; text-shadow: none; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  .pesadas-page .pesadas-cuentas-button { transition: none; }
+}
+
+.pesadas-history li { padding: 12px 0; }
+.pesadas-history li > a { min-width: 0; padding-top: 8px; }
+.pesadas-history-day-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pesadas-history-day-heading > a { padding: 8px 12px; }
+.pesadas-history li > a .pesadas-history-metrics { flex: 1; order: 0; }
+.pesadas-page .pesadas-delete-day { color: #a12e2e; border-color: #dfb5b5; background: #fff0ec; font-size: 13px; margin-left: auto; }
+.pesadas-page .pesadas-delete-day:hover:not(:disabled) { background: #fff0ec; }
+
+.pesadas-history-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.pesadas-history-actions .pesadas-delete-day { margin-left: 0; }
+.pesadas-measures-overlay { width: auto; margin: 0; }
+.pesadas-measures-dialog { width: min(560px, 100%); height: auto; max-height: 90vh; }
+.pesadas-measures-dialog header { align-items: flex-start; }
+.pesadas-measures-dialog header .pesadas-button { flex-shrink: 0; }
+.pesadas-measures-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 16px; }
+.pesadas-measures-table th, .pesadas-measures-table td { padding: 14px 12px; border-bottom: 1px solid #eeeaf4; text-align: left; }
+.pesadas-measures-table th:first-child { overflow-wrap: anywhere; }
+.pesadas-measures-table thead { background: #f4f1f8; color: #453575; font-size: 13px; }
+.pesadas-measures-table th:last-child, .pesadas-measures-table td { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pesadas-measures-table tfoot { background: #ece8f2; color: #453575; font-weight: 800; }
+@media (max-width: 480px) {
+  .pesadas-history-day-heading { flex-wrap: wrap; }
+  .pesadas-history-actions { width: 100%; justify-content: space-between; }
+  .pesadas-history-actions .pesadas-button { padding: 10px 12px; }
+}
+
+/* Menú de fila (clic derecho / mantener pulsado el nombre). */
+.pesadas-grid .name-cell { -webkit-touch-callout: none; }.pesadas-row-menu { position: fixed; z-index: 1060; min-width: 210px; padding: 6px; border: 1px solid #d9d2e3; border-radius: 10px; background: #fff; box-shadow: 0 12px 32px rgba(36, 22, 56, .22); display: flex; flex-direction: column; gap: 2px; }
+.pesadas-row-menu button { border: 0; background: transparent; color: #2d2340; text-align: left; font-weight: 600; font-size: 16px; padding: 12px 14px; border-radius: 6px; cursor: pointer; }
+.pesadas-row-menu button:hover, .pesadas-row-menu button:focus-visible { background: #efeaf6; outline: none; }
+
+/* Modo rápido de pesadas (zoom in): una pesada a la vez, todo grande. */
+.pesadas-rapida-page .pesadas-heading { align-items: flex-start; }
+.pesadas-rapida-card { padding: 28px; }
+.pesadas-rapida-label { display: block; font-size: 15px; font-weight: 800; color: #453575; margin-bottom: 10px; }
+.pesadas-rapida-medidas { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 28px; position: relative; }
+.pesadas-rapida-medidas .pesadas-rapida-label { margin-bottom: 0; margin-right: 6px; }
+.pesadas-rapida-chip { display: flex; align-items: stretch; flex: 0 0 auto; border: 2px solid #cec7e0; background: #fff; color: #453575; border-radius: 12px; min-height: 56px; overflow: hidden; }
+.pesadas-rapida-chip.activo { border-color: #583d92; background: #efeaf6; box-shadow: 0 0 0 2px #583d92; }
+.pesadas-rapida-chip-mitad { flex: 0 1 auto; min-width: 0; border: 0; background: transparent; color: #453575; font-size: 15px; font-weight: 800; padding: 10px 10px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pesadas-rapida-chip-mitad.precio { border-left: 2px solid #cec7e0; font-size: 14px; padding: 10px 8px; font-variant-numeric: tabular-nums; }
+.pesadas-rapida-chip.activo .pesadas-rapida-chip-mitad.precio { border-left-color: #583d92; }
+.pesadas-rapida-chip input { flex: 1 1 0; min-width: 0; border: 0; background: #fff; color: #25233c; font-size: 15px; font-weight: 800; padding: 10px 10px; text-align: center; }
+.pesadas-rapida-chip input:focus { outline: 2px solid #583d92; outline-offset: -2px; }
+.pesadas-rapida-chip { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.pesadas-page .pesadas-button.pesadas-button-peligro, .pesadas-rapida-alerta-acciones .pesadas-button.pesadas-button-peligro { background: #b42318; color: #fff; border-color: #b42318; }
+.pesadas-page .pesadas-button.pesadas-button-peligro:hover, .pesadas-rapida-alerta-acciones .pesadas-button.pesadas-button-peligro:hover { background: #912018; }
+.pesadas-rapida-chip-agregar { flex: 0 0 auto; min-width: 56px; min-height: 56px; border: 2px dashed #a99bc9; border-radius: 12px; background: #fff; color: #583d92; font-size: 28px; font-weight: 800; line-height: 1; cursor: pointer; }
+.pesadas-rapida-chip-agregar:hover:not(:disabled) { background: #efeaf6; border-color: #583d92; }
+.pesadas-rapida-chip-agregar:disabled { opacity: .5; cursor: not-allowed; }
+.pesadas-rapida-nombre { position: relative; margin-bottom: 28px; }
+.pesadas-rapida-nombre input { width: 100%; border: 2px solid #cec7e0; border-radius: 12px; background: #fff; color: #25233c; padding: 16px 20px; font-size: 28px; font-weight: 700; }
+.pesadas-rapida-nombre input:focus { border-color: #583d92; outline: none; box-shadow: 0 0 0 3px #583d9233; }
+.pesadas-rapida-sugerencias { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 6px); list-style: none; padding: 8px; margin: 0; border: 1px solid #d9d2e3; border-radius: 12px; background: #fff; box-shadow: 0 16px 40px rgba(36, 22, 56, .25); max-height: 320px; overflow-y: auto; }
+.pesadas-rapida-sugerencias button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 0; border-radius: 8px; background: transparent; color: #25233c; text-align: left; font-size: 20px; font-weight: 600; padding: 14px 16px; cursor: pointer; }
+.pesadas-rapida-sugerencias button.activo, .pesadas-rapida-sugerencias button:hover { background: #efeaf6; }
+.pesadas-rapida-sugerencias small { color: #746780; font-weight: 400; margin-left: 6px; }
+.pesadas-rapida-ya { color: #23654c; background: #eaf7f1; border-radius: 20px; font-size: 14px; font-weight: 800; padding: 6px 12px; white-space: nowrap; }
+.pesadas-rapida-kilos-row { display: flex; flex-wrap: wrap; gap: 28px; margin-bottom: 20px; }
+.pesadas-rapida-kilos { flex: 1 1 260px; }
+.pesadas-rapida-kilos input { width: 100%; border: 2px solid #cec7e0; border-radius: 12px; background: #fff; color: #25233c; padding: 16px 20px; font-size: 40px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.pesadas-rapida-kilos input:focus { border-color: #583d92; outline: none; box-shadow: 0 0 0 3px #583d9233; }
+.pesadas-rapida-kilos-campo { display: flex; align-items: stretch; gap: 10px; }
+.pesadas-rapida-kilos-campo input { flex: 1 1 auto; min-width: 0; }
+.pesadas-rapida-bascula { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 118px; padding: 8px 12px; border: 2px solid #22c55e; border-radius: 12px; background: #ecfdf3; color: #14532d; font-weight: 800; cursor: pointer; }
+.pesadas-rapida-bascula-peso { font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pesadas-rapida-bascula-accion { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: #22c55e; color: #fff; font-size: 15px; }
+.pesadas-rapida-bascula:hover:not(:disabled) { background: #dcfce7; }
+.pesadas-rapida-bascula:disabled { opacity: .55; cursor: not-allowed; filter: grayscale(.4); }
+.pesadas-rapida-traste { flex: 1 1 300px; }
+.pesadas-rapida-trastes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.pesadas-rapida-traste-btn { border: 2px solid #cec7e0; background: #fff; color: #453575; border-radius: 12px; min-width: 72px; min-height: 64px; padding: 10px 14px; font-size: 24px; font-weight: 800; cursor: pointer; font-variant-numeric: tabular-nums; }
+.pesadas-rapida-traste-btn.activo { border-color: #583d92; background: #efeaf6; box-shadow: 0 0 0 2px #583d92; }
+.pesadas-rapida-trastes input { width: 110px; border: 2px solid #583d92; border-radius: 12px; padding: 10px 14px; font-size: 24px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.pesadas-rapida-exito { color: #23654c; background: #eaf7f1; border: 1px solid #bfe6d2; border-radius: 8px; padding: 12px 14px; font-size: 16px; font-weight: 700; margin: 12px 0; }
+.pesadas-rapida-acciones { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.pesadas-rapida-registrar { min-height: 64px; padding: 14px 32px; font-size: 20px; }
+.pesadas-rapida-sesion { margin-top: 28px; border-top: 1px solid #eeeaf4; padding-top: 20px; }
+.pesadas-rapida-sesion h2 { font-size: 18px; margin: 0 0 10px; color: #453575; }
+.pesadas-rapida-sesion ul { list-style: none; padding: 0; margin: 0; }
+.pesadas-rapida-sesion li { padding: 10px 0; border-bottom: 1px solid #f0edf5; font-size: 16px; }
+.pesadas-rapida-sesion small { color: #746780; }
+.pesadas-rapida-terminar { margin-top: 4px; min-height: 56px; padding: 12px 28px; font-size: 17px; }
+@media (max-width: 760px) {
+  .pesadas-rapida-card { padding: 18px; }
+  .pesadas-rapida-nombre input { font-size: 22px; }
+  .pesadas-rapida-kilos input { font-size: 32px; }
+  .pesadas-rapida-registrar { font-size: 18px; padding: 14px 16px; }
+  .pesadas-rapida-terminar { width: 100%; }
+}
+
+/* Kilos en grande junto al botón Registrar (modo rápido). */
+.pesadas-rapida-total-row { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 12px; margin-top: 8px; }
+.pesadas-rapida-alerta-acciones { display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px; }
+.pesadas-rapida-total { flex: 1 1 auto; min-width: 0; background: #f4f1f8; border: 1px solid #e3ddf0; border-radius: 12px; padding: 10px 20px; }
+.pesadas-rapida-total small { display: block; color: #716780; font-size: 14px; font-weight: 700; }
+.pesadas-rapida-total-hoy { margin-top: 4px; }
+.pesadas-rapida-total strong { font-size: 56px; line-height: 1.05; color: #453575; font-variant-numeric: tabular-nums; }
+.pesadas-rapida-total strong span { font-size: 24px; font-weight: 400; }
+.pesadas-rapida-total-row .pesadas-rapida-registrar { flex: 0 1 auto; min-height: 80px; white-space: normal; text-align: center; }
+.pesadas-rapida-deshacer { margin-top: 12px; }
+@media (max-width: 760px) {
+  .pesadas-rapida-total strong { font-size: 44px; }
+}
+
+/* Pesada a granel (después de "Terminé de pesar"): taras + kilos con tara por medida. */
+.pesadas-granel-page { max-width: 900px; }
+.pesadas-granel-config { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.pesadas-granel-kgtara { display: flex; align-items: center; gap: 12px; margin: 0; font-weight: 700; }
+.pesadas-granel-kgtara input { width: 90px; }
+.pesadas-granel-page input { border: 1px solid #cec7e0; border-radius: 10px; background: #fff; color: #25233c; min-height: 52px; padding: 10px 12px; font: inherit; font-size: 20px; font-weight: 700; text-align: right; }
+.pesadas-granel-page input.pesadas-granel-error { border-color: #c4572b; background: #fff4ee; }
+.pesadas-granel-medida-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.pesadas-granel-medida-heading h2, .pesadas-granel-general h2 { margin: 0; font-size: 24px; font-weight: 800; }
+.pesadas-granel-medida-heading span { color: #69637b; font-size: 14px; }
+.pesadas-granel-encabezados, .pesadas-granel-fila { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 110px; gap: 10px; align-items: center; }
+.pesadas-granel-encabezados { margin-bottom: 6px; color: #69637b; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+.pesadas-granel-encabezados span:last-child, .pesadas-granel-neto { text-align: right; }
+.pesadas-granel-fila + .pesadas-granel-fila { margin-top: 8px; }
+.pesadas-granel-fila input { width: 100%; }
+.pesadas-granel-neto { color: #165a52; font-weight: 700; font-size: 16px; }
+.pesadas-granel-botones { display: flex; gap: 10px; margin: 14px 0; }
+.pesadas-granel-botones .pesadas-button { flex: 1; min-height: 50px; font-size: 16px; }
+.pesadas-granel-total { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding-top: 14px; border-top: 1px solid #eeeaf4; }
+.pesadas-granel-total span { display: flex; flex-direction: column; gap: 2px; }
+.pesadas-granel-total small { color: #69637b; font-size: 12px; }
+.pesadas-granel-total strong { font-size: 18px; }
+.pesadas-granel-total-neto strong { color: #583d92; font-size: 22px; }
+.pesadas-granel-general h2 { margin-bottom: 12px; }
+.pesadas-granel-acciones { display: flex; gap: 12px; margin-bottom: 32px; }
+.pesadas-granel-acciones .pesadas-button { min-height: 56px; font-size: 17px; }
+.pesadas-granel-acciones .pesadas-button.primary { flex: 2; }
+.pesadas-granel-acciones .pesadas-button:not(.primary) { flex: 1; }
+@media (max-width: 480px) {
+  .pesadas-granel-page { width: calc(100% - 20px); margin-top: 16px; }
+  .pesadas-granel-page .pesadas-card { padding: 16px; }
+  .pesadas-granel-encabezados, .pesadas-granel-fila { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 76px; gap: 8px; }
+  .pesadas-granel-neto { font-size: 14px; }
+  .pesadas-granel-total { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Resumen de la pesada a granel en la hoja del día. */
+
+/* Hoja del día: pesada a granel en cards (medida arriba, kilos abajo). */
+.pesadas-granel-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.pesadas-granel-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid #eeeaf4; border-radius: 14px; background: #faf8fd; }
+.pesadas-granel-card span { color: #69637b; font-size: 14px; font-weight: 700; }
+.pesadas-granel-card strong { font-size: 24px; font-weight: 800; color: #2d2440; }
+.pesadas-granel-card { font: inherit; text-align: left; cursor: pointer; }
+.pesadas-granel-card.abierto { border-color: #6c4bd1; background: #f1ecfc; box-shadow: 0 0 0 2px rgba(108, 75, 209, .2); }
+.pesadas-granel-desglose { margin-top: 14px; padding: 14px 16px; border: 1px solid #eeeaf4; border-radius: 14px; }
+.pesadas-granel-desglose h3 { margin: 0; font-size: 16px; font-weight: 800; }
+.pesadas-granel-desglose-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 8px; }
+.pesadas-granel-desglose-cabeza h3 { flex: 1 1 auto; }
+.pesadas-granel-desglose-crudo { display: flex; align-items: center; gap: 6px; margin: 0; color: #69637b; font-size: 13px; font-weight: 700; }
+.pesadas-granel-desglose-crudo input { width: 96px; min-height: 42px; padding: 6px 10px; border: 1px solid #cec7e0; border-radius: 9px; background: #fff; color: #2d2440; font-size: 17px; font-weight: 800; text-align: right; }
+.pesadas-granel-desglose-rendimiento { color: #69637b; font-size: 13px; font-weight: 700; }
+.pesadas-granel-desglose-rendimiento strong { color: #2d2440; font-size: 17px; }
+.pesadas-granel-desglose-crudo input.pesadas-granel-error { border-color: #c4572b; background: #fff4ee; }
+.pesadas-granel-desglose-error { margin: 0 0 8px; color: #b42318; font-size: 13px; font-weight: 600; }
+.pesadas-granel-desglose table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.pesadas-granel-desglose th, .pesadas-granel-desglose td { padding: 8px 6px; border-bottom: 1px solid #eeeaf4; text-align: right; }
+.pesadas-granel-desglose th:first-child, .pesadas-granel-desglose td:first-child { text-align: left; }
+.pesadas-granel-desglose thead th { color: #69637b; font-size: 12px; text-transform: uppercase; }
+.pesadas-granel-desglose tbody tr:last-child td { border-bottom: 0; }
+.pesadas-granel-resumen .pesadas-granel-editar { display: flex; align-items: center; justify-content: center; margin-top: 16px; min-height: 48px; padding: 10px 16px; border-radius: 9px; background: #583d92; color: #fff; font-size: 15px; font-weight: 700; text-decoration: none; }
+.pesadas-granel-resumen .pesadas-granel-editar:hover { background: #453073; color: #fff; }
+/* Hoja del día: deshacer / rehacer juntos al inicio de la barra de botones. */
+.pesadas-historial-botones { display: inline-flex; gap: 6px; }
+
+/* Menú de la fila: eliminar en rojo y su pregunta de confirmación. */
+.pesadas-row-menu .pesadas-row-menu-eliminar { color: #a62f2f; }
+.pesadas-row-menu .pesadas-row-menu-eliminar:hover, .pesadas-row-menu .pesadas-row-menu-eliminar:focus-visible { background: #ffede9; }
+.pesadas-row-menu-pregunta { margin: 4px 8px 6px; max-width: 240px; color: #2d2340; font-size: 15px; font-weight: 600; line-height: 1.35; }
+/* Pesada a granel: kilos en crudo y rendimiento (crudo ÷ neto). */
+.pesadas-granel-crudo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px dashed #ded9e7; }
+.pesadas-granel-crudo label { display: flex; flex-direction: column; gap: 6px; margin: 0; color: #69637b; font-size: 13px; font-weight: 700; }
+.pesadas-granel-crudo input { width: 160px; min-height: 50px; padding: 8px 12px; border: 1px solid #cec7e0; border-radius: 10px; font-size: 20px; font-weight: 800; text-align: right; }
+.pesadas-granel-rendimiento { color: #69637b; font-size: 15px; }
+.pesadas-granel-rendimiento strong { color: #2d2440; font-size: 20px; }
+.pesadas-granel-card .pesadas-granel-card-crudo { color: #69637b; font-size: 13px; font-weight: 600; }
+.pesadas-granel-card .pesadas-granel-card-crudo b { color: #453575; }
+
+/* Pantalla completa de la hoja del día (web / escritorio). Debajo de los modales (1050). */
+.pesadas-completa-button { margin-left: auto; }
+.pesadas-day-page .pesadas-sheet-card--completa { position: fixed; inset: 0; z-index: 1040; margin: 0; border-radius: 0; display: flex; flex-direction: column; padding-top: 10px; }
+.pesadas-day-page .pesadas-sheet-card--completa .pesadas-grid-scroll { flex: 1 1 auto; max-height: none; min-height: 0; }
+.pesadas-day-page .pesadas-sheet-card--completa .pesadas-sheet-footer { flex: none; }
+/* main crea su propio contexto (z-index: 1): se sube para quedar sobre la barra de la app (1000). */
+.pesadas-day-page.pesadas-day-page--completa { z-index: 1040; }
+body.pesadas-completa-activa { overflow: hidden; }

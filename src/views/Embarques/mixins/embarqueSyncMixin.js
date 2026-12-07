@@ -1,169 +1,24 @@
-import { getFirestore, doc, setDoc, getDoc, serverTimestamp, deleteDoc, runTransaction } from 'firebase/firestore';
+import { getFirestore, serverTimestamp } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
 import EmbarquesOfflineService from '@/services/EmbarquesOfflineService';
-import BackupService from '../BackupService.js';
-import { normalizarFechaISO, normalizarFechaValor, obtenerFechaActualISO } from '@/utils/dateUtils';
-import { crearNuevoProducto } from '@/constants.js/embarque';
-import { embarqueTieneContenidoOperativoEstado, serializarEstable } from '@/utils/embarqueContenido';
-
-/**
- * Normaliza los datos de un embarque para escribirlos en Firestore.
- * Contiene la UNIÓN completa de los campos que manejan los distintos caminos
- * de sincronización (NuevoEmbarque y ListaEmbarques) para que ninguno borre
- * campos que el otro sí conserva al reescribir el documento completo.
- *
- * @param {Object} docData - Datos crudos del embarque (docData del snapshot offline).
- * @param {Object} record - Registro offline completo (fallback de campos).
- * @param {Object} contexto - { dataRemota, costoExtraDefault, fechaDefault }.
- */
-export function normalizarDocDataParaFirestore(docData, record = {}, contexto = {}) {
-  const dataCruda = docData ? JSON.parse(JSON.stringify(docData)) : {};
-
-  const parseFecha = (valor) => normalizarFechaValor(valor) || obtenerFechaActualISO();
-
-  const pickConRemoto = (key) => {
-    if (dataCruda[key] !== undefined && dataCruda[key] !== null) return dataCruda[key];
-    if (record && record[key] !== undefined && record[key] !== null) return record[key];
-    const remoto = contexto.dataRemota;
-    if (remoto && remoto[key] !== undefined && remoto[key] !== null) return remoto[key];
-    return undefined;
-  };
-
-  const data = {
-    cargaCon: dataCruda.cargaCon || record.cargaCon || '',
-    camionNumero: dataCruda.camionNumero || record.camionNumero || 1,
-    kilosCrudos: dataCruda.kilosCrudos || record.kilosCrudos || {},
-    clientes: Array.isArray(dataCruda.clientes)
-      ? dataCruda.clientes
-      : (Array.isArray(record.clientes) ? record.clientes : []),
-    clientesJuntarMedidas: dataCruda.clientesJuntarMedidas || record.clientesJuntarMedidas || {},
-    clientesReglaOtilio: dataCruda.clientesReglaOtilio || record.clientesReglaOtilio || {},
-    clientesIncluirPrecios: dataCruda.clientesIncluirPrecios || record.clientesIncluirPrecios || {},
-    clientesCuentaEnPdf: dataCruda.clientesCuentaEnPdf || record.clientesCuentaEnPdf || {},
-    clientesSumarKgCatarro: dataCruda.clientesSumarKgCatarro || record.clientesSumarKgCatarro || {},
-    clientesPersonalizados: Array.isArray(dataCruda.clientesPersonalizados)
-      ? dataCruda.clientesPersonalizados
-      : (Array.isArray(record.clientesPersonalizados) ? record.clientesPersonalizados : []),
-    embarqueBloqueado: Boolean(record.embarqueBloqueado ?? dataCruda.embarqueBloqueado ?? false),
-    noEnviadoMexico: Boolean(pickConRemoto('noEnviadoMexico') ?? false),
-    costosPorMedida: dataCruda.costosPorMedida || record.costosPorMedida || {},
-    aplicarCostoExtra: dataCruda.aplicarCostoExtra || record.aplicarCostoExtra || {},
-    costoExtra: typeof dataCruda.costoExtra === 'number'
-      ? dataCruda.costoExtra
-      : (typeof record.costoExtra === 'number' ? record.costoExtra : (contexto.costoExtraDefault || 18)),
-    medidasConfiguracion: Array.isArray(dataCruda.medidasConfiguracion)
-      ? dataCruda.medidasConfiguracion
-      : (Array.isArray(record.medidasConfiguracion) ? record.medidasConfiguracion : []),
-    preciosActuales: Array.isArray(dataCruda.preciosActuales)
-      ? dataCruda.preciosActuales
-      : (Array.isArray(record.preciosActuales) ? record.preciosActuales : []),
-    medidaOculta: dataCruda.medidaOculta || record.medidaOculta || {},
-    analizarGanancia: dataCruda.analizarGanancia || record.analizarGanancia || {},
-    analizarGananciaCrudos: dataCruda.analizarGananciaCrudos || record.analizarGananciaCrudos || {},
-    analizarMaquilaGanancia: dataCruda.analizarMaquilaGanancia || record.analizarMaquilaGanancia || {},
-    precioMaquila: dataCruda.precioMaquila || record.precioMaquila || {},
-    pesoTaraCosto: typeof dataCruda.pesoTaraCosto === 'number' ? dataCruda.pesoTaraCosto : (record.pesoTaraCosto ?? 19),
-    pesoTaraVenta: typeof dataCruda.pesoTaraVenta === 'number' ? dataCruda.pesoTaraVenta : (record.pesoTaraVenta ?? 20),
-    nombresMedidasPersonalizados: dataCruda.nombresMedidasPersonalizados || record.nombresMedidasPersonalizados || {},
-    notaRendimientos: dataCruda.notaRendimientos || record.notaRendimientos || '',
-    fecha: parseFecha(dataCruda.fecha || record.fecha || contexto.fechaDefault),
-  };
-
-  // Campos del flujo del editor: conservarlos si existen local o remotamente
-  // para no borrarlos al reescribir el documento completo con setDoc.
-  ['borrador'].forEach((key) => {
-    const valor = pickConRemoto(key);
-    if (valor !== undefined) {
-      data[key] = valor;
-    }
-  });
-
-  // Campos que otras vistas escriben DIRECTO en Firestore sin pasar por el
-  // espejo offline: Rendimientos (totalGanancias, rendimientoManual) y Cuenta
-  // de Fletes (fletePagado, fletePagos, fletePagoActualizado*). Para estos, el
-  // valor remoto SIEMPRE es el más fresco — el espejo offline puede traer una
-  // copia vieja que revertiría pagos de fletes ya marcados. Preferir
-  // remoto → snapshot local → record; omitirlos borraba las marcas de pago en
-  // cada sincronización y los fletes viejos volvían a aparecer "pendientes".
-  const pickPreferRemoto = (key) => {
-    const remoto = contexto.dataRemota;
-    if (remoto && remoto[key] !== undefined && remoto[key] !== null) return remoto[key];
-    return pickConRemoto(key);
-  };
-  [
-    'totalGanancias',
-    'rendimientoManual',
-    'fletePagado',
-    'fletePagos',
-    'fletePagoActualizadoEn',
-    'fletePagoActualizadoPor'
-  ].forEach((key) => {
-    const valor = pickPreferRemoto(key);
-    if (valor !== undefined) {
-      data[key] = valor;
-    }
-  });
-
-  // Señal de cambio para los editores en vivo: cada sincronización cuenta
-  // como una revisión nueva sobre lo remoto.
-  data.rev = (Number(pickPreferRemoto('rev')) || 0) + 1;
-
-  // Lápidas de borrado de productos: unión de lo local y lo remoto para que
-  // una sincronización no reviva productos borrados por otro editor.
-  data.productosEliminados = {
-    ...((contexto.dataRemota && contexto.dataRemota.productosEliminados) || {}),
-    ...(dataCruda.productosEliminados || record.productosEliminados || {})
-  };
-
-  data.clientes = data.clientes.map(cliente => ({
-    ...cliente,
-    productos: Array.isArray(cliente.productos) ? cliente.productos.map(producto => ({
-      ...producto,
-      restarTaras: producto.restarTaras || false,
-      noSumarKilos: producto.noSumarKilos || false,
-    })) : [],
-    crudos: Array.isArray(cliente.crudos) ? cliente.crudos : [],
-  }));
-
-  // Colaboración: este payload se escribe con setDoc(merge:false), y el
-  // registro offline puede estar REZAGADO respecto al documento remoto. Los
-  // productos que otros editores agregaron después y que no tienen lápida se
-  // conservan (unión por id) — sin esto, sincronizar un registro viejo
-  // borraba el trabajo ajeno.
-  const remotoColab = contexto.dataRemota;
-  if (remotoColab && Array.isArray(remotoColab.clientes)) {
-    const idsEnPayload = new Set();
-    data.clientes.forEach((cliente) => {
-      (Array.isArray(cliente.productos) ? cliente.productos : []).forEach((producto) => {
-        if (producto && producto.id) idsEnPayload.add(producto.id);
-      });
-    });
-    const lapidas = data.productosEliminados || {};
-
-    remotoColab.clientes.forEach((clienteRemoto) => {
-      const productosFaltantes = (Array.isArray(clienteRemoto.productos) ? clienteRemoto.productos : [])
-        .filter((producto) => producto && producto.id &&
-          !idsEnPayload.has(producto.id) && !lapidas[producto.id]);
-      if (productosFaltantes.length === 0) return;
-
-      const clienteDestino = data.clientes.find(c => String(c.id) === String(clienteRemoto.id));
-      if (clienteDestino) {
-        clienteDestino.productos = [...(clienteDestino.productos || []), ...productosFaltantes];
-      } else {
-        data.clientes.push({
-          ...clienteRemoto,
-          productos: productosFaltantes,
-          crudos: Array.isArray(clienteRemoto.crudos) ? clienteRemoto.crudos : []
-        });
-      }
-    });
-  }
-
-  return data;
-}
+import { normalizarFechaISO } from '@/utils/dateUtils';
+import { identificarEstado } from '@/utils/embarqueColaboracion';
+import { embarqueTieneContenidoOperativoEstado } from '@/utils/embarqueContenido';
+import {
+  CAMPOS_AJENOS_AL_EDITOR,
+  CAMPOS_EDITOR,
+  conservarCamposAjenos,
+  fotoCampos,
+  seleccionarCampos,
+} from '@/utils/embarqueRevision';
+import { escribirEdicionFusionada, esContencionFirestore } from '@/services/embarqueEscritura';
 
 export const embarqueSyncMixin = {
+  data() {
+    return { subiendoEnVivo: false, errorSincronizacion: '' };
+  },
   beforeDestroy() {
+    this._editorCerrado = true;
     if (this._timerSubidaEnVivo) {
       clearTimeout(this._timerSubidaEnVivo);
       this._timerSubidaEnVivo = null;
@@ -251,19 +106,17 @@ export const embarqueSyncMixin = {
       this.isSyncing = true;
 
       try {
-        // Misma vía transaccional que el guardado en vivo: verifica la
-        // revisión y fusiona si alguien más guardó primero. La versión
-        // anterior escribía el documento completo A CIEGAS (updateDoc sin
-        // transacción): al salir de la página con cambios pendientes
-        // rezagados, pisaba el trabajo de los demás editores.
+        // Misma vía transaccional que el guardado en vivo: lee, fusiona con
+        // lo que haya guardado otra persona y escribe. Nunca a ciegas.
         await this.subirCambiosEnVivo();
 
         if (!this.hasPendingChanges) {
           this.mostrarMensaje('Cambios subidos exitosamente a la nube.');
+        } else if (this.errorSincronizacion) {
+          // La copia local conserva pendingSync y el reintento ya quedó agendado.
+          this.mostrarError('No se pudieron subir los cambios: ' + this.errorSincronizacion + ' Se reintentará automáticamente.');
         } else {
-          // Hubo conflicto: ya se fusionó lo remoto y la resubida quedó
-          // agendada; el espejo offline conserva pendingSync como respaldo.
-          this.mostrarMensaje('Se fusionaron cambios de otra persona; subiendo la versión combinada...');
+          this.mostrarMensaje('Se están subiendo los cambios más recientes...');
         }
       } catch (error) {
         console.error("Error al sincronizar con la nube:", error);
@@ -273,6 +126,30 @@ export const embarqueSyncMixin = {
       }
     },
 
+    capturarBaseEditor(data) {
+      this._baseCamposEditor = JSON.parse(JSON.stringify(fotoCampos(data || {}, CAMPOS_EDITOR)));
+    },
+
+    aplicarCamposAjenos(ajenos) {
+      if (!ajenos || !this.embarque) return;
+      this._aplicandoRemoto = true;
+      if (ajenos.kilosCrudos !== undefined) {
+        this.embarque.kilosCrudos = JSON.parse(JSON.stringify(ajenos.kilosCrudos || {}));
+      }
+      if (ajenos.costosPorMedida !== undefined) {
+        this.costosPorMedida = { ...(ajenos.costosPorMedida || {}) };
+      }
+      if (ajenos.aplicarCostoExtra !== undefined) {
+        this.aplicarCostoExtra = { ...(ajenos.aplicarCostoExtra || {}) };
+      }
+      if (ajenos.costoExtra !== undefined) {
+        this.costoExtra = ajenos.costoExtra;
+      }
+      this.$nextTick(() => {
+        this._aplicandoRemoto = false;
+      });
+    },
+
     async guardarSnapshotOffline(options = {}) {
       if (!this.embarqueId || this._inicializandoEmbarque) {
         return;
@@ -280,11 +157,29 @@ export const embarqueSyncMixin = {
 
       try {
         await EmbarquesOfflineService.init();
-        const snapshot = this.buildOfflineSnapshot(options.docData);
+        let docData = options.docData || this.prepararDatosEmbarque();
+        const previo = await EmbarquesOfflineService.getById(this.embarqueId).catch(() => null);
+        docData = conservarCamposAjenos(docData, previo && previo.docData);
+        const snapshot = this.buildOfflineSnapshot(docData);
+        const pendingSync = options.pendingSync !== undefined ? options.pendingSync : !navigator.onLine;
+        if (snapshot && previo) {
+          if (snapshot.camposPendientesRendimientos == null && previo.camposPendientesRendimientos) {
+            snapshot.camposPendientesRendimientos = previo.camposPendientesRendimientos;
+          }
+          if (snapshot.baseCamposRendimientos == null && previo.baseCamposRendimientos) {
+            snapshot.baseCamposRendimientos = previo.baseCamposRendimientos;
+          }
+          if (snapshot.baseCamposEditor == null && previo.baseCamposEditor) {
+            snapshot.baseCamposEditor = previo.baseCamposEditor;
+          }
+          if (snapshot.clavesEnConflicto == null && previo.clavesEnConflicto) {
+            snapshot.clavesEnConflicto = previo.clavesEnConflicto;
+          }
+        }
+        if (snapshot) snapshot.pendingEditor = pendingSync;
         if (!snapshot) {
           return;
         }
-        const pendingSync = options.pendingSync !== undefined ? options.pendingSync : !navigator.onLine;
         await EmbarquesOfflineService.save(snapshot, {
           pendingSync,
           syncState: options.syncState,
@@ -292,6 +187,9 @@ export const embarqueSyncMixin = {
         });
       } catch (error) {
         console.error('[guardarSnapshotOffline] Error al guardar snapshot offline:', error);
+        this.hasPendingChanges = true;
+        alert('No se pudo guardar en este equipo. No cierres esta ventana. ' + error.message);
+        throw error;
       }
     },
 
@@ -299,7 +197,7 @@ export const embarqueSyncMixin = {
       try {
         await EmbarquesOfflineService.init();
         const record = await EmbarquesOfflineService.getById(id);
-        if (!record) {
+        if (!record || record.deleted) {
           console.log('[DEBUG-OFFLINE] No se encontró registro offline para ID:', id);
           return false;
         }
@@ -311,102 +209,6 @@ export const embarqueSyncMixin = {
       } catch (error) {
         console.error('[cargarEmbarqueOffline] No se pudo cargar el embarque offline:', error);
         return false;
-      }
-    },
-
-    async sincronizarRegistroOffline(record) {
-      if (!record || !record.id) {
-        return;
-      }
-
-      try {
-        const db = getFirestore();
-        const embarqueRef = doc(db, 'embarques', record.id);
-        // Generación de cambios vigente al armar el payload (ver
-        // subirCambiosEnVivo): si avanza durante la escritura, el estado no
-        // puede declararse sincronizado al terminar.
-        const genCapturada = Number(this._dirtyGen) || 0;
-        const docData = record.docData || (record.id === this.embarqueId ? this.prepararDatosEmbarque() : null);
-
-        const metadataUltimaEdicion = {
-          userId: this.authStore.userId,
-          username: this.authStore.user?.username || 'Usuario desconocido',
-          timestamp: serverTimestamp()
-        };
-
-        const snapshot = await getDoc(embarqueRef);
-        const dataRemota = snapshot.exists() ? (snapshot.data() || {}) : null;
-
-        if (record.deleted && record.deletedByUser) {
-          if (snapshot.exists()) {
-            // Respaldo de emergencia ANTES de borrar en la nube; si falla,
-            // el error se propaga y el registro queda pendiente para reintentar.
-            await BackupService.crearRespaldoEmergencia(record.id, 'eliminacion_offline_sincronizada');
-            await deleteDoc(embarqueRef);
-          }
-          await EmbarquesOfflineService.hardDelete(record.id);
-          return;
-        }
-
-        const payload = normalizarDocDataParaFirestore(docData || this.prepararDatosEmbarque(), record, {
-          dataRemota,
-          costoExtraDefault: this.costoExtra,
-          fechaDefault: this.embarque.fecha,
-        });
-
-        const dataParaFirestore = {
-          ...(dataRemota && this.tieneContenidoOperativo(dataRemota) && !this.tieneContenidoOperativo(payload)
-            ? {
-                ...payload,
-                clientes: Array.isArray(dataRemota.clientes) ? dataRemota.clientes : [],
-                kilosCrudos: dataRemota.kilosCrudos || payload.kilosCrudos || {},
-                cargaCon: payload.cargaCon || dataRemota.cargaCon || '',
-                camionNumero: payload.camionNumero || dataRemota.camionNumero || 1
-              }
-            : payload),
-          ultimaEdicion: metadataUltimaEdicion
-        };
-
-        if (snapshot.exists()) {
-          await setDoc(embarqueRef, dataParaFirestore, { merge: false });
-        } else {
-          await setDoc(embarqueRef, dataParaFirestore);
-        }
-
-        await EmbarquesOfflineService.markSynced(record.id);
-
-        if (record.id === this.embarqueId) {
-          this.guardadoAutomaticoActivo = true;
-          this.modoEdicion = true;
-          this._revBase = Number(dataParaFirestore.rev) || Number(this._revBase) || 0;
-          this._snapshotRemotoDiferido = null;
-          // La base de fusión es lo ESCRITO (dataParaFirestore), no el estado
-          // vivo: puede haber ediciones posteriores que no van en esta subida.
-          this.actualizarBasesSincronizadas(dataParaFirestore);
-          if ((Number(this._dirtyGen) || 0) === genCapturada) {
-            // El embarque abierto acaba de subirse: ya no hay cambios locales
-            // pendientes. Sin este reset, hasPendingChanges quedaba en true
-            // para siempre y TODOS los snapshots remotos se diferían: la otra
-            // sesión dejaba de reflejarse hasta la siguiente edición local.
-            this.hasPendingChanges = false;
-          } else {
-            // Hubo ediciones mientras se escribía: siguen pendientes. El
-            // markSynced de arriba dejó el registro offline como "synced";
-            // volver a guardarlo como pendiente para no perderlas si la app
-            // se cierra antes de la próxima subida.
-            await this.guardarSnapshotOffline({ pendingSync: true });
-            if (typeof this.programarSubidaEnVivo === 'function') {
-              this.programarSubidaEnVivo();
-            }
-          }
-        }
-      } catch (error) {
-        console.error('[sincronizarRegistroOffline] Error al sincronizar embarque offline:', error);
-        try {
-          await EmbarquesOfflineService.markSyncError(record.id, error.message || error);
-        } catch (markError) {
-          console.warn('[sincronizarRegistroOffline] No se pudo marcar el error de sincronización:', markError);
-        }
       }
     },
 
@@ -445,37 +247,13 @@ export const embarqueSyncMixin = {
       return Promise.resolve();
     },
 
-    /**
-     * Registra el documento recién escrito en la nube como la "última versión
-     * sincronizada" para las fusiones de 3 vías (productos, crudos por
-     * cliente y cargaCon). Debe recibir el payload ESCRITO, nunca el estado
-     * vivo: el estado vivo puede contener ediciones posteriores a la captura
-     * del payload que aún no están en la nube.
-     */
-    actualizarBasesSincronizadas(docData) {
-      const clientes = Array.isArray(docData && docData.clientes) ? docData.clientes : [];
-      this._productosBase = new Map(
-        clientes
-          .flatMap(c => (Array.isArray(c.productos) ? c.productos : []))
-          .map(p => [
-            p.id,
-            { obj: JSON.parse(JSON.stringify(p)), str: serializarEstable(p) }
-          ])
-      );
-      this._crudosBase = new Map(
-        clientes.map(c => [
-          String(c.id),
-          serializarEstable(Array.isArray(c.crudos) ? c.crudos : [])
-        ])
-      );
-      this._cargaConBase = (docData && docData.cargaCon) || '';
-    },
-
     programarSubidaEnVivo(retrasoMs) {
-      // Jitter: si dos sesiones agendan la subida con la misma cadencia fija,
-      // chocan sincronizadas en conflictos una y otra vez.
-      const retraso = retrasoMs || (1500 + Math.floor(Math.random() * 700));
+      if (this._editorCerrado) return;
+      // La escritura continua no reinicia el reloj: las teclas se agrupan
+      // durante 400–500 ms y salen juntas en una sola escritura.
+      const retraso = retrasoMs || (400 + Math.floor(Math.random() * 100));
       if (this._timerSubidaEnVivo) {
+        if (!retrasoMs) return;
         clearTimeout(this._timerSubidaEnVivo);
       }
       this._timerSubidaEnVivo = setTimeout(() => {
@@ -485,12 +263,14 @@ export const embarqueSyncMixin = {
     },
 
     /**
-     * Sube los cambios locales a Firestore con control de revisiones para
-     * edición colaborativa: la escritura solo procede si nadie más guardó
-     * desde la última revisión que aplicamos (campo `rev`). Si otra persona
-     * guardó primero, NO se pisa su trabajo: se fusiona el documento remoto
-     * al estado local (aplicarDocRemoto protege lo que se está editando) y
-     * se reintenta la subida con el estado fusionado.
+     * Sube los cambios locales a Firestore.
+     *
+     * La fusión ocurre DENTRO de la transacción (escribirEdicionFusionada):
+     * se lee el documento, se combinan de tres vías la base, lo local y lo
+     * que haya guardado otra persona, y se escribe el resultado ahí mismo.
+     * Antes, un cruce de guardados salía de la transacción sin escribir,
+     * esperaba otro ciclo y volvía a chocar; con tres personas capturando un
+     * cambio tardaba 10–30 s en llegar a las demás pantallas.
      */
     async subirCambiosEnVivo() {
       if (!this.embarqueId || !this.hasPendingChanges || !navigator.onLine) {
@@ -501,116 +281,133 @@ export const embarqueSyncMixin = {
         return;
       }
       this._subiendoEnVivo = true;
+      this.subiendoEnVivo = true;
+      this.errorSincronizacion = '';
+      const idCapturado = this.embarqueId;
+      let reintentarEn = 0;
+      let reintentar = true;
 
       try {
         const db = getFirestore();
-        const embarqueRef = doc(db, 'embarques', this.embarqueId);
-        // Generación vigente al capturar el payload: si el usuario sigue
-        // tecleando mientras la transacción viaja a Firestore, la generación
-        // avanza y el estado NO puede declararse sincronizado al confirmar
-        // (esas teclas no van en este payload).
-        const genCapturada = Number(this._dirtyGen) || 0;
-        // Copia CONGELADA del estado a subir. prepararDatosEmbarque copia los
-        // productos de forma superficial y sus arrays (kilos/taras) quedaban
-        // compartidos con el estado vivo: las teclas escritas durante la
-        // transacción se colaban a medias en la escritura y en la base.
-        const docData = JSON.parse(JSON.stringify(this.prepararDatosEmbarque()));
-        const payload = {
-          ...docData,
+        const meta = {
           ultimaEdicion: {
             userId: this.authStore.userId,
             username: this.authStore.user?.username || 'Usuario desconocido',
-            timestamp: serverTimestamp()
-          }
+            timestamp: serverTimestamp(),
+          },
         };
-
-        let dataConflicto = null;
-        let revEscrita = null;
-
-        await runTransaction(db, async (transaction) => {
-          dataConflicto = null;
-          const snapshot = await transaction.get(embarqueRef);
-
-          if (!snapshot.exists()) {
-            revEscrita = (Number(this._revBase) || 0) + 1;
-            transaction.set(embarqueRef, { ...payload, rev: revEscrita });
-            return;
-          }
-
-          const revRemota = Number(snapshot.data().rev) || 0;
-          if (revRemota !== (Number(this._revBase) || 0)) {
-            // Alguien más guardó desde nuestra base: no escribir nada.
-            dataConflicto = snapshot.data();
-            return;
-          }
-
-          revEscrita = revRemota + 1;
-          // update (no set): conserva campos que otras vistas escriben en el
-          // mismo documento (fletePagos, totalGanancias, etc.).
-          transaction.update(embarqueRef, { ...payload, rev: revEscrita });
+        const resultado = await escribirEdicionFusionada(db, idCapturado, {
+          meta,
+          // Se captura en cada intento: un reintento por contención manda lo
+          // que hay en pantalla en ese momento, no una foto vieja.
+          capturar: () => {
+            if (this._editorCerrado || this.embarqueId !== idCapturado) {
+              const cancelada = new Error('Subida cancelada: el editor cambió de embarque.');
+              cancelada.code = 'subida-cancelada';
+              throw cancelada;
+            }
+            // Copia CONGELADA: prepararDatosEmbarque comparte los arreglos de
+            // kilos/taras con el estado vivo.
+            const completo = JSON.parse(JSON.stringify(this.prepararDatosEmbarque()));
+            return {
+              gen: Number(this._dirtyGen) || 0,
+              completo,
+              // El editor no reescribe kilos, ganancias, costos ni fletes.
+              local: seleccionarCampos(completo, CAMPOS_EDITOR),
+              base: this._baseCamposEditor ? JSON.parse(JSON.stringify(this._baseCamposEditor)) : null,
+              revBase: Number(this._revBase) || 0,
+              // Un respaldo por conflicto real, como mucho uno cada 20 s: dos
+              // personas peleando la misma celda no deben llenar la colección.
+              respaldar: !this._ultimoRespaldoConflicto || Date.now() - this._ultimoRespaldoConflicto >= 20000,
+            };
+          },
         });
 
-        if (dataConflicto) {
-          this._reintentosSubidaEnVivo = (this._reintentosSubidaEnVivo || 0) + 1;
-          if (this._reintentosSubidaEnVivo > 4) {
-            // NUNCA abandonar cambios pendientes: si el otro editor está
-            // tecleando sin parar, esperar más largo y volver a intentar.
-            // (Antes se esperaba "al próximo cambio local", que podía no
-            // llegar nunca — un borrado quedaba sin subir para siempre.)
-            console.warn('[subirCambiosEnVivo] Muchos conflictos seguidos; reintentando con espera más larga.');
-            this._reintentosSubidaEnVivo = 0;
-            this.programarSubidaEnVivo(6000 + Math.floor(Math.random() * 3000));
-            return;
-          }
-          console.log('[subirCambiosEnVivo] Conflicto de revisión: fusionando cambios remotos antes de subir.');
-          // hasPendingChanges se queda en true durante la fusión: cualquier
-          // snapshot que llegue en medio se difiere en vez de aplicarse encima.
-          this._snapshotRemotoDiferido = null;
-          await this.aplicarDocRemoto(this.embarqueId, dataConflicto);
-          await this.guardarSnapshotOffline({ pendingSync: true });
-          this.programarSubidaEnVivo();
+        if (this._editorCerrado || this.embarqueId !== idCapturado) return;
+        await this.adoptarSubida(idCapturado, resultado);
+        this._fallosSubida = 0;
+      } catch (error) {
+        if (error && error.code === 'subida-cancelada') return;
+        if (esContencionFirestore(error)) {
+          // Varias personas guardando a la vez agotaron los reintentos
+          // inmediatos. No es un error que mostrar: los cambios siguen en
+          // este equipo y se vuelve a intentar enseguida.
+          console.warn('[subirCambiosEnVivo] Mucha concurrencia; se reintenta enseguida.');
+          reintentarEn = 150 + Math.floor(Math.random() * 350);
           return;
         }
-
-        this._revBase = revEscrita;
-        this._reintentosSubidaEnVivo = 0;
-        // Cualquier snapshot diferido es anterior a la revisión recién
-        // escrita (la transacción habría detectado conflicto si no): ya es
-        // obsoleto en ambos casos de abajo.
-        this._snapshotRemotoDiferido = null;
-        // La nueva base de fusión de 3 vías es EXACTAMENTE lo que se escribió
-        // en la nube (el payload congelado), NO el estado vivo. El estado
-        // vivo puede traer ya teclas nuevas que no se subieron; registrarlas
-        // como "sincronizadas" hacía que el siguiente snapshot remoto las
-        // pisara: el campo que se estaba capturando se borraba solo.
-        this.actualizarBasesSincronizadas(docData);
-
-        if ((Number(this._dirtyGen) || 0) === genCapturada) {
-          this.hasPendingChanges = false;
-          await this.guardarSnapshotOffline({ pendingSync: false, syncState: 'synced', docData });
-        } else {
-          // El usuario tecleó mientras la transacción viajaba: esos cambios
-          // NO van en la revisión escrita y siguen pendientes de subir.
-          await this.guardarSnapshotOffline({ pendingSync: true });
-          this.programarSubidaEnVivo();
-        }
-        console.log('[subirCambiosEnVivo] Cambios sincronizados con la nube (rev', revEscrita + ').');
-      } catch (error) {
+        this.errorSincronizacion = error.message || 'No se pudo sincronizar';
         console.error('[subirCambiosEnVivo] Error al subir cambios:', error);
-        // NUNCA quedarse atorado con cambios pendientes: si seguimos en
-        // línea, reintentar con espera. (Quedarse esperando "el próximo
-        // cambio local" dejaba la sesión difiriendo todos los snapshots
-        // remotos indefinidamente: dejaba de ver al otro editor.)
-        if (navigator.onLine && this.hasPendingChanges) {
-          this.programarSubidaEnVivo(5000 + Math.floor(Math.random() * 3000));
+        if (error && error.code === 'embarque-eliminado') {
+          // No se recrea solo: la copia local se conserva para recuperarla.
+          reintentar = false;
+        } else {
+          // NUNCA quedarse atorado con cambios pendientes: reintentar con
+          // espera creciente (1, 2, 4… hasta 15 s).
+          this._fallosSubida = (this._fallosSubida || 0) + 1;
+          reintentarEn = Math.min(15000, 1000 * Math.pow(2, this._fallosSubida - 1)) + Math.floor(Math.random() * 500);
         }
       } finally {
+        const vigente = !this._editorCerrado && this.embarqueId === idCapturado;
+        // Lo que llegó mientras la subida viajaba se aplica ahora, sobre la
+        // base correcta. Antes se descartaba y esta pantalla se quedaba con
+        // datos viejos hasta que alguien volviera a guardar.
+        const diferido = this._snapshotRemotoDiferido;
+        this._snapshotRemotoDiferido = null;
+        if (vigente && diferido) {
+          const revDiferida = Number(diferido.rev) || 0;
+          if (revDiferida === 0 || revDiferida > (Number(this._revBase) || 0)) {
+            try {
+              await this.aplicarDocRemoto(idCapturado, diferido);
+            } catch (error) {
+              console.error('[subirCambiosEnVivo] No se pudo aplicar el snapshot diferido:', error);
+            }
+          }
+        }
         this._subiendoEnVivo = false;
-        if (this._resubirAlTerminar) {
-          this._resubirAlTerminar = false;
-          this.programarSubidaEnVivo();
+        this.subiendoEnVivo = false;
+        this._resubirAlTerminar = false;
+        if (vigente && reintentar && this.hasPendingChanges && navigator.onLine) {
+          this.programarSubidaEnVivo(reintentarEn || undefined);
         }
       }
+    },
+
+    /**
+     * Adopta el resultado de una subida confirmada: nueva revisión, nueva
+     * base y, si alguien más había guardado, sus cambios en pantalla.
+     */
+    async adoptarSubida(id, resultado) {
+      const { captura, documento, fusion } = resultado;
+      const huboTeclasEnVuelo = (Number(this._dirtyGen) || 0) !== captura.gen;
+      if (fusion.omitidas) {
+        if (resultado.respaldado) this._ultimoRespaldoConflicto = Date.now();
+        this.avisarCamposEnConflicto(fusion.omitidas);
+      }
+
+      if (resultado.remotoIgualABase) {
+        // Nadie más escribió: lo que hay en pantalla ya es lo del servidor
+        // (más las teclas escritas mientras la subida viajaba).
+        this._revBase = resultado.rev;
+        this.capturarBaseEditor(documento);
+        this.aplicarCamposAjenos(seleccionarCampos(documento, CAMPOS_AJENOS_AL_EDITOR));
+        if (huboTeclasEnVuelo) {
+          await this.guardarSnapshotOffline({ pendingSync: true });
+        } else {
+          this.hasPendingChanges = false;
+          await this.guardarSnapshotOffline({ pendingSync: false, syncState: 'synced', docData: captura.completo });
+        }
+      } else {
+        // Había cambios de otra persona. La base de esta fusión es lo que se
+        // mandó (captura.local): lo tecleado durante el viaje se conserva
+        // encima, y no se revierte a lo que se envió.
+        await this.aplicarDocRemoto(id, documento, { baseFusion: captura.local, habiaPendientes: huboTeclasEnVuelo });
+      }
+      // Un embarque recién creado en esta ventana aún no escucha al servidor.
+      if (!this.unsubscribe && typeof this.suscribirEmbarque === 'function' && navigator.onLine) {
+        this.suscribirEmbarque(id);
+      }
+      console.log('[subirCambiosEnVivo] Cambios sincronizados con la nube (rev', resultado.rev + ').');
     },
 
     async guardarEmbarque() {
@@ -642,9 +439,10 @@ export const embarqueSyncMixin = {
     },
 
     prepararDatosEmbarque() {
+      identificarEstado({ ...this.embarque, clienteCrudos: this.clienteCrudos }, this.$set);
       // Lápidas de borrado: registro de productos eliminados para que los
       // demás editores en vivo los quiten en lugar de "preservarlos" como si
-      // fueran productos nuevos del otro lado. Se depuran a los 7 días.
+      // fueran productos nuevos del otro lado. Se conservan para identificar restauraciones.
       const productosEliminados = { ...(this._productosEliminadosDoc || {}) };
       const ahora = Date.now();
       if (this.productosEliminadosLocalmente) {
@@ -654,18 +452,12 @@ export const embarqueSyncMixin = {
           }
         });
       }
-      Object.keys(productosEliminados).forEach((idProducto) => {
-        if (ahora - Number(productosEliminados[idProducto] || 0) > 7 * 24 * 60 * 60 * 1000) {
-          delete productosEliminados[idProducto];
-        }
-      });
       this._productosEliminadosDoc = productosEliminados;
 
       const embarqueData = {
         fecha: this.embarque.fecha,
         cargaCon: this.embarque.cargaCon,
         camionNumero: this.embarque.camionNumero || 1,
-        kilosCrudos: this.embarque.kilosCrudos || {},
         productosEliminados,
         clientes: [],
         borrador: !embarqueTieneContenidoOperativoEstado({
@@ -684,36 +476,11 @@ export const embarqueSyncMixin = {
 
       const clientesPredefinidosMap = new Map(this.clientesPredefinidos.map(c => [c.id.toString(), c]));
 
-      if (Object.keys(this.productosPorCliente).length === 0 && this.clientesPredefinidos.length > 0) {
-        const primerClienteId = this.clientesPredefinidos[0].id.toString();
-        const primerCliente = this.clientesPredefinidos[0];
-        const nuevoProducto = crearNuevoProducto(primerClienteId);
-        nuevoProducto.nombreCliente = primerCliente.nombre;
-        this.embarque.productos.push(nuevoProducto);
-        this.clienteActivo = primerClienteId;
-        this.$forceUpdate();
-      }
-
-      const clientesDisponiblesIds = this.clientesDisponibles
-        .filter(c => c.id !== 'otro')
-        .map(c => c.id.toString());
-
-      clientesDisponiblesIds.forEach(clienteId => {
-        const existeProducto = this.embarque.productos.some(p => p.clienteId.toString() === clienteId);
-        if (!existeProducto) {
-          const clienteInfo = clientesPredefinidosMap.get(clienteId) ||
-                              this.clientesDisponibles.find(c => c.id.toString() === clienteId);
-          if (clienteInfo) {
-            const nuevoProducto = crearNuevoProducto(clienteId);
-            nuevoProducto.nombreCliente = clienteInfo.nombre;
-            this.setTipoDefaultParaCliente(nuevoProducto);
-            this.embarque.productos.push(nuevoProducto);
-            console.log(`Se ha creado un producto para el cliente ${nuevoProducto.nombreCliente} que no tenía ninguno.`);
-          }
-        }
-      });
-
-      Object.entries(this.productosPorCliente).forEach(([clienteId, productos]) => {
+      // Serializar nunca crea productos: deshacer el último alta debe dejar
+      // el cliente vacío, sin introducir otra fila fuera del historial.
+      const porCliente = { ...this.productosPorCliente };
+      Object.keys(this.clienteCrudos || {}).forEach(id => { if (!porCliente[id]) porCliente[id] = []; });
+      Object.entries(porCliente).forEach(([clienteId, productos]) => {
         const clientePredefinido = clientesPredefinidosMap.get(clienteId);
         const crudosCliente = this.clienteCrudos[clienteId] || [];
         const clienteData = {

@@ -279,7 +279,7 @@
       </table>
     </div>
 
-    <div v-if="!modoModal" class="auditoria-section">
+    <div v-if="!modoModal && !soloInventario" class="auditoria-section">
       <div class="auditoria-header">
         <button
           type="button"
@@ -465,22 +465,27 @@
 
 <script>
 import { db } from '@/firebase';
-import { collection, addDoc, getDocs, doc, getDoc, updateDoc, query, where } from 'firebase/firestore';
-import BackButton from '../components/BackButton.vue';
-import ListaMedidasPedidoModal from '@/components/ListaMedidasPedidoModal.vue';
-import MedidasParaHoyCards from '@/components/MedidasParaHoyCards.vue';
+import { collection, getDocs, doc, getDoc, updateDoc } from 'firebase/firestore';
+import { guardarDiaLimpio } from '@/services/sacadas.service';
+import BackButton from '../components/layout/BackButton.vue';
+import ListaMedidasPedidoModal from '@/components/Medidas/ListaMedidasPedidoModal.vue';
+import MedidasParaHoyCards from '@/components/Existencias/MedidasParaHoyCards.vue';
 import { normalizarGruposListaMedidasParaPdf } from '@/utils/pdf/sacadas';
-import moment from 'moment';
+import { momentoInventario, inicioDiaInventario, finDiaInventario } from '@/utils/momentoInventario';
 import { formatNumber } from '@/utils/formatters';
+import { kilosDisponiblesFifo, mismoProveedor, mismaMedida, claveMedida } from '@/utils/kilosDisponiblesFifo';
+import inventarioNavigation from '@/mobile/inventarioNavigation';
 
 export default {
   name: 'Sacadas',
+  mixins: [inventarioNavigation],
   components: {
     BackButton,
     ListaMedidasPedidoModal,
     MedidasParaHoyCards
   },
   props: {
+    soloInventario: { type: Boolean, default: false },
     modoModal: {
       type: Boolean,
       default: false
@@ -491,9 +496,10 @@ export default {
     }
   },
   data() {
+    const currentDate = momentoInventario();
     return {
-      currentDate: moment(),
-      selectedDate: moment().format('YYYY-MM-DD'),
+      currentDate,
+      selectedDate: currentDate.format('YYYY-MM-DD'),
       entradas: [],
       salidas: [],
       proveedores: [],
@@ -506,6 +512,7 @@ export default {
       isEditing: false,
       sacadaId: null,
       fechaOriginal: null,
+      versionActual: null,
       isLoaded: false,
       guardando: false,
       kilosDisponibles: null,
@@ -588,8 +595,9 @@ export default {
         const proveedor = this.proveedores.find(p => p.nombre === this.newSalida.proveedor);
         if (!proveedor) return [];
 
-        // Solo usar las medidas con precio que tienen existencias
-        return this.medidasConPrecio.sort((a, b) => {
+        // Solo usar las medidas con precio que tienen existencias.
+        // Se ordena una copia: un computed no debe reordenar los datos reactivos.
+        return [...this.medidasConPrecio].sort((a, b) => {
           const getMedidaBase = (nombre) => nombre.split(' ')[0];
           const baseCmp = getMedidaBase(a.nombre).localeCompare(getMedidaBase(b.nombre));
           if (baseCmp !== 0) return baseCmp;
@@ -878,7 +886,7 @@ export default {
       this.selectedSacadaForMeasures = {
         id: this.sacadaId,
         fecha: this.currentDate.toDate(),
-        fechaTexto: moment(this.currentDate).format('DD [de] MMMM [de] YYYY'),
+        fechaTexto: momentoInventario(this.currentDate).format('DD [de] MMMM [de] YYYY'),
         listaMedidasPedido: this.listaMedidasPedido
       };
       this.isListaMedidasModalOpen = true;
@@ -943,20 +951,6 @@ export default {
     async loadMedidas() {
       const querySnapshot = await getDocs(collection(db, 'medidas'));
       this.medidas = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    },
-    async checkExistingSacada() {
-      const sacadasRef = collection(db, 'sacadas');
-      const startOfDay = this.currentDate.clone().startOf('day');
-      const endOfDay = this.currentDate.clone().endOf('day');
-      
-      const q = query(sacadasRef, 
-        where('fecha', '>=', startOfDay.toDate()),
-        where('fecha', '<=', endOfDay.toDate())
-      );
-      
-      const querySnapshot = await getDocs(q);
-      // Excluir el propio documento cuando se edita (p. ej. al cambiar la fecha)
-      return querySnapshot.docs.some(docSnap => docSnap.id !== this.sacadaId);
     },
     resetEntradaSelections() {
       this.newEntrada.proveedor = '';
@@ -1121,7 +1115,7 @@ export default {
         };
         
         // Si el proveedor de entrada es el mismo que el de salida, actualizar medidas disponibles para salidas
-        if (this.newSalida.proveedor === proveedorEntrada) {
+        if (mismoProveedor(this.newSalida.proveedor, proveedorEntrada)) {
           if (this.newSalida.tipo === 'proveedor') {
             this.medidasConPrecio = await this.getMedidasConPrecio(proveedorEntrada);
           } else if (this.newSalida.tipo === 'maquila') {
@@ -1238,10 +1232,6 @@ export default {
       this._sacadasCache = null;
     },
     async getKilosDisponibles(proveedor, medidaDisplay, cuartoSeleccionado = '') {
-      let kilosDisponibles = 0;
-      let totalEntradas = 0;
-      let totalSalidas = 0;
-
       const noEspecificadoLabel = 'No especificado';
       const { medidaBase, precio, cuartoFrio } = this.parseSalidaMedida(medidaDisplay);
       const cuartoParsed = this.normalizeCuarto(cuartoSeleccionado || cuartoFrio);
@@ -1249,9 +1239,10 @@ export default {
 
       const sacadasOrdenadas = await this.obtenerSacadasOrdenadas();
 
-      // Comparar medida, precio y cuarto correctamente
+      // Comparar medida, precio y cuarto correctamente. La medida se compara
+      // sin mayúsculas: "cam s/c" y "Cam s/c" son el mismo lote.
       const coincideMovimiento = (movimiento) => {
-        const medidaCoincide = movimiento.proveedor === proveedor && movimiento.medida === medidaBase;
+        const medidaCoincide = mismoProveedor(movimiento.proveedor, proveedor) && mismaMedida(movimiento.medida, medidaBase);
         const precioCoincide = precio === null ?
           (movimiento.precio === null || movimiento.precio === undefined) :
           movimiento.precio === precio;
@@ -1262,7 +1253,16 @@ export default {
         return medidaCoincide && precioCoincide && cuartoCoincide;
       };
 
-      const fechaActual = this.currentDate.clone().endOf('day');
+      // FIFO por medida+precio+cuarto, igual que Existencias y la lista de medidas:
+      // una salida que excede los lotes de ese momento no resta de más.
+      const movimientos = [];
+      const agregar = (tipo, lista) => lista.forEach((m) => {
+        if (coincideMovimiento(m)) {
+          movimientos.push({ tipo, kilos: m.kilos, cuarto: this.normalizeCuarto(m.cuartoFrio) });
+        }
+      });
+
+      const fechaActual = finDiaInventario(this.currentDate);
       sacadasOrdenadas.forEach((sacada) => {
         // El registro en edición se procesa desde los arreglos locales (incluye renglones sin guardar)
         if (this.isEditing && sacada.id === this.sacadaId) {
@@ -1271,39 +1271,20 @@ export default {
 
         const sacadaFecha = sacada.fecha instanceof Date ? sacada.fecha : sacada.fecha.toDate();
 
-        if (moment(sacadaFecha).isSameOrBefore(fechaActual)) {
-          sacada.entradas.forEach(entrada => {
-            if (coincideMovimiento(entrada)) {
-              kilosDisponibles += Number(entrada.kilos) || 0;
-              totalEntradas += Number(entrada.kilos) || 0;
-            }
-          });
-
-          sacada.salidas.forEach(salida => {
-            if (coincideMovimiento(salida)) {
-              kilosDisponibles -= Number(salida.kilos) || 0;
-              totalSalidas += Number(salida.kilos) || 0;
-            }
-          });
+        if (momentoInventario(sacadaFecha).isSameOrBefore(fechaActual)) {
+          agregar('entrada', sacada.entradas || []);
+          agregar('salida', sacada.salidas || []);
         }
       });
 
       // Incluir los renglones locales del día aún no guardados
-      this.entradas.forEach(entrada => {
-        if (coincideMovimiento(entrada)) {
-          kilosDisponibles += Number(entrada.kilos) || 0;
-          totalEntradas += Number(entrada.kilos) || 0;
-        }
-      });
+      agregar('entrada', this.entradas);
+      agregar('salida', this.salidas);
 
-      this.salidas.forEach(salida => {
-        if (coincideMovimiento(salida)) {
-          kilosDisponibles -= Number(salida.kilos) || 0;
-          totalSalidas += Number(salida.kilos) || 0;
-        }
-      });
-
-      return Number(kilosDisponibles.toFixed(1));
+      return kilosDisponiblesFifo(
+        movimientos,
+        cuarto => sumarTodosLosCuartos || cuarto === cuartoParsed
+      );
     },
     editarEntrada(index) {
       this.entradaEditIndex = index;
@@ -1334,7 +1315,7 @@ export default {
         entrada.cuartoFrio = this.entradaEditData.cuartoFrio || '';
         
         // Si el proveedor es el mismo que el de salida, actualizar medidas disponibles
-        if (this.newSalida.proveedor === proveedorEntrada) {
+        if (mismoProveedor(this.newSalida.proveedor, proveedorEntrada)) {
           if (this.newSalida.tipo === 'proveedor') {
             this.medidasConPrecio = await this.getMedidasConPrecio(proveedorEntrada);
           } else if (this.newSalida.tipo === 'maquila') {
@@ -1351,7 +1332,7 @@ export default {
       this.entradas.splice(index, 1);
       
       // Si el proveedor eliminado es el mismo que el de salida, actualizar medidas disponibles
-      if (this.newSalida.proveedor === entradaEliminada.proveedor) {
+      if (mismoProveedor(this.newSalida.proveedor, entradaEliminada.proveedor)) {
         if (this.newSalida.tipo === 'proveedor') {
           this.medidasConPrecio = await this.getMedidasConPrecio(entradaEliminada.proveedor);
         } else if (this.newSalida.tipo === 'maquila') {
@@ -1366,7 +1347,7 @@ export default {
       this.salidas.splice(index, 1);
       
       // Si el proveedor eliminado es el mismo que el seleccionado, actualizar medidas disponibles
-      if (this.newSalida.proveedor === salidaEliminada.proveedor) {
+      if (mismoProveedor(this.newSalida.proveedor, salidaEliminada.proveedor)) {
         if (this.newSalida.tipo === 'proveedor') {
           this.medidasConPrecio = await this.getMedidasConPrecio(salidaEliminada.proveedor);
         } else if (this.newSalida.tipo === 'maquila') {
@@ -1411,7 +1392,8 @@ export default {
       const docSnap = await getDoc(docRef);
       if (docSnap.exists()) {
         const data = docSnap.data();
-        this.currentDate = moment(data.fecha.toDate());
+        this.currentDate = momentoInventario(data.fecha.toDate());
+        this.selectedDate = this.currentDate.format('YYYY-MM-DD');
         this.entradas = (data.entradas || []).map(entrada => this.normalizeRegistroCantidades(entrada));
         this.salidas = (data.salidas || []).map(salida => this.normalizeRegistroCantidades(salida));
         this.salidasClientesChecklist = data.salidasClientesChecklist || {};
@@ -1421,6 +1403,7 @@ export default {
         this.sacadaId = id;
         this.isEditing = true;
         this.fechaOriginal = this.currentDate.format('YYYY-MM-DD');
+        this.versionActual = data.version || null;
         this.salidasIniciales = this.salidas.length;
         this.limpiarChecklistSalidas();
         await this.updateKilosDisponibles();
@@ -1430,19 +1413,6 @@ export default {
       if (this.guardando) return;
       this.guardando = true;
       try {
-        const fechaCambiada = this.isEditing &&
-          this.fechaOriginal !== this.currentDate.format('YYYY-MM-DD');
-
-        if (!this.isEditing || fechaCambiada) {
-          const existingSacada = await this.checkExistingSacada();
-          if (existingSacada) {
-            alert(this.isEditing
-              ? "Ya existe otro registro de sacada para la nueva fecha. No se puede tener dos registros del mismo día."
-              : "Ya existe un registro de sacada para esta fecha. No se puede crear uno nuevo.");
-            return;
-          }
-        }
-
         const reportData = {
           fecha: this.currentDate.toDate(),
           entradas: this.entradas,
@@ -1455,18 +1425,20 @@ export default {
           auditoriaOkChecklist: this.auditoriaOkChecklist
         };
 
-        if (this.isEditing) {
-          await updateDoc(doc(db, 'sacadas', this.sacadaId), reportData);
-          if (!this.modoModal) alert("Informe del día actualizado exitosamente");
-        } else {
-          const docRef = await addDoc(collection(db, 'sacadas'), reportData);
-          this.sacadaId = docRef.id;
-          this.isEditing = true;
-          this.fechaOriginal = this.currentDate.format('YYYY-MM-DD');
-          if (!this.modoModal) alert("Informe del día guardado exitosamente");
-        }
+        const editando = this.isEditing;
+        this.sacadaId = await guardarDiaLimpio(reportData, {
+          id: this.sacadaId || (this.modoModal ? this.sacadaIdProp : this.$route.params.id) || null,
+          fechaOriginal: this.fechaOriginal,
+          versionEsperada: this.versionActual
+        });
+        this.isEditing = true;
+        this.fechaOriginal = this.currentDate.format('YYYY-MM-DD');
+        // Actualizar la versión después de guardar exitosamente
+        this.versionActual = (this.versionActual || 0) + 1;
+        if (!this.modoModal) alert(editando ? 'Informe del día actualizado exitosamente' : 'Informe del día guardado exitosamente');
         this.salidasIniciales = this.salidas.length;
         this.invalidarCacheSacadas();
+        this.marcarInventarioGuardado();
 
         if (this.modoModal) {
           this.$emit('guardado', this.sacadaId);
@@ -1475,13 +1447,15 @@ export default {
         }
       } catch (error) {
         console.error("Error al guardar/actualizar el documento: ", error);
-        alert("Error al guardar/actualizar el informe del día: " + error.message);
+        alert(error.code?.startsWith('dia-') || error.code === 'fecha-invalida' ? error.message : "Error al guardar/actualizar el informe del día: " + error.message);
       } finally {
         this.guardando = false;
       }
     },
     updateCurrentDate() {
-      this.currentDate = moment(this.selectedDate);
+      // Re-selecting the same day must not replace a historical timestamp.
+      if (this.currentDate.isValid() && this.currentDate.format('YYYY-MM-DD') === this.selectedDate) return;
+      this.currentDate = momentoInventario(this.selectedDate);
     },
     cerrarModal() {
       const hayCambiosSinGuardar = this.salidas.length !== this.salidasIniciales;
@@ -1492,7 +1466,7 @@ export default {
     },
     async getMedidasConPrecio(proveedor) {
       const medidasDisponibles = new Map();
-      const fechaActual = this.currentDate.clone().endOf('day');
+      const fechaActual = finDiaInventario(this.currentDate);
       const normalizeCuarto = this.normalizeCuarto;
 
       // Obtenemos las sacadas anteriores (snapshot cacheado de la sesión)
@@ -1562,22 +1536,22 @@ export default {
       };
 
       // Procesar todas las sacadas anteriores hasta el día ANTERIOR al actual (NO incluir el día actual)
-      const inicioDiaActual = this.currentDate.clone().startOf('day');
+      const inicioDiaActual = inicioDiaInventario(this.currentDate);
       
       sacadasOrdenadas.forEach(sacada => {
         const sacadaFecha = sacada.fecha instanceof Date ? sacada.fecha : sacada.fecha.toDate();
-        const momentSacada = moment(sacadaFecha);
+        const momentSacada = momentoInventario(sacadaFecha);
         
         if (momentSacada.isBefore(inicioDiaActual)) {
           
           sacada.entradas.forEach(entrada => {
-            if (entrada.proveedor === proveedor) {
+            if (mismoProveedor(entrada.proveedor, proveedor)) {
               actualizarBalance(entrada.medida, entrada.precio, entrada.kilos, sacadaFecha, true, entrada.cuartoFrio || '');
             }
           });
 
           sacada.salidas.forEach(salida => {
-            if (salida.proveedor === proveedor) {
+            if (mismoProveedor(salida.proveedor, proveedor)) {
               actualizarBalance(salida.medida, salida.precio, salida.kilos, sacadaFecha, false, salida.cuartoFrio || '');
             }
           });
@@ -1586,14 +1560,14 @@ export default {
 
       // Procesar entradas y salidas del día actual SOLO desde arrays locales
       this.entradas.forEach((entrada) => {
-        if (entrada.proveedor === proveedor) {
+        if (mismoProveedor(entrada.proveedor, proveedor)) {
           const fechaHoy = this.currentDate.toDate();
           actualizarBalance(entrada.medida, entrada.precio, entrada.kilos, fechaHoy, true, entrada.cuartoFrio || '');
         }
       });
 
       this.salidas.forEach((salida) => {
-        if (salida.proveedor === proveedor) {
+        if (mismoProveedor(salida.proveedor, proveedor)) {
           const fechaHoy = this.currentDate.toDate();
           actualizarBalance(salida.medida, salida.precio, salida.kilos, fechaHoy, false, salida.cuartoFrio || '');
         }
@@ -1659,7 +1633,7 @@ export default {
           let nombreDisplay = datos.nombre;
           
           if (datos.precio !== null && datos.primeraFecha !== null) {
-            const fechaStr = moment(datos.primeraFecha).format('DD/MM/YY');
+            const fechaStr = momentoInventario(datos.primeraFecha).format('DD/MM/YY');
             if (datos.esElMasAntiguo) {
               nombreDisplay = `🕐 ${datos.medida} ($${datos.precio}) - Más antiguo (${fechaStr})`;
             } else {
@@ -1721,13 +1695,17 @@ export default {
         return [];
       }
 
-      const existenciasPorMedida = new Map(); // medida -> { cuartos: Map }
+      const existenciasPorMedida = new Map(); // claveMedida -> { nombre, cuartos: Map }
       const acumularKilos = (medidaNombre, kilosDelta, cuartoFrio = '') => {
         if (!medidaNombre) return;
-        if (!existenciasPorMedida.has(medidaNombre)) {
-          existenciasPorMedida.set(medidaNombre, { cuartos: new Map() });
+        // Clave en minúsculas: "cam s/c" y "Cam s/c" son la misma medida y
+        // su stock se suma (antes se partía en dos y el formulario solo veía
+        // el lote con la capitalización del catálogo).
+        const clave = claveMedida(medidaNombre);
+        if (!existenciasPorMedida.has(clave)) {
+          existenciasPorMedida.set(clave, { nombre: String(medidaNombre).trim(), cuartos: new Map() });
         }
-        const data = existenciasPorMedida.get(medidaNombre);
+        const data = existenciasPorMedida.get(clave);
         const cuarto = this.normalizeCuarto(cuartoFrio);
         const kilosActuales = data.cuartos.get(cuarto) || 0;
         data.cuartos.set(cuarto, kilosActuales + (Number(kilosDelta) || 0));
@@ -1739,46 +1717,42 @@ export default {
         .map(docSnapshot => ({ id: docSnapshot.id, ...docSnapshot.data() }))
         .sort((a, b) => a.fecha.toDate() - b.fecha.toDate());
 
-      const inicioDiaActual = this.currentDate.clone().startOf('day');
+      const inicioDiaActual = inicioDiaInventario(this.currentDate);
 
       sacadasOrdenadas.forEach(sacada => {
         const fechaSacada = sacada.fecha instanceof Date ? sacada.fecha : sacada.fecha.toDate();
-        const momentoSacada = moment(fechaSacada);
+        const momentoSacada = momentoInventario(fechaSacada);
 
         if (!momentoSacada.isBefore(inicioDiaActual)) {
           return;
         }
 
         (sacada.entradas || []).forEach(entrada => {
-          if (entrada.tipo === 'maquila' && entrada.proveedor === maquilaNombre) {
+          if (entrada.tipo === 'maquila' && mismoProveedor(entrada.proveedor, maquilaNombre)) {
             acumularKilos(entrada.medida, entrada.kilos, entrada.cuartoFrio);
           }
         });
 
         (sacada.salidas || []).forEach(salida => {
-          if (salida.tipo === 'maquila' && salida.proveedor === maquilaNombre) {
+          if (salida.tipo === 'maquila' && mismoProveedor(salida.proveedor, maquilaNombre)) {
             acumularKilos(salida.medida, -(salida.kilos || 0), salida.cuartoFrio);
           }
         });
       });
 
       this.entradas.forEach(entrada => {
-        if (entrada.tipo === 'maquila' && entrada.proveedor === maquilaNombre) {
+        if (entrada.tipo === 'maquila' && mismoProveedor(entrada.proveedor, maquilaNombre)) {
           acumularKilos(entrada.medida, entrada.kilos, entrada.cuartoFrio);
         }
       });
 
       this.salidas.forEach(salida => {
-        if (salida.tipo === 'maquila' && salida.proveedor === maquilaNombre) {
+        if (salida.tipo === 'maquila' && mismoProveedor(salida.proveedor, maquilaNombre)) {
           acumularKilos(salida.medida, -(salida.kilos || 0), salida.cuartoFrio);
         }
       });
 
-      const resultado = [];
-      medidasMaquila.forEach(medida => {
-        const registro = existenciasPorMedida.get(medida.nombre);
-        if (!registro) return;
-
+      const construirOpcion = (medida, registro) => {
         const cuartos = Array.from(registro.cuartos.entries())
           .filter(([, k]) => k > 0)
           .map(([nombreCuarto, k]) => ({
@@ -1787,14 +1761,35 @@ export default {
           }));
 
         const kilosTotales = cuartos.reduce((sum, c) => sum + c.kilos, 0);
-        if (kilosTotales > 0) {
-          resultado.push({
-            ...medida,
-            id: medida.id || medida.nombre,
-            cuartos,
-            kilos: kilosTotales
-          });
+        if (kilosTotales <= 0) return null;
+        return {
+          ...medida,
+          id: medida.id || medida.nombre,
+          nombre: medida.nombre,
+          cuartos,
+          kilos: kilosTotales
+        };
+      };
+
+      const resultado = [];
+      const clavesYaAgregadas = new Set();
+      medidasMaquila.forEach(medida => {
+        const registro = existenciasPorMedida.get(claveMedida(medida.nombre));
+        if (!registro) return;
+        const opcion = construirOpcion(medida, registro);
+        if (opcion) {
+          resultado.push(opcion);
+          clavesYaAgregadas.add(claveMedida(medida.nombre));
         }
+      });
+
+      // Medidas con stock en sacadas que no están en el catálogo de la
+      // maquila (ej. "piojo" y "granja s/c" de Joselito): también se ofrecen,
+      // si no el formulario las esconde aunque haya kilos.
+      existenciasPorMedida.forEach((registro, clave) => {
+        if (clavesYaAgregadas.has(clave)) return;
+        const opcion = construirOpcion({ nombre: registro.nombre }, registro);
+        if (opcion) resultado.push(opcion);
       });
 
       return resultado.sort((a, b) => a.nombre.localeCompare(b.nombre));

@@ -1,5 +1,8 @@
+import { nuevoIdEdicion } from '@/utils/embarqueColaboracion';
 import { getFirestore, collection, getDocs, query, where } from 'firebase/firestore';
-import { crearNuevoProducto } from '@/constants.js/embarque';
+import { crearNuevoProducto } from '@/constants/embarque';
+import { normalizarMedidaCrudoEmbarque } from '@/utils/medidasPedidoCrudo';
+import { medidaSinAnotaciones } from '@/utils/embarquePedidoEstado';
 
 export const embarquePedidoMixin = {
   data() {
@@ -51,7 +54,7 @@ export const embarquePedidoMixin = {
       const clientesLimpios = ['joselito', 'catarro', 'otilio', 'ozuna', 'lorena', 'veronica'];
 
       const asegurarCliente = (clienteId) => {
-        if (!referencias[clienteId]) referencias[clienteId] = { porClave: {}, porMedida: {} };
+        if (!referencias[clienteId]) referencias[clienteId] = { porClave: {}, porMedida: {}, porClaveSinAnotaciones: {} };
         return referencias[clienteId];
       };
 
@@ -81,6 +84,13 @@ export const embarquePedidoMixin = {
         const clave = `${medidaNormalizada}__${tipoNormalizado}__${tipoPersonalizado}`;
 
         const referenciaCliente = asegurarCliente(clienteId);
+        const claveSinNota = `${medidaSinAnotaciones(medidaNormalizada)}__${tipoNormalizado}__${tipoPersonalizado}`;
+        const equivalencias = referenciaCliente.porClaveSinAnotaciones;
+        if (!Object.prototype.hasOwnProperty.call(equivalencias, claveSinNota)) {
+          equivalencias[claveSinNota] = clave;
+        } else if (equivalencias[claveSinNota] !== clave) {
+          equivalencias[claveSinNota] = null; // Hay varias variantes: exigir coincidencia exacta.
+        }
         const referenciaClave = referenciaCliente.porClave[clave] || { kilos: 0, taras: 0 };
         const referenciaMedida = referenciaCliente.porMedida[medidaNormalizada] || { kilos: 0, taras: 0 };
 
@@ -141,14 +151,13 @@ export const embarquePedidoMixin = {
         '8a': '1', joselito: '1', catarro: '2', otilio: '3',
         ozuna: '4', veronica: '5', lorena: '5',
       };
-      const medidasCrudosMap = {
-        chico: 'Chico c/c', med: 'Med c/c', 'med-esp': 'Med-Esp c/c',
-        'med-gde': 'Med-Gde c/c', gde: 'Gde c/c', 'gde c/ extra': 'Gde c/ Extra c/c',
-        extra: 'Extra c/c', jumbo: 'Jumbo c/c', linea: 'Linea',
-        'lag gde': 'Lag gde c/c', acamaya: 'Acamaya', rechazo: 'Rechazo', 'cam s/c': 'Cam s/c',
+      // Conservar las claves de referencia históricas que no llevan c/c.
+      const referenciasSinCabeza = {
+        linea: 'Linea', acamaya: 'Acamaya', rechazo: 'Rechazo', 'cam s/c': 'Cam s/c'
       };
 
       const referencias = {};
+      const referenciasAnteriores = {};
 
       pedidos
         .filter(pedido => this.normalizarTexto(pedido?.tipo) === 'crudo')
@@ -159,19 +168,28 @@ export const embarquePedidoMixin = {
             const clienteId = crudoClientesMap[clienteKey];
             if (!clienteId || !medidasCliente || typeof medidasCliente !== 'object') return;
             if (!referencias[clienteId]) referencias[clienteId] = {};
+            if (!referenciasAnteriores[clienteId]) referenciasAnteriores[clienteId] = {};
             Object.entries(medidasCliente).forEach(([medida, cantidad]) => {
               const cantidadNum = this.normalizarCantidadPedido(cantidad);
               if (cantidadNum <= 0) return;
-              const medidaKey = medida.toString().trim().toLowerCase();
-              const tallaNormalizada = medidasCrudosMap[medidaKey] || medida.toString().trim();
-              if (!referencias[clienteId][tallaNormalizada]) {
-                referencias[clienteId][tallaNormalizada] = { taras: 0 };
+              const medidaKey = this.normalizarTexto(medida);
+              const tallaNormalizada = referenciasSinCabeza[medidaKey] || normalizarMedidaCrudoEmbarque(medida);
+              if (!referencias[clienteId][medida]) {
+                referencias[clienteId][medida] = { taras: 0 };
               }
-              referencias[clienteId][tallaNormalizada].taras += cantidadNum;
+              referencias[clienteId][medida].taras += cantidadNum;
+              // Mantener las referencias de embarques generados con los nombres anteriores.
+              if (!referenciasAnteriores[clienteId][tallaNormalizada]) {
+                referenciasAnteriores[clienteId][tallaNormalizada] = { taras: 0 };
+              }
+              referenciasAnteriores[clienteId][tallaNormalizada].taras += cantidadNum;
             });
           });
         });
 
+      Object.keys(referencias).forEach(clienteId => {
+        referencias[clienteId] = { ...referencias[clienteId], ...referenciasAnteriores[clienteId] };
+      });
       return referencias;
     },
 
@@ -277,7 +295,8 @@ export const embarquePedidoMixin = {
       };
 
       const construirClaveCrudo = (entrada = {}) => {
-        return (entrada.medida || entrada.talla || '').toString().trim().toLowerCase() || '';
+        // Comparar también los nombres cortos históricos sin reescribirlos.
+        return normalizarMedidaCrudoEmbarque(entrada.medida || entrada.talla).toLowerCase();
       };
 
       clientesConDefiniciones.forEach(clienteId => {
@@ -302,6 +321,7 @@ export const embarquePedidoMixin = {
             clavesCrudos.add(claveCrudo);
             if (!nuevosCrudosPorCliente[clienteIdStr]) nuevosCrudosPorCliente[clienteIdStr] = [];
             nuevosCrudosPorCliente[clienteIdStr].push({
+              id: nuevoIdEdicion(),
               talla: definicion.medida || '',
               medida: definicion.medida || '',
               barco: '', taras: null, sobrante: null, mostrarSobrante: false,
@@ -361,7 +381,7 @@ export const embarquePedidoMixin = {
 
       Object.entries(nuevosCrudosPorCliente).forEach(([clienteId, crudos]) => {
         if (!this.clienteCrudos[clienteId]) this.$set(this.clienteCrudos, clienteId, []);
-        if (!this.clienteCrudos[clienteId].length) this.clienteCrudos[clienteId].push({ items: [] });
+        if (!this.clienteCrudos[clienteId].length) this.clienteCrudos[clienteId].push({ id: nuevoIdEdicion(), items: [] });
         if (!Array.isArray(this.clienteCrudos[clienteId][0].items)) {
           this.$set(this.clienteCrudos[clienteId][0], 'items', []);
         }

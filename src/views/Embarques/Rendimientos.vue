@@ -13,6 +13,9 @@
         <button type="button" @click="volverAEmbarque" class="btn-volver">
           <i class="fas fa-arrow-left"></i> Embarque
         </button>
+        <button type="button" class="btn-pesadas" aria-label="Ver pesadas del día del embarque" @click="abrirPesadasDelDia">
+          <i class="fas fa-balance-scale"></i> Ver pesadas
+        </button>
         <button type="button" @click="abrirModalNota" class="btn-nota">
           <i class="fas fa-sticky-note"></i> Nota
         </button>
@@ -29,6 +32,38 @@
           <i class="fas fa-file-pdf"></i> PDF
         </button>
       </div>
+    </div>
+
+    <!-- Total general de ganancias del día (fijo al hacer scroll) -->
+    <div v-if="embarqueData" class="ganancia-total-sticky">
+      <span class="ganancia-total-sticky-label">Ganancia total del día</span>
+      <span
+        class="ganancia-total-sticky-valor"
+        :class="{
+          'ganancia-positiva': totalGeneralGanancias > 0,
+          'ganancia-negativa': totalGeneralGanancias < 0
+        }"
+      >
+        ${{ formatearPrecio(totalGeneralGanancias) }}
+      </span>
+      <span class="ganancia-total-sticky-detalle">{{ resumenAnalisisGanancia }}</span>
+      <button
+        v-if="costosFaltantesPendientes > 0"
+        type="button"
+        class="ganancia-total-sticky-costos"
+        @click="preguntarCostosFaltantes(true)"
+      >
+        ⚠️ Faltan {{ costosFaltantesPendientes }} costos
+      </button>
+    </div>
+
+    <div v-if="avisoError" class="aviso-conflicto aviso-error" role="alert">
+      <p>{{ avisoError }}</p>
+    </div>
+    <div v-if="avisoConflicto" class="aviso-conflicto" role="status">
+      <p>{{ avisoConflicto }}</p>
+      <button type="button" @click="reintentarCambiosPendientes">Usar lo de esta pantalla</button>
+      <button type="button" @click="recargarPantalla">Usar lo del otro equipo</button>
     </div>
     
     <div class="resumen-header-row">
@@ -71,7 +106,18 @@
           <div class="medida-info">
           <div class="medida-header">
             <div class="medida-identidad">
-              <span class="medida-label editable-label" @click="editarNombreMedida(medida)">
+              <input
+                    v-if="edicionNombreMedida && edicionNombreMedida.medida === medida && !edicionNombreMedida.campo"
+                    ref="editorNombreMedida"
+                    class="nombre-medida-input"
+                    type="text"
+                    aria-label="Nuevo nombre de medida"
+                    v-model="edicionNombreMedida.nombre"
+                    @keydown.enter.prevent="guardarNombreMedida"
+                    @keydown.esc.prevent="cancelarNombreMedida"
+                    @blur="guardarNombreMedida"
+                  >
+              <span v-else class="medida-label editable-label" @click="editarNombreMedida(medida)">
                 {{ obtenerNombreMedidaPersonalizado(medida) }}
               </span>
               <span v-if="requiereCompletarMedida(medida)" class="datos-pendientes">
@@ -112,8 +158,9 @@
                   type="number" 
                   step="0.01"
                   v-model="precioMaquila[medida]"
-                  @input="guardarEstadoAnalisis"
-                  placeholder="Precio por kg"
+                  @input="programarGuardadoAnalisis"
+                  :placeholder="precioMaquilaDelEmbarque(medida) ? `$${precioMaquilaDelEmbarque(medida)} del embarque` : 'Precio por kg'"
+                  :title="precioMaquilaDelEmbarque(medida) ? 'Vacío usa el precio de maquila de las líneas del embarque' : ''"
                   class="precio-maquila-input"
                 >
               </div>
@@ -129,7 +176,18 @@
             <template v-if="esMedidaMix(medida)">
               <div class="mix-inputs">
                 <div class="mix-input">
-                  <label @click="editarEtiqueta(medida, 'medida1')" class="editable-label">
+                  <input
+                    v-if="edicionNombreMedida && edicionNombreMedida.medida === medida && edicionNombreMedida.campo === 'medida1'"
+                    ref="editorNombreMedida"
+                    class="nombre-medida-input"
+                    type="text"
+                    aria-label="Nuevo nombre de medida"
+                    v-model="edicionNombreMedida.nombre"
+                    @keydown.enter.prevent="guardarNombreMedida"
+                    @keydown.esc.prevent="cancelarNombreMedida"
+                    @blur="guardarNombreMedida"
+                  >
+                  <label v-else @click="editarEtiqueta(medida, 'medida1')" class="editable-label">
                     {{ obtenerEtiqueta(medida, 'medida1') }}:
                   </label>
                   <input 
@@ -141,7 +199,18 @@
                   >
                 </div>
                 <div class="mix-input">
-                  <label @click="editarEtiqueta(medida, 'medida2')" class="editable-label">
+                  <input
+                    v-if="edicionNombreMedida && edicionNombreMedida.medida === medida && edicionNombreMedida.campo === 'medida2'"
+                    ref="editorNombreMedida"
+                    class="nombre-medida-input"
+                    type="text"
+                    aria-label="Nuevo nombre de medida"
+                    v-model="edicionNombreMedida.nombre"
+                    @keydown.enter.prevent="guardarNombreMedida"
+                    @keydown.esc.prevent="cancelarNombreMedida"
+                    @blur="guardarNombreMedida"
+                  >
+                  <label v-else @click="editarEtiqueta(medida, 'medida2')" class="editable-label">
                     {{ obtenerEtiqueta(medida, 'medida2') }}:
                   </label>
                   <input 
@@ -167,7 +236,7 @@
           </div>
 
           <div
-            v-else-if="analizarGanancia[medida]"
+            v-else-if="analizarGanancia[medida] && rendimientoRefriAnterior(medida) === null"
             class="input-group rendimiento-manual-group"
             :class="{ 'grupo-cero-alerta': debeAlertarCero(medida, rendimientoManual[medida]) }"
           >
@@ -188,11 +257,38 @@
               Total embarcado: {{ formatearNumero(obtenerTotalEmbarcado(medida)) }} kg
             </p>
             <p class="rendimiento" :class="{ 'rendimiento-cero-alerta': debeAlertarCero(medida, obtenerRendimientoActual(medida)) }">
-              Rendimiento: 
+              <template v-if="typeof rendimientoRefriAnterior(medida) === 'number'">
+                Rendimiento ({{ medidaBaseRefri(medida) }} del embarque anterior):
+              </template>
+              <template v-else>Rendimiento:</template>
               <span :class="{ 'rendimiento-alto': getRendimiento(medida) > 1 }">
                 {{ getRendimiento(medida).toFixed(2) }}
               </span>
             </p>
+            <p v-if="esMedidaRefri(medida) && rendimientoRefriAnterior(medida) === undefined" class="rendimiento-ganancia-ref">
+              Buscando el rendimiento de {{ medidaBaseRefri(medida) }} del embarque anterior…
+            </p>
+
+            <div
+              v-if="medida.toLowerCase().trim() === 'rezaga'"
+              class="proporcion-rezaga-acciones"
+            >
+              <button
+                type="button"
+                @click="abrirModalProporcionRezaga"
+                class="btn-proporcion-rezaga"
+              >
+                Ver proporción
+              </button>
+              <label class="proporcion-pdf-check">
+                <input
+                  type="checkbox"
+                  v-model="mostrarProporcionRezagaEnPdf"
+                  @change="guardarEstadoAnalisis"
+                >
+                Mostrar en PDF
+              </label>
+            </div>
             
             <!-- Sección de ganancia -->
             <div v-if="gananciasCalculadas[medida] && analizarGanancia[medida]" class="ganancia-info">
@@ -203,40 +299,123 @@
                 <div class="ganancia-item">
                   <span class="label">Precio de Venta:</span>
                   <div class="precio-venta-container">
-                    <span class="valor precio-venta">${{ formatearPrecio(gananciasCalculadas[medida].precioVenta) }}</span>
+                    <span class="valor precio-venta">${{ formatearPrecioVenta(gananciasCalculadas[medida].precioVenta) }}</span>
                     
                     <!-- Precio promedio de múltiples clientes -->
                     <span v-if="gananciasCalculadas[medida].esPromedio" 
                           class="precio-promedio-badge"
-                          :title="`Precio promedio ponderado. Clientes con precios específicos: ${gananciasCalculadas[medida].clientesConEspecifico.join(', ')}`">
+                          title="Precio promedio ponderado por kilos. Cada cliente usa su propio precio (ver desglose).">
                       📊 Promedio
                     </span>
                     
                     <!-- Precio específico de un cliente -->
                     <span v-else-if="gananciasCalculadas[medida].esEspecifico" 
                           class="precio-especifico-badge"
-                          :title="`Precio específico más reciente para ${gananciasCalculadas[medida].clienteEspecifico}`">
+                          :title="`Precio propio de ${gananciasCalculadas[medida].clienteEspecifico}`">
                       📌 {{ gananciasCalculadas[medida].clienteEspecifico }}
                     </span>
                     
                   </div>
                 </div>
-                <div class="ganancia-item">
-                  <span class="label">Costo medida:</span>
-                  <span class="valor costo-medida">${{ formatearPrecio(gananciasCalculadas[medida].costoBase) }}</span>
+                <!-- Macuil: costo = crudo (barco del inventario) + gastos ($12/kg) + taras -->
+                <div v-if="gananciasCalculadas[medida].macuil" class="macuil-costo">
+                  <div class="macuil-costo-titulo">Costo del macuil</div>
+                  <div class="macuil-fila">
+                    <span class="macuil-fila-cuenta">
+                      Crudo: {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosCrudo) }} kg × ${{ formatearPrecioVenta(gananciasCalculadas[medida].macuil.costoCrudoKg) }}
+                      <small v-if="!(gananciasCalculadas[medida].macuil.kilosCrudo > 0)" class="macuil-aviso">escribe los kilos en crudo arriba</small>
+                    </span>
+                    <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.costoCrudo) }}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn-barco-costo"
+                    :class="{ elegido: barcoMacuil(medida), 'sin-ligar': !barcoMacuil(medida) }"
+                    title="Elegir el crudo del inventario del que salió el macuil y su costo"
+                    @click="abrirEdicionCosto(medida, 'crudo')"
+                  >🚢 {{ barcoMacuil(medida)
+                    ? `Barco: ${barcoMacuil(medida).barco}${barcoMacuil(medida).producto ? ' · ' + barcoMacuil(medida).producto : ''}`
+                    : (gananciasCalculadas[medida].macuil.costoCrudoKg > 0 ? 'Sin ligar a tu inventario · ligar barco y costo' : 'Sin costo de crudo · elegir barco y costo') }}</button>
+
+                  <div class="macuil-fila">
+                    <span class="macuil-fila-cuenta">
+                      Gastos: {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosDespicados) }} kg × ${{ formatearPrecioVenta(gananciasCalculadas[medida].macuil.precioDespiqueKg) }}
+                    </span>
+                    <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.costoDespique) }}</span>
+                  </div>
+                  <div v-if="edicionDespicadosMacuil && edicionDespicadosMacuil.medida === medida" class="macuil-editar">
+                    <input
+                      ref="inputDespicadosMacuil"
+                      v-model="edicionDespicadosMacuil.valor"
+                      type="number"
+                      min="0"
+                      step="0.1"
+                      inputmode="decimal"
+                      class="macuil-editar-input"
+                      placeholder="kg despicados"
+                      @keydown.enter.prevent="guardarKilosDespicadosMacuil(medida, edicionDespicadosMacuil.valor)"
+                    >
+                    <button type="button" class="macuil-btn macuil-btn-guardar" :disabled="edicionDespicadosMacuil.guardando" @click="guardarKilosDespicadosMacuil(medida, edicionDespicadosMacuil.valor)">Guardar</button>
+                    <button type="button" class="macuil-btn" :disabled="edicionDespicadosMacuil.guardando" @click="edicionDespicadosMacuil = null">Cancelar</button>
+                    <p v-if="edicionDespicadosMacuil.error" class="macuil-aviso">{{ edicionDespicadosMacuil.error }}</p>
+                  </div>
+                  <p v-else class="macuil-fuente">
+                    <template v-if="gananciasCalculadas[medida].macuil.fuenteDespicados === 'manual'">
+                      ✋ Escrito a mano<template v-if="gananciasCalculadas[medida].macuil.kilosPesadas !== null"> (pesadas del día: {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosPesadas) }} kg)</template>
+                    </template>
+                    <template v-else-if="gananciasCalculadas[medida].macuil.fuenteDespicados === 'pesadas'">⚖️ De las pesadas de despique del día</template>
+                    <template v-else>⚠️ {{ gananciasCalculadas[medida].macuil.errorPesadas || 'Sin pesadas de macuil' }}</template>
+                    · <button type="button" class="btn-link-macuil" @click="abrirEdicionDespicadosMacuil(medida)">editar</button>
+                    <template v-if="gananciasCalculadas[medida].macuil.fuenteDespicados === 'manual'">
+                      · <button type="button" class="btn-link-macuil" @click="guardarKilosDespicadosMacuil(medida, null)">usar pesadas</button>
+                    </template>
+                  </p>
+
+                  <div class="macuil-fila">
+                    <span class="macuil-fila-cuenta">Taras: {{ formatearNumero(gananciasCalculadas[medida].macuil.taras) }} × ${{ formatearPrecioVenta(gananciasCalculadas[medida].macuil.cargoTara) }}</span>
+                    <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.costoTaras) }}</span>
+                  </div>
+                  <div class="macuil-fila macuil-fila-total">
+                    <span class="macuil-fila-cuenta">Costo total</span>
+                    <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.total) }}</span>
+                  </div>
+                  <div class="macuil-fila">
+                    <span class="macuil-fila-cuenta">÷ {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosVendidos) }} kg vendidos = costo por kg</span>
+                    <span class="macuil-fila-monto">${{ formatearPrecioConDecimales(gananciasCalculadas[medida].macuil.costoKg) }}</span>
+                  </div>
                 </div>
-                <div class="ganancia-item">
+                <div v-if="!gananciasCalculadas[medida].macuil" class="ganancia-item">
+                  <span class="label">Costo medida:</span>
+                  <div class="costo-final-container">
+                    <span class="valor costo-medida">${{ formatearPrecio(gananciasCalculadas[medida].costoBase) }}</span>
+                    <button
+                      type="button"
+                      class="costo-fuente-badge costo-fuente-btn"
+                      :class="'costo-fuente-' + (gananciasCalculadas[medida].costoFuente || 'ninguno')"
+                      :title="`${gananciasCalculadas[medida].costoFuenteTexto} · tocar para cambiar el costo`"
+                      @click="abrirEdicionCosto(medida, 'limpio')"
+                    >{{ gananciasCalculadas[medida].costoFuente ? gananciasCalculadas[medida].costoFuenteTexto : 'Sin costo · agregar' }} ✏️</button>
+                  </div>
+                </div>
+                <div v-if="!gananciasCalculadas[medida].macuil" class="ganancia-item">
                   <span class="label">Costo Final:</span>
                   <div class="costo-final-container">
-                    <span class="valor costo-final">${{ formatearPrecio(gananciasCalculadas[medida].costoFinal) }}</span>
-                    <span v-if="debeAplicarCostoExtra(medida)" class="costo-extra-indicator">
-                      (+ ${{ embarqueData?.costoExtra || 18 }} extra)
-                    </span>
+                    <span v-if="gananciasCalculadas[medida].sinRendimiento" class="valor costo-final costo-pendiente" title="Falta capturar kilos en crudo (o rendimiento) para calcular el costo final">pendiente (sin rendimiento)</span>
+                    <span v-else class="valor costo-final">${{ formatearPrecio(gananciasCalculadas[medida].costoFinal) }}</span>
+                    <label class="toggle-costo-extra" :class="{ activo: debeAplicarCostoExtra(medida) }">
+                      <input
+                        type="checkbox"
+                        :checked="debeAplicarCostoExtra(medida)"
+                        @change="cambiarCostoExtra(medida, $event.target.checked)"
+                      >
+                      + ${{ costoExtraEfectivo }} costo extra
+                    </label>
                   </div>
                 </div>
                 <div class="ganancia-item">
                   <span class="label">Ganancia/kg:</span>
-                  <span class="valor ganancia-unitaria" 
+                  <span v-if="gananciasCalculadas[medida].sinRendimiento" class="valor costo-pendiente">{{ gananciasCalculadas[medida].macuil ? 'pendiente (faltan kilos en crudo)' : 'pendiente' }}</span>
+                  <span v-else class="valor ganancia-unitaria" 
                         :class="{ 
                           'ganancia-positiva': gananciasCalculadas[medida].gananciaUnitaria > 0,
                           'ganancia-negativa': gananciasCalculadas[medida].gananciaUnitaria < 0
@@ -254,7 +433,83 @@
                     ${{ formatearPrecio(gananciasCalculadas[medida].gananciaTotal) }}
                   </span>
                 </div>
-                <div class="ganancia-fecha">
+                <div
+                  v-if="gananciasCalculadas[medida].detallesPorCliente.length"
+                  class="detalles-clientes detalles-clientes-limpio"
+                >
+                  <h5>Precio por cliente<span v-if="puedeEditarPrecio(medida)" class="ayuda-editar-precio"> · toca para editar</span>:</h5>
+                  <div
+                    v-for="detalle in gananciasCalculadas[medida].detallesPorCliente"
+                    :key="detalle.cliente + '-' + detalle.precioVenta + '-' + detalle.origen"
+                    class="detalle-cliente"
+                    :class="{ 'detalle-cliente-editable': puedeEditarPrecio(medida), 'detalle-cliente-refri': detalle.noCuenta }"
+                    :role="puedeEditarPrecio(medida) ? 'button' : null"
+                    :tabindex="puedeEditarPrecio(medida) ? 0 : null"
+                    :aria-label="puedeEditarPrecio(medida) ? `Editar precio de ${detalle.cliente}` : null"
+                    @click="abrirEdicionPrecio(medida, detalle)"
+                    @keydown.enter.prevent="abrirEdicionPrecio(medida, detalle)"
+                  >
+                    <span class="cliente-nombre">{{ detalle.cliente }}:</span>
+                    <span class="cliente-kilos">{{ formatearNumero(detalle.totalEmbarcado) }}kg</span>
+                    <span class="cliente-precio">{{ detalle.precioVenta ? '$' + formatearPrecioVenta(detalle.precioVenta) : '—' }}</span>
+                    <span v-if="detalle.noCuenta" class="cliente-ganancia cliente-no-cuenta" title="Se refrigeró, no se vendió: no cuenta en la ganancia del día">no cuenta</span>
+                    <span v-else class="cliente-ganancia" :class="{
+                      'ganancia-positiva': detalle.gananciaTotal > 0,
+                      'ganancia-negativa': detalle.gananciaTotal < 0
+                    }">
+                      ${{ formatearPrecio(detalle.gananciaTotal) }}
+                    </span>
+                    <span v-if="detalle.noCuenta" class="fuente-precio" title="Refri: se refrigeró, no se vendió">🧊</span>
+                    <span v-else class="fuente-precio" :title="describirOrigenPrecio(detalle)">
+                      {{ iconoOrigenPrecio(detalle.origen) }}
+                    </span>
+                  </div>
+                  <div
+                    v-if="gananciasCalculadas[medida].detallesPorCliente.length > 1"
+                    class="detalle-cliente detalle-cliente-total"
+                  >
+                    <span class="cliente-nombre">Total:</span>
+                    <span class="cliente-kilos">{{ formatearNumero(sumarKilosDetalle(gananciasCalculadas[medida].detallesPorCliente)) }}kg</span>
+                    <span class="cliente-precio" title="Precio promedio ponderado por kilos">${{ formatearPrecioVenta(gananciasCalculadas[medida].precioVenta) }}</span>
+                    <span class="cliente-ganancia" :class="{
+                      'ganancia-positiva': gananciasCalculadas[medida].gananciaTotal > 0,
+                      'ganancia-negativa': gananciasCalculadas[medida].gananciaTotal < 0
+                    }">
+                      ${{ formatearPrecio(gananciasCalculadas[medida].gananciaTotal) }}
+                    </span>
+                    <span class="fuente-precio" aria-hidden="true">Σ</span>
+                  </div>
+                  <p class="leyenda-origen-precio">✋ manual · 📌 del cliente · 🌐 general<template v-if="gananciasCalculadas[medida].kilosRefri"> · 🧊 refri: no se vendió, no cuenta en la ganancia ni en el total</template></p>
+                </div>
+                <p v-if="gananciasCalculadas[medida].kilosSinPrecio > 0" class="aviso-sin-precio aviso-kilos-sin-precio">
+                  ⚠️ {{ formatearNumero(gananciasCalculadas[medida].kilosSinPrecio) }} kg sin precio no entran en la ganancia:
+                  <template v-for="clienteSinPrecio in gananciasCalculadas[medida].clientesSinPrecio">
+                    <button
+                      v-if="puedeEditarPrecio(medida)"
+                      :key="'sp-' + clienteSinPrecio"
+                      type="button"
+                      class="btn-cliente-sin-precio"
+                      @click="abrirEdicionPrecio(medida, { cliente: clienteSinPrecio, precioVenta: null, origen: null })"
+                    >✏️ {{ clienteSinPrecio }}</button>
+                    <span v-else :key="'sp-' + clienteSinPrecio">{{ clienteSinPrecio }} </span>
+                  </template>
+                </p>
+                <p v-if="medidaAsignadaPrecio(medida)" class="nota-medida-precio">
+                  🔗 Precio de la medida {{ medidaAsignadaPrecio(medida) }}
+                  · <button type="button" class="btn-link-macuil" @click="abrirAsignacionMedidaPrecio(medida)">cambiar</button>
+                  · <button type="button" class="btn-link-macuil" @click="guardarMedidaPrecio(medida, null)">quitar</button>
+                </p>
+                <div v-if="asignacionMedidaPrecio && asignacionMedidaPrecio.medida === medida && gananciasCalculadas[medida].precioVenta" class="asignar-medida-precio">
+                  <select v-model="asignacionMedidaPrecio.valor" class="asignar-medida-select" aria-label="Medida del precio">
+                    <option value="">Elegir medida…</option>
+                    <option v-for="op in opcionesMedidaPrecio" :key="op.clave" :value="op.clave">{{ op.nombre }}</option>
+                  </select>
+                  <div class="asignar-medida-botones">
+                    <button type="button" class="macuil-btn macuil-btn-guardar" :disabled="asignacionMedidaPrecio.guardando || !asignacionMedidaPrecio.valor" @click="guardarMedidaPrecio(medida, asignacionMedidaPrecio.valor)">Guardar</button>
+                    <button type="button" class="macuil-btn" :disabled="asignacionMedidaPrecio.guardando" @click="asignacionMedidaPrecio = null">Cancelar</button>
+                  </div>
+                </div>
+                <div v-if="gananciasCalculadas[medida].fechaPrecio" class="ganancia-fecha">
                   <span class="fecha-precio">Precio del: {{ formatearFecha(gananciasCalculadas[medida].fechaPrecio) }}</span>
                 </div>
               </div>
@@ -262,7 +517,23 @@
             
             <!-- Mensaje cuando no hay precio de venta -->
             <div v-else-if="analizarGanancia[medida]" class="sin-precio-venta">
-              <p class="aviso-sin-precio">⚠️ No se encontró precio de venta para esta medida</p>
+              <p class="aviso-sin-precio">⚠️ No se encontró precio de venta para {{ medidaAsignadaPrecio(medida) ? medidaAsignadaPrecio(medida) + ' (asignada)' : 'esta medida' }}</p>
+              <div v-if="asignacionMedidaPrecio && asignacionMedidaPrecio.medida === medida" class="asignar-medida-precio">
+                <label :for="'asignar-medida-' + medida">Tomar el precio de la medida:</label>
+                <select :id="'asignar-medida-' + medida" v-model="asignacionMedidaPrecio.valor" class="asignar-medida-select">
+                  <option value="">Elegir medida…</option>
+                  <option v-for="op in opcionesMedidaPrecio" :key="op.clave" :value="op.clave">{{ op.nombre }}</option>
+                </select>
+                <div class="asignar-medida-botones">
+                  <button type="button" class="macuil-btn macuil-btn-guardar" :disabled="asignacionMedidaPrecio.guardando || !asignacionMedidaPrecio.valor" @click="guardarMedidaPrecio(medida, asignacionMedidaPrecio.valor)">Guardar</button>
+                  <button type="button" class="macuil-btn" :disabled="asignacionMedidaPrecio.guardando" @click="asignacionMedidaPrecio = null">Cancelar</button>
+                </div>
+                <p v-if="asignacionMedidaPrecio.error" class="macuil-aviso">{{ asignacionMedidaPrecio.error }}</p>
+              </div>
+              <div v-else class="asignar-medida-acciones">
+                <button type="button" class="btn-asignar-medida" @click="abrirAsignacionMedidaPrecio(medida)">🔗 {{ medidaAsignadaPrecio(medida) ? 'Cambiar medida del precio' : 'Asignar medida para el precio' }}</button>
+                <button v-if="medidaAsignadaPrecio(medida)" type="button" class="btn-link-macuil" @click="guardarMedidaPrecio(medida, null)">quitar</button>
+              </div>
             </div>
             
             <!-- Sección de maquila ganancia -->
@@ -277,7 +548,7 @@
                 </div>
                 <div class="ganancia-item">
                   <span class="label">Precio Maquila:</span>
-                  <span class="valor precio-maquila">${{ formatearPrecio(precioMaquila[medida] || 0) }}</span>
+                  <span class="valor precio-maquila">${{ formatearPrecioConDecimales(precioMaquilaEfectivo(medida)) }}</span>
                 </div>
                 <div class="ganancia-item ganancia-total-item">
                   <span class="label">Ganancia Total Maquila:</span>
@@ -295,7 +566,24 @@
       <!-- Sección de Ganancias de Crudos -->
       <div v-if="embarqueData && obtenerTallasCrudosUnicas().length > 0" class="crudos-ganancias-section">
         <h2>💰 Ganancias de Crudos por Talla</h2>
-        
+
+        <!-- Medidas de crudo que todavía no están ligadas a un barco del inventario -->
+        <div v-if="tallasCrudoSinLigar().length" class="crudos-sin-ligar" role="status">
+          <p class="crudos-sin-ligar-texto">
+            ⚠️ {{ tallasCrudoSinLigar().length === 1 ? 'Esta medida no está ligada' : `Estas ${tallasCrudoSinLigar().length} medidas no están ligadas` }}
+            a ningún crudo de tu inventario. Toca una para ligarla a su barco y costo:
+          </p>
+          <div class="crudos-sin-ligar-lista">
+            <button
+              v-for="talla in tallasCrudoSinLigar()"
+              :key="'sin-ligar-' + talla"
+              type="button"
+              class="btn-ligar-crudo"
+              @click="abrirEdicionCosto(talla, 'crudo')"
+            >🔗 {{ talla }}</button>
+          </div>
+        </div>
+
         <div class="crudos-ganancias-grid">
           <div v-for="talla in obtenerTallasCrudosUnicas()" :key="'crudo-' + talla" class="crudo-ganancia-card">
             <div class="crudo-ganancia-header">
@@ -314,72 +602,152 @@
             </div>
             
             <!-- Información de ganancia -->
-            <div v-if="gananciasCalculadasCrudos[talla] && analizarGananciaCrudos[talla]" class="crudo-ganancia-info">
-              <div class="crudo-ganancia-detalles">
-                <div class="ganancia-item">
-                  <span class="label">Total Kilos:</span>
-                  <span class="valor">{{ formatearNumero(gananciasCalculadasCrudos[talla].totalKilos) }} kg</span>
-                </div>
-                <div class="ganancia-item">
-                  <span class="label">Precio Promedio:</span>
-                  <div class="precio-container">
-                    <span class="valor precio-venta">${{ formatearPrecio(gananciasCalculadasCrudos[talla].precioVenta) }}</span>
-                    <span v-if="gananciasCalculadasCrudos[talla].hayPreciosIndividuales" 
-                          class="precio-individual-badge"
-                          title="Incluye precios individuales">
-                      📝 Individual
-                    </span>
-                    <span v-else class="precio-sistema-badge" title="Precio del sistema">
-                      🌐 Sistema
-                    </span>
-                  </div>
-                </div>
-                <div class="ganancia-item">
-                  <span class="label">Costo Base:</span>
-                  <span class="valor costo-base">${{ formatearPrecioConDecimales(gananciasCalculadasCrudos[talla].costoBase) }}</span>
-                </div>
-                <div class="ganancia-item">
-                  <span class="label">Ganancia/kg:</span>
-                  <span class="valor ganancia-unitaria" 
-                        :class="{ 
-                          'ganancia-positiva': gananciasCalculadasCrudos[talla].gananciaUnitaria > 0,
-                          'ganancia-negativa': gananciasCalculadasCrudos[talla].gananciaUnitaria < 0
-                        }">
-                    ${{ formatearPrecio(gananciasCalculadasCrudos[talla].gananciaUnitaria) }}
+            <div v-if="gananciasCalculadasCrudos[talla] && analizarGananciaCrudos[talla]" class="crudo-ganancia-info crudo-analisis">
+              <!-- Venta: lo que pagan los clientes -->
+              <div class="crudo-bloque crudo-bloque-venta">
+                <div class="crudo-bloque-titulo">Venta</div>
+                <div v-for="fila in filasVentaCrudo(talla)" :key="fila.clave" class="crudo-fila">
+                  <span class="crudo-fila-cliente">{{ fila.cliente }}</span>
+                  <span class="crudo-fila-cuenta">
+                    <template v-if="!fila.precio"><span class="crudo-sin-precio">⚠️ sin precio</span></template>
+                    <template v-else-if="fila.kilos > 0">{{ formatearNumero(fila.kilos) }} kg × ${{ formatearPrecioVenta(fila.precio) }}</template>
+                    <template v-else>${{ formatearPrecioVenta(fila.precio) }} /kg</template>
+                    <span v-if="fila.individual" class="crudo-fuente" title="Precio escrito en el renglón del crudo">📝</span>
                   </span>
+                  <span class="crudo-fila-monto">{{ fila.kilos > 0 && fila.precio ? dineroConSigno(fila.subtotal) : '—' }}</span>
                 </div>
-                <div class="ganancia-item ganancia-total-item">
-                  <span class="label">Ganancia Total:</span>
-                  <span class="valor ganancia-total"
-                        :class="{ 
-                          'ganancia-positiva': gananciasCalculadasCrudos[talla].gananciaTotal > 0,
-                          'ganancia-negativa': gananciasCalculadasCrudos[talla].gananciaTotal < 0
-                        }">
-                    ${{ formatearPrecio(gananciasCalculadasCrudos[talla].gananciaTotal) }}
-                  </span>
+                <div v-if="!gananciasCalculadasCrudos[talla].sinKilos" class="crudo-fila crudo-fila-total">
+                  <span class="crudo-fila-cliente">Total</span>
+                  <span class="crudo-fila-cuenta">{{ formatearNumero(gananciasCalculadasCrudos[talla].totalKilos) }} kg</span>
+                  <span class="crudo-fila-monto">{{ dineroConSigno(gananciasCalculadasCrudos[talla].ventaTotal) }}</span>
                 </div>
-                
-                <!-- Detalles por cliente (solo si hay precios diferentes) -->
-                <div v-if="deberMostrarDetallePorCliente(talla)" class="detalles-clientes">
-                  <h5>Detalle por Cliente:</h5>
-                  <div v-for="detalle in gananciasCalculadasCrudos[talla].detallesPorCliente" :key="detalle.cliente" class="detalle-cliente">
-                    <span class="cliente-nombre">{{ detalle.cliente }}:</span>
-                    <span class="cliente-kilos">{{ formatearNumero(detalle.kilos) }}kg</span>
-                    <span class="cliente-precio">${{ formatearPrecio(detalle.precioVenta) }}</span>
-                    <span class="cliente-ganancia" :class="{ 
-                      'ganancia-positiva': detalle.gananciaTotal > 0,
-                      'ganancia-negativa': detalle.gananciaTotal < 0
-                    }">
-                      ${{ formatearPrecio(detalle.gananciaTotal) }}
-                    </span>
-                    <span class="fuente-precio" :title="'Fuente del precio: ' + detalle.fuentePrecio">
-                      {{ detalle.fuentePrecio === 'individual' ? '📝' : detalle.fuentePrecio === 'sistema-especifico' ? '📌' : '🌐' }}
-                    </span>
+                <p v-if="gananciasCalculadasCrudos[talla].kilosSinPrecio > 0" class="aviso-sin-precio aviso-kilos-sin-precio">
+                  ⚠️ {{ formatearNumero(gananciasCalculadasCrudos[talla].kilosSinPrecio) }} kg sin precio no entran en la ganancia
+                  ({{ gananciasCalculadasCrudos[talla].clientesSinPrecio.join(', ') }}): ni en la venta ni en el costo.
+                </p>
+              </div>
+
+              <!-- Costo: kilos de costo × costo por kilo -->
+              <div class="crudo-bloque crudo-bloque-costo">
+                <div class="crudo-bloque-titulo">Costo</div>
+                <template v-if="gananciasCalculadasCrudos[talla].sinKilos">
+                  <div class="crudo-fila">
+                    <span class="crudo-fila-cuenta">Costo por kilo</span>
+                    <span class="crudo-fila-monto">${{ formatearPrecioVenta(gananciasCalculadasCrudos[talla].costoSinSobrecosto) }}</span>
                   </div>
+                  <div class="crudo-fila crudo-fila-cargo" :class="{ 'crudo-fila-apilada': gananciasCalculadasCrudos[talla].cargoCrudo && gananciasCalculadasCrudos[talla].cargoCrudo.modo === 'fletes' }">
+                    <span class="crudo-fila-cuenta">+ cargo de crudo</span>
+                    <span class="crudo-fila-monto">{{ textoCargoUnitario(gananciasCalculadasCrudos[talla].cargoCrudo) }}</span>
+                  </div>
+                </template>
+                <template v-else>
+                <div class="crudo-fila">
+                  <span class="crudo-fila-cuenta">
+                    {{ formatearNumero(gananciasCalculadasCrudos[talla].totalKilosCosto) }} kg × ${{ formatearPrecioVenta(gananciasCalculadasCrudos[talla].costoSinSobrecosto) }}
+                  </span>
+                  <span class="crudo-fila-monto">{{ dineroConSigno(gananciasCalculadasCrudos[talla].costoProducto) }}</span>
                 </div>
+                <div class="crudo-fila crudo-fila-cargo">
+                  <span class="crudo-fila-cuenta">
+                    + {{ textoCargoCrudo(gananciasCalculadasCrudos[talla].cargoCrudo) }}
+                  </span>
+                  <span class="crudo-fila-monto">{{ dineroConSigno(gananciasCalculadasCrudos[talla].cargoCrudo.total) }}</span>
+                </div>
+                <div class="crudo-fila crudo-fila-total">
+                  <span class="crudo-fila-cuenta">Costo total</span>
+                  <span class="crudo-fila-monto">{{ dineroConSigno(gananciasCalculadasCrudos[talla].costoTotal) }}</span>
+                </div>
+                <div v-if="gananciasCalculadasCrudos[talla].totalKilos > 0" class="crudo-fila crudo-fila-costo-kg">
+                  <span class="crudo-fila-cuenta">÷ {{ formatearNumero(gananciasCalculadasCrudos[talla].totalKilos) }} kg vendidos = costo por kg</span>
+                  <span class="crudo-fila-monto">${{ formatearPrecioConDecimales(Math.round((gananciasCalculadasCrudos[talla].costoTotal / gananciasCalculadasCrudos[talla].totalKilos) * 100) / 100) }}</span>
+                </div>
+                </template>
+                <button
+                  type="button"
+                  class="costo-fuente-badge costo-fuente-btn"
+                  :class="'costo-fuente-' + (gananciasCalculadasCrudos[talla].costoFuente || 'ninguno')"
+                  :title="`${gananciasCalculadasCrudos[talla].costoFuenteTexto} · tocar para cambiar el costo`"
+                  @click="abrirEdicionCosto(talla, 'crudo')"
+                >{{ gananciasCalculadasCrudos[talla].costoFuente
+                  ? `${gananciasCalculadasCrudos[talla].costoFuenteTexto} $${formatearPrecioVenta(gananciasCalculadasCrudos[talla].costoSinSobrecosto)}`
+                  : 'Sin costo · agregar' }} ✏️</button>
+                <button
+                  type="button"
+                  class="btn-barco-costo"
+                  :class="{ elegido: gananciasCalculadasCrudos[talla].barcoCosto, 'sin-ligar': !gananciasCalculadasCrudos[talla].barcoCosto }"
+                  title="Elegir el barco del inventario de crudos y su costo"
+                  @click="abrirEdicionCosto(talla, 'crudo')"
+                >🚢 {{ gananciasCalculadasCrudos[talla].barcoCosto ? `Barco: ${gananciasCalculadasCrudos[talla].barcoCosto.barco}` : 'Sin ligar a tu inventario · ligar barco y costo' }}</button>
+                <p
+                  v-if="gananciasCalculadasCrudos[talla].pesoTaraVenta !== gananciasCalculadasCrudos[talla].pesoTaraCosto"
+                  class="crudo-nota"
+                >
+                  Las taras de 19 cuentan {{ gananciasCalculadasCrudos[talla].pesoTaraVenta }} kg para la venta y
+                  {{ gananciasCalculadasCrudos[talla].pesoTaraCosto }} kg para el costo (botón "Pesos").
+                </p>
+              </div>
+
+              <!-- Sin kilos todavía: estimado por tara -->
+              <div
+                v-if="gananciasCalculadasCrudos[talla].sinKilos"
+                class="crudo-bloque crudo-bloque-ganancia crudo-estimado"
+                :class="claseEstimadoCrudo(gananciasCalculadasCrudos[talla].estimado)"
+              >
+                <div class="crudo-estimado-titulo">Sin kilos pesados todavía</div>
+                <template v-if="gananciasCalculadasCrudos[talla].estimado">
+                  <div class="crudo-ganancia-cuenta">
+                    Una tara de 19: {{ gananciasCalculadasCrudos[talla].pesoTaraCosto }} kg × ${{ formatearPrecioVenta(gananciasCalculadasCrudos[talla].costoSinSobrecosto) }}
+                    {{ textoCargoEnTara(gananciasCalculadasCrudos[talla].cargoCrudo) }} = {{ dineroConSigno(gananciasCalculadasCrudos[talla].estimado.costoTara) }}
+                    ÷ {{ gananciasCalculadasCrudos[talla].pesoTaraVenta }} kg vendidos
+                    = <strong>{{ dineroDecimalesConSigno(gananciasCalculadasCrudos[talla].estimado.costoPorKgVendido) }}/kg</strong>
+                    <template v-if="gananciasCalculadasCrudos[talla].cargoCrudo.modo === 'fletes'">, más el flete por tara de cada cliente</template>
+                  </div>
+                  <div
+                    v-for="e in gananciasCalculadasCrudos[talla].estimado.porPrecio"
+                    :key="e.precio + '_' + e.cargoTara"
+                    class="crudo-estimado-fila"
+                    :class="e.porKg < 0 ? 'negativo' : 'positivo'"
+                  >
+                    <span>
+                      A ${{ formatearPrecioVenta(e.precio) }}
+                      <small v-if="e.cargoTara !== null && e.cargoTara !== undefined" class="crudo-estimado-flete">
+                        {{ e.clientes.join(', ') }} · flete {{ dineroDecimalesConSigno(e.cargoTara) }}
+                      </small>
+                    </span>
+                    <strong>{{ dineroDecimalesConSigno(e.porKg) }}/kg</strong>
+                    <span>{{ dineroConSigno(e.porTara) }} por tara</span>
+                  </div>
+                  <p v-if="!gananciasCalculadasCrudos[talla].estimado.porPrecio.length" class="crudo-nota">Ponle precio para ver la ganancia estimada.</p>
+                </template>
+                <p v-else class="crudo-nota">Agrega el costo (✏️) para estimar la ganancia.</p>
+              </div>
+
+              <!-- Resultado: venta - costo -->
+              <div
+                v-else
+                class="crudo-bloque crudo-bloque-ganancia"
+                :class="{
+                  'crudo-ganancia-positiva': gananciasCalculadasCrudos[talla].gananciaTotal > 0,
+                  'crudo-ganancia-negativa': gananciasCalculadasCrudos[talla].gananciaTotal < 0
+                }"
+              >
+                <div class="crudo-ganancia-cuenta">
+                  {{ dineroConSigno(gananciasCalculadasCrudos[talla].ventaTotal) }} − {{ dineroConSigno(gananciasCalculadasCrudos[talla].costoTotal) }}
+                </div>
+                <div class="crudo-ganancia-total">
+                  <span>Ganancia</span>
+                  <strong>{{ dineroConSigno(gananciasCalculadasCrudos[talla].gananciaTotal) }}</strong>
+                </div>
+                <div class="crudo-ganancia-kg">
+                  {{ dineroConSigno(gananciasCalculadasCrudos[talla].gananciaUnitaria) }} por kg vendido
+                </div>
+                <p v-if="gananciasCalculadasCrudos[talla].gananciaTotal < 0" class="crudo-nota crudo-nota-perdida">
+                  El costo por kilo (${{ formatearPrecioConDecimales(gananciasCalculadasCrudos[talla].costoBase) }}) es mayor que el precio
+                  (${{ formatearPrecioVenta(gananciasCalculadasCrudos[talla].precioVenta) }}). Revisa el costo o el precio.
+                </p>
               </div>
             </div>
-            
+
             <!-- Mensaje cuando no hay análisis activado -->
             <div v-else-if="!analizarGananciaCrudos[talla]" class="sin-analisis-crudo">
               <p class="aviso-sin-analisis">Activar análisis de ganancia para ver detalles</p>
@@ -511,6 +879,22 @@
             >
             <small class="config-help">Peso por defecto usado para calcular ventas de crudos</small>
           </div>
+          <div class="config-item">
+            <label for="cargo-tara-crudo">Cargo por tara de crudo ($):</label>
+            <input
+              id="cargo-tara-crudo"
+              type="number"
+              v-model="cargoTaraCrudo"
+              min="0"
+              step="any"
+              :placeholder="cargoTaraCrudoDefault === 'kg' ? '3.50 por kg' : 'como fletes'"
+            >
+            <small class="config-help">
+              Se suma al costo de crudos: taras × cargo (cada sobrante cuenta como tara).
+              <template v-if="cargoTaraCrudoDefault === 'kg'">Vacío = $3.50 por kilo (como antes del 28/nov).</template>
+              <template v-else>Vacío = lo que se paga de flete por tara de crudo: $80 Joselito, Lorena, Catarro y Otilio; $0 los demás.</template>
+            </small>
+          </div>
         </div>
         <div class="modal-buttons">
           <button @click="guardarConfiguracion" class="btn-guardar">Guardar</button>
@@ -519,23 +903,403 @@
       </div>
     </div>
 
+    <!-- Modal: editar el precio de un cliente desde la tarjeta de ganancia -->
+    <div v-if="edicionPrecio" class="modal-overlay" @click.self="cerrarEdicionPrecio">
+      <div class="modal-content modal-editar-precio" role="dialog" aria-modal="true" aria-labelledby="titulo-editar-precio">
+        <h3 id="titulo-editar-precio">Precio de {{ edicionPrecio.cliente }} · {{ edicionPrecio.medida }}</h3>
+        <p class="editar-precio-actual">
+          <template v-if="edicionPrecio.precioActual">
+            Actual: <strong>${{ formatearPrecioVenta(edicionPrecio.precioActual) }}</strong>
+            {{ iconoOrigenPrecio(edicionPrecio.origen) }} {{ textoOrigenCorto(edicionPrecio.origen) }}
+          </template>
+          <template v-else>Sin precio en este embarque</template>
+        </p>
+
+        <label class="editar-precio-label" for="nuevo-precio-cliente">Nuevo precio por kg</label>
+        <input
+          id="nuevo-precio-cliente"
+          ref="inputNuevoPrecio"
+          v-model="edicionPrecio.nuevoPrecio"
+          type="number"
+          min="0"
+          step="0.5"
+          inputmode="decimal"
+          class="editar-precio-input"
+          placeholder="$ por kg"
+          @keydown.enter.prevent="guardarEdicionPrecio"
+        >
+
+        <p class="editar-precio-label">¿Dónde aplica?</p>
+        <div class="editar-precio-opciones" role="radiogroup">
+          <label class="editar-precio-opcion" :class="{ activa: edicionPrecio.alcance === 'embarque' }">
+            <input v-model="edicionPrecio.alcance" type="radio" value="embarque">
+            <span>
+              <strong>✋ Solo en este embarque</strong>
+              <small>Cambia las líneas de {{ edicionPrecio.cliente }} de {{ edicionPrecio.medida }} en este embarque. No toca la lista de precios.</small>
+            </span>
+          </label>
+          <label
+            class="editar-precio-opcion"
+            :class="{ activa: edicionPrecio.alcance === 'cliente', deshabilitada: !edicionPrecio.clienteId }"
+          >
+            <input v-model="edicionPrecio.alcance" type="radio" value="cliente" :disabled="!edicionPrecio.clienteId">
+            <span>
+              <strong>📌 Precio específico de {{ edicionPrecio.cliente }}</strong>
+              <small v-if="edicionPrecio.clienteId">Lo guarda en Precios como su precio propio desde el {{ formatearFecha(edicionPrecio.fecha) }}: aplica a este y a los siguientes embarques.</small>
+              <small v-else>{{ edicionPrecio.cliente }} no está en la lista de clientes de Precios.</small>
+            </span>
+          </label>
+          <label class="editar-precio-opcion" :class="{ activa: edicionPrecio.alcance === 'general' }">
+            <input v-model="edicionPrecio.alcance" type="radio" value="general">
+            <span>
+              <strong>🌐 Nuevo precio general</strong>
+              <small>Lo guarda en Precios como precio general de {{ edicionPrecio.medidaPrecio }} desde el {{ formatearFecha(edicionPrecio.fecha) }}. Cambia a todos los clientes que van con el general; los que tienen precio propio o manual lo conservan.</small>
+            </span>
+          </label>
+          <label
+            v-if="edicionPrecio.alcance === 'general' && edicionPrecio.origen === 'especifico' && edicionPrecio.clienteId"
+            class="editar-precio-quitar"
+          >
+            <input v-model="edicionPrecio.quitarPropio" type="checkbox">
+            Quitar el precio propio de {{ edicionPrecio.cliente }} (pasa al general)
+          </label>
+        </div>
+
+        <p class="editar-precio-nota">Las cuentas de clientes que ya se generaron no cambian solas.</p>
+        <p v-if="edicionPrecio.error" class="editar-precio-error" role="alert">{{ edicionPrecio.error }}</p>
+
+        <div class="modal-buttons">
+          <button type="button" class="btn-guardar" :disabled="edicionPrecio.guardando" @click="guardarEdicionPrecio">
+            {{ edicionPrecio.guardando ? 'Guardando…' : 'Guardar' }}
+          </button>
+          <button type="button" class="btn-cancelar" :disabled="edicionPrecio.guardando" @click="cerrarEdicionPrecio">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="avisoPrecio" class="aviso-precio-guardado" role="status" @click="avisoPrecio = ''">{{ avisoPrecio }}</div>
+
+    <!-- Modal: costo de una medida desde la tarjeta de ganancia -->
+    <div v-if="edicionCosto" class="modal-overlay" @click.self="cerrarEdicionCosto">
+      <div class="modal-content modal-editar-precio" role="dialog" aria-modal="true" aria-labelledby="titulo-editar-costo">
+        <h3 id="titulo-editar-costo">Costo de {{ edicionCosto.clave }}</h3>
+        <p class="editar-precio-actual">
+          <template v-if="edicionCosto.costoActual">
+            Actual: <strong>${{ formatearPrecioVenta(edicionCosto.costoActual) }}</strong> · {{ edicionCosto.fuenteTexto }}
+          </template>
+          <template v-else>Sin costo registrado: la ganancia sale inflada.</template>
+        </p>
+        <p v-if="edicionCosto.clave !== edicionCosto.medida" class="editar-precio-nota editar-costo-nota-base">
+          {{ edicionCosto.medida }} usa el costo de {{ edicionCosto.clave }}.
+        </p>
+
+        <!-- Crudos: barco-costo desde el inventario de crudos -->
+        <div v-if="edicionCosto.inventario" class="inventario-crudo">
+          <p class="editar-precio-label">🚢 Inventario de crudos · {{ edicionCosto.clave }} al {{ formatearFecha(edicionCosto.fecha) }}</p>
+          <p v-if="edicionCosto.inventario.cargando" class="editar-precio-nota">Leyendo el inventario de crudos…</p>
+          <p v-else-if="edicionCosto.inventario.error" class="editar-precio-error">{{ edicionCosto.inventario.error }}</p>
+          <template v-else>
+            <p class="inventario-crudo-barcos">
+              <template v-if="edicionCosto.inventario.barcos.length">
+                Escrito en el embarque:
+                <strong v-for="(b, i) in edicionCosto.inventario.barcos" :key="b.barco">{{ i ? ', ' : '' }}{{ b.barco }} ({{ formatearNumero(b.kilos) }} kg)</strong>
+              </template>
+              <template v-else>El embarque no tiene barco escrito en {{ edicionCosto.clave }}.</template>
+            </p>
+            <p v-if="edicionCosto.inventario.motivo" class="inventario-crudo-motivo" :class="{ ok: edicionCosto.inventario.sugerida }">
+              {{ edicionCosto.inventario.sugerida ? '✅ Sugerido' : 'ℹ️' }} · {{ edicionCosto.inventario.motivo }}
+            </p>
+            <input
+              v-if="edicionCosto.inventario.opciones.length"
+              v-model="edicionCosto.inventario.filtro"
+              type="search"
+              class="editar-precio-input inventario-crudo-buscar"
+              placeholder="Buscar barco o producto"
+            >
+            <div v-if="opcionesInventarioVisibles.length" class="editar-precio-opciones inventario-crudo-opciones">
+              <button
+                v-for="op in opcionesInventarioVisibles"
+                :key="claveOpcionInventario(op)"
+                type="button"
+                class="editar-precio-opcion opcion-inventario"
+                :class="{ activa: opcionInventarioElegida(op), sugerida: op.sugerida, 'sin-existencia': op.kilosDisponibles <= 0 }"
+                :disabled="edicionCosto.guardando"
+                @click="elegirOpcionInventarioCrudo(op)"
+              >
+                <span>
+                  <strong>
+                    {{ op.barco }} · {{ op.producto }} · {{ textoPrecioOpcionInventario(op) }}
+                    <em v-if="op.sugerida" class="badge-sugerido">Sugerido</em>
+                    <em v-else-if="op.puntaje > 0" class="badge-coincide">Barco del embarque</em>
+                  </strong>
+                  <small>
+                    {{ formatearNumero(op.kilosDisponibles) }} kg en existencia de {{ formatearNumero(op.kilosEntrada) }} kg ·
+                    {{ textoEntradaOpcionInventario(op) }}
+                    <template v-if="opcionInventarioElegida(op)"> · elegido</template>
+                  </small>
+                </span>
+              </button>
+            </div>
+            <p v-else-if="edicionCosto.inventario.opciones.length" class="editar-precio-nota">Nada del inventario coincide con la búsqueda.</p>
+            <p v-else class="editar-precio-nota">No hay crudos en el inventario a esa fecha.</p>
+            <button
+              v-if="!String(edicionCosto.inventario.filtro || '').trim() && opcionesInventarioVisibles.length < edicionCosto.inventario.opciones.length"
+              type="button"
+              class="btn-ver-inventario"
+              @click="edicionCosto.inventario.verTodo = true"
+            >Ver todo el inventario ({{ edicionCosto.inventario.opciones.length }} lotes)</button>
+            <button
+              v-if="edicionCosto.inventario.promedio"
+              type="button"
+              class="editar-precio-opcion opcion-inventario opcion-promedio"
+              :class="{ activa: edicionCosto.barcoElegido && edicionCosto.barcoElegido.promedio }"
+              :disabled="edicionCosto.guardando"
+              @click="elegirPromedioInventarioCrudo"
+            >
+              <span>
+                <strong>Promedio por kilos enviados · {{ textoPrecioOpcionInventario(edicionCosto.inventario.promedio) }}</strong>
+                <small>{{ textoPartesPromedio(edicionCosto.inventario.promedio) }}</small>
+              </span>
+            </button>
+          </template>
+        </div>
+
+        <!-- Proveedores del catálogo de costos: solo limpios (en crudos el costo sale del inventario) -->
+        <template v-if="edicionCosto.tipo !== 'crudo' && edicionCosto.proveedores.length > 1">
+          <p class="editar-precio-label">Proveedor ({{ edicionCosto.proveedores.length }} en el catálogo)</p>
+          <div class="editar-precio-opciones">
+            <button
+              v-for="proveedor in edicionCosto.proveedores"
+              :key="proveedor.costoKey"
+              type="button"
+              class="editar-precio-opcion opcion-proveedor"
+              :class="{ activa: proveedor.costoKey === edicionCosto.proveedorActual }"
+              :disabled="edicionCosto.guardando"
+              @click="elegirProveedorCosto(proveedor)"
+            >
+              <span>
+                <strong>{{ proveedor.proveedorNombre || 'Sin proveedor' }} · ${{ formatearPrecioVenta(proveedor.costoBase) }}</strong>
+                <small>{{ proveedor.costoKey === edicionCosto.proveedorActual ? 'En uso' : 'Usar este' }} · del {{ formatearFecha(proveedor.fechaTexto) }}</small>
+              </span>
+            </button>
+          </div>
+          <p class="editar-precio-nota editar-costo-nota-base">Se recuerda como default de {{ edicionCosto.clave }} para los siguientes días.</p>
+          <p class="editar-precio-label">O escribe otro costo:</p>
+        </template>
+
+        <label class="editar-precio-label" for="nuevo-costo-medida">Costo por kg{{ edicionCosto.tipo === 'crudo' ? (esMedidaMacuilTpl(edicionCosto.clave) ? ' del crudo del macuil' : ' (sin el cargo de crudo)') : ' (en crudo, antes de rendimiento)' }}</label>
+        <input
+          id="nuevo-costo-medida"
+          ref="inputNuevoCosto"
+          v-model="edicionCosto.nuevoCosto"
+          type="number"
+          min="0"
+          step="0.5"
+          inputmode="decimal"
+          class="editar-precio-input"
+          placeholder="$ por kg"
+          @keydown.enter.prevent="guardarEdicionCosto"
+        >
+
+        <label class="recordar-costo" :class="{ deshabilitada: !enLinea }">
+          <input v-model="edicionCosto.recordar" type="checkbox" :disabled="!enLinea">
+          <span>
+            <strong>Recordar para los siguientes días</strong>
+            <small v-if="enLinea">Lo guarda en el catálogo de costos desde el {{ formatearFecha(edicionCosto.fecha) }}: este y los siguientes embarques con {{ edicionCosto.clave }} lo usan solos. Desmarcado: solo este embarque.</small>
+            <small v-else>Sin internet: se guarda solo en este embarque.</small>
+          </span>
+        </label>
+
+        <p v-if="edicionCosto.barcoElegido && edicionCosto.barcoElegido.precioInventario === null" class="editar-precio-nota">
+          {{ edicionCosto.barcoElegido.barco }} · {{ edicionCosto.barcoElegido.producto }} no tiene costo en el inventario: el costo que escribas queda como el de ese lote en este embarque.
+        </p>
+        <p v-if="avisoCostoDistintoBarco" class="editar-precio-nota">
+          El costo escrito ya no es el de {{ edicionCosto.barcoElegido.barco }}: se guarda como costo manual.
+        </p>
+        <p v-if="edicionCosto.error" class="editar-precio-error" role="alert">{{ edicionCosto.error }}</p>
+
+        <div class="modal-buttons">
+          <button type="button" class="btn-guardar" :disabled="edicionCosto.guardando" @click="guardarEdicionCosto">
+            {{ edicionCosto.guardando ? 'Guardando…' : 'Guardar' }}
+          </button>
+          <button type="button" class="btn-cancelar" :disabled="edicionCosto.guardando" @click="cerrarEdicionCosto">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal de costos faltantes -->
+    <div v-if="mostrarModalCostosFaltantes" class="modal-overlay">
+      <div class="modal-content">
+        <h3>Faltan costos del día</h3>
+        <p class="modal-descripcion">
+          Estas medidas del embarque no tienen costo registrado ni en embarques
+          anteriores ni en el catálogo. Sin costo, la ganancia sale inflada.
+          Captura el costo por kg o usa Omitir.
+        </p>
+        <div class="costos-faltantes-lista">
+          <div v-for="medida in costosFaltantes" :key="medida" class="costo-faltante-row">
+            <span class="costo-faltante-medida">{{ medida }}</span>
+            <input
+              type="number"
+              v-model="costosFaltantesInputs[medida]"
+              min="0"
+              step="0.01"
+              inputmode="decimal"
+              placeholder="$ por kg"
+              class="costo-faltante-input"
+              aria-label="Costo por kg"
+            >
+            <button type="button" @click="guardarCostoFaltante(medida)" class="btn-guardar btn-chico">Guardar</button>
+            <button type="button" @click="omitirCostoFaltante(medida)" class="btn-cancelar btn-chico">Omitir</button>
+          </div>
+        </div>
+        <label class="recordar-costo">
+          <input v-model="recordarCostosFaltantes" type="checkbox">
+          <span>
+            <strong>Recordar para los siguientes días</strong>
+            <small>Se guarda en el catálogo de costos: cuando vuelva a salir la medida ya no se pregunta.</small>
+          </span>
+        </label>
+        <div class="modal-buttons">
+          <button type="button" @click="omitirTodosCostosFaltantes" class="btn-cancelar">Omitir todas</button>
+          <button type="button" @click="cerrarModalCostosFaltantes" class="btn-cancelar">Cerrar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal de proporción de rezaga -->
+    <div v-if="mostrarModalProporcionRezaga" class="modal-overlay">
+      <div class="modal-content modal-proporcion-rezaga">
+        <h3>Proporción de rezaga</h3>
+        <p class="modal-descripcion">
+          Desglose de la rezaga embarcada por nombre en la nota, en kilos netos.
+        </p>
+        <table v-if="desgloseProporcionRezaga.filas.length" class="proporcion-rezaga-tabla">
+          <thead>
+            <tr>
+              <th>Medida (en la nota)</th>
+              <th>Kilos</th>
+              <th>Proporción</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="fila in desgloseProporcionRezaga.filas" :key="fila.nombre">
+              <td>{{ fila.nombre }}</td>
+              <td class="numero">{{ formatearPrecioConDecimales(fila.kilos, 2) }}</td>
+              <td class="numero">{{ fila.proporcion.toFixed(1) }}%</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Total</td>
+              <td class="numero">{{ formatearPrecioConDecimales(desgloseProporcionRezaga.total, 2) }}</td>
+              <td class="numero">100%</td>
+            </tr>
+          </tfoot>
+        </table>
+        <p v-else class="modal-descripcion">No hay rezaga embarcada en este embarque.</p>
+        <div class="modal-buttons">
+          <button type="button" @click="cerrarModalProporcionRezaga" class="btn-cancelar">Cerrar</button>
+        </div>
+      </div>
+    </div>
+
+    <PesadasDelDiaModal
+      :abierto="pesadasModal.abierto"
+      :cargando="pesadasModal.cargando"
+      :error="pesadasModal.error"
+      :fecha="pesadasModal.fecha"
+      :fecha-texto="pesadasModal.fechaTexto"
+      :comparacion="comparacionPesadas"
+      :tiene-pesadas="pesadasModal.tienePesadas"
+      :mensaje-vacio="pesadasModal.mensajeVacio"
+      @cerrar="cerrarPesadasDelDia"
+    />
 
   </div>
 </template>
 
 <script>
-import { getFirestore, doc, getDoc, updateDoc, collection, getDocs, query, where, orderBy } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, setDoc, collection, getDocs, query, where, orderBy, limit, addDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { escribirCamposEmbarque } from '@/services/embarqueEscritura';
+import {
+  CAMPOS_RENDIMIENTOS,
+  equivalentes,
+  esErrorConflictoEmbarque,
+  fotoCampos,
+  integrarCamposEnBase,
+  prepararPayloadServidor,
+} from '@/utils/embarqueRevision';
 import { debounce } from 'lodash';
 import { generarPDFRendimientos } from '@/utils/RendimientosPdf';
 import { normalizarGruposListaMedidasParaPdf } from '@/utils/pdf/sacadas';
-import MedidasParaHoyCards from '@/components/MedidasParaHoyCards.vue';
+import MedidasParaHoyCards from '@/components/Existencias/MedidasParaHoyCards.vue';
 import EmbarquesOfflineService from '@/services/EmbarquesOfflineService';
 import { formatearFecha } from '@/utils/formatters';
+import { normalizarNombreProductoPrecio, obtenerClavesBusquedaMedida, normalizarMedida } from '@/utils/preciosHistoricos';
+import { obtenerGrupoPreciosPorNombre } from '@/utils/preciosAliasCatalogo';
+import { opcionesInventarioCrudos, sugerirCostoCrudo, barcosDeTalla, filtrarOpciones, textoComparable } from '@/utils/costoCrudoInventario';
+import {
+  calcularCargoCrudo,
+  modoCargoCrudo,
+  tarifaFleteTaraCrudo,
+  tarasYKilosCostoCrudo,
+  normalizarCargoTara,
+  estimarCrudoPorTara,
+  resolverPrecioCatalogo,
+  precioVentaDeProducto,
+  calcularGananciaLimpio,
+  resolverCostoMedida,
+  describirFuenteCosto,
+  normalizarCostoExtra,
+  calcularCostoFinalKg,
+  calcularGananciaCrudo,
+  precioMaquilaPonderado,
+  aplicarPrecioEnClientes,
+  categoriaProductoPrecio,
+  entradaCatalogoCosto,
+  normalizarMedidaCosto as normalizarMedidaCatalogoCosto,
+  proveedorActivoParaMedida,
+  ordenarProveedoresDefault,
+  DOC_PROVEEDOR_ACTIVO,
+  aplicaCostoExtra,
+  esMedidaMacuil,
+  kilosMacuilDePesadas,
+  tarasMacuilDeClientes,
+  kilosDespicadosMacuil,
+  calcularCostoMacuil,
+  PRECIO_DESPIQUE_MACUIL_KG,
+  CARGO_TARA_MACUIL
+} from '@/utils/gananciasRendimientos';
+import { normalizarNombreMedida, renombrarMedidaRendimientos } from '@/utils/renombrarMedidaRendimientos';
+import { formatoFechaPesadas } from '@/utils/pesadas';
+import { construirResumenGanancias, resumenesIguales } from '@/utils/resumenGanancias';
+import { agruparPesadasPorMedida, compararDespiqueEmbarcado, fechaPesadasDelEmbarque, filtrarPesadasPorDia } from '@/utils/pesadasPorMedida';
+import PesadasDelDiaModal from './components/PesadasDelDiaModal.vue';
 
+import {
+  formatearKg,
+  deepClone,
+  combinarKilosCrudos,
+  fusionarKilosCrudosSiVacio,
+  toLocalYMD,
+  normalizarFecha,
+  obtenerClienteIdParaPrecios,
+  obtenerNombreClienteDeId,
+  calcularTotalKilos,
+  calcularTotalTaras,
+  calcularTotalBolsas,
+  esMedidaMix,
+  esMedidaRefri,
+  formatearPrecio,
+  formatearPrecioConDecimales,
+  formatearNumero
+} from '@/utils/rendimientosCalculos';
 export default {
   name: 'Rendimientos',
   components: {
-    MedidasParaHoyCards
+    MedidasParaHoyCards,
+    PesadasDelDiaModal
   },
   data() {
     return {
@@ -544,6 +1308,7 @@ export default {
       embarqueData: null,
       guardadoAutomaticoActivo: false,
       nombresMedidasPersonalizados: {},
+      edicionNombreMedida: null,
       mostrarModal: false,
       nota: '',
       medidaOculta: {},
@@ -554,15 +1319,49 @@ export default {
       analizarGananciaCrudos: {}, // Nueva propiedad para controlar análisis de crudos
       rendimientoManual: {},
       aplicarCostoExtra: {}, // Para controlar a qué medidas aplicar costo extra
-      diasRecientes: 3, // Días para considerar un embarque como "reciente"
+      costoExtraDecidido: {}, // Medidas donde el usuario prendió/apagó el costo extra
       // Configuración de pesos por defecto
       pesoTaraCosto: 19, // Peso por defecto para cálculo de costos
       pesoTaraVenta: 20, // Peso por defecto para cálculo de ventas
+      cargoTaraCrudo: null, // $ por tara de crudo guardado en el embarque (vacío = default por fecha)
+      // Días de existenciasCrudos (se leen una vez al abrir el costo de un crudo).
+      inventarioCrudos: null,
+      // Kilos de macuil en las pesadas de despique del día del embarque.
+      pesadasMacuil: { fecha: null, kilos: null, error: '' },
+      // Edición en la tarjeta de macuil de los kilos despicados.
+      edicionDespicadosMacuil: null,
+      // Elegir de qué medida del catálogo de precios sale el precio de venta.
+      asignacionMedidaPrecio: null,
       mostrarModalConfiguracion: false,
+      // Prompt de costos faltantes: medidas del embarque actual sin costo
+      // en ningún lado (ni embarques anteriores ni catálogo).
+      mostrarModalCostosFaltantes: false,
+      // Modal con el desglose de la rezaga embarcada por nombre en la nota.
+      mostrarModalProporcionRezaga: false,
+      // Incluir el desglose de proporción de rezaga en el PDF de rendimientos.
+      mostrarProporcionRezagaEnPdf: false,
+      costosFaltantes: [],
+      costosFaltantesInputs: {},
+      costosPromptMostrado: false,
       analizarMaquilaGanancia: {},
       precioMaquila: {},
       costosCalculados: {}, // Cache de costos calculados para cada medida
       costosGlobalesCache: null, // Cache de costos globales
+      // Ids de los embarques (camiones) del mismo día que se combinan en esta vista.
+      idsEmbarquesRelacionados: [],
+      // Modal "Editar precio" de un cliente desde la tarjeta de ganancia.
+      edicionPrecio: null,
+      // Modal "Costo de la medida" desde la tarjeta de ganancia.
+      edicionCosto: null,
+      // Aviso de costos faltantes: guardar también en el catálogo (siguientes días).
+      recordarCostosFaltantes: true,
+      avisoPrecio: '',
+      // Regla refri (solo ganancia): costo/precio de la medida base y
+      // rendimiento del día anterior de la base. Cache del embarque
+      // del día anterior y de sus rendimientos por medida.
+      embarqueDiaAnteriorCache: null,
+      embarqueDiaAnteriorFecha: '',
+      rendimientoDiaAnteriorCache: {},
       activeVistaTab: 'rendimientos',
       resumenSacadaHoy: {
         loading: false,
@@ -577,12 +1376,145 @@ export default {
         loading: false,
         error: '',
         grupos: []
+      },
+      _revBase: 0,
+      _baseCamposRendimientos: null,
+      _hidratandoRendimientos: false,
+      avisoConflicto: '',
+      avisoError: '',
+      pesadasModal: {
+        abierto: false,
+        cargando: false,
+        error: '',
+        fecha: '',
+        fechaTexto: '',
+        grupos: [],
+        totalKilos: 0,
+        totalTaras: 0,
+        tieneTaras: false,
+        tienePesadas: false,
+        mensajeVacio: ''
+      },
+      _clavesEnConflicto: [],
+      _clavesConservarMio: []
+    }
+  },
+
+  computed: {
+    // Medidas del catálogo de precios para asignar a una medida sin precio.
+    opcionesMedidaPrecio() {
+      return Object.keys(this.preciosVenta || {})
+        .map(clave => {
+          const lista = this.preciosVenta[clave] || [];
+          return { clave, nombre: (lista[0] && lista[0].producto) || clave };
+        })
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+    },
+    comparacionPesadas() {
+      const embarcado = [];
+      for (const cliente of this.embarqueData?.clientes || []) {
+        for (const producto of cliente.productos || []) {
+          if (!producto.medida) continue;
+          const kilos = producto.tipo === 'c/h20'
+            ? this.calcularTotalBolsas(producto) * (parseFloat(producto.camaronNeto) || 0.65)
+            : this.calcularTotalKilos(producto);
+          embarcado.push({ medida: producto.medida, kilos });
+        }
       }
+      return compararDespiqueEmbarcado(this.pesadasModal.tienePesadas ? this.pesadasModal.grupos : [], embarcado);
+    },
+    // Desglose de la rezaga embarcada por nombre en la nota (proceso
+    // "sacar proporción de rezaga"): kilos netos por nombreAlternativoPDF,
+    // armada y empanadas juntas en "armada", y el 51/60 sellado sumado
+    // al 51/60. Las filas suman el total embarcado de la tarjeta.
+    desgloseProporcionRezaga() {
+      const kilosPorNombre = {};
+      for (const cliente of this.embarqueData?.clientes || []) {
+        for (const producto of cliente.productos || []) {
+          if (!producto.medida || producto.medida.toLowerCase().trim() !== 'rezaga') continue;
+          // Mismo filtro que el total embarcado: las líneas de Ozuna que
+          // no son venta no cuentan.
+          if (cliente.nombre === 'Ozuna' && !producto.esVenta) continue;
+          let nombre = (producto.nombreAlternativoPDF || producto.medida || '').trim() || 'rezaga';
+          const nombreMinusculas = nombre.toLowerCase();
+          if (nombreMinusculas.includes('armada') || nombreMinusculas.includes('empanada')) {
+            nombre = 'armada';
+          } else if (nombreMinusculas.includes('51/60') && nombreMinusculas.includes('sellado')) {
+            nombre = '51/60';
+          }
+          const kilosNetos = producto.tipo === 'c/h20'
+            ? this.calcularTotalBolsas(producto) * (parseFloat(producto.camaronNeto) || 0.65)
+            : this.calcularTotalKilos(producto);
+          kilosPorNombre[nombre] = (kilosPorNombre[nombre] || 0) + kilosNetos;
+        }
+      }
+      const filas = Object.entries(kilosPorNombre)
+        .map(([nombre, kilos]) => ({ nombre, kilos }))
+        .filter(fila => fila.kilos > 0)
+        .sort((a, b) => b.kilos - a.kilos);
+      const total = filas.reduce((suma, fila) => suma + fila.kilos, 0);
+      return {
+        filas: filas.map(fila => ({ ...fila, proporcion: total > 0 ? (fila.kilos / total) * 100 : 0 })),
+        total
+      };
+    },
+    // Total general de ganancias del día (limpios + crudos + maquila).
+    // Reutiliza el cálculo existente para que la barra fija se actualice
+    // en vivo al prender/apagar checks o cambiar costos.
+    totalGeneralGanancias() {
+      return this.calcularTotalGeneralGanancias();
+    },
+    enLinea() {
+      return typeof navigator === 'undefined' ? true : navigator.onLine;
+    },
+    // Opciones del inventario que se ven en el modal de costo de crudo:
+    // lo que coincide con lo escrito en el embarque, o todo / lo buscado.
+    opcionesInventarioVisibles() {
+      const inv = this.edicionCosto?.inventario;
+      if (!inv) return [];
+      if (textoComparable(inv.filtro)) return filtrarOpciones(inv.opciones, inv.filtro);
+      // Primero lo que nombra al barco; si nada lo nombra, lo que se parece.
+      const delBarco = inv.opciones.filter(op => (op.puntaje > 0 && op.coincideBarco) || op.sugerida);
+      const coinciden = delBarco.length ? delBarco : inv.opciones.filter(op => op.puntaje > 0);
+      return inv.verTodo || !coinciden.length ? inv.opciones : coinciden;
+    },
+    // El costo escrito ya no es el del barco elegido en el modal de costo.
+    avisoCostoDistintoBarco() {
+      const e = this.edicionCosto;
+      const precioLote = e && e.barcoElegido
+        ? (e.barcoElegido.precioInventario !== undefined ? e.barcoElegido.precioInventario : e.barcoElegido.precio)
+        : null;
+      return Boolean(precioLote !== null && precioLote !== undefined && Number(precioLote) !== Number(e.nuevoCosto));
+    },
+    // Cargo que aplica si el embarque no tiene uno guardado: 'fletes' o 'kg' (viejo).
+    cargoTaraCrudoDefault() {
+      return modoCargoCrudo({ fecha: this.embarqueData?.fecha });
+    },
+    costoExtraEfectivo() {
+      return normalizarCostoExtra(this.embarqueData?.costoExtra);
+    },
+    // Cantidad de costos faltantes pendientes (para el botón de la barra).
+    costosFaltantesPendientes() {
+      if (!this.embarqueData) return 0;
+      return this.medidasSinCostoConKilos().length;
+    },
+    resumenAnalisisGanancia() {
+      const limpios = (this.medidasUnicas || [])
+        .filter(medida => this.analizarGanancia[medida] && !this.medidaOculta[medida]).length;
+      const crudos = Object.values(this.analizarGananciaCrudos || {}).filter(Boolean).length;
+      const maquila = Object.entries(this.analizarMaquilaGanancia || {})
+        .filter(([medida, activo]) => activo && !this.medidaOculta[medida]).length;
+      const partes = [];
+      if (limpios) partes.push(`${limpios} ${limpios === 1 ? 'medida' : 'medidas'}`);
+      if (crudos) partes.push(`${crudos} ${crudos === 1 ? 'talla' : 'tallas'} de crudo`);
+      if (maquila) partes.push(`${maquila} maquila`);
+      return partes.length ? `Analizando: ${partes.join(' · ')}` : 'Sin medidas en análisis';
     }
   },
 
   async created() {
     this.guardarCambiosEnTiempoReal = debounce(this.guardarCambiosEnTiempoReal, 300);
+    this.programarGuardadoAnalisis = debounce(() => this.guardarEstadoAnalisis(), 300);
 
     await EmbarquesOfflineService.init();
     window.addEventListener('online', this.syncOfflineRendimientos);
@@ -599,10 +1531,6 @@ export default {
       this.preciosVenta = this.deepClone(registroOffline.preciosVentaCache);
     }
 
-    if (navigator.onLine) {
-      await this.syncOfflineRendimientos();
-    }
-
     if (!navigator.onLine && registroOffline) {
       await this.cargarEmbarquesRelacionadosOffline(embarqueId, registroOffline);
       await this.precargarCostos();
@@ -613,18 +1541,24 @@ export default {
       return;
     }
 
+    if (navigator.onLine) await this.syncOfflineRendimientos();
     await this.cargarEmbarque();
+    await this.prellenarCostosDesdeEmbarqueAnterior();
     await this.cargarPreciosVenta();
     await this.precargarCostos();
     await this.cargarResumenSacadasHoy();
+    this.preguntarCostosFaltantes();
   },
 
   // Recargar datos cuando se vuelve a este componente
   async activated() {
     console.log('Recargando datos de rendimientos...');
-    if (navigator.onLine) {
-      await this.syncOfflineRendimientos();
-    }
+    // Los cachés dependen del embarque (fecha y día anterior): al volver a
+    // la pantalla se recalculan para no usar costos de otra visita.
+    this.costosGlobalesCache = null;
+    this.rendimientoDiaAnteriorCache = {};
+    this.embarqueDiaAnteriorFecha = '';
+    this.embarqueDiaAnteriorCache = null;
     const embarqueId = this.$route.params.id;
     const registroOffline = await EmbarquesOfflineService.getById(embarqueId).catch(() => null);
 
@@ -638,7 +1572,9 @@ export default {
       return;
     }
 
+    if (navigator.onLine) await this.syncOfflineRendimientos();
     await this.cargarEmbarque();
+    await this.prellenarCostosDesdeEmbarqueAnterior();
     await this.cargarPreciosVenta();
     await this.precargarCostos();
     await this.cargarResumenSacadasHoy();
@@ -646,17 +1582,29 @@ export default {
       this.calcularGanancias();
       this.calcularGananciasCrudos();
     });
+    this.preguntarCostosFaltantes();
   },
 
       methods: {
+    // Funciones puras (sin this) en @/utils/rendimientosCalculos
+    formatearKg,
+    deepClone,
+    combinarKilosCrudos,
+    fusionarKilosCrudosSiVacio,
+    toLocalYMD,
+    normalizarFecha,
+    obtenerClienteIdParaPrecios,
+    obtenerNombreClienteDeId,
+    calcularTotalKilos,
+    calcularTotalTaras,
+    calcularTotalBolsas,
+    esMedidaMix,
+    esMedidaRefri,
+    formatearPrecio,
+    formatearPrecioConDecimales,
+    formatearNumero,
 
         formatearFecha,
-    formatearKg(value) {
-      return Number(value || 0).toLocaleString('en-US', {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1
-      });
-    },
     async cargarResumenSacadasHoy() {
       this.resumenSacadaHoy.loading = true;
       this.resumenSacadaHoy.error = '';
@@ -762,15 +1710,6 @@ export default {
         };
       }
     },
-    deepClone(value) {
-      if (value === undefined || value === null) return value;
-      try {
-        return JSON.parse(JSON.stringify(value));
-      } catch (error) {
-        console.warn('[Rendimientos] No se pudo clonar profundamente un valor, devolviendo referencia original.', error);
-        return value;
-      }
-    },
     crearPayloadRendimientos() {
       return {
         kilosCrudos: this.deepClone(this.kilosCrudos),
@@ -779,12 +1718,95 @@ export default {
         analizarGananciaCrudos: { ...this.analizarGananciaCrudos },
         rendimientoManual: { ...this.rendimientoManual },
         analizarMaquilaGanancia: { ...this.analizarMaquilaGanancia },
+        mostrarProporcionRezagaEnPdf: !!this.mostrarProporcionRezagaEnPdf,
         precioMaquila: { ...this.precioMaquila },
         pesoTaraCosto: Number(this.pesoTaraCosto) || 0,
         pesoTaraVenta: Number(this.pesoTaraVenta) || 0,
+        cargoTaraCrudo: normalizarCargoTara(this.cargoTaraCrudo),
         nombresMedidasPersonalizados: { ...this.nombresMedidasPersonalizados },
         notaRendimientos: this.embarqueData?.notaRendimientos || ''
       };
+    },
+    fijarBaseRendimientos(embarqueData) {
+      this._revBase = Number(embarqueData && embarqueData.rev) || 0;
+      const foto = fotoCampos(embarqueData || {}, CAMPOS_RENDIMIENTOS);
+      try {
+        this._baseCamposRendimientos = JSON.parse(JSON.stringify(foto));
+      } catch (error) {
+        this._baseCamposRendimientos = foto;
+      }
+      // Una copia recién leída del servidor no arrastra el bloqueo de la sesión anterior.
+      this._clavesEnConflicto = [];
+      this.avisoConflicto = '';
+    },
+    mostrarAvisoConflicto(mensaje) {
+      this.avisoConflicto = mensaje || (
+        'Otro equipo guardó los mismos datos. Lo que escribiste aquí sigue guardado en este equipo. '
+        + '«Usar lo de esta pantalla» lo sube y respalda lo del otro equipo en respaldos de emergencia. '
+        + '«Usar lo del otro equipo» recarga y deja el valor de ellos.'
+      );
+    },
+    async recargarPantalla() {
+      this.avisoConflicto = '';
+      this._clavesEnConflicto = [];
+      this._clavesConservarMio = [];
+      await EmbarquesOfflineService.mergeSave(this.$route.params.id, existing => {
+        if (!existing) return null;
+        const editorPendiente = Boolean(existing.pendingEditor);
+        return {
+          record: {
+            ...existing,
+            clavesEnConflicto: [],
+            camposPendientesRendimientos: [],
+          },
+          options: {
+            pendingSync: editorPendiente,
+            syncState: editorPendiente ? 'pending' : 'synced',
+          },
+        };
+      }).catch(() => {});
+      if (typeof window !== 'undefined' && window.location && typeof window.location.reload === 'function') {
+        window.location.reload();
+      }
+    },
+    async reintentarCambiosPendientes() {
+      const embarqueId = this.$route.params.id;
+      const record = await EmbarquesOfflineService.getById(embarqueId).catch(() => null);
+      const claves = (this._clavesConservarMio && this._clavesConservarMio.length)
+        ? this._clavesConservarMio
+        : ((record && record.clavesEnConflicto) || this._clavesEnConflicto || []);
+      if (!claves.length) {
+        this.avisoConflicto = '';
+        return;
+      }
+      const payload = this.payloadParaConservar(record, claves);
+      await this.persistirCamposRendimientos(payload, { forzar: true, reintentar: true });
+      this._clavesConservarMio = [];
+      this._clavesEnConflicto = [];
+      this.avisoConflicto = '';
+      if (record) {
+        await this.actualizarOfflineRendimientos(false, payload, { limpiarConflicto: true });
+      }
+    },
+    payloadParaConservar(record, claves) {
+      const payload = {};
+      const kilosGuardados = (record && record.docData && record.docData.kilosCrudos) || this.kilosCrudos || {};
+      const kilos = {};
+      (claves || []).forEach(clave => {
+        if (clave.indexOf('kilosCrudos.') === 0) {
+          const medida = clave.slice('kilosCrudos.'.length);
+          if (kilosGuardados[medida] !== undefined) kilos[medida] = kilosGuardados[medida];
+          return;
+        }
+        if (clave === 'kilosCrudos') {
+          Object.assign(kilos, kilosGuardados);
+          return;
+        }
+        const origen = (record && record.docData) || {};
+        if (origen[clave] !== undefined) payload[clave] = origen[clave];
+      });
+      if (Object.keys(kilos).length) payload.kilosCrudos = kilos;
+      return payload;
     },
     async actualizarOfflineRendimientos(pending, payload = {}, options = {}) {
       const includeInDocData = options.includeInDocData !== false;
@@ -792,7 +1814,10 @@ export default {
       await EmbarquesOfflineService.mergeSave(embarqueId, existing => {
         const base = existing ? { ...existing } : {};
         const clonedPayload = this.deepClone(payload) || {};
+        const claves = Object.keys(clonedPayload).filter(clave => CAMPOS_RENDIMIENTOS.includes(clave));
+        const docPrevio = existing && existing.docData ? { ...existing.docData } : {};
         let docData = existing && existing.docData ? { ...existing.docData } : undefined;
+        const yaPendiente = Boolean(pending && existing && existing.pendingSync && existing.camposPendientesRendimientos);
 
         if (includeInDocData) {
           docData = docData || {};
@@ -809,31 +1834,175 @@ export default {
           record.docData = docData;
         }
 
+        if (options.limpiarConflicto) {
+          record.clavesEnConflicto = [];
+          record.camposPendientesRendimientos = [];
+        } else if (options.clavesEnConflicto) {
+          record.clavesEnConflicto = options.clavesEnConflicto;
+        }
+
+        if (includeInDocData && clonedPayload.kilosCrudos && existing && existing.docData && existing.docData.kilosCrudos) {
+          const conservar = new Set([
+            ...(existing.clavesEnConflicto || []),
+            ...(options.clavesEnConflicto || []),
+          ]);
+          conservar.forEach(clave => {
+            if (clave.indexOf('kilosCrudos.') !== 0) return;
+            const medida = clave.slice('kilosCrudos.'.length);
+            if (!options.respetarConflictos) return;
+            if (existing.docData.kilosCrudos[medida] !== undefined) {
+              docData.kilosCrudos = {
+                ...(docData.kilosCrudos || {}),
+                [medida]: existing.docData.kilosCrudos[medida],
+              };
+            }
+          });
+        }
+
+        if (includeInDocData && claves.length) {
+          const previas = yaPendiente && !options.replacePendientes
+            ? existing.camposPendientesRendimientos
+            : [];
+          record.camposPendientesRendimientos = pending
+            ? Array.from(new Set([...previas, ...claves]))
+            : [];
+          record.baseCamposRendimientos = pending
+            ? (yaPendiente && existing.baseCamposRendimientos
+              ? existing.baseCamposRendimientos
+              : (this._baseCamposRendimientos || fotoCampos(docPrevio, claves)))
+            : {
+              ...(existing && existing.baseCamposRendimientos || {}),
+              ...fotoCampos(docData || {}, claves),
+            };
+          if (pending) {
+            record.baseRev = existing && existing.baseRev != null
+              ? existing.baseRev
+              : (Number(docPrevio.rev) || Number(this._revBase) || 0);
+          } else if (!existing || existing.baseRev == null || !existing.camposPendientesRendimientos?.length) {
+            record.baseRev = Number(this._revBase) || Number(docData && docData.rev) || 0;
+          }
+          if (!pending) {
+            const siguen = (existing && existing.camposPendientesRendimientos || [])
+              .filter(clave => !claves.includes(clave));
+            record.camposPendientesRendimientos = siguen;
+          }
+        }
+
+        const editorPendiente = Boolean(existing && existing.pendingEditor);
+        const siguePendiente = pending
+          || (record.camposPendientesRendimientos || []).length > 0
+          || editorPendiente;
         return {
           record,
           options: {
-            pendingSync: pending,
-            syncState: pending ? 'pending' : 'synced'
+            pendingSync: siguePendiente,
+            syncState: siguePendiente ? 'pending' : 'synced'
           }
         };
       });
     },
+    registrarEscrituraRendimientos(resultado) {
+      if (!resultado) return;
+      // Solo una escritura limpia leyó el documento entero que mandamos.
+      // Tras fusionar, la rev del servidor incluye campos que esta pantalla
+      // no volvió a leer: adoptarla haría que el siguiente guardado completo
+      // pisara esos campos sin comparar.
+      if (!resultado.omitida && !resultado.fusiono) this._revBase = resultado.rev;
+      const reconocidos = {
+        ...(resultado.camposCoincidentes || {}),
+        ...(resultado.camposEscritos || {}),
+      };
+      if (!Object.keys(reconocidos).length) return;
+      this._baseCamposRendimientos = integrarCamposEnBase(this._baseCamposRendimientos, reconocidos);
+    },
+    marcarClavesEnConflicto(claves) {
+      const juntas = new Set([...(this._clavesEnConflicto || []), ...(claves || [])]);
+      this._clavesEnConflicto = Array.from(juntas);
+      if (this._clavesEnConflicto.length) this.mostrarAvisoConflicto();
+    },
+    liberarClavesConflicto(payload) {
+      const escritas = new Set(Object.keys(payload || {}));
+      this._clavesEnConflicto = (this._clavesEnConflicto || []).filter(clave => !escritas.has(clave));
+      if (!this._clavesEnConflicto.length) this.avisoConflicto = '';
+    },
     async persistirCamposRendimientos(payload, opts = {}) {
+      if (this._hidratandoRendimientos) return;
       if (!payload || Object.keys(payload).length === 0) {
         return;
       }
-      const clonedPayload = this.deepClone(payload);
-      await this.actualizarOfflineRendimientos(!navigator.onLine, clonedPayload, opts);
+      const completo = this.deepClone(payload);
+      const bloqueadas = (opts.forzar || opts.reintentar)
+        ? []
+        : [...(this._clavesEnConflicto || []), ...(opts.clavesBloqueadas || [])];
+      const baseRev = opts.baseRev != null ? opts.baseRev : (Number(this._revBase) || 0);
+      const baseCampos = opts.baseCampos !== undefined ? opts.baseCampos : this._baseCamposRendimientos;
+      const paraServidor = prepararPayloadServidor(completo, bloqueadas, baseCampos);
+      const sinBase = opts.sinBase || (baseCampos ? 'conflicto' : 'ultima');
       if (!navigator.onLine) {
+        await this.actualizarOfflineRendimientos(true, completo, {
+          ...opts,
+          clavesEnConflicto: bloqueadas,
+        });
         return;
       }
       try {
-        const db = getFirestore();
-        const embarqueRef = doc(db, 'embarques', this.$route.params.id);
-        await updateDoc(embarqueRef, clonedPayload);
-        await this.actualizarOfflineRendimientos(false, clonedPayload, opts);
+        let resultado = {
+          rev: baseRev,
+          omitida: true,
+          fusiono: false,
+          camposEscritos: {},
+          camposCoincidentes: {},
+          camposEnConflicto: [],
+        };
+        if (Object.keys(paraServidor).length) {
+          const db = getFirestore();
+          resultado = await escribirCamposEmbarque(db, this.$route.params.id, {
+            baseRev,
+            baseCampos,
+            campos: paraServidor,
+            sinBase,
+            forzar: Boolean(opts.forzar),
+          });
+        }
+        this.registrarEscrituraRendimientos(resultado);
+        const enConflicto = resultado.camposEnConflicto || [];
+        if (enConflicto.length) {
+          this.marcarClavesEnConflicto(enConflicto);
+          this._clavesConservarMio = Array.from(new Set([...(this._clavesConservarMio || []), ...enConflicto]));
+          await this.actualizarOfflineRendimientos(true, completo, {
+            ...opts,
+            replacePendientes: true,
+            clavesEnConflicto: this._clavesConservarMio,
+          });
+          return;
+        }
+        this.liberarClavesConflicto(resultado.camposEscritos || {});
+        const escritas = Object.keys(resultado.camposEscritos || {});
+        this._clavesConservarMio = (this._clavesConservarMio || []).filter(clave => !escritas.includes(clave));
+        if (!this._clavesConservarMio.length && !(this._clavesEnConflicto || []).length) {
+          this.avisoConflicto = '';
+        }
+        await this.actualizarOfflineRendimientos(false, completo, {
+          ...opts,
+          clavesEnConflicto: this._clavesConservarMio || [],
+          limpiarConflicto: !(this._clavesConservarMio || []).length,
+        });
       } catch (error) {
+        if (esErrorConflictoEmbarque(error)) {
+          const claves = error.camposEnConflicto || Object.keys(paraServidor);
+          this.marcarClavesEnConflicto(claves);
+          this._clavesConservarMio = Array.from(new Set([...(this._clavesConservarMio || []), ...claves]));
+          await this.actualizarOfflineRendimientos(true, completo, {
+            ...opts,
+            replacePendientes: true,
+            clavesEnConflicto: this._clavesConservarMio,
+          });
+          return;
+        }
         console.error('[Rendimientos] Error al guardar cambios en Firestore:', error);
+        const mensaje = 'No se pudieron guardar los rendimientos. ' + (error && error.message ? error.message : 'Intenta de nuevo.');
+        this.avisoError = mensaje;
+        if (typeof alert === 'function') alert(mensaje);
       }
     },
     /**
@@ -915,6 +2084,8 @@ export default {
       this.preciosVenta = this.deepClone(record?.preciosVentaCache || this.preciosVenta || {});
     },
     aplicarEmbarqueCargado(embarqueData) {
+      this._hidratandoRendimientos = true;
+      this.fijarBaseRendimientos(embarqueData);
       this.embarqueData = embarqueData;
       this.nombresMedidasPersonalizados = this.deepClone(this.embarqueData.nombresMedidasPersonalizados || {});
       this.obtenerMedidasUnicas();
@@ -922,11 +2093,14 @@ export default {
       this.analizarGanancia = this.embarqueData.analizarGanancia || {};
       this.analizarGananciaCrudos = this.embarqueData.analizarGananciaCrudos || {};
       this.rendimientoManual = this.embarqueData.rendimientoManual || {};
-      this.aplicarCostoExtra = this.embarqueData.aplicarCostoExtra || {};
+      this.aplicarCostoExtra = { ...(this.embarqueData.aplicarCostoExtra || {}) };
+      this.costoExtraDecidido = { ...(this.embarqueData.costoExtraDecidido || {}) };
       this.analizarMaquilaGanancia = this.embarqueData.analizarMaquilaGanancia || {};
+      this.mostrarProporcionRezagaEnPdf = !!this.embarqueData.mostrarProporcionRezagaEnPdf;
       this.precioMaquila = this.embarqueData.precioMaquila || {};
       this.pesoTaraCosto = this.embarqueData.pesoTaraCosto || 19;
       this.pesoTaraVenta = this.embarqueData.pesoTaraVenta || 20;
+      this.cargoTaraCrudo = normalizarCargoTara(this.embarqueData.cargoTaraCrudo);
 
       const kilosCrudosGuardados = this.embarqueData.kilosCrudos || {};
       this.kilosCrudos = { ...kilosCrudosGuardados };
@@ -947,56 +2121,13 @@ export default {
       });
 
       this.guardadoAutomaticoActivo = true;
+      this.$nextTick(() => {
+        this._hidratandoRendimientos = false;
+      });
     },
     obtenerFechaISODesdeValor(valor) {
       const fechaNormalizada = this.normalizarFecha(valor);
       return fechaNormalizada ? this.toLocalYMD(fechaNormalizada) : null;
-    },
-    combinarKilosCrudos(destino, origen) {
-      if (!origen) return;
-      Object.entries(origen).forEach(([medida, valor]) => {
-        const existente = destino[medida];
-        if (valor && typeof valor === 'object' && !Array.isArray(valor)) {
-          const base = existente && typeof existente === 'object' ? { ...existente } : {
-            medida1: 0,
-            medida2: 0,
-            etiqueta1: valor.etiqueta1 || 'Kilos en crudo (Medida 1)',
-            etiqueta2: valor.etiqueta2 || 'Kilos en crudo (Medida 2)'
-          };
-          base.medida1 = Number(base.medida1 || 0) + Number(valor.medida1 || 0);
-          base.medida2 = Number(base.medida2 || 0) + Number(valor.medida2 || 0);
-          base.etiqueta1 = base.etiqueta1 || valor.etiqueta1;
-          base.etiqueta2 = base.etiqueta2 || valor.etiqueta2;
-          destino[medida] = base;
-        } else {
-          const suma = Number(existente || 0) + Number(valor || 0);
-          destino[medida] = suma;
-        }
-      });
-    },
-    fusionarKilosCrudosSiVacio(destino, origen) {
-      if (!origen) return;
-      Object.entries(origen).forEach(([medida, valor]) => {
-        const existente = destino[medida];
-        if (valor && typeof valor === 'object' && !Array.isArray(valor)) {
-          const base = existente && typeof existente === 'object' ? { ...existente } : null;
-          if (base && (Number(base.medida1 || 0) > 0 || Number(base.medida2 || 0) > 0)) {
-            return;
-          }
-          destino[medida] = {
-            medida1: Number(valor.medida1 || 0),
-            medida2: Number(valor.medida2 || 0),
-            etiqueta1: valor.etiqueta1 || 'Kilos en crudo (Medida 1)',
-            etiqueta2: valor.etiqueta2 || 'Kilos en crudo (Medida 2)'
-          };
-          return;
-        }
-
-        if (Number(existente || 0) > 0) {
-          return;
-        }
-        destino[medida] = Number(valor || 0);
-      });
     },
     combinarEmbarquesPorFecha(embarques, embarqueIdPrincipal) {
       if (!Array.isArray(embarques) || embarques.length === 0) {
@@ -1052,6 +2183,7 @@ export default {
         mergeConfig('analizarMaquilaGanancia', data.analizarMaquilaGanancia);
         mergeConfig('precioMaquila', data.precioMaquila);
         mergeConfig('aplicarCostoExtra', data.aplicarCostoExtra);
+        mergeConfig('costoExtraDecidido', data.costoExtraDecidido);
       });
 
       return combinado;
@@ -1079,6 +2211,7 @@ export default {
           data: record.docData || record
         }));
 
+        this.idsEmbarquesRelacionados = embarques.map(item => item.id);
         const combinado = this.combinarEmbarquesPorFecha(embarques, embarqueId);
         if (!combinado) {
           this.aplicarDatosOffline(baseRecord);
@@ -1107,91 +2240,49 @@ export default {
           return;
         }
 
-        const payloadKeys = [
-          'kilosCrudos',
-          'medidaOculta',
-          'analizarGanancia',
-          'analizarGananciaCrudos',
-          'analizarMaquilaGanancia',
-          'precioMaquila',
-          'pesoTaraCosto',
-          'pesoTaraVenta',
-          'nombresMedidasPersonalizados',
-          'notaRendimientos'
-        ];
+        const pendientes = (record.camposPendientesRendimientos || [])
+          .filter(clave => CAMPOS_RENDIMIENTOS.includes(clave));
+        if (!pendientes.length) {
+          return;
+        }
+
         const payload = {};
-        payloadKeys.forEach(key => {
-          if (record[key] !== undefined) {
-            payload[key] = record[key];
-          } else if (record.docData && record.docData[key] !== undefined) {
-            payload[key] = record.docData[key];
-          }
+        pendientes.forEach(key => {
+          if (record[key] !== undefined) payload[key] = record[key];
+          else if (record.docData && record.docData[key] !== undefined) payload[key] = record.docData[key];
         });
+
+        const baseFresca = this._baseCamposRendimientos;
+        const baseCampos = baseFresca || record.baseCamposRendimientos || null;
+        if (!baseCampos) {
+          this._clavesConservarMio = pendientes.slice();
+          this.marcarClavesEnConflicto(pendientes);
+          await EmbarquesOfflineService.mergeSave(embarqueId, existing => {
+            if (!existing) return null;
+            return {
+              record: {
+                ...existing,
+                clavesEnConflicto: pendientes.slice(),
+                camposPendientesRendimientos: pendientes.slice(),
+              },
+              options: { pendingSync: true, syncState: 'pending' },
+            };
+          }).catch(() => {});
+          return;
+        }
 
         if (Object.keys(payload).length === 0) {
           return;
         }
 
-        await this.persistirCamposRendimientos(payload);
+        await this.persistirCamposRendimientos(payload, {
+          baseRev: baseFresca ? (Number(this._revBase) || 0) : (Number(record.baseRev ?? record.docData?.rev) || 0),
+          baseCampos,
+          sinBase: 'conflicto',
+          clavesBloqueadas: record.clavesEnConflicto || [],
+        });
       } catch (error) {
         console.error('[Rendimientos] Error al sincronizar datos offline:', error);
-      }
-    },
-    // Helper para obtener YYYY-MM-DD en horario local (evita desfase UTC)
-    toLocalYMD(fecha) {
-      if (!fecha) return '';
-      let d;
-      
-      // Si es un Timestamp de Firebase, convertir correctamente
-      if (typeof fecha === 'object' && fecha.seconds) {
-        // Crear fecha desde el timestamp en milisegundos
-        d = new Date(fecha.seconds * 1000);
-      } else if (fecha instanceof Date) {
-        d = fecha;
-      } else if (typeof fecha === 'string' && fecha.includes('-')) {
-        // Si ya es un string YYYY-MM-DD, parsearlo como fecha local
-        const [y, m, day] = fecha.split('-');
-        d = new Date(y, m - 1, day);
-      } else {
-        d = new Date(fecha);
-      }
-      
-      // Usar zona horaria local para mantener la fecha correcta
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${y}-${m}-${day}`;
-    },
-    // Método auxiliar para normalizar fechas y manejar diferentes formatos
-    normalizarFecha(fecha) {
-      if (!fecha) return null;
-      
-      try {
-        // Si es un Timestamp de Firebase
-        if (typeof fecha === 'object' && fecha.seconds) {
-          return new Date(fecha.seconds * 1000);
-        }
-
-        // Si es un string YYYY-MM-DD, parsearlo como fecha local
-        // para evitar que JavaScript lo interprete en UTC y reste un dia.
-        if (typeof fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
-          const [year, month, day] = fecha.split('-').map(Number);
-          return new Date(year, month - 1, day);
-        }
-        
-        // Si es un string o número
-        const fechaObj = new Date(fecha);
-        
-        // Verificar si la fecha es válida
-        if (isNaN(fechaObj.getTime())) {
-          console.error('Fecha inválida:', fecha);
-          return null;
-        }
-        
-        return fechaObj;
-      } catch (error) {
-        console.error('Error al normalizar fecha:', fecha, error);
-        return null;
       }
     },
 
@@ -1224,81 +2315,16 @@ export default {
                       tarasPorMedida[medida] = {
                         totalTaras: 0,
                         totalKilos: 0,
+                        tarasPorCliente: [],
                         detalles: []
                       };
                     }
                   
-                  let tarasItem = 0;
-                  let kilosItem = 0;
-                  
-                  // Procesar taras principales
-                  if (item.taras) {
-                    const formatoGuion = /^(\d+)-(\d+)$/.exec(item.taras);
-                    if (formatoGuion) {
-                      const cantidad = parseInt(formatoGuion[1]) || 0;
-                      let peso = parseInt(formatoGuion[2]) || 0;
-                      
-                      // Si el peso es 19, usar el peso configurado para costos
-                      if (peso === 19) {
-                        peso = this.pesoTaraCosto;
-                      }
-                      
-                      tarasItem += cantidad;
-                      kilosItem += cantidad * peso;
-                    } else {
-                      // Formato original si no coincide con el patrón
-                      const [cantidad, peso] = item.taras.split('-').map(Number);
-                      tarasItem += cantidad || 0;
-                      kilosItem += (cantidad || 0) * (peso || 0);
-                    }
-                  }
-                  
-                  // Procesar sobrantes
-                  if (item.sobrante) {
-                    const formatoGuion = /^(\d+)-(\d+)$/.exec(item.sobrante);
-                    if (formatoGuion) {
-                      const cantidadSobrante = parseInt(formatoGuion[1]) || 0;
-                      let pesoSobrante = parseInt(formatoGuion[2]) || 0;
-                      
-                      // Si el peso es 19, usar el peso configurado para costos
-                      if (pesoSobrante === 19) {
-                        pesoSobrante = this.pesoTaraCosto;
-                      }
-                      
-                      tarasItem += cantidadSobrante;
-                      kilosItem += cantidadSobrante * pesoSobrante;
-                    } else {
-                      // Formato original si no coincide con el patrón
-                      const [cantidadSobrante, pesoSobrante] = item.sobrante.split('-').map(Number);
-                      tarasItem += cantidadSobrante || 0;
-                      kilosItem += (cantidadSobrante || 0) * (pesoSobrante || 0);
-                    }
-                  }
-
-                  // Procesar segundo sobrante
-                  if (item.sobrante2) {
-                    const formatoGuion2 = /^(\d+)-(\d+)$/.exec(item.sobrante2);
-                    if (formatoGuion2) {
-                      const cantidadSobrante2 = parseInt(formatoGuion2[1]) || 0;
-                      let pesoSobrante2 = parseInt(formatoGuion2[2]) || 0;
-
-                      // Si el peso es 19, usar el peso configurado para costos
-                      if (pesoSobrante2 === 19) {
-                        pesoSobrante2 = this.pesoTaraCosto;
-                      }
-
-                      tarasItem += cantidadSobrante2;
-                      kilosItem += cantidadSobrante2 * pesoSobrante2;
-                    } else {
-                      // Formato original si no coincide con el patrón
-                      const [cantidadSobrante2, pesoSobrante2] = item.sobrante2.split('-').map(Number);
-                      tarasItem += cantidadSobrante2 || 0;
-                      kilosItem += (cantidadSobrante2 || 0) * (pesoSobrante2 || 0);
-                    }
-                  }
+                  const { taras: tarasItem, kilos: kilosItem } = tarasYKilosCostoCrudo(item, this.pesoTaraCosto);
 
                   tarasPorMedida[medida].totalTaras += tarasItem;
                   tarasPorMedida[medida].totalKilos += kilosItem;
+                  tarasPorMedida[medida].tarasPorCliente.push({ cliente, taras: tarasItem });
 
                     // Agregar detalles para debugging
                     if (tarasItem > 0) {
@@ -1327,17 +2353,18 @@ export default {
       if (!tarasCrudosPorMedida || !this.embarqueData) return {};
       
       const costosCrudos = {};
-      const costosEmbarque = this.embarqueData.costosPorMedida || {};
       
       // Obtener todas las medidas de crudo únicas
       const medidasCrudo = Object.keys(tarasCrudosPorMedida);
       
       medidasCrudo.forEach(medida => {
-        // Obtener el costo base para esta medida
-        const costoBase = Number(costosEmbarque[medida]) || 0;
-        
-        // Calcular el costo final para crudos (costo base + 3.5)
-        const costoFinal = costoBase + 3.5;
+        // Mismo costo que la tarjeta de ganancia (manual > catálogo > guardado)
+        const resuelto = this.resolverCostoBaseSync(medida);
+        const costoBase = resuelto ? resuelto.costo : 0;
+        const datos = tarasCrudosPorMedida[medida] || {};
+        const kilosCosto = Number(datos.totalKilos) || 0;
+        const cargo = this.cargoCrudoDeTalla(datos);
+        const costoFinal = kilosCosto > 0 ? costoBase + cargo.total / kilosCosto : costoBase;
         
         costosCrudos[medida] = {
           costoBase: costoBase,
@@ -1348,15 +2375,40 @@ export default {
       return costosCrudos;
     },
 
-    // Mapear nombres de clientes del embarque con IDs del sistema de precios
-    obtenerClienteIdParaPrecios(nombreCliente) {
-      const nombre = nombreCliente.toLowerCase();
-      if (nombre.includes('joselito')) return 'joselito';
-      if (nombre.includes('catarro')) return 'catarro';
-      if (nombre.includes('otilio')) return 'otilio';
-      if (nombre.includes('ozuna')) return 'ozuna';
-      if (nombre.includes('veronica') || nombre.includes('lorena')) return 'veronica';
-      return null; // Cliente no reconocido
+
+    documentoConPendientesRendimientos(servidor, offline) {
+      const docOffline = (offline && offline.docData) || {};
+      const base = offline && offline.baseCamposRendimientos;
+      const pendientes = new Set((offline && offline.camposPendientesRendimientos) || []);
+      const salida = { ...(servidor || {}) };
+      const mapas = new Set([
+        'kilosCrudos', 'rendimientoManual', 'costosPorMedida', 'precioMaquila',
+        'analizarGanancia', 'analizarGananciaCrudos', 'analizarMaquilaGanancia',
+        'medidaOculta', 'nombresMedidasPersonalizados', 'costosCrudoBarco',
+        'kilosDespicadosMacuil', 'medidaPrecioAsignada',
+      ]);
+      CAMPOS_RENDIMIENTOS.forEach(clave => {
+        if (!pendientes.has(clave)) return;
+        const local = docOffline[clave] !== undefined ? docOffline[clave] : (offline && offline[clave]);
+        if (local === undefined) return;
+        if (mapas.has(clave) && local && typeof local === 'object' && !Array.isArray(local)) {
+          const mapa = { ...(salida[clave] || {}) };
+          const baseMapa = base && base[clave];
+          Object.keys(local).forEach(medida => {
+            if (!String(medida).trim()) return;
+            if (base && equivalentes(local[medida], baseMapa && baseMapa[medida])) return;
+            mapa[medida] = local[medida];
+          });
+          salida[clave] = mapa;
+          return;
+        }
+        if (base && equivalentes(local, base[clave])) return;
+        salida[clave] = local;
+      });
+      salida.fecha = servidor && servidor.fecha;
+      salida.clientes = (servidor && servidor.clientes) || [];
+      salida.rev = servidor && servidor.rev;
+      return salida;
     },
 
     async cargarEmbarque() {
@@ -1397,25 +2449,48 @@ export default {
             console.warn('[Rendimientos] No se pudieron cargar embarques relacionados:', error);
           }
 
+          this.idsEmbarquesRelacionados = embarquesRelacionados.map(item => item.id);
           const combinado = this.combinarEmbarquesPorFecha(embarquesRelacionados, embarqueId);
-          this.aplicarEmbarqueCargado(combinado || embarqueBase);
+          const previoOffline = await EmbarquesOfflineService.getById(embarqueId).catch(() => null);
+          const baseServidor = combinado || embarqueBase;
+          const pendientesRendi = ((previoOffline && previoOffline.camposPendientesRendimientos) || [])
+            .filter(clave => CAMPOS_RENDIMIENTOS.includes(clave));
+          const clavesPrevias = (previoOffline && previoOffline.clavesEnConflicto) || [];
+          const habiaPendienteRendi = pendientesRendi.length > 0 || clavesPrevias.length > 0;
 
-          await EmbarquesOfflineService.mergeSave(embarqueId, existing => {
-            const record = {
-              ...(existing || {}),
-              id: embarqueId,
-              docData: this.deepClone(embarqueBase)
-            };
-            return {
-              record,
-              options: {
-                pendingSync: existing?.pendingSync ?? false,
-                syncState: existing?.pendingSync ? existing.syncState : 'synced'
+          if (habiaPendienteRendi) {
+            this.aplicarEmbarqueCargado(this.documentoConPendientesRendimientos(baseServidor, previoOffline));
+            if (previoOffline.baseCamposRendimientos) {
+              try {
+                this._baseCamposRendimientos = JSON.parse(JSON.stringify(previoOffline.baseCamposRendimientos));
+              } catch (error) {
+                this._baseCamposRendimientos = previoOffline.baseCamposRendimientos;
               }
-            };
-          });
-
-          await this.actualizarOfflineRendimientos(false, this.crearPayloadRendimientos());
+            }
+            if (previoOffline.baseRev != null) this._revBase = Number(previoOffline.baseRev) || 0;
+            const claves = clavesPrevias.slice();
+            this._clavesEnConflicto = claves;
+            this._clavesConservarMio = claves.slice();
+            if (claves.length) this.mostrarAvisoConflicto();
+            else this.avisoConflicto = '';
+          } else if (previoOffline && previoOffline.pendingSync) {
+            this.aplicarEmbarqueCargado(baseServidor);
+          } else {
+            this.aplicarEmbarqueCargado(baseServidor);
+            await EmbarquesOfflineService.mergeSave(embarqueId, existing => {
+              const record = {
+                ...(existing || {}),
+                id: embarqueId,
+                docData: this.deepClone(embarqueBase),
+                clavesEnConflicto: []
+              };
+              return {
+                record,
+                options: { pendingSync: false, syncState: 'synced' }
+              };
+            });
+            await this.actualizarOfflineRendimientos(false, this.crearPayloadRendimientos());
+          }
 
           
           
@@ -1455,7 +2530,7 @@ export default {
         
         preciosSnapshot.docs.forEach(docSnapshot => {
           const precio = { id: docSnapshot.id, ...docSnapshot.data() };
-          const clave = precio.producto.toLowerCase().trim();
+          const clave = normalizarNombreProductoPrecio(precio.producto).toLowerCase().trim();
           
           if (!preciosMap.has(clave)) {
             preciosMap.set(clave, []);
@@ -1489,12 +2564,15 @@ export default {
 
     // Función auxiliar para encontrar precios con búsqueda inteligente
     encontrarPreciosParaMedida(medida) {
+      const grupoAlias = obtenerGrupoPreciosPorNombre(this.preciosVenta, medida);
+      if (grupoAlias) return grupoAlias;
+
       // 1. Buscar coincidencia exacta primero
       let preciosProducto = this.preciosVenta[medida.toLowerCase().trim()];
       if (preciosProducto && preciosProducto.length > 0) {
         return { medidaEncontrada: medida, precios: preciosProducto };
       }
-      
+
       // 2. Normalizar quitando sufijos comunes
       const medidaNormalizada = medida.toLowerCase().trim()
         .replace(' maquila ozuna', '')
@@ -1502,7 +2580,7 @@ export default {
         .trim();
       
       // 3. Buscar con medida normalizada
-      preciosProducto = this.preciosVenta[medidaNormalizada];
+      preciosProducto = obtenerGrupoPreciosPorNombre(this.preciosVenta, medidaNormalizada)?.precios;
       if (preciosProducto && preciosProducto.length > 0) {
         return { medidaEncontrada: medidaNormalizada, precios: preciosProducto };
       }
@@ -1511,236 +2589,83 @@ export default {
       const medidaConEspacio = medidaNormalizada.replace(/-/g, ' ');
       const medidaConGuion = medidaNormalizada.replace(/ /g, '-');
       
-      preciosProducto = this.preciosVenta[medidaConEspacio];
+      preciosProducto = obtenerGrupoPreciosPorNombre(this.preciosVenta, medidaConEspacio)?.precios;
       if (preciosProducto && preciosProducto.length > 0) {
         return { medidaEncontrada: medidaConEspacio, precios: preciosProducto };
       }
       
-      preciosProducto = this.preciosVenta[medidaConGuion];
+      preciosProducto = obtenerGrupoPreciosPorNombre(this.preciosVenta, medidaConGuion)?.precios;
       if (preciosProducto && preciosProducto.length > 0) {
         return { medidaEncontrada: medidaConGuion, precios: preciosProducto };
       }
       
-      // 5. Buscar coincidencias parciales
-      const medidaLower = medidaNormalizada.toLowerCase();
-      
-      for (const [claveProducto, precios] of Object.entries(this.preciosVenta)) {
-        const claveProductoLower = claveProducto.toLowerCase().trim();
-        
-        // Si la clave del producto está contenida en la medida
-        if (medidaLower.includes(claveProductoLower) && claveProductoLower.length > 2) {
-          return { medidaEncontrada: claveProducto, precios: precios };
-        }
-        
-        // Si la medida está contenida en la clave del producto
-        if (claveProductoLower.includes(medidaLower) && medidaLower.length > 2) {
-          return { medidaEncontrada: claveProducto, precios: precios };
-        }
+      // Solo una talla numérica inicial puede heredar su precio base.
+      // Los nombres completos (Piojo / Piojo panga) son productos distintos.
+      const clavesBase = obtenerClavesBusquedaMedida(medidaNormalizada).slice(1);
+      for (const clave of clavesBase) {
+        const grupo = obtenerGrupoPreciosPorNombre(this.preciosVenta, clave);
+        if (grupo) return grupo;
       }
-      
+
       return null; // No se encontró
     },
 
+    // Precio de catálogo a la fecha del embarque con la misma regla que las
+    // cuentas y el embarque: el específico del cliente gana al general
+    // (aunque el general sea más nuevo) y solo cuentan precios con fecha
+    // <= embarque. Ver resolverPrecioCatalogo en utils/gananciasRendimientos.
     obtenerPrecioVentaParaFecha(medida, fechaEmbarque, clienteId = null) {
-      // Usar la función auxiliar mejorada para buscar precios
       const resultadoBusqueda = this.encontrarPreciosParaMedida(medida);
-      
-      if (!resultadoBusqueda) {
-        console.log(`[${medida}] No se encontraron precios para ninguna variación`);
-        console.log(`[${medida}] Precios disponibles:`, Object.keys(this.preciosVenta));
-        return null;
-      }
-      
-      const { medidaEncontrada, precios: preciosProducto } = resultadoBusqueda;
-      
-      if (medidaEncontrada !== medida) {
-        console.log(`[${medida}] Precio encontrado como: ${medidaEncontrada}`);
-      }
-      
-      // Validar y normalizar la fecha del embarque
-      const fechaEmbarqueNormalizada = this.normalizarFecha(fechaEmbarque);
-      if (!fechaEmbarqueNormalizada) {
-        console.warn(`[${medida}] Fecha de embarque inválida:`, fechaEmbarque);
-        return null;
-      }
-      
-      // Crear fecha del embarque solo con año-mes-día (sin hora)
-      const fechaEmbarqueStr = this.toLocalYMD(fechaEmbarqueNormalizada);
-      const fechaEmbarqueObj = new Date(fechaEmbarqueStr);
-      const fechaHoy = this.toLocalYMD(new Date());
-      const fechaHoyObj = new Date(fechaHoy);
-      const diasDiferencia = Math.floor((fechaHoyObj - fechaEmbarqueObj) / (1000 * 60 * 60 * 24));
-      
-      const embarqueEsReciente = diasDiferencia <= this.diasRecientes;
-      const embarqueEsHoyOFuturo = fechaEmbarqueStr >= fechaHoy;
-      const debeUsarPreciosRecientes = embarqueEsReciente || embarqueEsHoyOFuturo;
-      
-      // Debug simplificado solo para errores
-      if (!preciosProducto || preciosProducto.length === 0) {
-        console.log(`[${medida}] ⚠️ No se encontraron precios disponibles`);
-      }
-      
-      if (debeUsarPreciosRecientes) {
-        let razonPrecioReciente = '';
-        if (embarqueEsHoyOFuturo) {
-          razonPrecioReciente = '(embarque de hoy/futuro)';
-        } else if (embarqueEsReciente) {
-          razonPrecioReciente = `(embarque reciente: hace ${diasDiferencia} día${diasDiferencia !== 1 ? 's' : ''})`;
-        }
-        
-        // Precio más reciente aplicado
-        
-        // Para embarques de hoy o futuros, buscar el precio más reciente
-        if (clienteId) {
-          const precioEspecificoReciente = preciosProducto.find(p => p.clienteId === clienteId);
-          if (precioEspecificoReciente) {
-            return precioEspecificoReciente;
-          }
-        }
-        
-        // Si no hay específico, usar el precio general más reciente
-        const precioGeneralReciente = preciosProducto.find(p => !p.clienteId);
-        if (precioGeneralReciente) {
-          return precioGeneralReciente;
-        }
-      } else {
-        // LÓGICA ORIGINAL: Para embarques pasados, buscar el precio válido para esa fecha
-        
-        // Primero buscar precio específico para el cliente si se proporciona
-        if (clienteId) {
-          for (const precio of preciosProducto) {
-            const fechaPrecioNormalizada = this.normalizarFecha(precio.fecha);
-            if (!fechaPrecioNormalizada) continue;
-            
-            const fechaPrecioStr = this.toLocalYMD(fechaPrecioNormalizada);
-            if (fechaPrecioStr <= fechaEmbarqueStr && precio.clienteId === clienteId) {
-              return precio;
-            }
-          }
-        }
-        
-        // Si no hay precio específico, buscar precio general
-        for (const precio of preciosProducto) {
-          const fechaPrecioNormalizada = this.normalizarFecha(precio.fecha);
-          if (!fechaPrecioNormalizada) continue;
-          
-          const fechaPrecioStr = this.toLocalYMD(fechaPrecioNormalizada);
-          if (fechaPrecioStr <= fechaEmbarqueStr && !precio.clienteId) {
-            return precio;
-          }
-        }
-      }
-      
-      // FALLBACK: Si no se encuentra nada, usar el más antiguo disponible
-      const preciosGenerales = preciosProducto.filter(p => !p.clienteId);
-      if (preciosGenerales.length > 0) {
-        return preciosGenerales[preciosGenerales.length - 1];
-      }
-      
-      return preciosProducto[preciosProducto.length - 1];
+      if (!resultadoBusqueda) return null;
+      const fecha = this.toLocalYMD(this.normalizarFecha(fechaEmbarque) || new Date());
+      return resolverPrecioCatalogo(resultadoBusqueda.precios, fecha, clienteId);
     },
 
     // Función auxiliar para encontrar costos con búsqueda inteligente
-    async encontrarCostoParaMedida(medida) {
-      const costosEmbarque = this.embarqueData?.costosPorMedida || {};
-      
-      console.log(`🔍 Buscando costo para: "${medida}"`);
-      console.log(`📋 Costos en embarque:`, Object.keys(costosEmbarque));
-      
-      // 1. Buscar coincidencia exacta en costos del embarque primero
-      let costoEncontrado = Number(costosEmbarque[medida]);
-      if (costoEncontrado && costoEncontrado > 0) {
-        console.log(`✅ Coincidencia exacta en embarque: ${medida} = $${costoEncontrado}`);
-        return { medidaEncontrada: medida, costo: costoEncontrado };
-      }
-      
-      // 2. Buscar insensible a mayúsculas/minúsculas en embarque
-      const medidaLower = medida.toLowerCase().trim();
-      for (const [claveMedida, costoValue] of Object.entries(costosEmbarque)) {
-        if (claveMedida.toLowerCase().trim() === medidaLower) {
-          const costo = Number(costoValue);
-          if (costo > 0) {
-            console.log(`✅ Coincidencia exacta (case insensitive) en embarque: ${claveMedida} = $${costo}`);
-            return { medidaEncontrada: claveMedida, costo: costo };
-          }
-        }
-      }
-      
-      // 3. Si no se encuentra en el embarque, buscar en medidas registradas globales
-      console.log(`🌐 Buscando en medidas registradas globales...`);
-      const costosGlobales = await this.obtenerCostosRegistradosGlobales();
-      
-      // Buscar coincidencia exacta en medidas registradas
-      if (costosGlobales[medida]) {
-        console.log(`✅ Coincidencia exacta en medidas registradas: ${medida} = $${costosGlobales[medida].costoBase}`);
-        return { medidaEncontrada: medida, costo: costosGlobales[medida].costoBase };
-      }
-      
-      // Buscar insensible a mayúsculas/minúsculas en medidas registradas
-      for (const [claveMedida, costoInfo] of Object.entries(costosGlobales)) {
-        if (claveMedida.toLowerCase().trim() === medidaLower) {
-          console.log(`✅ Coincidencia exacta (case insensitive) en medidas registradas: ${claveMedida} = $${costoInfo.costoBase}`);
-          return { medidaEncontrada: claveMedida, costo: costoInfo.costoBase };
-        }
-      }
-      
-      // 4. SOLO como último recurso: Normalizar quitando sufijos comunes y buscar
-      const medidaNormalizada = medida.toLowerCase().trim()
-        .replace(' maquila ozuna', '')
-        .replace(/\s+(vayon|ahumada|sin\s+cal|cal|c\/c|crudo|limpio|tirado).*$/g, '')
-        .trim();
-      
-      console.log(`🔍 Medida normalizada: "${medidaNormalizada}"`);
-      
-      // Buscar normalizada en embarque
-      for (const [claveMedida, costoValue] of Object.entries(costosEmbarque)) {
-        const claveNormalizada = claveMedida.toLowerCase().trim()
-          .replace(' maquila ozuna', '')
-          .replace(/\s+(vayon|ahumada|sin\s+cal|cal|c\/c|crudo|limpio|tirado).*$/g, '')
-          .trim();
-        
-        if (claveNormalizada === medidaNormalizada) {
-          const costo = Number(costoValue);
-          if (costo > 0) {
-            console.log(`⚠️ [${medida}] Usando costo normalizado del embarque: ${claveMedida} ($${costo})`);
-            return { medidaEncontrada: claveMedida, costo: costo };
-          }
-        }
-      }
-      
-      // Buscar normalizada en medidas registradas
-      for (const [claveMedida, costoInfo] of Object.entries(costosGlobales)) {
-        const claveNormalizada = claveMedida.toLowerCase().trim()
-          .replace(' maquila ozuna', '')
-          .replace(/\s+(vayon|ahumada|sin\s+cal|cal|c\/c|crudo|limpio|tirado).*$/g, '')
-          .trim();
-        
-        if (claveNormalizada === medidaNormalizada) {
-          console.log(`⚠️ [${medida}] Usando costo normalizado de medidas registradas: ${claveMedida} ($${costoInfo.costoBase})`);
-          return { medidaEncontrada: claveMedida, costo: costoInfo.costoBase };
-        }
-      }
-      
-      console.log(`❌ No se encontró costo para: "${medida}"`);
-      return null; // No se encontró
+    // Normalización de medida para la resolución de costos (misma que
+    // Gestión de Costos): minúsculas, espacios colapsados, sin espacios
+    // alrededor de "/" ni "-".
+    normalizarMedidaCosto(medida) {
+      if (!medida) return '';
+      return medida
+        .toLowerCase()
+        .trim()
+        .replace(/\s+/g, ' ')
+        .replace(/\s*\/\s*/g, '/')
+        .replace(/\s*-\s*/g, '-');
     },
 
-    // Función para obtener costos registrados globales
+    normalizarProveedorCosto(proveedor) {
+      return (proveedor || '').toString().trim().toLowerCase().replace(/\s+/g, ' ');
+    },
+
+    generarCostoKeyCosto(medida, proveedorNombre = '') {
+      const medidaNormalizada = this.normalizarMedidaCosto(medida);
+      const proveedorNormalizado = this.normalizarProveedorCosto(proveedorNombre) || 'sin-proveedor';
+      return `${medidaNormalizada}__${proveedorNormalizado}`;
+    },
+
+    // Catálogo de costos con proveedor (misma fuente que Gestión de
+    // Costos): entradas de historial_costos. Se conserva la entrada más
+    // reciente por costoKey (medida + proveedor) para no perder la
+    // dimensión proveedor, que es la que distingue p. ej. "51/60 -
+    // Tirado" ($121) de "51/60 - 41 y 61 prime selecta" ($149).
+    // porFecha: entradas con fecha <= fecha del embarque; activos: todas
+    // las no archivadas. Antes se colapsaba por medida (solo la más
+    // reciente), lo que borraba al proveedor y hacía imposible el match
+    // medida + proveedor.
     async obtenerCostosRegistradosGlobales() {
       try {
         const db = getFirestore();
         const historialRef = collection(db, 'historial_costos');
         const historialSnapshot = await getDocs(historialRef);
-        
+
         const historialCompleto = [];
         historialSnapshot.forEach(doc => {
           const data = doc.data();
-          historialCompleto.push({
-            ...data,
-            id: doc.id
-          });
+          historialCompleto.push({ ...data, id: doc.id });
         });
-        
+
         // Helper para convertir fecha
         const toDate = (value) => {
           try {
@@ -1755,44 +2680,299 @@ export default {
           }
         };
 
-        // Ordenar por fecha descendente
+        // Ordenar por fecha descendente; mismo día: captura más reciente primero
         historialCompleto.sort((a, b) => {
           const fechaA = toDate(a.fecha) || toDate(a.timestamp) || new Date(0);
           const fechaB = toDate(b.fecha) || toDate(b.timestamp) || new Date(0);
-          return fechaB - fechaA;
+          if (fechaB - fechaA !== 0) return fechaB - fechaA;
+          return (toDate(b.timestamp) || new Date(0)) - (toDate(a.timestamp) || new Date(0));
         });
-        
+
         // Obtener fecha del embarque
         const fechaEmbarqueNormalizada = this.normalizarFecha(this.embarqueData?.fecha);
         const fechaEmb = fechaEmbarqueNormalizada || new Date();
         fechaEmb.setHours(12, 0, 0, 0);
-        
-        // Obtener solo los costos válidos para la fecha del embarque
-        const costosActuales = {};
-        const medidasProcesadas = new Set();
-        
-        historialCompleto.forEach(entrada => {
-          if (!medidasProcesadas.has(entrada.medida)) {
-            const fechaCosto = toDate(entrada.fecha) || toDate(entrada.timestamp) || new Date(0);
-            fechaCosto.setHours(12, 0, 0, 0);
 
-            if (fechaCosto <= fechaEmb && !entrada.eliminado && !entrada.medidaEliminada) {
-              costosActuales[entrada.medida] = {
-                costoBase: entrada.costoBase,
-                fecha: entrada.fecha,
-                timestamp: entrada.timestamp,
-                id: entrada.id
-              };
-              medidasProcesadas.add(entrada.medida);
-            }
+        const hidratar = (entrada) => {
+          const proveedorNombre = entrada.proveedorNombre || entrada.proveedor || '';
+          return {
+            ...entrada,
+            costoKey: this.generarCostoKeyCosto(entrada.medida, proveedorNombre),
+            proveedorNombre,
+            proveedorId: entrada.proveedorId || '',
+            tipoCosto: entrada.tipoCosto || 'limpio'
+          };
+        };
+
+        const porFecha = [];
+        const activos = [];
+        const vistosFecha = new Set();
+        const vistosActivos = new Set();
+
+        historialCompleto.forEach(entradaOriginal => {
+          if (entradaOriginal.eliminado || entradaOriginal.medidaEliminada) return;
+          const entrada = hidratar(entradaOriginal);
+          const fechaCosto = toDate(entrada.fecha) || toDate(entrada.timestamp) || new Date(0);
+          fechaCosto.setHours(12, 0, 0, 0);
+
+          if (!vistosActivos.has(entrada.costoKey) && !entrada.archivado) {
+            vistosActivos.add(entrada.costoKey);
+            activos.push(entrada);
+          }
+
+          if (!vistosFecha.has(entrada.costoKey) && fechaCosto <= fechaEmb && !entrada.archivado) {
+            vistosFecha.add(entrada.costoKey);
+            porFecha.push(entrada);
           }
         });
-        
-        return costosActuales;
+
+        // Default general de proveedor por medida (última elección).
+        let proveedorActivoGlobal = {};
+        try {
+          const snapProveedor = await getDoc(doc(db, ...DOC_PROVEEDOR_ACTIVO));
+          proveedorActivoGlobal = (snapProveedor.exists() && snapProveedor.data().porMedida) || {};
+        } catch (errorProveedor) {
+          console.warn('[Rendimientos] No se pudo leer el proveedor activo general:', errorProveedor);
+        }
+
+        return { porFecha, activos, proveedorActivoGlobal };
       } catch (error) {
         console.error('Error al obtener costos registrados globales:', error);
-        return {};
+        return { porFecha: [], activos: [], proveedorActivoGlobal: {} };
       }
+    },
+
+    // Asegura el cache del catálogo de costos. Sin conexión devuelve null.
+    async asegurarCacheCostosGlobales() {
+      if (this.costosGlobalesCache) return this.costosGlobalesCache;
+      if (!navigator.onLine) return null;
+      this.costosGlobalesCache = await this.obtenerCostosRegistradosGlobales();
+      return this.costosGlobalesCache;
+    },
+
+    // Puntaje de proveedor para una entrada del catálogo, con la misma
+    // lógica que Gestión de Costos: el proveedor implícito en el nombre
+    // de la medida del embarque (ej. "tirado" en "51/60 tirado") manda.
+    puntuarProveedorEnNombreCosto(costoInfo, proveedorBuscado) {
+      if (!proveedorBuscado) return 0;
+      const proveedorRegistrado = this.normalizarMedidaCosto(costoInfo.proveedorNombre || '');
+      const medidaRegistrada = this.normalizarMedidaCosto(costoInfo.medida);
+      // Caso especial: la entrada no tiene proveedor explícito, pero su
+      // medida ya incluye el proveedor buscado.
+      if (!proveedorRegistrado) {
+        if (medidaRegistrada.includes(proveedorBuscado)) return 800;
+        return 0;
+      }
+      if (proveedorRegistrado === proveedorBuscado) return 1000;
+      if (proveedorRegistrado.includes(proveedorBuscado) || proveedorBuscado.includes(proveedorRegistrado)) {
+        const diff = Math.abs(proveedorRegistrado.length - proveedorBuscado.length);
+        return Math.max(100, 500 - diff);
+      }
+      return proveedorBuscado
+        .split(/\s+/)
+        .filter(token => token.length >= 3)
+        .reduce((score, token) => (proveedorRegistrado.includes(token) ? score + token.length : score), 0);
+    },
+
+    // Resolución de costo en el catálogo con la MISMA lógica que Gestión
+    // de Costos (medida exacta + proveedor primero, medida base solo
+    // como fallback). `listas` es un arreglo de arreglos de entradas
+    // (porFecha, activos). No consulta costosPorMedida del embarque: ese
+    // mapa es un cache que puede quedar desactualizado (ej. "51/60
+    // tirado" guardado en $149 cuando el catálogo dice $121).
+    buscarCostoCatalogoEnListas(medidaEmbarque, listas) {
+      if (!medidaEmbarque || !listas || listas.length === 0) return null;
+
+      const medidaEmbarqueNormalizada = this.normalizarMedidaCosto(medidaEmbarque);
+      const medidaBaseSinSufijos = medidaEmbarqueNormalizada
+        .replace(/\s+maquila\s+ozuna/g, '')
+        .replace(/\s+c\/c/g, '')
+        .trim();
+      const medidaKey = medidaEmbarqueNormalizada;
+      // Elección de este embarque > default general (última elección) > respaldo.
+      const proveedorActivoKey = proveedorActivoParaMedida(
+        medidaKey,
+        this.embarqueData?.proveedorActivoPorMedida || {},
+        this.costosGlobalesCache?.proveedorActivoGlobal || {}
+      );
+
+      const extraerTallaBase = (texto) => {
+        const match = texto.match(/\d+\/\d+/);
+        return match ? match[0] : '';
+      };
+      const tallaEmbarque = extraerTallaBase(medidaEmbarqueNormalizada);
+
+      const obtenerProveedorImplicitoEmbarque = () => {
+        if (!tallaEmbarque || tallaEmbarque === medidaEmbarqueNormalizada) return '';
+        return medidaEmbarqueNormalizada
+          .replace(tallaEmbarque, '')
+          .replace(/\bmaquila\b/g, '')
+          .replace(/\bozuna\b/g, '')
+          .replace(/\s+c\/c/g, '')
+          .trim();
+      };
+      const proveedorImplicitoEmbarque = obtenerProveedorImplicitoEmbarque();
+
+      const obtenerTextoProveedorDesdeMedida = (costoInfo) => {
+        const medidaRegistrada = this.normalizarMedidaCosto(costoInfo.medida);
+        if (medidaRegistrada && medidaEmbarqueNormalizada.includes(medidaRegistrada) && medidaRegistrada !== medidaEmbarqueNormalizada) {
+          const restante = medidaEmbarqueNormalizada
+            .replace(medidaRegistrada, '')
+            .replace(/\bmaquila\b/g, '')
+            .replace(/\bozuna\b/g, '')
+            .replace(/\s+c\/c/g, '')
+            .trim();
+          if (restante) return restante;
+        }
+        return proveedorImplicitoEmbarque;
+      };
+
+      const crearResultado = (costoInfo, tipoCoincidencia = 'global') => ({
+        medidaEncontrada: costoInfo.medida,
+        proveedorId: costoInfo.proveedorId || '',
+        proveedorNombre: costoInfo.proveedorNombre || '',
+        costo: costoInfo.costoBase,
+        costoKey: costoInfo.costoKey,
+        tipoCoincidencia
+      });
+
+      const ordenarPreferencias = (coincidencias) => {
+        const coincidenciasPorProveedor = coincidencias
+          .map(costoInfo => ({
+            costoInfo,
+            score: this.puntuarProveedorEnNombreCosto(costoInfo, obtenerTextoProveedorDesdeMedida(costoInfo))
+          }))
+          .filter(item => item.score > 0)
+          .sort((a, b) => b.score - a.score);
+
+        if (coincidenciasPorProveedor.length > 0) {
+          const coincidenciaProveedor = coincidenciasPorProveedor[0].costoInfo;
+          return [
+            { ...coincidenciaProveedor, tipoCoincidencia: 'medida-proveedor' },
+            ...coincidencias.filter(c => c.costoKey !== coincidenciaProveedor.costoKey)
+          ];
+        }
+
+        // Si la medida del embarque NO incluye un proveedor implícito,
+        // respetamos el "proveedor activo" elegido manualmente.
+        if (!proveedorImplicitoEmbarque && proveedorActivoKey) {
+          const activo = coincidencias.find(c => c.costoKey === proveedorActivoKey);
+          if (activo) {
+            return [
+              { ...activo, tipoCoincidencia: 'proveedor-activo' },
+              ...coincidencias.filter(c => c.costoKey !== proveedorActivoKey)
+            ];
+          }
+        }
+
+        // Nunca se eligió: sin proveedor primero, luego el más reciente
+        // (mismo respaldo que Gestión de Costos).
+        return ordenarProveedoresDefault(coincidencias);
+      };
+
+      const buscarExacta = (entradas) => {
+        const exactas = entradas.filter(costoInfo => this.normalizarMedidaCosto(costoInfo.medida) === medidaEmbarqueNormalizada);
+        if (exactas.length === 0) return null;
+        const seleccionado = ordenarPreferencias(exactas)[0];
+        return crearResultado(seleccionado, seleccionado.tipoCoincidencia || 'exacta');
+      };
+
+      const buscarPorTalla = (entradas) => {
+        if (!tallaEmbarque || tallaEmbarque === medidaEmbarqueNormalizada) return null;
+        const porTalla = entradas.filter(costoInfo => this.normalizarMedidaCosto(costoInfo.medida) === tallaEmbarque);
+        if (porTalla.length === 0) return null;
+        const seleccionado = ordenarPreferencias(porTalla)[0];
+        return crearResultado(seleccionado, seleccionado.tipoCoincidencia || 'talla-proveedor');
+      };
+
+      const buscarBaseOzuna = (entradas) => {
+        if (!medidaEmbarque.includes('Maquila Ozuna')) return null;
+        const medidaBase = this.normalizarMedidaCosto(medidaEmbarque.replace(' Maquila Ozuna', '').trim());
+        const tallaOzuna = extraerTallaBase(medidaBase);
+        const clavesBuscar = [medidaBase];
+        if (tallaOzuna && tallaOzuna !== medidaBase) clavesBuscar.push(tallaOzuna);
+        for (const clave of clavesBuscar) {
+          const coincidenciaBase = entradas.filter(costoInfo => this.normalizarMedidaCosto(costoInfo.medida) === clave);
+          if (coincidenciaBase.length > 0) {
+            const seleccionado = ordenarPreferencias(coincidenciaBase)[0];
+            return crearResultado(seleccionado, seleccionado.tipoCoincidencia || 'base-ozuna');
+          }
+        }
+        return null;
+      };
+
+      const buscarParcial = (entradas) => {
+        const parciales = entradas.filter(costoInfo => {
+          const medidaRegistradaNormalizada = this.normalizarMedidaCosto(costoInfo.medida);
+          return (
+            (medidaRegistradaNormalizada.length > 2 && medidaBaseSinSufijos.includes(medidaRegistradaNormalizada)) ||
+            (medidaBaseSinSufijos.length > 2 && medidaRegistradaNormalizada.includes(medidaBaseSinSufijos))
+          );
+        });
+        if (parciales.length === 0) return null;
+        const seleccionado = ordenarPreferencias(parciales)[0];
+        return crearResultado(seleccionado, seleccionado.tipoCoincidencia || 'parcial');
+      };
+
+      // Estrategias ordenadas de más específica a menos específica. Cada
+      // estrategia se ejecuta en TODAS las listas antes de pasar a la
+      // siguiente, de modo que un match exacto en cualquier lista siempre
+      // gana sobre un match por talla o parcial en otra lista.
+      const estrategias = [buscarExacta, buscarPorTalla, buscarBaseOzuna, buscarParcial];
+      for (const estrategia of estrategias) {
+        for (const entradas of listas) {
+          if (!entradas || entradas.length === 0) continue;
+          const resultado = estrategia(entradas);
+          if (resultado) return resultado;
+        }
+      }
+      return null;
+    },
+
+    // Resolución de costo del catálogo (async, asegura el cache).
+    async resolverCostoCatalogo(medida) {
+      const cache = await this.asegurarCacheCostosGlobales();
+      if (!cache) return null;
+      return this.buscarCostoCatalogoEnListas(medida, [cache.porFecha, cache.activos]);
+    },
+
+    // Versión síncrona (PDF): usa el cache si ya está cargado.
+    resolverCostoCatalogoSync(medida) {
+      const cache = this.costosGlobalesCache;
+      if (!cache) return null;
+      return this.buscarCostoCatalogoEnListas(medida, [cache.porFecha, cache.activos]);
+    },
+
+    // Búsqueda de costo con la misma lógica que Gestión de Costos
+    // (medida exacta + proveedor primero, medida base solo como
+    // fallback). Antes consultaba primero costosPorMedida del embarque
+    // y luego normalizaba quitando sufijos como "tirado", lo que
+    // devolvía el costo de la medida base (ej. $149 de "51/60" para
+    // "51/60 tirado" en vez de $121 de "51/60 - Tirado").
+    async encontrarCostoParaMedida(medida) {
+      return this.resolverCostoCatalogo(medida);
+    },
+
+    // Costo base de una medida (misma regla que Gestión de Costos):
+    // costo manual del embarque > catálogo (medida + proveedor) > guardado
+    // en costosPorMedida. Devuelve {costo, fuente, detalle} o null.
+    async resolverCostoBase(medida) {
+      const catalogo = await this.resolverCostoCatalogo(medida);
+      return this.resolverCostoBaseConCatalogo(medida, catalogo);
+    },
+
+    // Versión síncrona (crudos, PDF): usa el cache del catálogo si ya está.
+    resolverCostoBaseSync(medida) {
+      return this.resolverCostoBaseConCatalogo(medida, this.resolverCostoCatalogoSync(medida));
+    },
+
+    resolverCostoBaseConCatalogo(medida, catalogo) {
+      return resolverCostoMedida({
+        medida,
+        catalogo,
+        manuales: this.embarqueData?.costosPorMedidaManuales || {},
+        guardados: this.embarqueData?.costosPorMedida || {}
+      });
     },
 
     // Método para precargar todos los costos
@@ -1828,82 +3008,1005 @@ export default {
         return this.costosCalculados[medida];
       }
       
-      // Si no está en cache, intentar calcularlo de forma síncrona usando los costos disponibles
-      const costosEmbarque = this.embarqueData?.costosPorMedida || {};
-      let costo = Number(costosEmbarque[medida]) || 0;
-      
-      // Si no hay costo en el embarque, buscar en el cache de costos globales
-      if (costo === 0 && this.costosGlobalesCache) {
-        // Buscar coincidencia exacta en costos globales
-        if (this.costosGlobalesCache[medida]) {
-          costo = this.costosGlobalesCache[medida].costoBase;
-          console.log(`💰 [${medida}] Usando costo global del cache: $${costo}`);
-        } else {
-          // Buscar insensible a mayúsculas
-          const medidaLower = medida.toLowerCase().trim();
-          for (const [claveMedida, costoInfo] of Object.entries(this.costosGlobalesCache)) {
-            if (claveMedida.toLowerCase().trim() === medidaLower) {
-              costo = costoInfo.costoBase;
-              console.log(`💰 [${medida}] Usando costo global (case insensitive): ${claveMedida} = $${costo}`);
-              break;
-            }
-          }
+      // Regla refri (solo ganancia): el costo se busca con la medida
+      // base y el rendimiento es el del día anterior de la base
+      // cuando ya se calculó por la ruta asíncrona.
+      const baseRefriSync = this.medidaBaseRefri(medida);
+      const medidaCostoSync = baseRefriSync || medida;
+
+      // Mismo costo resuelto que la ruta asíncrona (manual, catálogo,
+      // guardado). Si el cache del catálogo no está cargado, se usa el
+      // manual o el guardado.
+      const resueltoSync = this.resolverCostoBaseSync(medidaCostoSync);
+      const costo = resueltoSync ? resueltoSync.costo : 0;
+
+      let rendimientoOriginal = this.getRendimiento(medida);
+      if (baseRefriSync) {
+        const rendAyer = this.rendimientoDiaAnteriorCache[baseRefriSync.toLowerCase().trim()];
+        if (rendAyer !== undefined && rendAyer !== null) {
+          rendimientoOriginal = rendAyer;
         }
       }
-      
-      const rendimientoOriginal = this.getRendimiento(medida);
-      const rendimiento = Math.round(rendimientoOriginal * 100) / 100;
-      const costoExtra = Number(this.embarqueData?.costoExtra) || 18;
-      const aplicarExtra = this.debeAplicarCostoExtra(medida);
-      
-      let resultado;
-      if (aplicarExtra) {
-        resultado = Math.round((costo * rendimiento) + costoExtra);
-      } else {
-        resultado = Math.round(costo * rendimiento);
-      }
-      
+      const resultado = calcularCostoFinalKg({
+        costo,
+        rendimiento: rendimientoOriginal,
+        aplicarExtra: this.debeAplicarCostoExtra(medida),
+        costoExtra: this.embarqueData?.costoExtra
+      });
+
       // Guardar en cache para futuras llamadas
       this.$set(this.costosCalculados, medida, resultado);
       
       return resultado;
     },
 
-    async calcularCostoFinal(medida) {
-      // Usar búsqueda inteligente de costos
-      const resultadoBusqueda = await this.encontrarCostoParaMedida(medida);
-      let costo = 0;
-      let medidaUsada = medida;
-      
-      if (resultadoBusqueda) {
-        costo = resultadoBusqueda.costo;
-        medidaUsada = resultadoBusqueda.medidaEncontrada;
-        
-        // Log informativo si se usó una medida diferente
-        if (medidaUsada !== medida) {
-          console.log(`💰 [${medida}] Usando costo de: ${medidaUsada} ($${costo})`);
+    // Medida del catálogo de precios elegida a mano para esta medida del embarque.
+    medidaAsignadaPrecio(medida) {
+      const mapa = (this.embarqueData && this.embarqueData.medidaPrecioAsignada) || {};
+      const valor = mapa[medida];
+      return valor ? String(valor) : null;
+    },
+
+    // Precio de venta: medida asignada > base refri > la misma medida.
+    medidaParaPrecio(medida) {
+      return this.medidaAsignadaPrecio(medida) || this.medidaBaseRefri(medida) || medida;
+    },
+
+    abrirAsignacionMedidaPrecio(medida) {
+      const actual = this.medidaAsignadaPrecio(medida);
+      this.asignacionMedidaPrecio = {
+        medida,
+        valor: actual ? actual.toLowerCase().trim() : '',
+        guardando: false,
+        error: ''
+      };
+    },
+
+    // valor null = quitar la asignación.
+    async guardarMedidaPrecio(medida, valor) {
+      const edicion = this.asignacionMedidaPrecio;
+      if (edicion) { edicion.guardando = true; edicion.error = ''; }
+      try {
+        const mapa = { ...((this.embarqueData && this.embarqueData.medidaPrecioAsignada) || {}) };
+        if (valor) {
+          const opcion = this.opcionesMedidaPrecio.find(op => op.clave === valor);
+          mapa[medida] = opcion ? opcion.nombre : String(valor);
+        } else {
+          delete mapa[medida];
         }
-      } else {
+        this.$set(this.embarqueData, 'medidaPrecioAsignada', mapa);
+        await this.persistirCamposRendimientos({ medidaPrecioAsignada: this.deepClone(mapa) });
+        this.asignacionMedidaPrecio = null;
+        // "Analizar ganancia" ya no se prende solo al asignar la medida
+        // (Allan, 3/12): el usuario lo prende a mano si lo quiere.
+        await this.calcularGanancias();
+      } catch (error) {
+        console.error('[Rendimientos] No se pudo guardar la medida del precio:', error);
+        if (edicion) { edicion.guardando = false; edicion.error = 'No se pudo guardar. ' + (error?.message || ''); }
+      }
+    },
+
+    // Medida base de una medida refri ("71/90 refri" -> "71/90").
+    // Regla refri (SOLO ganancia): costo, precio y rendimiento se
+    // toman de la base como si no dijera refri. La hoja de
+    // rendimientos (rendimiento mostrado, kilosCrudos) no se toca.
+    medidaBaseRefri(medida) {
+      if (!this.esMedidaRefri(medida)) return null;
+      // Medida asignada a mano ("71 refri" -> "71/90"): es su base para todo.
+      const asignada = this.medidaAsignadaPrecio(medida);
+      if (asignada) return asignada;
+      const base = String(medida || '')
+        .replace(/refri/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return base || null;
+    },
+
+    // Embarque del día anterior al actual (solo lectura, cacheado
+    // por visita). Sin conexión o sin embarque ese día devuelve null.
+    async obtenerEmbarqueDiaAnterior() {
+      if (!this.embarqueData || !navigator.onLine) return null;
+      const fechaActual = this.normalizarFecha(this.embarqueData.fecha) || new Date();
+      const ayer = new Date(fechaActual);
+      ayer.setDate(ayer.getDate() - 1);
+      const ayerISO = this.toLocalYMD(ayer);
+      if (this.embarqueDiaAnteriorFecha === ayerISO) {
+        return this.embarqueDiaAnteriorCache;
+      }
+      try {
+        const db = getFirestore();
+        const snapshot = await getDocs(
+          query(collection(db, 'embarques'), orderBy('fecha', 'desc'), limit(60))
+        );
+        let encontrado = null;
+        snapshot.docs.forEach(docSnap => {
+          if (encontrado || docSnap.id === this.$route.params.id) return;
+          const data = docSnap.data();
+          if (this.obtenerFechaISODesdeValor(data.fecha) === ayerISO) {
+            encontrado = data;
+          }
+        });
+        this.embarqueDiaAnteriorFecha = ayerISO;
+        this.embarqueDiaAnteriorCache = encontrado;
+        return encontrado;
+      } catch (error) {
+        console.warn('[Rendimientos] No se pudo leer el embarque del día anterior:', error);
+        return null;
+      }
+    },
+
+    // Kilos crudos de una medida en un embarque dado, con el mismo
+    // criterio que calcularRendimiento (mix suma sus dos partes).
+    obtenerKilosCrudosDeEmbarque(embarqueData, medida) {
+      const mapa = embarqueData?.kilosCrudos || {};
+      let valor = mapa[medida];
+      if (valor === undefined) {
+        const lower = medida.toLowerCase().trim();
+        for (const [clave, v] of Object.entries(mapa)) {
+          if (clave.toLowerCase().trim() === lower) {
+            valor = v;
+            break;
+          }
+        }
+      }
+      if (valor === undefined || valor === null) return null;
+      if (this.esMedidaMix(medida)) {
+        return (Number(valor?.medida1) || 0) + (Number(valor?.medida2) || 0);
+      }
+      return Number(valor) || 0;
+    },
+
+    // Rendimiento de la medida base en el embarque del día anterior,
+    // con la misma lógica que calcularRendimiento: kilosCrudos del
+    // embarque anterior entre el total embarcado (redondeado hacia
+    // abajo) de ese día. Devuelve null si no existe (sin embarque,
+    // sin kilos o sin crudos): quien llama conserva el comportamiento
+    // actual en ese caso.
+    async obtenerRendimientoDiaAnterior(medidaBase) {
+      if (!medidaBase) return null;
+      const clave = medidaBase.toLowerCase().trim();
+      if (Object.prototype.hasOwnProperty.call(this.rendimientoDiaAnteriorCache, clave)) {
+        return this.rendimientoDiaAnteriorCache[clave];
+      }
+      let rendimiento = null;
+      try {
+        const anterior = await this.obtenerEmbarqueDiaAnterior();
+        if (anterior) {
+          const totalEmbarcado = Math.floor(Number(this.obtenerTotalEmbarcado(medidaBase, anterior)) || 0);
+          if (totalEmbarcado > 0) {
+            const kilosCrudos = this.obtenerKilosCrudosDeEmbarque(anterior, medidaBase);
+            if (kilosCrudos !== null && kilosCrudos !== undefined) {
+              rendimiento = Number(kilosCrudos) / totalEmbarcado;
+            }
+          }
+        }
+      } catch (error) {
+        console.warn('[Rendimientos] No se pudo calcular el rendimiento del día anterior:', error);
+        rendimiento = null;
+      }
+      this.$set(this.rendimientoDiaAnteriorCache, clave, rendimiento);
+      return rendimiento;
+    },
+
+    // Rendimiento con el que se calcula la ganancia. Medidas refri: el de la
+    // medida base del día anterior; si no hay, el de la propia tarjeta.
+    // Devuelve {valor, texto} (texto explica de dónde sale, para mostrarlo).
+    async rendimientoParaGanancia(medida) {
+      const baseRefri = this.medidaBaseRefri(medida);
+      if (baseRefri) {
+        const ayer = await this.obtenerRendimientoDiaAnterior(baseRefri);
+        if (ayer !== null && ayer !== undefined) {
+          return { valor: ayer, texto: `${baseRefri} del día anterior` };
+        }
+        return { valor: this.getRendimiento(medida), texto: `sin ${baseRefri} del día anterior: se usa el de esta tarjeta` };
+      }
+      return { valor: this.getRendimiento(medida), texto: '' };
+    },
+
+    async calcularCostoFinal(medida) {
+      // Costo resuelto con la misma lógica que Gestión de Costos
+      // (manual del embarque, luego catálogo medida+proveedor, luego guardado).
+      // Regla refri (SOLO ganancia): costo y rendimiento de la medida
+      // base. El rendimiento es el del día anterior de la base; si no
+      // existe, se conserva el comportamiento actual.
+      const baseRefri = this.medidaBaseRefri(medida);
+      const claveCosto = baseRefri || medida;
+      const resuelto = await this.resolverCostoBase(claveCosto);
+      const costo = resuelto ? resuelto.costo : 0;
+      if (resuelto && resuelto.detalle && resuelto.detalle.medidaEncontrada !== claveCosto) {
+        console.log(`💰 [${medida}] Usando costo de: ${resuelto.detalle.medidaEncontrada} ($${costo})`);
+      }
+      if (!resuelto) {
         console.warn(`⚠️ [${medida}] No se encontró costo para esta medida`);
       }
-      
-      const rendimientoOriginal = this.getRendimiento(medida);
-      // Usar rendimiento redondeado a 2 decimales (igual que se muestra en la UI)
-      const rendimiento = Math.round(rendimientoOriginal * 100) / 100;
-      const costoExtra = Number(this.embarqueData?.costoExtra) || 18;
-      
-      // Verificar si está marcado para aplicar costo extra
-      const aplicarExtra = this.debeAplicarCostoExtra(medida);
-      
-      if (aplicarExtra) {
-        return Math.round((costo * rendimiento) + costoExtra);
-      } else {
-        return Math.round(costo * rendimiento);
+
+      const { valor: rendimientoOriginal } = await this.rendimientoParaGanancia(medida);
+      // Rendimiento a 2 decimales (como en la UI); el costo extra respeta 0.
+      return calcularCostoFinalKg({
+        costo,
+        rendimiento: rendimientoOriginal,
+        aplicarExtra: this.debeAplicarCostoExtra(medida),
+        costoExtra: this.embarqueData?.costoExtra
+      });
+    },
+
+    // "Analizar ganancia" ya NO se prende por default (Allan, 3/12):
+    // el usuario lo prende a mano por medida. Solo se respeta la decisión
+    // guardada: si ya estaba prendido, sigue prendido; si estaba apagado
+    // o nunca se decidió, queda apagado.
+    // La única excepción que se sigue prendiendo sola es la maquila de
+    // Ozuna ("Maquila ganancia"), porque su ganancia es la de maquila.
+    // Es idempotente: se puede llamar en cada recálculo sin efectos nuevos.
+    aplicarDefaultsAnalisisGanancia() {
+      if (!this.embarqueData) return;
+      let cambios = false;
+
+      (this.medidasUnicas || []).forEach(medida => {
+        if (this.medidaOculta[medida]) return;
+
+        // Maquila: medidas "Maquila Ozuna" con kilos embarcados.
+        if (this.analizarMaquilaGanancia[medida] === undefined) {
+          if (medida.toLowerCase().includes('maquila ozuna') && this.obtenerTotalEmbarcado(medida) > 0) {
+            this.$set(this.analizarMaquilaGanancia, medida, true);
+            cambios = true;
+          }
+        }
+      });
+
+      if (cambios) {
+        // Persistir con el mecanismo existente (con debounce, como el
+        // guardado al cambiar un check a mano).
+        this.programarGuardadoAnalisis();
       }
+    },
+
+    // Medidas y tallas de crudo del embarque sin costo en costosPorMedida
+    // (coincidencia exacta o insensible a mayúsculas/minúsculas).
+    obtenerMedidasSinCosto() {
+      const costos = this.embarqueData?.costosPorMedida || {};
+      const tieneCosto = (medida) => {
+        if (Number(costos[medida]) > 0) return true;
+        const lower = medida.toLowerCase().trim();
+        return Object.entries(costos).some(([clave, valor]) =>
+          clave.toLowerCase().trim() === lower && Number(valor) > 0);
+      };
+      const faltantes = [];
+      const agregarFaltante = (medida) => {
+        // Regla refri (solo ganancia): el costo es el de la medida
+        // base; el faltante se registra con la base para que el
+        // prellenado y el prompt busquen/pidan ese costo.
+        const baseRefri = this.medidaBaseRefri(medida);
+        const clave = baseRefri || medida;
+        if (!tieneCosto(clave) && !faltantes.includes(clave)) faltantes.push(clave);
+      };
+      (this.medidasUnicas || []).forEach(medida => agregarFaltante(medida));
+      this.obtenerTallasCrudosUnicas().forEach(talla => agregarFaltante(talla));
+      return faltantes;
+    },
+
+    // Costos por medida de los embarques anteriores más recientes que tengan
+    // costo para cada medida (un mapa medida -> costo). Busca hacia atrás
+    // hasta 30 días antes del embarque actual, del más reciente al más
+    // viejo: el primer costo encontrado por medida gana. Solo embarques con
+    // fecha anterior a la del embarque actual. La lectura es acotada
+    // (orderBy fecha desc + limit) en vez de leer toda la colección.
+    async obtenerCostosEmbarquesAnteriores(fechaActualISO) {
+      const db = getFirestore();
+      const fechaBase = this.normalizarFecha(fechaActualISO) || new Date();
+      const corte = new Date(fechaBase);
+      corte.setDate(corte.getDate() - 30);
+      const corteISO = this.toLocalYMD(corte);
+      const snapshot = await getDocs(
+        query(collection(db, 'embarques'), orderBy('fecha', 'desc'), limit(60))
+      );
+      const anteriores = [];
+      snapshot.docs.forEach(docSnap => {
+        if (docSnap.id === this.$route.params.id) return;
+        const data = docSnap.data();
+        const fechaISO = this.obtenerFechaISODesdeValor(data.fecha);
+        if (!fechaISO || fechaISO < corteISO || fechaISO >= fechaActualISO) return;
+        if (!data.costosPorMedida || Object.keys(data.costosPorMedida).length === 0) return;
+        anteriores.push({ fechaISO, costos: data.costosPorMedida });
+      });
+      // Más reciente primero: el primer costo encontrado por medida gana.
+      anteriores.sort((a, b) => (a.fechaISO < b.fechaISO ? 1 : a.fechaISO > b.fechaISO ? -1 : 0));
+      const mapa = {};
+      const vistosLower = new Set();
+      anteriores.forEach(({ costos }) => {
+        Object.entries(costos).forEach(([medida, valor]) => {
+          const costo = Number(valor);
+          if (!(costo > 0)) return;
+          const lower = medida.toLowerCase().trim();
+          if (!vistosLower.has(lower)) {
+            vistosLower.add(lower);
+            mapa[medida] = costo;
+          }
+        });
+      });
+      return mapa;
+    },
+
+    // Prellena costosPorMedida para las medidas sin costo: primero
+    // desde el catálogo global de costos (misma lógica que Gestión de
+    // Costos: medida + proveedor primero) y, si no hay, hacia atrás en
+    // los embarques anteriores (hasta 30 días, del más reciente al más
+    // viejo). Antes de prellenar sincroniza los costos guardados viejos
+    // con el catálogo (nunca sobrescribe un costo manual ni medidas
+    // refri). Nunca sobrescribe un costo existente.
+    // Persiste por la ruta existente (persistirCamposRendimientos).
+    // Las medidas que sigan sin costo se preguntan con el prompt de
+    // costos faltantes (preguntarCostosFaltantes).
+    async prellenarCostosDesdeEmbarqueAnterior() {
+      try {
+        if (!this.embarqueData || !navigator.onLine) return 0;
+        const fechaActualISO = this.toLocalYMD(this.normalizarFecha(this.embarqueData.fecha) || new Date());
+        // Sincronizar valores guardados viejos con el catálogo (como
+        // Gestión de Costos): si el catálogo resuelve otro costo y el
+        // guardado no es manual, se actualiza. Nunca toca manuales.
+        await this.sincronizarCostosGuardadosConCatalogo();
+        const faltantes = this.obtenerMedidasSinCosto();
+        if (faltantes.length === 0) return 0;
+
+        const costosPrevios = await this.obtenerCostosEmbarquesAnteriores(fechaActualISO);
+        const costosNuevos = {};
+        for (const medida of faltantes) {
+          // 1. Catálogo global de costos (medida + proveedor primero,
+          //    misma lógica que Gestión de Costos)
+          let costo = 0;
+          const encontrado = await this.resolverCostoCatalogo(medida);
+          if (encontrado && Number(encontrado.costo) > 0) {
+            costo = Number(encontrado.costo);
+          }
+          // 2. Embarque anterior más reciente (exacto o insensible a mayúsculas)
+          if (costo <= 0) {
+            costo = Number(costosPrevios[medida]) || 0;
+            if (costo <= 0) {
+              const lower = medida.toLowerCase().trim();
+              for (const [clave, valor] of Object.entries(costosPrevios)) {
+                if (clave.toLowerCase().trim() === lower) {
+                  costo = Number(valor) || 0;
+                  break;
+                }
+              }
+            }
+          }
+          if (costo > 0) {
+            costosNuevos[medida] = costo;
+            console.log(`💰 Costo prellenado para ${medida}: $${costo}`);
+          }
+        }
+
+        if (Object.keys(costosNuevos).length === 0) return 0;
+
+        await this.$nextTick();
+        if (!this.embarqueData.costosPorMedida) {
+          this.$set(this.embarqueData, 'costosPorMedida', {});
+        }
+        Object.entries(costosNuevos).forEach(([medida, costo]) => {
+          this.$set(this.embarqueData.costosPorMedida, medida, costo);
+        });
+        await this.persistirCamposRendimientos({
+          costosPorMedida: this.deepClone(this.embarqueData.costosPorMedida)
+        });
+        return Object.keys(costosNuevos).length;
+      } catch (error) {
+        console.warn('[Rendimientos] No se pudieron prellenar costos desde el embarque anterior:', error);
+        return 0;
+      }
+    },
+
+    // Sincroniza los costos guardados del embarque con el catálogo
+    // (misma lógica que Gestión de Costos): si el catálogo resuelve un
+    // costo distinto al guardado y ese guardado no es manual, se
+    // actualiza el guardado. Así un costo viejo (ej. "51/60 tirado"
+    // guardado en $149 cuando el catálogo dice $121 por el proveedor
+    // Tirado) no se queda pegado. Nunca sobrescribe costos manuales
+    // ni medidas refri (su costo va por la base).
+    async sincronizarCostosGuardadosConCatalogo() {
+      try {
+        if (!this.embarqueData || !navigator.onLine) return 0;
+        const guardados = this.embarqueData.costosPorMedida || {};
+        const manuales = this.embarqueData.costosPorMedidaManuales || {};
+        const cambios = {};
+        for (const medida of (this.medidasUnicas || [])) {
+          if (this.esMedidaRefri(medida)) continue;
+          const guardado = Number(guardados[medida]);
+          if (!(guardado > 0)) continue;
+          if (Number(manuales[medida]) > 0) continue;
+          const resuelto = await this.resolverCostoCatalogo(medida);
+          if (!resuelto || !(Number(resuelto.costo) > 0)) continue;
+          if (Number(resuelto.costo) !== guardado) {
+            cambios[medida] = Number(resuelto.costo);
+            console.log(`💰 Costo guardado sincronizado ${medida}: $${guardado} -> $${resuelto.costo} (${resuelto.estrategia})`);
+          }
+        }
+        if (Object.keys(cambios).length === 0) return 0;
+        await this.$nextTick();
+        if (!this.embarqueData.costosPorMedida) {
+          this.$set(this.embarqueData, 'costosPorMedida', {});
+        }
+        Object.entries(cambios).forEach(([medida, costo]) => {
+          this.$set(this.embarqueData.costosPorMedida, medida, costo);
+        });
+        await this.persistirCamposRendimientos({
+          costosPorMedida: this.deepClone(this.embarqueData.costosPorMedida)
+        });
+        return Object.keys(cambios).length;
+      } catch (error) {
+        console.warn('[Rendimientos] No se pudieron sincronizar costos guardados con el catálogo:', error);
+        return 0;
+      }
+    },
+
+    // Medidas/tallas del embarque actual sin costo y sin omitir, solo las
+    // que están en el embarque (limpios con kilos embarcados > 0 y tallas
+    // de crudo en venta). Sirve para el prompt de costos faltantes.
+    medidasSinCostoConKilos() {
+      const omitidos = this.embarqueData?.costosOmitidos || {};
+      const omitidosLower = new Set(
+        Object.entries(omitidos)
+          .filter(([, valor]) => valor)
+          .map(([clave]) => clave.toLowerCase().trim())
+      );
+      const fueOmitida = (medida) => omitidosLower.has(medida.toLowerCase().trim());
+      const pendientes = [];
+      this.obtenerMedidasSinCosto().forEach(medida => {
+        if (fueOmitida(medida)) return;
+        const esTallaCrudo = this.obtenerTallasCrudosUnicas().includes(medida);
+        // Limpios: solo con kilos embarcados. Tallas de crudo: ya solo
+        // existen si hay venta en el embarque.
+        if (!esTallaCrudo && !(this.obtenerTotalEmbarcado(medida) > 0)) return;
+        pendientes.push(medida);
+      });
+      return pendientes;
+    },
+
+    // Prompt de costos faltantes: si alguna medida del embarque actual
+    // sigue sin costo tras el prellenado (embarques anteriores + catálogo),
+    // muestra el modal para capturarlo. Una vez por visita; Omitir guarda
+    // la decisión en el embarque y no se vuelve a preguntar por esa medida.
+    preguntarCostosFaltantes(forzar = false) {
+      if (!this.embarqueData || !navigator.onLine) return;
+      if (!forzar && (this.costosPromptMostrado || this.mostrarModalCostosFaltantes)) return;
+      const pendientes = this.medidasSinCostoConKilos();
+      if (pendientes.length === 0) return;
+      this.costosFaltantes = pendientes;
+      this.costosFaltantesInputs = {};
+      pendientes.forEach(medida => {
+        this.$set(this.costosFaltantesInputs, medida, '');
+      });
+      this.mostrarModalCostosFaltantes = true;
+      this.costosPromptMostrado = true;
+    },
+
+    // Guarda el costo capturado en el aviso de costos faltantes (con o sin
+    // "Recordar para los siguientes días") y recalcula las ganancias.
+    async guardarCostoFaltante(medida) {
+      const costo = Number(this.costosFaltantesInputs[medida]);
+      if (!(costo > 0)) return;
+      const esTallaCrudo = this.obtenerTallasCrudosUnicas().includes(medida);
+      try {
+        await this.guardarCostoMedida(medida, costo, {
+          recordar: this.recordarCostosFaltantes && navigator.onLine,
+          tipoCosto: esTallaCrudo ? 'crudo' : 'limpio'
+        });
+      } catch (error) {
+        console.error('[Rendimientos] No se pudo guardar el costo:', error);
+        if (typeof alert === 'function') alert('No se pudo guardar el costo. ' + (error?.message || ''));
+        return;
+      }
+      this.costosFaltantes = this.costosFaltantes.filter(m => m !== medida);
+      this.$delete(this.costosFaltantesInputs, medida);
+      if (this.costosFaltantes.length === 0) {
+        this.mostrarModalCostosFaltantes = false;
+      }
+    },
+
+    // Guarda el costo base de una medida (o talla de crudo) del embarque.
+    // recordar: además lo registra en el catálogo historial_costos (como
+    // Gestión de Costos) para que los siguientes días lo encuentren solo; en
+    // este embarque se quita el manual para que mande el catálogo.
+    // Sin recordar: costo manual solo de este embarque.
+    async guardarCostoMedida(clave, costo, { recordar = false, tipoCosto = 'limpio' } = {}) {
+      if (!this.embarqueData) return;
+      const mismaClave = (texto) => String(texto || '').toLowerCase().trim() === String(clave).toLowerCase().trim();
+      const fecha = this.toLocalYMD(this.normalizarFecha(this.embarqueData.fecha) || new Date());
+
+      if (recordar) {
+        // Asegurar el catálogo para saber si la medida ya tenía entrada propia.
+        await this.asegurarCacheCostosGlobales();
+        const detalle = this.resolverCostoCatalogoSync(clave);
+        const entrada = entradaCatalogoCosto({ medida: clave, costo, fecha, tipoCosto, detalle });
+        await addDoc(collection(getFirestore(), 'historial_costos'), entrada);
+        this.costosGlobalesCache = null;
+      }
+
+      const guardados = { ...(this.embarqueData.costosPorMedida || {}) };
+      Object.keys(guardados).forEach(k => { if (mismaClave(k)) delete guardados[k]; });
+      guardados[clave] = costo;
+      const manuales = { ...(this.embarqueData.costosPorMedidaManuales || {}) };
+      Object.keys(manuales).forEach(k => { if (mismaClave(k)) delete manuales[k]; });
+      if (!recordar) manuales[clave] = costo;
+      const omitidos = { ...(this.embarqueData.costosOmitidos || {}) };
+      Object.keys(omitidos).forEach(k => { if (mismaClave(k)) delete omitidos[k]; });
+
+      this.$set(this.embarqueData, 'costosPorMedida', guardados);
+      this.$set(this.embarqueData, 'costosPorMedidaManuales', manuales);
+      this.$set(this.embarqueData, 'costosOmitidos', omitidos);
+      await this.persistirCamposRendimientos({
+        costosPorMedida: this.deepClone(guardados),
+        costosPorMedidaManuales: this.deepClone(manuales),
+        costosOmitidos: this.deepClone(omitidos)
+      });
+      this.costosCalculados = {};
+      await this.calcularGanancias();
+    },
+
+    // Proveedores del catálogo con exactamente esa medida (no archivados),
+    // con el costo vigente a la fecha del embarque cuando lo hay.
+    proveedoresCatalogoDeMedida(clave) {
+      const cache = this.costosGlobalesCache;
+      if (!cache) return [];
+      const objetivo = normalizarMedidaCatalogoCosto(clave);
+      const porKey = new Map();
+      [cache.activos || [], cache.porFecha || []].forEach(lista => {
+        lista.forEach(entrada => {
+          if (normalizarMedidaCatalogoCosto(entrada.medida) !== objetivo || entrada.archivado) return;
+          porKey.set(entrada.costoKey, entrada); // porFecha (vigente) va al final y gana
+        });
+      });
+      return ordenarProveedoresDefault(Array.from(porKey.values())).map(entrada => ({
+        costoKey: entrada.costoKey,
+        proveedorNombre: entrada.proveedorNombre || '',
+        costoBase: Number(entrada.costoBase) || 0,
+        fechaTexto: typeof entrada.fecha === 'string' ? entrada.fecha.slice(0, 10) : this.toLocalYMD(this.normalizarFecha(entrada.fecha) || new Date())
+      }));
+    },
+
+    // Usar otro proveedor del catálogo para la medida: se guarda en este
+    // embarque y como default general (igual que el radio de Gestión de
+    // Costos). Quita el costo manual de esa medida para que mande el catálogo.
+    async elegirProveedorCosto(proveedor) {
+      const edicion = this.edicionCosto;
+      if (!edicion || edicion.guardando || !this.embarqueData) return;
+      if (!navigator.onLine) {
+        edicion.error = 'Necesitas internet para cambiar de proveedor.';
+        return;
+      }
+      edicion.guardando = true;
+      edicion.error = '';
+      try {
+        const medidaKey = normalizarMedidaCatalogoCosto(edicion.clave);
+        const porMedida = { ...(this.embarqueData.proveedorActivoPorMedida || {}), [medidaKey]: proveedor.costoKey };
+        const mismaClave = (texto) => String(texto || '').toLowerCase().trim() === String(edicion.clave).toLowerCase().trim();
+        const manuales = { ...(this.embarqueData.costosPorMedidaManuales || {}) };
+        Object.keys(manuales).forEach(k => { if (mismaClave(k)) delete manuales[k]; });
+        const guardados = { ...(this.embarqueData.costosPorMedida || {}) };
+        Object.keys(guardados).forEach(k => { if (mismaClave(k)) delete guardados[k]; });
+        guardados[edicion.clave] = proveedor.costoBase;
+
+        await setDoc(doc(getFirestore(), ...DOC_PROVEEDOR_ACTIVO), {
+          porMedida: { [medidaKey]: proveedor.costoKey },
+          actualizado: serverTimestamp()
+        }, { merge: true });
+        if (this.costosGlobalesCache) {
+          this.costosGlobalesCache.proveedorActivoGlobal = {
+            ...(this.costosGlobalesCache.proveedorActivoGlobal || {}),
+            [medidaKey]: proveedor.costoKey
+          };
+        }
+        this.$set(this.embarqueData, 'proveedorActivoPorMedida', porMedida);
+        this.$set(this.embarqueData, 'costosPorMedidaManuales', manuales);
+        this.$set(this.embarqueData, 'costosPorMedida', guardados);
+        await this.persistirCamposRendimientos({
+          proveedorActivoPorMedida: this.deepClone(porMedida),
+          costosPorMedidaManuales: this.deepClone(manuales),
+          costosPorMedida: this.deepClone(guardados)
+        });
+        this.costosCalculados = {};
+        await this.calcularGanancias();
+        this.avisoPrecio = `${edicion.clave}: costo de ${proveedor.proveedorNombre || 'sin proveedor'} ($${this.formatearPrecioVenta(proveedor.costoBase)}); queda como default`;
+        clearTimeout(this._timerAvisoPrecio);
+        this._timerAvisoPrecio = setTimeout(() => { this.avisoPrecio = ''; }, 6000);
+        this.edicionCosto = null;
+      } catch (error) {
+        console.error('[Rendimientos] No se pudo cambiar el proveedor:', error);
+        edicion.guardando = false;
+        edicion.error = 'No se pudo cambiar el proveedor. ' + (error?.message || 'Intenta de nuevo.');
+      }
+    },
+
+    abrirEdicionCosto(medida, tipo = 'limpio') {
+      const clave = tipo === 'limpio' ? (this.medidaBaseRefri(medida) || medida) : medida;
+      const resuelto = this.resolverCostoBaseSync(clave);
+      const proveedores = this.proveedoresCatalogoDeMedida(clave);
+      const proveedorActual = resuelto && resuelto.fuente === 'catalogo' && resuelto.detalle
+        ? resuelto.detalle.costoKey
+        : null;
+      this.edicionCosto = {
+        proveedores,
+        proveedorActual,
+        medida,
+        clave,
+        tipo,
+        costoActual: resuelto ? resuelto.costo : null,
+        fuenteTexto: tipo === 'crudo' ? this.textoFuenteCostoCrudo(clave, resuelto) : describirFuenteCosto(resuelto),
+        nuevoCosto: resuelto ? String(resuelto.costo) : '',
+        recordar: tipo === 'crudo' ? false : navigator.onLine,
+        fecha: this.toLocalYMD(this.normalizarFecha(this.embarqueData?.fecha) || new Date()),
+        guardando: false,
+        error: '',
+        // Solo crudos: barco-costo del inventario de crudos.
+        inventario: tipo === 'crudo' ? { cargando: true, error: '', opciones: [], sugerida: null, promedio: null, motivo: '', barcos: [], filtro: '', verTodo: false } : null,
+        barcoElegido: tipo === 'crudo' ? this.barcoCostoCrudoGuardado(clave, resuelto) : null
+      };
+      if (tipo === 'crudo') this.prepararInventarioCrudo(this.edicionCosto);
+      this.$nextTick(() => {
+        const input = this.$refs.inputNuevoCosto;
+        if (input && typeof input.focus === 'function') {
+          input.focus();
+          if (typeof input.select === 'function') input.select();
+        }
+      });
+    },
+
+    // ===== Costo de crudo desde el inventario de crudos (barco-costo) =====
+
+    // Días de existenciasCrudos, leídos una sola vez por pantalla.
+    async cargarInventarioCrudos() {
+      if (this.inventarioCrudos) return this.inventarioCrudos;
+      if (!navigator.onLine) throw new Error('Sin internet no se puede leer el inventario de crudos.');
+      const snapshot = await getDocs(collection(getFirestore(), 'existenciasCrudos'));
+      this.inventarioCrudos = snapshot.docs.map(d => {
+        const data = d.data() || {};
+        return { fecha: data.fecha, entradas: data.entradas || [], salidas: data.salidas || [] };
+      });
+      return this.inventarioCrudos;
+    },
+
+    async prepararInventarioCrudo(edicion) {
+      try {
+        // Si el catálogo de costos aún no cargaba, el costo actual salía vacío.
+        if (!edicion.costoActual) {
+          await this.asegurarCacheCostosGlobales().catch(() => {});
+          const resuelto = this.resolverCostoBaseSync(edicion.clave);
+          if (this.edicionCosto === edicion && resuelto) {
+            edicion.costoActual = resuelto.costo;
+            edicion.fuenteTexto = this.textoFuenteCostoCrudo(edicion.clave, resuelto);
+            if (!String(edicion.nuevoCosto || '').trim()) edicion.nuevoCosto = String(resuelto.costo);
+            if (!edicion.barcoElegido) edicion.barcoElegido = this.barcoCostoCrudoGuardado(edicion.clave, resuelto);
+          }
+        }
+        const registros = await this.cargarInventarioCrudos();
+        if (this.edicionCosto !== edicion) return;
+        const barcos = barcosDeTalla(this.embarqueData?.clientes, edicion.clave, item => this.calcularKilosCrudosItem(item));
+        const opciones = opcionesInventarioCrudos(registros, edicion.fecha);
+        const sugerencia = sugerirCostoCrudo(opciones, barcos, edicion.clave);
+        edicion.inventario = { cargando: false, error: '', barcos, filtro: '', verTodo: false, ...sugerencia };
+        // Sin barco elegido antes ni costo: se precarga lo sugerido.
+        if (!edicion.barcoElegido && !edicion.costoActual && sugerencia.sugerida) {
+          this.elegirOpcionInventarioCrudo(sugerencia.sugerida);
+        }
+      } catch (error) {
+        console.error('[Rendimientos] No se pudo leer el inventario de crudos:', error);
+        if (this.edicionCosto !== edicion) return;
+        edicion.inventario = { cargando: false, error: error?.message || 'No se pudo leer el inventario de crudos.', opciones: [], sugerida: null, promedio: null, motivo: '', barcos: [], filtro: '', verTodo: false };
+      }
+    },
+
+    // Medidas de crudo del embarque sin barco del inventario ligado (o cuyo costo ya no es el del barco).
+    tallasCrudoSinLigar() {
+      return this.obtenerTallasCrudosUnicas().filter(talla => {
+        const calculada = this.gananciasCalculadasCrudos[talla];
+        return calculada ? !calculada.barcoCosto : !this.buscarBarcoCostoCrudo(talla);
+      });
+    },
+
+    // ===== Macuil =====
+
+    esMedidaMacuilTpl(medida) {
+      return esMedidaMacuil(medida);
+    },
+
+    // Kilos de las medidas macuil en las pesadas de despique del día (se leen una vez).
+    async cargarKilosPesadasMacuil() {
+      const fecha = fechaPesadasDelEmbarque(this.embarqueData?.fecha);
+      if (!fecha) return { kilos: null, error: 'El embarque no tiene fecha.' };
+      if (this.pesadasMacuil.fecha === fecha && (this.pesadasMacuil.kilos !== null || this.pesadasMacuil.error)) {
+        return this.pesadasMacuil;
+      }
+      try {
+        const jornada = await this.consultarPesadasDia(fecha);
+        const kilos = jornada && !jornada.eliminado
+          ? kilosMacuilDePesadas(agruparPesadasPorMedida(jornada).grupos)
+          : 0;
+        this.pesadasMacuil = { fecha, kilos, error: jornada ? '' : 'No hay pesadas de ese día.' };
+      } catch (error) {
+        console.error('[Rendimientos] No se pudieron leer las pesadas de macuil:', error);
+        this.pesadasMacuil = { fecha, kilos: null, error: 'No se pudieron leer las pesadas del día.' };
+      }
+      return this.pesadasMacuil;
+    },
+
+    async calcularGananciaMacuil(medida, fechaEmbarque) {
+      const pesadas = await this.cargarKilosPesadasMacuil();
+      const manual = (this.embarqueData?.kilosDespicadosMacuil || {})[medida];
+      const despicados = kilosDespicadosMacuil(manual, pesadas.kilos);
+      const resuelto = await this.resolverCostoBase(medida);
+      const costo = calcularCostoMacuil({
+        kilosCrudo: this.kilosCrudosDeMedida(medida),
+        costoCrudoKg: resuelto ? resuelto.costo : 0,
+        kilosDespicados: despicados.kilos,
+        taras: tarasMacuilDeClientes(this.embarqueData?.clientes, { medida }),
+        precioDespiqueKg: PRECIO_DESPIQUE_MACUIL_KG,
+        cargoTara: CARGO_TARA_MACUIL
+      });
+      // Primero sin costo para saber los kilos vendidos (enteros por cliente,
+      // como se muestran); el costo por kilo reparte el costo total entre ellos.
+      const previo = this.calcularPrecioYGanancias(medida, fechaEmbarque, 0, costo.costoCrudoKg);
+      if (!previo) return null;
+      const kilosVendidos = previo.detallesPorCliente
+        .filter(d => !d.noCuenta && d.precioVenta > 0)
+        .reduce((total, d) => total + Math.floor((Number(d.totalEmbarcado) || 0) + 1e-9), 0);
+      const costoKg = kilosVendidos > 0 ? costo.total / kilosVendidos : 0;
+      const resultado = this.calcularPrecioYGanancias(medida, fechaEmbarque, costoKg, costo.costoCrudoKg);
+      this.$set(this.costosCalculados, medida, costoKg);
+      resultado.macuil = {
+        ...costo,
+        kilosVendidos,
+        costoKg,
+        fuenteDespicados: despicados.fuente,
+        kilosPesadas: pesadas.kilos,
+        errorPesadas: pesadas.error || ''
+      };
+      resultado.costoFuente = resuelto ? resuelto.fuente : null;
+      resultado.costoFuenteTexto = this.textoFuenteCostoCrudo(medida, resuelto);
+      resultado.medidaCosto = medida;
+      resultado.proveedorCosto = '';
+      resultado.kilosCrudo = costo.kilosCrudo;
+      resultado.kilosEmbarcadosRendimiento = Math.floor(Number(this.obtenerTotalEmbarcado(medida)) || 0);
+      resultado.rendimientoUsado = 0;
+      resultado.sinRendimiento = !(costo.kilosCrudo > 0) || !(kilosVendidos > 0);
+      resultado.rendimientoTexto = '';
+      resultado.costoExtraAplicado = 0;
+      return resultado;
+    },
+
+    // Barco del inventario ligado al costo del crudo del macuil (si sigue vigente).
+    barcoMacuil(medida) {
+      const macuil = this.gananciasCalculadas[medida]?.macuil;
+      const guardado = this.buscarBarcoCostoCrudo(medida);
+      if (!macuil || !guardado || Number(guardado.precio) !== Number(macuil.costoCrudoKg)) return null;
+      return guardado;
+    },
+
+    abrirEdicionDespicadosMacuil(medida) {
+      const macuil = this.gananciasCalculadas[medida]?.macuil;
+      this.edicionDespicadosMacuil = {
+        medida,
+        valor: macuil ? String(macuil.kilosDespicados) : '',
+        guardando: false,
+        error: ''
+      };
+      this.$nextTick(() => {
+        const input = this.$refs.inputDespicadosMacuil;
+        const el = Array.isArray(input) ? input[0] : input;
+        if (el && typeof el.focus === 'function') { el.focus(); if (el.select) el.select(); }
+      });
+    },
+
+    // valor null = volver a los kilos de las pesadas del día.
+    async guardarKilosDespicadosMacuil(medida, valor) {
+      const edicion = this.edicionDespicadosMacuil;
+      let kilos = null;
+      if (valor !== null) {
+        kilos = Number(String(valor).replace(',', '.'));
+        if (String(valor).trim() === '' || !Number.isFinite(kilos) || kilos < 0) {
+          if (edicion) edicion.error = 'Escribe los kilos (0 o más).';
+          return;
+        }
+        kilos = Math.round(kilos * 10) / 10;
+      }
+      if (edicion) { edicion.guardando = true; edicion.error = ''; }
+      try {
+        const mapa = { ...(this.embarqueData.kilosDespicadosMacuil || {}) };
+        if (kilos === null) delete mapa[medida];
+        else mapa[medida] = kilos;
+        this.$set(this.embarqueData, 'kilosDespicadosMacuil', mapa);
+        await this.persistirCamposRendimientos({ kilosDespicadosMacuil: this.deepClone(mapa) });
+        this.edicionDespicadosMacuil = null;
+        await this.calcularGanancias();
+      } catch (error) {
+        console.error('[Rendimientos] No se pudieron guardar los kilos despicados:', error);
+        if (edicion) { edicion.guardando = false; edicion.error = 'No se pudo guardar. ' + (error?.message || ''); }
+      }
+    },
+
+    // Barco guardado para la talla, solo si el costo vigente sigue siendo el suyo.
+    barcoCostoCrudoGuardado(clave, resuelto) {
+      const guardado = this.buscarBarcoCostoCrudo(clave);
+      if (!guardado || !resuelto || Number(resuelto.costo) !== Number(guardado.precio)) return null;
+      return { ...guardado };
+    },
+
+    // "Inventario: Galileo" cuando el costo vigente es el del barco elegido.
+    textoFuenteCostoCrudo(clave, resuelto) {
+      const barco = this.barcoCostoCrudoGuardado(clave, resuelto);
+      if (barco) return barco.promedio ? `Promedio: ${barco.barco}` : `Inventario: ${barco.barco} · ${barco.producto}`;
+      return describirFuenteCosto(resuelto);
+    },
+
+    buscarBarcoCostoCrudo(clave) {
+      const mapa = this.embarqueData?.costosCrudoBarco || {};
+      const objetivo = textoComparable(clave);
+      const llave = Object.keys(mapa).find(k => textoComparable(k) === objetivo);
+      return llave ? mapa[llave] : null;
+    },
+
+    textoPrecioOpcionInventario(op) {
+      return op && op.precio !== null && op.precio !== undefined
+        ? `$${this.formatearPrecioVenta(op.precio)}/kg`
+        : 'sin costo en inventario';
+    },
+
+    textoEntradaOpcionInventario(op) {
+      return op.primeraEntrada === op.ultimaEntrada
+        ? `entró el ${this.formatearFecha(op.primeraEntrada)}`
+        : `entró del ${this.formatearFecha(op.primeraEntrada)} al ${this.formatearFecha(op.ultimaEntrada)}`;
+    },
+
+    textoPartesPromedio(promedio) {
+      return (promedio?.partes || [])
+        .map(p => `${p.barco} ${p.producto} ${this.formatearNumero(p.kilos)} kg × $${this.formatearPrecioVenta(p.precio)}`)
+        .join(' + ');
+    },
+
+    claveOpcionInventario(op) {
+      return `${textoComparable(op.barco)}__${textoComparable(op.producto)}__${op.precio === null ? '' : op.precio}`;
+    },
+
+    opcionInventarioElegida(op) {
+      const elegido = this.edicionCosto?.barcoElegido;
+      if (!elegido || elegido.promedio) return false;
+      const precioLote = elegido.precioInventario !== undefined ? elegido.precioInventario : elegido.precio;
+      return textoComparable(elegido.barco) === textoComparable(op.barco) &&
+        textoComparable(elegido.producto) === textoComparable(op.producto) &&
+        (precioLote === null ? op.precio === null : Number(precioLote) === Number(op.precio));
+    },
+
+    elegirOpcionInventarioCrudo(op) {
+      const edicion = this.edicionCosto;
+      if (!edicion || !op) return;
+      edicion.barcoElegido = { barco: op.barco, producto: op.producto, precio: op.precio, precioInventario: op.precio, primeraEntrada: op.primeraEntrada };
+      if (op.precio !== null) edicion.nuevoCosto = String(op.precio);
+      edicion.error = '';
+      this.$nextTick(() => {
+        const input = this.$refs.inputNuevoCosto;
+        if (op.precio === null && input && typeof input.focus === 'function') input.focus();
+      });
+    },
+
+    elegirPromedioInventarioCrudo() {
+      const edicion = this.edicionCosto;
+      const promedio = edicion?.inventario?.promedio;
+      if (!promedio) return;
+      edicion.barcoElegido = {
+        barco: promedio.partes.map(p => `${p.barco} ${p.producto}`).join(' + '),
+        producto: '',
+        precio: promedio.precio,
+        precioInventario: promedio.precio,
+        promedio: true
+      };
+      edicion.nuevoCosto = String(promedio.precio);
+      edicion.error = '';
+    },
+
+    // Guarda (o quita) el barco de la talla. Si el costo escrito ya no es el
+    // del barco elegido, el barco se quita: el costo queda como manual.
+    async guardarBarcoCostoCrudo(clave, elegido, costo) {
+      const mapa = { ...(this.embarqueData.costosCrudoBarco || {}) };
+      const objetivo = textoComparable(clave);
+      Object.keys(mapa).forEach(k => { if (textoComparable(k) === objetivo) delete mapa[k]; });
+      const precioLote = elegido && elegido.precioInventario !== undefined ? elegido.precioInventario : elegido && elegido.precio;
+      if (elegido && (precioLote === null || Number(precioLote) === Number(costo))) {
+        mapa[clave] = {
+          barco: elegido.barco,
+          producto: elegido.producto || '',
+          precio: Number(costo),
+          precioInventario: precioLote === null ? null : Number(precioLote),
+          ...(elegido.primeraEntrada ? { primeraEntrada: elegido.primeraEntrada } : {}),
+          ...(elegido.promedio ? { promedio: true } : {})
+        };
+      }
+      this.$set(this.embarqueData, 'costosCrudoBarco', mapa);
+      await this.persistirCamposRendimientos({ costosCrudoBarco: this.deepClone(mapa) });
+      this.calcularGananciasCrudos();
+    },
+
+    cerrarEdicionCosto() {
+      if (this.edicionCosto && this.edicionCosto.guardando) return;
+      this.edicionCosto = null;
+    },
+
+    async guardarEdicionCosto() {
+      const edicion = this.edicionCosto;
+      if (!edicion || edicion.guardando) return;
+      const costo = Number(edicion.nuevoCosto);
+      if (!(costo > 0)) {
+        edicion.error = 'Escribe un costo mayor a 0.';
+        return;
+      }
+      edicion.guardando = true;
+      edicion.error = '';
+      try {
+        const recordar = Boolean(edicion.recordar) && navigator.onLine;
+        await this.guardarCostoMedida(edicion.clave, costo, {
+          recordar,
+          tipoCosto: edicion.tipo === 'crudo' ? 'crudo' : 'limpio'
+        });
+        if (edicion.tipo === 'crudo') await this.guardarBarcoCostoCrudo(edicion.clave, edicion.barcoElegido, costo);
+        this.avisoPrecio = recordar
+          ? `Costo $${this.formatearPrecioVenta(costo)} de ${edicion.clave} guardado; se recordará los siguientes días`
+          : `Costo $${this.formatearPrecioVenta(costo)} de ${edicion.clave} guardado solo en este embarque`;
+        clearTimeout(this._timerAvisoPrecio);
+        this._timerAvisoPrecio = setTimeout(() => { this.avisoPrecio = ''; }, 6000);
+        this.edicionCosto = null;
+      } catch (error) {
+        console.error('[Rendimientos] No se pudo guardar el costo:', error);
+        edicion.guardando = false;
+        edicion.error = 'No se pudo guardar el costo. ' + (error?.message || 'Intenta de nuevo.');
+      }
+    },
+
+    // Omitir una medida: queda sin costo con el aviso existente y no se
+    // le vuelve a preguntar por ella en este embarque/día. No bloquea nada.
+    async omitirCostoFaltante(medida) {
+      if (!this.embarqueData.costosOmitidos) {
+        this.$set(this.embarqueData, 'costosOmitidos', {});
+      }
+      this.$set(this.embarqueData.costosOmitidos, medida, true);
+      await this.persistirCamposRendimientos({
+        costosOmitidos: this.deepClone(this.embarqueData.costosOmitidos)
+      });
+      this.costosFaltantes = this.costosFaltantes.filter(m => m !== medida);
+      this.$delete(this.costosFaltantesInputs, medida);
+      if (this.costosFaltantes.length === 0) {
+        this.mostrarModalCostosFaltantes = false;
+      }
+    },
+
+    async omitirTodosCostosFaltantes() {
+      const pendientes = [...this.costosFaltantes];
+      if (pendientes.length === 0) {
+        this.mostrarModalCostosFaltantes = false;
+        return;
+      }
+      if (!this.embarqueData.costosOmitidos) {
+        this.$set(this.embarqueData, 'costosOmitidos', {});
+      }
+      pendientes.forEach(medida => {
+        this.$set(this.embarqueData.costosOmitidos, medida, true);
+      });
+      await this.persistirCamposRendimientos({
+        costosOmitidos: this.deepClone(this.embarqueData.costosOmitidos)
+      });
+      this.costosFaltantes = [];
+      this.costosFaltantesInputs = {};
+      this.mostrarModalCostosFaltantes = false;
+    },
+
+    // Cerrar el modal sin omitir: no bloquea nada; en la próxima visita
+    // se vuelve a preguntar por las medidas que no se omitieron.
+    cerrarModalCostosFaltantes() {
+      this.mostrarModalCostosFaltantes = false;
     },
 
     async calcularGanancias() {
       if (!this.embarqueData) return;
+
+      // Prender por default el análisis de ganancia (solo medidas sin
+      // decisión guardada y con kilos + precio). Idempotente.
+      this.aplicarDefaultsAnalisisGanancia();
       
       // Normalizar la fecha del embarque
       const fechaEmbarqueNormalizada = this.normalizarFecha(this.embarqueData.fecha);
@@ -1912,26 +4015,55 @@ export default {
         this.toLocalYMD(new Date());
       
       const ganancias = {};
+
+      // Cargar el catálogo de costos una vez (también lo usan los crudos).
+      await this.asegurarCacheCostosGlobales();
+      // Medidas refri: rendimiento de la base del embarque anterior (se
+      // muestra en la tarjeta aunque no se analice la ganancia).
+      for (const medida of this.medidasUnicas) {
+        const baseRefri = this.medidaBaseRefri(medida);
+        if (baseRefri) await this.obtenerRendimientoDiaAnterior(baseRefri);
+      }
       
       for (const medida of this.medidasUnicas) {
         // Solo calcular ganancias si el análisis está activado para esta medida
         if (!this.analizarGanancia[medida]) continue;
+
+        // Macuil: costo = crudo + despique + taras (no va por rendimiento).
+        if (esMedidaMacuil(medida)) {
+          const resultadoMacuil = await this.calcularGananciaMacuil(medida, fechaEmbarque);
+          if (resultadoMacuil) ganancias[medida] = resultadoMacuil;
+          continue;
+        }
         
         const costoFinal = await this.calcularCostoFinal(medida);
         this.$set(this.costosCalculados, medida, costoFinal);
         
-        // Obtener el costo base original (sin cálculos adicionales)
-        const costosEmbarque = this.embarqueData?.costosPorMedida || {};
-        const costoBase = Number(costosEmbarque[medida]) || 0;
-        
-        // Obtener clientes que tienen productos de esta medida
-        const clientesConMedida = this.obtenerClientesConMedida(medida);
-        
-        // Calcular precio promedio ponderado y ganancias reales
-        const resultadoCalculo = this.calcularPrecioYGanancias(medida, fechaEmbarque, clientesConMedida, costoFinal, costoBase);
-        
-        if (!resultadoCalculo) continue; // Si no hay precios, saltar esta medida
-        
+        // Costo base (sin rendimiento ni extra) con la misma resolución que
+        // calcularCostoFinal, para que la tarjeta muestre el costo usado y su
+        // fuente. Regla refri (solo ganancia): costo de la medida base.
+        const claveCostoBase = this.medidaBaseRefri(medida) || medida;
+        const resueltoBase = await this.resolverCostoBase(claveCostoBase);
+        const costoBase = resueltoBase ? resueltoBase.costo : 0;
+
+        const resultadoCalculo = this.calcularPrecioYGanancias(medida, fechaEmbarque, costoFinal, costoBase);
+        if (!resultadoCalculo) continue; // Ninguna línea con precio
+
+        resultadoCalculo.costoFuente = resueltoBase ? resueltoBase.fuente : null;
+        resultadoCalculo.costoFuenteTexto = describirFuenteCosto(resueltoBase);
+        // Datos para la hoja de ganancia del PDF (cuenta como en papel:
+        // "kilos crudo × costo" y "(rendimiento) = costo final").
+        const rendGanancia = await this.rendimientoParaGanancia(medida);
+        resultadoCalculo.medidaCosto = claveCostoBase;
+        resultadoCalculo.proveedorCosto = resueltoBase?.detalle?.proveedorNombre || '';
+        resultadoCalculo.kilosCrudo = this.medidaBaseRefri(medida) ? null : this.kilosCrudosDeMedida(medida);
+        // Kilos con los que se saca el rendimiento (total embarcado sin decimales).
+        resultadoCalculo.kilosEmbarcadosRendimiento = this.medidaBaseRefri(medida) ? null : Math.floor(Number(this.obtenerTotalEmbarcado(medida)) || 0);
+        resultadoCalculo.rendimientoUsado = Math.round((Number(rendGanancia.valor) || 0) * 100) / 100;
+        // Esqueleto sin kilos en crudo / rendimiento: costo final aún no se sabe.
+        resultadoCalculo.sinRendimiento = !(resultadoCalculo.rendimientoUsado > 0);
+        resultadoCalculo.rendimientoTexto = rendGanancia.texto;
+        resultadoCalculo.costoExtraAplicado = this.debeAplicarCostoExtra(medida) ? normalizarCostoExtra(this.embarqueData?.costoExtra) : 0;
         ganancias[medida] = resultadoCalculo;
       }
       
@@ -1969,139 +4101,81 @@ export default {
     async actualizarTotalGanancias() {
       const total = this.calcularTotalGeneralGanancias();
       const totalActual = Number(this.embarqueData?.totalGanancias);
+      // Ganancia por cliente (la usa la cuenta de Lorena: mismos números).
+      const resumen = construirResumenGanancias(this.gananciasCalculadas, this.gananciasCalculadasCrudos);
+      const cambios = {};
 
       // Evitar escrituras innecesarias si no cambió
-      if (Number.isFinite(totalActual) && totalActual === total) {
-        return;
+      if (!(Number.isFinite(totalActual) && totalActual === total)) cambios.totalGanancias = total;
+      if (!resumenesIguales(resumen, this.embarqueData?.resumenGanancias)) {
+        cambios.resumenGanancias = { ...resumen, actualizado: new Date().toISOString() };
       }
+      if (!Object.keys(cambios).length) return;
 
       if (this.embarqueData) {
-        this.embarqueData.totalGanancias = total;
+        Object.entries(cambios).forEach(([campo, valor]) => this.$set(this.embarqueData, campo, valor));
       }
 
-      await this.persistirCamposRendimientos({ totalGanancias: total });
+      await this.persistirCamposRendimientos(cambios);
     },
 
-    // Nuevo método que calcula precio promedio ponderado y ganancias
-    calcularPrecioYGanancias(medida, fechaEmbarque, clientesConMedida, costoFinal, costoBase) {
-      let gananciasPorCliente = [];
-      let totalEmbarcadoGeneral = 0;
-      let gananciaTotalSumada = 0;
-      let totalVentasPonderadas = 0;
-      
-      // Obtener precio general más reciente
-      const precioGeneral = this.obtenerPrecioVentaParaFecha(medida, fechaEmbarque, null);
-      const fechaGeneral = precioGeneral ? this.normalizarFecha(precioGeneral.fecha) : null;
-      
-      // Calcular ganancias por cada cliente
-      clientesConMedida.forEach(({ cliente, totalEmbarcado }) => {
-        const clienteIdParaPrecios = this.obtenerClienteIdParaPrecios(cliente.nombre);
-        
-        // Buscar precio específico para el cliente
-        const precioEspecifico = this.obtenerPrecioVentaParaFecha(medida, fechaEmbarque, clienteIdParaPrecios);
-        
-        // Decidir qué precio usar: específico solo si es más reciente que el general
-        let precioAUsar = precioGeneral; // Por defecto usar general
-        let esEspecifico = false;
-        
-        if (precioEspecifico && precioEspecifico.clienteId) {
-          const fechaEspecifico = this.normalizarFecha(precioEspecifico.fecha);
-          // Solo usar específico si es más reciente que el general (o si no hay general)
-          if (fechaEspecifico && (!fechaGeneral || fechaEspecifico > fechaGeneral)) {
-            precioAUsar = precioEspecifico;
-            esEspecifico = true;
-          }
-        }
-        
-        if (precioAUsar) {
-          const precioUnitario = Math.round(precioAUsar.precio);
-          const gananciaUnitaria = Math.round(precioUnitario - costoFinal);
-          const gananciaTotal = Math.round(gananciaUnitaria * totalEmbarcado);
-          
-          gananciasPorCliente.push({
-            cliente: cliente.nombre,
-            precioVenta: precioUnitario,
-            totalEmbarcado: totalEmbarcado,
-            gananciaUnitaria: gananciaUnitaria,
-            gananciaTotal: gananciaTotal,
-            fechaPrecio: precioAUsar.fecha,
-            esEspecifico: esEspecifico,
-            clienteId: precioAUsar.clienteId || null
-          });
-          
-          totalEmbarcadoGeneral += totalEmbarcado;
-          gananciaTotalSumada += gananciaTotal;
-          totalVentasPonderadas += precioUnitario * totalEmbarcado;
-        }
+    // Ganancia de una medida limpia. Cada línea del embarque usa su propio
+    // precio de venta: el escrito en el producto ("Venta $X", el mismo de la
+    // cuenta del cliente) y, si no tiene, el del catálogo con prioridad al
+    // específico del cliente. Ver utils/gananciasRendimientos.
+    calcularPrecioYGanancias(medida, fechaEmbarque, costoFinal, costoBase) {
+      // Regla refri (solo ganancia): el precio de catálogo es el de la base.
+      const medidaPrecio = this.medidaParaPrecio(medida);
+      const esMaquila = /maquila\s+ozuna/i.test(medida);
+      const lineas = this.obtenerLineasVentaMedida(medida).map(({ cliente, kilos, producto }) => {
+        const delEmbarque = precioVentaDeProducto(producto, { esMaquila });
+        const precio = delEmbarque || this.obtenerPrecioVentaParaFecha(
+          medidaPrecio, fechaEmbarque, this.obtenerClienteIdParaPrecios(cliente.nombre || '')
+        );
+        const enBolsas = producto.tipo === 'c/h20';
+        return {
+          cliente: cliente.nombre,
+          kilos,
+          precio: precio ? precio.precio : null,
+          origen: precio ? precio.origen : null,
+          fecha: precio ? precio.fecha : '',
+          desdeEmbarque: Boolean(delEmbarque),
+          // c/h2o: bolsas × neto, para mostrar la cuenta en el PDF
+          bolsas: enBolsas ? this.calcularTotalBolsas(producto) : 0,
+          factorBolsa: enBolsas ? (parseFloat(producto.camaronNeto) || 0.65) : 0
+        };
       });
-      
-      if (gananciasPorCliente.length === 0) return null;
-      
-      // Calcular precio promedio ponderado
-      const precioPromedioPonderado = totalEmbarcadoGeneral > 0 ? 
-        Math.round(totalVentasPonderadas / totalEmbarcadoGeneral) : 0;
-      
-      // Determinar información para mostrar
-      const clientesConEspecifico = gananciasPorCliente.filter(g => g.esEspecifico);
-      const preciosUnicos = new Set(gananciasPorCliente.map(g => g.precioVenta));
-      const tieneMultiplesPrecios = preciosUnicos.size > 1;
-      const soloUnCliente = gananciasPorCliente.length === 1;
-      
-      // Debug detallado
-      console.log(`[${medida}] Cálculo de precios:`, {
-        fechaEmbarque: fechaEmbarque,
-        precioGeneral: precioGeneral ? { precio: precioGeneral.precio, fecha: precioGeneral.fecha, clienteId: precioGeneral.clienteId } : null,
-        fechaGeneral: precioGeneral?.fecha,
-        clientesConEspecifico: clientesConEspecifico.map(c => ({ 
-          cliente: c.cliente, 
-          precio: c.precioVenta, 
-          fecha: c.fechaPrecio,
-          clienteId: c.clienteId 
-        })),
-        precioPromedio: precioPromedioPonderado,
-        tieneMultiplesPrecios,
-        soloUnCliente,
-        totalClientes: gananciasPorCliente.length,
-        detallesPorCliente: gananciasPorCliente.map(g => ({
-          cliente: g.cliente,
-          precio: g.precioVenta,
-          fecha: g.fechaPrecio,
-          esEspecifico: g.esEspecifico
-        }))
+
+      const resultado = calcularGananciaLimpio(lineas, costoFinal);
+      if (!resultado) return null;
+      return { ...resultado, costoBase: Math.round(costoBase || 0) };
+    },
+
+    // Líneas de venta (un renglón por producto) de una medida limpia. Ozuna
+    // solo cuenta como venta si la línea está marcada "Venta"; sus líneas de
+    // maquila van a la medida "X Maquila Ozuna". Los refrigerados no cuentan.
+    obtenerLineasVentaMedida(medida) {
+      if (!this.embarqueData || !this.embarqueData.clientes) return [];
+      const esOzuna = medida.includes('Maquila Ozuna');
+      const medidaBase = medida.replace(' Maquila Ozuna', '').toLowerCase().trim();
+      const lineas = [];
+      this.embarqueData.clientes.forEach(cliente => {
+        (cliente.productos || []).forEach(producto => {
+          if (!producto.medida || producto.refrigerar) return;
+          const mismaMedida = producto.medida.toLowerCase().trim() === medidaBase;
+          const incluir = esOzuna
+            ? mismaMedida && cliente.nombre === 'Ozuna' && !producto.esVenta
+            : mismaMedida && (cliente.nombre !== 'Ozuna' || producto.esVenta);
+          if (!incluir) return;
+          const kilos = producto.tipo === 'c/h20'
+            ? this.calcularTotalBolsas(producto) * (parseFloat(producto.camaronNeto) || 0.65)
+            : this.calcularTotalKilos(producto);
+          // También las líneas sin pesar (0 kg): con el esqueleto del
+          // embarque ya se pueden revisar precios y costos.
+          lineas.push({ cliente, kilos: kilos > 0 ? kilos : 0, producto });
+        });
       });
-      
-      let infoMostrar = {
-        esPromedio: tieneMultiplesPrecios,
-        esEspecifico: false,
-        clienteEspecifico: null,
-        clientesConEspecifico: clientesConEspecifico.map(c => c.cliente),
-        fechaMasReciente: gananciasPorCliente.reduce((fecha, g) => {
-          const fechaActual = this.normalizarFecha(g.fechaPrecio);
-          return !fecha || (fechaActual && fechaActual > fecha) ? fechaActual : fecha;
-        }, null)
-      };
-      
-      // Si solo hay un cliente con precio específico más reciente, mostrarlo como específico
-      if (clientesConEspecifico.length === 1 && soloUnCliente) {
-        infoMostrar.esEspecifico = true;
-        infoMostrar.esPromedio = false;
-        infoMostrar.clienteEspecifico = clientesConEspecifico[0].cliente;
-      }
-      
-      return {
-        precioVenta: precioPromedioPonderado,
-        costoFinal: Math.round(costoFinal),
-        costoBase: Math.round(costoBase || 0),
-        gananciaUnitaria: Math.round(precioPromedioPonderado - costoFinal),
-        gananciaTotal: gananciaTotalSumada,
-        totalEmbarcado: Math.round(totalEmbarcadoGeneral),
-        fechaPrecio: infoMostrar.fechaMasReciente ? this.toLocalYMD(infoMostrar.fechaMasReciente) : undefined,
-        esPromedio: infoMostrar.esPromedio,
-        esEspecifico: infoMostrar.esEspecifico,
-        clienteEspecifico: infoMostrar.clienteEspecifico,
-        clientesConEspecifico: infoMostrar.clientesConEspecifico,
-        detallesPorCliente: gananciasPorCliente
-      };
+      return lineas;
     },
 
     // ============ MÉTODOS PARA CÁLCULO DE GANANCIAS DE CRUDOS ============
@@ -2175,18 +4249,26 @@ export default {
     calcularGananciasPorTallaCrudo(talla, fechaEmbarque) {
       if (!this.embarqueData || !this.embarqueData.clientes) return null;
       
-      let totalKilosVenta = 0;
-      let totalVentas = 0;
-      let detallesPorCliente = [];
+      const detallesPorCliente = [];
+      // Todas las líneas de la talla, también sin kilos o sin precio (esqueleto).
+      const lineasVenta = [];
       let hayPreciosIndividuales = false;
-      
-      // Calcular el costo base para esta talla usando el sistema existente
-      const costoBase = this.calcularCostoCrudoPorTalla(talla);
-      const costoFinal = costoBase + 3.5; // Sumar 3.5 al costo
 
-      // Obtener los kilos de costo para esta talla
+      // Costo de la talla (manual > catálogo > guardado) + sobrecosto de crudo
+      const resueltoCosto = this.resolverCostoBaseSync(talla);
+      const costoBase = resueltoCosto ? resueltoCosto.costo : 0;
+
+      // Kilos y taras de costo de la talla. Solo cuentan los renglones con
+      // precio: los kilos sin precio no entran en la ganancia (como en limpios),
+      // ni en la venta ni en el costo ni en el cargo por tara.
       const tarasData = this.calcularTarasCrudosPorMedida();
-      const totalKilosCosto = tarasData[talla]?.totalKilos || 0;
+      let totalKilosCosto = 0;
+      let totalTarasCosto = 0;
+      let kilosSinPrecio = 0;
+      const clientesSinPrecio = [];
+      const tarasPorClienteCosto = [];
+      // Renglones de la talla con su cliente (para el flete en el estimado).
+      const preciosEstimado = [];
       
       // Iterar por todos los clientes y sus crudos
       this.embarqueData.clientes.forEach(cliente => {
@@ -2202,15 +4284,14 @@ export default {
                   if (esVenta) {
                     // Calcular kilos del item
                     const kilosVentaItem = this.calcularKilosCrudosItem(item);
-                    totalKilosVenta += kilosVentaItem;
                     
                     // Determinar precio a usar
                     let precioAUsar = null;
                     let fuentePrecio = '';
                     
-                    if (item.precio && item.precio > 0) {
+                    if (Number(item.precio) > 0) {
                       // Usar precio individual del item
-                      precioAUsar = item.precio;
+                      precioAUsar = Number(item.precio);
                       fuentePrecio = 'individual';
                       hayPreciosIndividuales = true;
                     } else {
@@ -2223,15 +4304,35 @@ export default {
                       }
                     }
                     
+                    if (precioAUsar) {
+                      preciosEstimado.push({
+                        precio: precioAUsar,
+                        cargoTara: tarifaFleteTaraCrudo(cliente, fechaEmbarque, { noEnviadoMexico: this.embarqueData.noEnviadoMexico === true }),
+                        cliente: cliente.nombre
+                      });
+                    }
+
+                    lineasVenta.push({
+                      cliente: cliente.nombre,
+                      kilos: kilosVentaItem > 0 ? kilosVentaItem : 0,
+                      precioVenta: precioAUsar || 0,
+                      fuentePrecio
+                    });
+
+                    if (!precioAUsar && kilosVentaItem > 0) {
+                      kilosSinPrecio += kilosVentaItem;
+                      if (!clientesSinPrecio.includes(cliente.nombre)) clientesSinPrecio.push(cliente.nombre);
+                    }
+
                     if (precioAUsar && kilosVentaItem > 0) {
-                      totalVentas += precioAUsar * kilosVentaItem;
-                      
+                      const costoItem = tarasYKilosCostoCrudo(item, this.pesoTaraCosto);
+                      totalKilosCosto += costoItem.kilos;
+                      totalTarasCosto += costoItem.taras;
+                      tarasPorClienteCosto.push({ cliente, taras: costoItem.taras });
                       detallesPorCliente.push({
                         cliente: cliente.nombre,
                         kilos: kilosVentaItem,
                         precioVenta: precioAUsar,
-                        gananciaUnitaria: 0, // Se recalcula después
-                        gananciaTotal: 0, // Se recalcula después
                         fuentePrecio: fuentePrecio,
                         taras: item.taras,
                         sobrante: item.sobrante,
@@ -2246,96 +4347,96 @@ export default {
         }
       });
       
-      if (totalKilosVenta === 0) {
-        return null;
-      }
-      
-      const totalCosto = costoFinal * totalKilosCosto;
-      const totalGanancias = totalVentas - totalCosto;
-      
-      // Calcular precio promedio ponderado
-      const precioPromedioPonderado = totalKilosVenta > 0 ? totalVentas / totalKilosVenta : 0;
-      const gananciaUnitariaPromedio = totalKilosVenta > 0 ? totalGanancias / totalKilosVenta : 0;
-
-      // Actualizar los detalles de ganancia por cliente (es una aproximación)
-      detallesPorCliente.forEach(detalle => {
-        detalle.gananciaUnitaria = gananciaUnitariaPromedio;
-        detalle.gananciaTotal = detalle.gananciaUnitaria * detalle.kilos;
+      // Cargo de crudo: flete por tara de cada cliente (como la Cuenta de
+      // Fletes), un $ por tara guardado, o $3.50/kg en embarques viejos.
+      const cargoCrudo = this.cargoCrudoDeTalla({
+        totalTaras: totalTarasCosto,
+        totalKilos: totalKilosCosto,
+        tarasPorCliente: tarasPorClienteCosto
       });
-      
-      const resultado = {
+
+      // Ganancia por cliente con su propio precio; el costo (pagado por los
+      // kilos de costo) se reparte por kilo vendido y la suma da el total.
+      const calculo = calcularGananciaCrudo(detallesPorCliente, costoBase, totalKilosCosto, cargoCrudo.total);
+      if (!calculo) {
+        // Esqueleto del embarque: hay renglones de la talla pero sin kilos con
+        // precio. Se muestra el costo y la ganancia estimada por tara.
+        if (!lineasVenta.length) return null;
+        const precios = lineasVenta.map(l => l.precioVenta).filter(p => p > 0);
+        const pesoTaraVenta = Number(this.pesoTaraVenta) || 0;
+        const pesoTaraCosto = Number(this.pesoTaraCosto) || 0;
+        // Una tara de cada cliente de la talla: su flete por tara.
+        const clientesTalla = [];
+        this.embarqueData.clientes.forEach(c => {
+          if ((c.crudos || []).some(cr => (cr?.items || []).some(it => it.talla === talla && (c.nombre !== 'Ozuna' || it.esVenta)))) {
+            clientesTalla.push({ cliente: c, taras: 1 });
+          }
+        });
+        const cargoUnitario = this.cargoCrudoDeTalla({ totalTaras: 1, totalKilos: 1, tarasPorCliente: clientesTalla });
+        return {
+          talla,
+          sinKilos: true,
+          totalKilos: 0,
+          totalKilosCosto: Math.round(tarasData[talla]?.totalKilos || 0),
+          kilosSinPrecio: Math.round(kilosSinPrecio),
+          clientesSinPrecio,
+          precioVenta: precios.length ? Math.max(...precios) : 0,
+          costoBase,
+          costoSinSobrecosto: costoBase,
+          costoProducto: 0,
+          cargoCrudo: { ...cargoUnitario, unidades: 0, total: 0, unitario: true },
+          costoFuente: resueltoCosto ? resueltoCosto.fuente : null,
+          costoFuenteTexto: this.textoFuenteCostoCrudo(talla, resueltoCosto),
+          barcoCosto: this.barcoCostoCrudoGuardado(talla, resueltoCosto),
+          costoTotal: 0,
+          ventaTotal: 0,
+          totalTaras: tarasData[talla]?.totalTaras || 0,
+          pesoTaraVenta,
+          pesoTaraCosto,
+          estimado: estimarCrudoPorTara({
+            costoKg: costoBase,
+            pesoVenta: pesoTaraVenta,
+            pesoCosto: pesoTaraCosto,
+            cargo: cargoUnitario,
+            precios: preciosEstimado
+          }),
+          gananciaUnitaria: 0,
+          gananciaTotal: 0,
+          hayPreciosIndividuales,
+          detallesPorCliente: [],
+          lineasVenta,
+          fechaCalculo: this.toLocalYMD(new Date())
+        };
+      }
+
+      return {
         talla: talla,
-        totalKilos: Math.round(totalKilosVenta),
+        totalKilos: Math.round(calculo.totalKilos),
         totalKilosCosto: Math.round(totalKilosCosto),
-        precioVenta: Math.round(precioPromedioPonderado),
-        costoBase: costoFinal,
-        costoTotal: Math.round(totalCosto), // Añadido para posible uso
-        gananciaUnitaria: Math.round(gananciaUnitariaPromedio),
-        gananciaTotal: Math.round(totalGanancias),
+        precioVenta: Math.round(calculo.precioPromedio),
+        // Costo por kilo de costo ya con el cargo de crudo (para avisos).
+        costoBase: totalKilosCosto > 0 ? Math.round((calculo.totalCosto / totalKilosCosto) * 100) / 100 : costoBase,
+        costoSinSobrecosto: costoBase,
+        costoProducto: Math.round(costoBase * totalKilosCosto * 100) / 100,
+        cargoCrudo,
+        costoFuente: resueltoCosto ? resueltoCosto.fuente : null,
+        costoFuenteTexto: this.textoFuenteCostoCrudo(talla, resueltoCosto),
+          barcoCosto: this.barcoCostoCrudoGuardado(talla, resueltoCosto),
+        costoTotal: Math.round(calculo.totalCosto),
+        // Para mostrar la cuenta completa en la tarjeta: venta - costo.
+        ventaTotal: Math.round(calculo.ventas),
+        totalTaras: totalTarasCosto,
+        kilosSinPrecio: Math.round(kilosSinPrecio),
+        clientesSinPrecio,
+        pesoTaraVenta: Number(this.pesoTaraVenta) || 0,
+        pesoTaraCosto: Number(this.pesoTaraCosto) || 0,
+        gananciaUnitaria: Math.round(calculo.gananciaUnitaria),
+        gananciaTotal: Math.round(calculo.gananciaTotal),
         hayPreciosIndividuales: hayPreciosIndividuales,
-        detallesPorCliente: detallesPorCliente,
+        detallesPorCliente: calculo.detalles,
+        lineasVenta,
         fechaCalculo: this.toLocalYMD(new Date())
       };
-      
-      // Ganancia calculada exitosamente
-      
-      return resultado;
-    },
-
-    // Calcular costo para una talla de crudo
-    calcularCostoCrudoPorTalla(talla) {
-      // Usar el sistema de costos existente
-      const costosEmbarque = this.embarqueData?.costosPorMedida || {};
-      
-      // Buscar primero con nombre exacto
-      let costo = Number(costosEmbarque[talla]) || 0;
-      let medidaEncontrada = talla;
-      
-      // Si no se encuentra, buscar insensible a mayúsculas/minúsculas
-      if (costo === 0) {
-        const tallaLower = talla.toLowerCase();
-        for (const [medida, costoValue] of Object.entries(costosEmbarque)) {
-          if (medida.toLowerCase() === tallaLower) {
-            costo = Number(costoValue) || 0;
-            medidaEncontrada = medida;
-            break;
-          }
-        }
-      }
-      
-      // Si aún no se encuentra costo, inicializar costosPorMedida si no existe
-      if (costo === 0 && (!this.embarqueData.costosPorMedida || Object.keys(this.embarqueData.costosPorMedida).length === 0)) {
-        console.log(`⚠️ No se encontró costo para talla ${talla}. Inicializando costosPorMedida automáticamente.`);
-        this.inicializarCostosPorMedida();
-        
-        // Intentar buscar nuevamente después de inicializar
-        const costosEmbarqueActualizados = this.embarqueData?.costosPorMedida || {};
-        costo = Number(costosEmbarqueActualizados[talla]) || 0;
-        
-        if (costo === 0) {
-          const tallaLower = talla.toLowerCase();
-          for (const [medida, costoValue] of Object.entries(costosEmbarqueActualizados)) {
-            if (medida.toLowerCase() === tallaLower) {
-              costo = Number(costoValue) || 0;
-              medidaEncontrada = medida;
-              break;
-            }
-          }
-        }
-      }
-      
-      console.log(`🔍 DEBUG - Calculando costo para talla ${talla}:`, {
-        tallaBuscada: talla,
-        medidaEncontrada: medidaEncontrada,
-        costosDisponibles: Object.keys(costosEmbarque),
-        costoEncontrado: costosEmbarque[medidaEncontrada],
-        costoCalculado: costo,
-        esCrudo: talla.includes('c/c'),
-        busquedaCaseInsensitive: talla !== medidaEncontrada
-      });
-      
-      // Para crudos, no aplicar costo extra ya que son materias primas
-      return costo;
     },
 
     // Calcular kilos de un item de crudo
@@ -2477,7 +4578,10 @@ export default {
         });
         
         // Aplicar costos a las medidas del embarque si no tienen costo asignado
-        const costosEmbarque = this.embarqueData?.costosPorMedida || {};
+        const costosAntes = this.deepClone(this.embarqueData?.costosPorMedida || {});
+        const costosEmbarque = this.embarqueData?.costosPorMedida
+          ? { ...this.embarqueData.costosPorMedida }
+          : {};
         let costosActualizados = false;
         
         // Obtener todas las tallas de crudos para aplicar costos
@@ -2508,15 +4612,14 @@ export default {
           }
         });
         
-        // Guardar cambios en Firebase si hubo actualizaciones
-        if (costosActualizados) {
+        if (costosActualizados && !equivalentes(costosAntes, costosEmbarque)) {
           if (!this.embarqueData.costosPorMedida) {
             this.embarqueData.costosPorMedida = {};
           }
           Object.assign(this.embarqueData.costosPorMedida, costosEmbarque);
 
           await this.persistirCamposRendimientos({
-            costosPorMedida: this.deepClone(this.embarqueData.costosPorMedida)
+            costosPorMedida: this.deepClone(costosEmbarque)
           });
 
           console.log('✅ Costos inicializados y guardados automáticamente');
@@ -2527,103 +4630,13 @@ export default {
       }
     },
 
-    // Método auxiliar para obtener nombre de cliente desde ID
-    obtenerNombreClienteDeId(clienteId) {
-      const mapeo = {
-        'joselito': 'Joselito',
-        'catarro': 'Catarro', 
-        'otilio': 'Otilio',
-        'ozuna': 'Ozuna'
-      };
-      return mapeo[clienteId] || clienteId;
-    },
 
     // Nuevo método para obtener clientes que tienen productos de una medida específica
-    obtenerClientesConMedida(medida) {
-      if (!this.embarqueData || !this.embarqueData.clientes) return [];
-      
-      const clientesConMedida = [];
-      const esOzuna = medida.includes('Maquila Ozuna');
-      const medidaBase = medida.replace(' Maquila Ozuna', '').toLowerCase().trim();
-      
-      this.embarqueData.clientes.forEach(cliente => {
-        let totalEmbarcado = 0;
-        
-        cliente.productos.forEach(producto => {
-          if (!producto.medida) return;
-          
-          let incluir = false;
-          
-          // Lógica para determinar si incluir el producto
-          if (esOzuna) {
-            // Solo incluir si el producto es de cliente Ozuna y NO es una venta
-            incluir = producto.medida.toLowerCase().trim() === medidaBase && 
-                     cliente.nombre === 'Ozuna' && 
-                     !producto.esVenta;
-          } else {
-            // Solo incluir si el producto coincide con la medida y NO es de Ozuna o es de Ozuna pero es VENTA
-            incluir = producto.medida.toLowerCase().trim() === medidaBase && 
-                     (cliente.nombre !== 'Ozuna' || producto.esVenta);
-          }
-          
-          if (incluir) {
-            // Excluir productos refrigerados del cálculo de ganancias
-            if (!producto.refrigerar) {
-              if (producto.tipo === 'c/h20') {
-                const totalBolsas = this.calcularTotalBolsas(producto);
-                const valorNeto = parseFloat(producto.camaronNeto) || 0.65;
-                totalEmbarcado += (totalBolsas * valorNeto);
-              } else {
-                const sumaKilos = producto.kilos.reduce((sum, kilo) => sum + (Number(kilo) || 0), 0);
-                const sumaTaras = this.calcularTotalTaras(producto);
-                const descuentoTaras = producto.restarTaras ? sumaTaras * 3 : 0;
-                totalEmbarcado += (sumaKilos - descuentoTaras);
-              }
-            }
-          }
-        });
-        
-        if (totalEmbarcado > 0) {
-          clientesConMedida.push({
-            cliente: cliente,
-            totalEmbarcado: totalEmbarcado
-          });
-        }
-      });
-      
-      return clientesConMedida;
-    },
-
     async guardarCambiosEnTiempoReal() {
+      if (this._hidratandoRendimientos) return;
       if (!this.guardadoAutomaticoActivo) return;
       const payload = this.crearPayloadRendimientos();
-      await this.actualizarOfflineRendimientos(!navigator.onLine, payload);
-
-      if (!navigator.onLine) {
-        return;
-      }
-
-      try {
-        const db = getFirestore();
-        const embarqueRef = doc(db, 'embarques', this.$route.params.id);
-        await updateDoc(embarqueRef, {
-          kilosCrudos: payload.kilosCrudos,
-          medidaOculta: payload.medidaOculta,
-          analizarGanancia: payload.analizarGanancia,
-          analizarGananciaCrudos: payload.analizarGananciaCrudos,
-          rendimientoManual: payload.rendimientoManual,
-          analizarMaquilaGanancia: payload.analizarMaquilaGanancia,
-          precioMaquila: payload.precioMaquila,
-          pesoTaraCosto: payload.pesoTaraCosto,
-          pesoTaraVenta: payload.pesoTaraVenta,
-          nombresMedidasPersonalizados: payload.nombresMedidasPersonalizados,
-          notaRendimientos: payload.notaRendimientos
-        });
-        await this.actualizarOfflineRendimientos(false, payload);
-        console.log('Rendimientos guardados (online).');
-      } catch (error) {
-        console.error('Error al guardar los rendimientos:', error);
-      }
+      await this.persistirCamposRendimientos(payload);
     },
 
     obtenerMedidasUnicas() {
@@ -2636,6 +4649,7 @@ export default {
         cliente.productos.forEach(producto => {
           if (producto.medida) {
             const medidaNormalizada = producto.medida.toLowerCase().trim();
+            if (!medidaNormalizada) return;
             let nombreMedida = producto.medida.trim();
             let claveUnica = medidaNormalizada;
             
@@ -2686,24 +4700,26 @@ export default {
       this.medidasUnicas = Array.from(medidasMap.values());
     },
 
-    obtenerTotalEmbarcado(medida) {
-      if (!this.embarqueData || !this.embarqueData.clientes) return 0;
-      
+    // Acepta un embarque opcional (para el rendimiento del día
+    // anterior de una medida refri); por default el embarque actual.
+    obtenerTotalEmbarcado(medida, embarqueData = this.embarqueData) {
+      if (!embarqueData || !embarqueData.clientes) return 0;
+
       if (medida.includes('-') && medida.endsWith('mix')) {
         const [medida1, medida2] = medida.split('-').map(m => m.trim());
-        const total1 = this.calcularTotalParaMedida(medida1 + ' mix');
-        const total2 = this.calcularTotalParaMedida(medida2.replace(' mix', '') + ' mix');
+        const total1 = this.calcularTotalParaMedida(medida1 + ' mix', embarqueData);
+        const total2 = this.calcularTotalParaMedida(medida2.replace(' mix', '') + ' mix', embarqueData);
         return total1 + total2;
       }
-      
-      return this.calcularTotalParaMedida(medida);
+
+      return this.calcularTotalParaMedida(medida, embarqueData);
     },
 
-    calcularTotalParaMedida(medida) {
+    calcularTotalParaMedida(medida, embarqueData = this.embarqueData) {
       const esOzuna = medida.includes('Maquila Ozuna');
       const medidaBase = medida.replace(' Maquila Ozuna', '').toLowerCase().trim();
-      
-      return this.embarqueData.clientes.reduce((total, cliente) => {
+
+      return (embarqueData?.clientes || []).reduce((total, cliente) => {
         return total + cliente.productos
           .filter(p => {
             if (!p.medida) return false;
@@ -2726,10 +4742,9 @@ export default {
               const valorNeto = parseFloat(producto.camaronNeto) || 0.65;
               return subtotal + (totalBolsas * valorNeto);
             } else {
-              const sumaKilos = producto.kilos.reduce((sum, kilo) => sum + (Number(kilo) || 0), 0);
-              const sumaTaras = this.calcularTotalTaras(producto);
-              const descuentoTaras = producto.restarTaras ? sumaTaras * 3 : 0;
-              return subtotal + (sumaKilos - descuentoTaras);
+              // Mantener el mismo total de kilos mostrado en el embarque: el
+              // descuento de 3 kg sólo corresponde a las taras normales.
+              return subtotal + this.calcularTotalKilos(producto);
             }
           }, 0);
       }, 0);
@@ -2783,43 +4798,17 @@ export default {
       }, 0);
     },
 
-    calcularTotalKilos(producto) {
-      if (!producto.kilos) return 0;
-      
-      const sumaKilos = producto.kilos.reduce((total, kilo) => total + (Number(kilo) || 0), 0);
-      const tarasNormales = (producto.taras || []).reduce((sum, tara) => sum + (Number(tara) || 0), 0);
-      const descuentoTaras = producto.restarTaras ? tarasNormales * 3 : 0;
-      
-      return sumaKilos - descuentoTaras;
-    },
 
-    calcularTotalTaras(producto) {
-      const tarasNormales = (producto.taras || []).reduce((sum, tara) => sum + (Number(tara) || 0), 0);
-      const tarasExtra = (producto.tarasExtra || []).reduce((sum, tara) => sum + (Number(tara) || 0), 0);
-      return tarasNormales + tarasExtra;
-    },
 
-    calcularTotalBolsas(producto) {
-      const reporteTaras = producto.reporteTaras || [];
-      const reporteBolsas = producto.reporteBolsas || [];
-      let sumaTotalKilos = 0;
-
-      for (let i = 0; i < reporteTaras.length; i++) {
-        const taras = parseInt(reporteTaras[i]) || 0;
-        const bolsa = parseInt(reporteBolsas[i]) || 0;
-        sumaTotalKilos += taras * bolsa;
-      }
-
-      return sumaTotalKilos;
-    },
 
     calcularRendimiento(medida) {
       if (this.esMedidaRefri(medida) && this.analizarGanancia[medida]) {
         return Number(this.rendimientoManual[medida]) || 0;
       }
 
-      const totalEmbarcado = this.obtenerTotalEmbarcado(medida);
-      if (totalEmbarcado === 0) return 0;
+      // Usar los kilos enteros que muestra el total embarcado, sin redondear hacia arriba.
+      const totalEmbarcado = Math.floor(Number(this.obtenerTotalEmbarcado(medida)) || 0);
+      if (totalEmbarcado <= 0) return 0;
       
       let kilosCrudos;
       if (this.esMedidaMix(medida)) {
@@ -2829,10 +4818,7 @@ export default {
         kilosCrudos = Number(this.kilosCrudos[medida] || 0);
       }
       
-      const rendimiento = kilosCrudos / totalEmbarcado;
-      
-      this.guardarCambiosEnTiempoReal();
-      return rendimiento;
+      return kilosCrudos / totalEmbarcado;
     },
 
     debeAlertarCero(medida, valor) {
@@ -2840,12 +4826,28 @@ export default {
       return (Number(valor) || 0) <= 0;
     },
 
+    // Medidas refri: rendimiento de la medida base en el embarque del día
+    // anterior. undefined = aún no se consulta; null = no hubo (se pide el
+    // rendimiento manual como respaldo); número = el que se usa.
+    rendimientoRefriAnterior(medida) {
+      const base = this.medidaBaseRefri(medida);
+      if (!base) return undefined;
+      const clave = base.toLowerCase().trim();
+      if (!Object.prototype.hasOwnProperty.call(this.rendimientoDiaAnteriorCache, clave)) return undefined;
+      const valor = this.rendimientoDiaAnteriorCache[clave];
+      return valor === null || valor === undefined ? null : Number(valor);
+    },
+
     obtenerRendimientoActual(medida) {
+      if (this.esMedidaRefri(medida)) {
+        const anterior = this.rendimientoRefriAnterior(medida);
+        if (typeof anterior === 'number') return anterior;
+      }
       if (this.esMedidaRefri(medida) && this.analizarGanancia[medida]) {
         return Number(this.rendimientoManual[medida]) || 0;
       }
 
-      const totalEmbarcado = Number(this.obtenerTotalEmbarcado(medida)) || 0;
+      const totalEmbarcado = Math.floor(Number(this.obtenerTotalEmbarcado(medida)) || 0);
       if (totalEmbarcado <= 0) return 0;
 
       const valorCrudo = this.kilosCrudos[medida];
@@ -2858,6 +4860,8 @@ export default {
 
     tieneEntradaPendiente(medida) {
       if (this.esMedidaRefri(medida)) {
+        // Con rendimiento del embarque anterior no hay nada que capturar.
+        if (this.rendimientoRefriAnterior(medida) !== null) return false;
         return Boolean(this.analizarGanancia[medida]) &&
           (Number(this.rendimientoManual[medida]) || 0) <= 0;
       }
@@ -2879,7 +4883,7 @@ export default {
     },
 
     getRendimiento(medida) {
-      return this.calcularRendimiento(medida) || 0;
+      return this.obtenerRendimientoActual(medida) || 0;
     },
 
     volverAEmbarque() {
@@ -2889,13 +4893,7 @@ export default {
       });
     },
 
-    esMedidaMix(medida) {
-      return medida.toLowerCase().includes('mix');
-    },
 
-    esMedidaRefri(medida) {
-      return String(medida || '').toLowerCase().includes('refri');
-    },
 
     actualizarRendimientoManual(medida, valor) {
       const numero = Number(valor);
@@ -2906,25 +4904,28 @@ export default {
       });
     },
 
+    // Costo extra (ej. $18): por default en todas las medidas de limpio
+    // (no en Maquila Ozuna). Regla en utils/gananciasRendimientos.
     debeAplicarCostoExtra(medida) {
-      if (!medida) return false;
+      return aplicaCostoExtra(medida, this.aplicarCostoExtra || {}, this.costoExtraDecidido || {});
+    },
 
-      if (!this.aplicarCostoExtra) {
-        this.$set(this, 'aplicarCostoExtra', {});
-      }
-
-      if (Object.prototype.hasOwnProperty.call(this.aplicarCostoExtra, medida)) {
-        return Boolean(this.aplicarCostoExtra[medida]);
-      }
-
-      const medidaNormalizada = (medida || '').trim();
-      const esMaquilaOzuna = /maquila\s+ozuna/i.test(medidaNormalizada);
-      const esNumerica = /^(\d+\/\d+)/.test(medidaNormalizada) || /^(\d+)\s/.test(medidaNormalizada) || /^\d+$/.test(medidaNormalizada);
-
-      const aplicarPorDefecto = esNumerica && !esMaquilaOzuna;
-      this.$set(this.aplicarCostoExtra, medida, aplicarPorDefecto);
-
-      return aplicarPorDefecto;
+    // Casilla "+ $18 costo extra" de la tarjeta: guarda la decisión de esta
+    // medida en el embarque (la misma que usa Gestión de Costos).
+    async cambiarCostoExtra(medida, activo) {
+      if (!this.embarqueData) return;
+      const aplicar = { ...(this.aplicarCostoExtra || {}), [medida]: Boolean(activo) };
+      const decidido = { ...(this.costoExtraDecidido || {}), [medida]: true };
+      this.aplicarCostoExtra = aplicar;
+      this.costoExtraDecidido = decidido;
+      this.$set(this.embarqueData, 'aplicarCostoExtra', { ...aplicar });
+      this.$set(this.embarqueData, 'costoExtraDecidido', { ...decidido });
+      this.costosCalculados = {};
+      await this.calcularGanancias();
+      await this.persistirCamposRendimientos({
+        aplicarCostoExtra: this.deepClone(aplicar),
+        costoExtraDecidido: this.deepClone(decidido)
+      });
     },
 
     obtenerEtiqueta(medida, campo) {
@@ -2937,32 +4938,10 @@ export default {
     },
 
     editarEtiqueta(medida, campo) {
-      if (!this.kilosCrudos[medida]) {
-        this.$set(this.kilosCrudos, medida, {
-          medida1: 0,
-          medida2: 0,
-          etiqueta1: 'Kilos en crudo (Medida 1)',
-          etiqueta2: 'Kilos en crudo (Medida 2)'
-        });
-      }
-
-      const etiquetaActual = campo === 'medida1' ? 
-        this.kilosCrudos[medida].etiqueta1 : 
-        this.kilosCrudos[medida].etiqueta2;
-
-      const nuevaEtiqueta = prompt('Ingrese el nuevo nombre para la medida:', etiquetaActual);
-      
-      if (nuevaEtiqueta !== null) {
-        if (campo === 'medida1') {
-          this.$set(this.kilosCrudos[medida], 'etiqueta1', nuevaEtiqueta);
-        } else {
-          this.$set(this.kilosCrudos[medida], 'etiqueta2', nuevaEtiqueta);
-        }
-        this.guardarCambiosEnTiempoReal();
-      }
+      this.iniciarEdicionNombreMedida(medida, campo, this.obtenerEtiqueta(medida, campo));
     },
 
-    async generarPDF() {
+    async generarPDF(options = {}) {
       const datosRendimientos = this.medidasUnicas
         .filter(medida => !this.medidaOculta[medida])
         .map(medida => {
@@ -2994,6 +4973,7 @@ export default {
 
       const embarqueDataConNota = {
         ...this.embarqueData,
+        id: this.$route.params.id || this.embarqueData.id,
         notaRendimientos: this.embarqueData?.notaRendimientos || '',
         mostrarColumnaCosto: true // Siempre mostrar la columna de costos
       };
@@ -3011,7 +4991,7 @@ export default {
 
       // Filtrar ganancias de crudos solo para tallas que tengan análisis activado
       const gananciasVisiblesCrudos = Object.entries(this.gananciasCalculadasCrudos)
-        .filter(([talla]) => this.analizarGananciaCrudos[talla])
+        .filter(([talla, ganancia]) => this.analizarGananciaCrudos[talla] && !ganancia?.sinKilos)
         .reduce((acc, [talla, ganancia]) => {
           acc[talla] = ganancia;
           return acc;
@@ -3032,44 +5012,88 @@ export default {
         if (this.analizarMaquilaGanancia[medida] && !this.medidaOculta[medida]) {
           gananciasVisiblesMaquila[medida] = {
             totalEmbarcado: this.obtenerTotalEmbarcado(medida),
-            precioMaquila: Number(this.precioMaquila[medida]) || 0,
+            precioMaquila: this.precioMaquilaEfectivo(medida),
             gananciaTotal: this.calcularGananciaMaquila(medida)
           };
         }
       });
 
-      const gruposListaMedidasDiaEmbarque = navigator.onLine
-        ? await this.obtenerGruposListaMedidasPedidoDiaEmbarque()
-        : null;
+      try {
+        const destinoLocal = { returnForDrive: Boolean(options.returnForDrive) };
+        const gruposListaMedidasDiaEmbarque = navigator.onLine
+          ? await this.obtenerGruposListaMedidasPedidoDiaEmbarque()
+          : null;
 
-      await generarPDFRendimientos(
-        datosRendimientos,
-        embarqueDataConNota,
-        gananciasVisibles,
-        tarasCrudosPorMedida,
-        gananciasVisiblesCrudos,
-        costosCrudos,
-        configuracionPesos,
-        gananciasVisiblesMaquila,
-        gruposListaMedidasDiaEmbarque
-      );
+        // Desglose de proporción de rezaga para el PDF: solo si la casilla
+        // "Mostrar en PDF" de la tarjeta de rezaga está prendida.
+        const proporcionRezagaParaPdf = this.mostrarProporcionRezagaEnPdf
+          ? this.desgloseProporcionRezaga
+          : null;
+
+        return await generarPDFRendimientos(
+          datosRendimientos,
+          embarqueDataConNota,
+          gananciasVisibles,
+          tarasCrudosPorMedida,
+          gananciasVisiblesCrudos,
+          costosCrudos,
+          configuracionPesos,
+          gananciasVisiblesMaquila,
+          gruposListaMedidasDiaEmbarque,
+          destinoLocal,
+          proporcionRezagaParaPdf
+        );
+      } catch (error) {
+        if (options.returnForDrive) throw error;
+        console.error('[Rendimientos] No se pudo generar el PDF:', error);
+        alert(error.message || 'No se pudo generar el PDF de rendimientos. Intenta de nuevo.');
+      }
     },
 
     obtenerNombreMedidaPersonalizado(medida) {
       return this.nombresMedidasPersonalizados[medida] || medida;
     },
 
-    async editarNombreMedida(medida) {
-      const nombreActual = this.obtenerNombreMedidaPersonalizado(medida);
-      const nuevoNombre = prompt('Ingrese el nuevo nombre para la medida:', nombreActual);
-      
-      if (nuevoNombre !== null && nuevoNombre.trim() !== '') {
-        this.$set(this.nombresMedidasPersonalizados, medida, nuevoNombre.trim());
-        await this.persistirCamposRendimientos({
-          nombresMedidasPersonalizados: { ...this.nombresMedidasPersonalizados }
-        });
-        console.log('Nombre de medida actualizado correctamente');
+    editarNombreMedida(medida) {
+      this.iniciarEdicionNombreMedida(medida, null, this.obtenerNombreMedidaPersonalizado(medida));
+    },
+
+    iniciarEdicionNombreMedida(medida, campo, nombre) {
+      this.edicionNombreMedida = { medida, campo, nombre };
+      this.$nextTick(() => {
+        const refs = this.$refs.editorNombreMedida;
+        const input = Array.isArray(refs) ? refs[0] : refs;
+        if (input) {
+          input.focus();
+          input.select();
+        }
+      });
+    },
+
+    cancelarNombreMedida() {
+      this.edicionNombreMedida = null;
+    },
+
+    async guardarNombreMedida() {
+      const edicion = this.edicionNombreMedida;
+      // Enter puede provocar blur: consumir la edición antes de persistir.
+      this.edicionNombreMedida = null;
+      if (!edicion) return;
+      const { medida, campo } = edicion;
+      if (campo) {
+        const nombre = normalizarNombreMedida(edicion.nombre);
+        if (!nombre || nombre === this.obtenerEtiqueta(medida, campo)) return;
+        if (!this.kilosCrudos[medida]) {
+          this.$set(this.kilosCrudos, medida, { medida1: 0, medida2: 0 });
+        }
+        this.$set(this.kilosCrudos[medida], campo === 'medida1' ? 'etiqueta1' : 'etiqueta2', nombre);
+        this.guardarCambiosEnTiempoReal();
+        return;
       }
+      const siguiente = renombrarMedidaRendimientos(this.nombresMedidasPersonalizados, medida, edicion.nombre);
+      if (!siguiente) return;
+      this.nombresMedidasPersonalizados = siguiente;
+      await this.persistirCamposRendimientos({ nombresMedidasPersonalizados: { ...siguiente } });
     },
 
     abrirModalNota() {
@@ -3092,6 +5116,14 @@ export default {
       this.nota = '';
     },
 
+    abrirModalProporcionRezaga() {
+      this.mostrarModalProporcionRezaga = true;
+    },
+
+    cerrarModalProporcionRezaga() {
+      this.mostrarModalProporcionRezaga = false;
+    },
+
     async guardarEstadoOculto() {
       await this.persistirCamposRendimientos({
         medidaOculta: { ...this.medidaOculta }
@@ -3105,6 +5137,7 @@ export default {
         analizarGananciaCrudos: { ...this.analizarGananciaCrudos },
         rendimientoManual: { ...this.rendimientoManual },
         analizarMaquilaGanancia: { ...this.analizarMaquilaGanancia },
+        mostrarProporcionRezagaEnPdf: !!this.mostrarProporcionRezagaEnPdf,
         precioMaquila: { ...this.precioMaquila }
       });
       console.log('Estado de análisis de ganancia guardado correctamente');
@@ -3172,48 +5205,67 @@ export default {
       }
     },
 
-
-
-    formatearPrecio(precio) {
-      if (!precio) return '0';
-      const numeroRedondeado = Math.round(precio);
-      // Formatear manualmente con comas para asegurar compatibilidad
-      return numeroRedondeado.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    async abrirPesadasDelDia() {
+      const ticket = (this._pesadasTicket || 0) + 1;
+      this._pesadasTicket = ticket;
+      const fecha = fechaPesadasDelEmbarque(this.embarqueData && this.embarqueData.fecha);
+      this.pesadasModal = {
+        abierto: true,
+        cargando: Boolean(fecha),
+        error: '',
+        fecha: fecha || '',
+        fechaTexto: fecha ? formatoFechaPesadas(fecha) : '',
+        grupos: [],
+        totalKilos: 0,
+        totalTaras: 0,
+        tieneTaras: false,
+        tienePesadas: false,
+        mensajeVacio: fecha
+          ? 'No hay pesadas registradas para este día.'
+          : 'Este embarque no tiene una fecha válida, así que no hay un día de pesadas que consultar.'
+      };
+      if (!fecha) return;
+      try {
+        const jornada = await this.consultarPesadasDia(fecha);
+        if (this._pesadasTicket !== ticket || !this.pesadasModal.abierto) return;
+        const delDia = filtrarPesadasPorDia(jornada ? [jornada] : [], fecha);
+        const resumen = agruparPesadasPorMedida(delDia[0] || {});
+        this.pesadasModal = {
+          ...this.pesadasModal,
+          cargando: false,
+          grupos: resumen.grupos,
+          totalKilos: resumen.totalKilos,
+          totalTaras: resumen.totalTaras,
+          tieneTaras: resumen.tieneTaras,
+          tienePesadas: resumen.tienePesadas
+        };
+      } catch (error) {
+        if (this._pesadasTicket !== ticket || !this.pesadasModal.abierto) return;
+        console.error('[Rendimientos] No se pudieron leer las pesadas:', error);
+        this.pesadasModal = {
+          ...this.pesadasModal,
+          cargando: false,
+          error: 'No se pudieron leer las pesadas de este día. No se modificó nada.'
+        };
+      }
     },
 
-    formatearPrecioConDecimales(precio, decimales = 2) {
-      const numero = Number(precio) || 0;
-      const [enteros, fraccion] = numero.toFixed(decimales).split('.');
-      const enterosFormateados = enteros.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-
-      return `${enterosFormateados}.${fraccion}`;
+    async consultarPesadasDia(fecha) {
+      const db = getFirestore();
+      const snap = await getDoc(doc(db, 'pesadasDiarias', fecha));
+      if (!snap.exists()) return null;
+      return { id: snap.id, ...snap.data() };
     },
+
+    cerrarPesadasDelDia() {
+      this._pesadasTicket = (this._pesadasTicket || 0) + 1;
+      this.pesadasModal = { ...this.pesadasModal, abierto: false, cargando: false };
+    },
+
+
+
+
     
-    formatearNumero(numero) {
-      if (!numero) return '0';
-      // Redondear hacia abajo para eliminar decimales
-      const numeroSinDecimales = Math.floor(numero);
-      // Formatear manualmente con comas para asegurar compatibilidad
-      return numeroSinDecimales.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    },
-
-    mostrarIndicadorPrecioReciente(medida) {
-      if (!this.embarqueData || !this.embarqueData.fecha) return false;
-      
-      const fechaEmbarqueNormalizada = this.normalizarFecha(this.embarqueData.fecha);
-      if (!fechaEmbarqueNormalizada) return false;
-      
-      const fechaEmbarqueStr = this.toLocalYMD(fechaEmbarqueNormalizada);
-      const fechaHoy = this.toLocalYMD(new Date());
-      const fechaEmbarqueObj = new Date(fechaEmbarqueStr);
-      const fechaHoyObj = new Date(fechaHoy);
-      const diasDiferencia = Math.floor((fechaHoyObj - fechaEmbarqueObj) / (1000 * 60 * 60 * 24));
-      
-      const embarqueEsReciente = diasDiferencia <= this.diasRecientes;
-      const embarqueEsHoyOFuturo = fechaEmbarqueStr >= fechaHoy;
-      
-      return embarqueEsReciente || embarqueEsHoyOFuturo;
-    },
 
     // Métodos para configuración de pesos
     abrirModalConfiguracion() {
@@ -3227,7 +5279,8 @@ export default {
     async guardarConfiguracion() {
       const payload = {
         pesoTaraCosto: Number(this.pesoTaraCosto) || 0,
-        pesoTaraVenta: Number(this.pesoTaraVenta) || 0
+        pesoTaraVenta: Number(this.pesoTaraVenta) || 0,
+        cargoTaraCrudo: normalizarCargoTara(this.cargoTaraCrudo)
       };
 
       await this.persistirCamposRendimientos(payload);
@@ -3237,27 +5290,325 @@ export default {
       this.calcularGanancias();
     },
 
-    // Determinar si se debe mostrar el detalle por cliente
-    deberMostrarDetallePorCliente(talla) {
-      const gananciaCrudo = this.gananciasCalculadasCrudos[talla];
-      if (!gananciaCrudo || !gananciaCrudo.detallesPorCliente) return false;
-      
-      // Solo mostrar si hay más de un cliente
-      if (gananciaCrudo.detallesPorCliente.length <= 1) return false;
-      
-      // Verificar si hay precios diferentes entre los clientes
-      const precios = gananciaCrudo.detallesPorCliente.map(detalle => detalle.precioVenta);
-      const preciosUnicos = new Set(precios);
-      
-      // Solo mostrar detalle si hay precios diferentes
-      return preciosUnicos.size > 1;
+    // Calcular ganancia de maquila para una medida
+    formatearPrecioVenta(precio) {
+      const n = Number(precio) || 0;
+      return Number.isInteger(n) ? this.formatearPrecio(n) : this.formatearPrecioConDecimales(n);
     },
 
-    // Calcular ganancia de maquila para una medida
+    iconoOrigenPrecio(origen) {
+      return { manual: '✋', especifico: '📌', general: '🌐', 'sin-precio': '⚠️' }[origen] || '🌐';
+    },
+
+    // Suma de kilos del desglose "Precio por cliente" (renglón Total).
+    // Solo lo vendido: el renglón "refri" no cuenta.
+    sumarKilosDetalle(detalles) {
+      return (detalles || []).reduce((total, d) => total + (d.noCuenta ? 0 : (Number(d.totalEmbarcado) || 0)), 0);
+    },
+
+    // Cargo de crudo de una talla (datos de calcularTarasCrudosPorMedida).
+    cargoCrudoDeTalla(datos) {
+      return calcularCargoCrudo({
+        cargoTara: this.cargoTaraCrudo,
+        fecha: this.embarqueData?.fecha,
+        taras: datos?.totalTaras || 0,
+        kilosCosto: datos?.totalKilos || 0,
+        tarasPorCliente: datos?.tarasPorCliente || [],
+        noEnviadoMexico: this.embarqueData?.noEnviadoMexico === true
+      });
+    },
+
+    // "Joselito 5 taras × $80 · Catarro 3 taras × $80" (solo las que pagan algo)
+    textoDesgloseFletes(cargo, { unitario = false } = {}) {
+      const lista = (cargo?.desglose || []).filter(d => unitario || d.taras > 0);
+      const conCargo = lista.filter(d => d.porTara !== 0);
+      if (!conCargo.length) return unitario ? '$0 de flete por tara' : 'flete $0';
+      // Sin kilos y todos con el mismo flete: "$80 por tara · Joselito, Catarro, …"
+      if (unitario && conCargo.every(d => d.porTara === conCargo[0].porTara)) {
+        return `${this.dineroDecimalesConSigno(conCargo[0].porTara)} por tara · ${conCargo.map(d => d.cliente).join(', ')}`;
+      }
+      return conCargo.map(d => unitario
+        ? `${d.cliente} ${this.dineroDecimalesConSigno(d.porTara)}`
+        : `${d.cliente}\u00a0${this.formatearNumero(d.taras)}×${this.dineroDecimalesConSigno(d.porTara)}`
+      ).join(' · ') + (unitario ? ' por tara' : '');
+    },
+
+    textoCargoCrudo(cargo) {
+      if (!cargo) return '';
+      if (cargo.modo === 'fletes') return `flete ${this.textoDesgloseFletes(cargo)}`;
+      return cargo.modo === 'tara'
+        ? `${this.formatearNumero(cargo.unidades)} ${cargo.unidades === 1 ? 'tara' : 'taras'} × $${this.formatearPrecioVenta(cargo.porUnidad)}`
+        : `${this.formatearNumero(cargo.unidades)} kg × $${this.formatearPrecioConDecimales(cargo.porUnidad)} crudo`;
+    },
+
+    // "$100 por tara" o "$3.50 por kg"
+    textoCargoUnitario(cargo) {
+      if (!cargo) return '';
+      if (cargo.modo === 'fletes') return this.textoDesgloseFletes(cargo, { unitario: true });
+      return cargo.modo === 'tara'
+        ? `$${this.formatearPrecioVenta(cargo.porUnidad)} por tara`
+        : `$${this.formatearPrecioConDecimales(cargo.porUnidad)} por kg`;
+    },
+
+    // Cargo dentro de la cuenta de una tara: "+ $100" o "+ 19 kg × $3.50"
+    textoCargoEnTara(cargo) {
+      if (!cargo) return '';
+      if (cargo.modo === 'fletes') return '';
+      return cargo.modo === 'tara'
+        ? `+ $${this.formatearPrecioVenta(cargo.porUnidad)}`
+        : `+ ${this.pesoTaraCosto} kg × $${this.formatearPrecioConDecimales(cargo.porUnidad)}`;
+    },
+
+    // $ con signo y centavos solo si los tiene ("-$23.25")
+    dineroDecimalesConSigno(valor) {
+      const n = Math.round((Number(valor) || 0) * 100) / 100;
+      return `${n < 0 ? '-' : ''}$${this.formatearPrecioVenta(Math.abs(n))}`;
+    },
+
+    claseEstimadoCrudo(estimado) {
+      const lista = estimado?.porPrecio || [];
+      if (!lista.length) return '';
+      if (lista.every(e => e.porKg < 0)) return 'crudo-ganancia-negativa';
+      if (lista.every(e => e.porKg > 0)) return 'crudo-ganancia-positiva';
+      return '';
+    },
+
+    // $ con el signo antes ("-$2,157"), sin decimales.
+    dineroConSigno(valor) {
+      const n = Math.round(Number(valor) || 0);
+      return `${n < 0 ? '-' : ''}$${this.formatearPrecio(Math.abs(n))}`;
+    },
+
+    // Renglones de venta de una talla de crudo: por cliente y precio.
+    filasVentaCrudo(talla) {
+      const grupos = new Map();
+      const ganancia = this.gananciasCalculadasCrudos[talla] || {};
+      (ganancia.lineasVenta || ganancia.detallesPorCliente || []).forEach(d => {
+        const precio = Number(d.precioVenta) || 0;
+        const clave = `${d.cliente}__${precio}`;
+        if (!grupos.has(clave)) {
+          grupos.set(clave, { clave, cliente: d.cliente, precio, kilos: 0, individual: false });
+        }
+        const grupo = grupos.get(clave);
+        grupo.kilos += Number(d.kilos) || 0;
+        if (d.fuentePrecio === 'individual') grupo.individual = true;
+      });
+      return Array.from(grupos.values()).map(g => ({ ...g, subtotal: g.kilos * g.precio }));
+    },
+
+    textoOrigenCorto(origen) {
+      return { manual: 'manual', especifico: 'del cliente', general: 'general', 'sin-precio': 'sin precio' }[origen] || 'general';
+    },
+
+    // Las medidas de maquila de Ozuna no se editan aquí: su precio es la
+    // cuota de maquila (campo de la tarjeta de Maquila ganancia).
+    puedeEditarPrecio(medida) {
+      return !/maquila\s+ozuna/i.test(medida || '');
+    },
+
+    abrirEdicionPrecio(medida, detalle) {
+      if (!this.puedeEditarPrecio(medida) || !detalle) return;
+      const medidaPrecio = this.medidaParaPrecio(medida);
+      const clienteId = this.obtenerClienteIdParaPrecios(detalle.cliente || '');
+      this.edicionPrecio = {
+        medida,
+        medidaPrecio,
+        cliente: detalle.cliente,
+        clienteId,
+        precioActual: detalle.precioVenta || null,
+        origen: detalle.origen || null,
+        nuevoPrecio: detalle.precioVenta ? String(detalle.precioVenta) : '',
+        alcance: 'embarque',
+        quitarPropio: true,
+        fecha: this.toLocalYMD(this.normalizarFecha(this.embarqueData?.fecha) || new Date()),
+        guardando: false,
+        error: ''
+      };
+      this.$nextTick(() => {
+        const input = this.$refs.inputNuevoPrecio;
+        if (input && typeof input.focus === 'function') {
+          input.focus();
+          if (typeof input.select === 'function') input.select();
+        }
+      });
+    },
+
+    cerrarEdicionPrecio() {
+      if (this.edicionPrecio && this.edicionPrecio.guardando) return;
+      this.edicionPrecio = null;
+    },
+
+    // Nombre del producto en la colección `precios`: si ya existe uno con el
+    // mismo nombre normalizado se reutiliza (misma escritura que Precios).
+    nombreProductoCatalogo(medidaPrecio) {
+      const clave = normalizarMedida(medidaPrecio);
+      const grupo = this.encontrarPreciosParaMedida(medidaPrecio);
+      const existente = (grupo?.precios || []).find(p => p?.producto && normalizarMedida(p.producto) === clave);
+      return existente ? existente.producto : normalizarNombreProductoPrecio(String(medidaPrecio).trim());
+    },
+
+    // Aplica el precio en las líneas de esa medida en cada embarque (camión)
+    // del día. Escribe solo `clientes` con la revisión del documento recién
+    // leído; si alguien guardó en medio, vuelve a leer y reintenta.
+    // Un embarque "Protegido" también se actualiza: la protección bloquea
+    // kilos y taras, no precios (en el editor el botón "$" y la
+    // actualización automática de precios siguen activos).
+    async aplicarPrecioEnEmbarquesDelDia(opciones) {
+      const db = getFirestore();
+      const ids = this.idsEmbarquesRelacionados.length
+        ? this.idsEmbarquesRelacionados
+        : [this.$route.params.id];
+      let cambiadas = 0;
+      for (const id of ids) {
+        for (let intento = 0; intento < 3; intento += 1) {
+          const snap = await getDoc(doc(db, 'embarques', id));
+          if (!snap.exists()) break;
+          const data = snap.data();
+          const resultado = aplicarPrecioEnClientes(data.clientes || [], opciones);
+          if (!resultado.cambiadas) break;
+          try {
+            await escribirCamposEmbarque(db, id, {
+              baseRev: Number(data.rev) || 0,
+              baseCampos: { clientes: data.clientes || [] },
+              campos: { clientes: resultado.clientes }
+            });
+            cambiadas += resultado.cambiadas;
+            break;
+          } catch (error) {
+            if (esErrorConflictoEmbarque(error) && intento < 2) continue;
+            throw error;
+          }
+        }
+      }
+      return { cambiadas };
+    },
+
+    async guardarEdicionPrecio() {
+      const edicion = this.edicionPrecio;
+      if (!edicion || edicion.guardando) return;
+      const precio = Number(edicion.nuevoPrecio);
+      if (!(precio > 0)) {
+        edicion.error = 'Escribe un precio mayor a 0.';
+        return;
+      }
+      if (!navigator.onLine) {
+        edicion.error = 'Necesitas internet para cambiar precios.';
+        return;
+      }
+      if (edicion.alcance === 'cliente' && !edicion.clienteId) {
+        edicion.error = 'Este cliente no tiene precios propios en la lista de Precios.';
+        return;
+      }
+
+      edicion.guardando = true;
+      edicion.error = '';
+      try {
+        const db = getFirestore();
+        const quitarPropio = edicion.alcance === 'general' && edicion.origen === 'especifico' &&
+          Boolean(edicion.clienteId) && edicion.quitarPropio;
+
+        if (edicion.alcance !== 'embarque') {
+          const producto = this.nombreProductoCatalogo(edicion.medidaPrecio);
+          const registro = {
+            producto,
+            precio,
+            fecha: edicion.fecha,
+            categoria: categoriaProductoPrecio(producto),
+            timestamp: Date.now(),
+            fechaCreacion: this.toLocalYMD(new Date()),
+            horaCreacion: new Date().toLocaleTimeString('es-ES')
+          };
+          if (edicion.alcance === 'cliente') registro.clienteId = edicion.clienteId;
+          await addDoc(collection(db, 'precios'), registro);
+
+          // Igual que "Sobreescribir con precio general" en Precios: el
+          // cliente deja de tener precio propio para ese producto.
+          if (quitarPropio) {
+            const clave = normalizarMedida(producto);
+            const grupo = this.encontrarPreciosParaMedida(edicion.medidaPrecio);
+            const propios = (grupo?.precios || []).filter(p =>
+              p?.id && p.clienteId === edicion.clienteId && normalizarMedida(p.producto) === clave);
+            for (const registroPropio of propios) {
+              await deleteDoc(doc(db, 'precios', registroPropio.id));
+            }
+          }
+        }
+
+        const { cambiadas } = await this.aplicarPrecioEnEmbarquesDelDia({
+          medida: edicion.medida,
+          precio,
+          alcance: edicion.alcance,
+          cliente: edicion.cliente,
+          fecha: edicion.fecha,
+          clienteId: edicion.clienteId,
+          quitarPropio
+        });
+
+        if (edicion.alcance !== 'embarque') await this.cargarPreciosVenta();
+        await this.cargarEmbarque();
+        await this.calcularGanancias();
+
+        const donde = {
+          embarque: 'solo en este embarque',
+          cliente: `como precio de ${edicion.cliente}`,
+          general: 'como precio general'
+        }[edicion.alcance];
+        let aviso = `Precio $${this.formatearPrecioVenta(precio)} guardado ${donde}`;
+        aviso += cambiadas ? ` · ${cambiadas} ${cambiadas === 1 ? 'línea actualizada' : 'líneas actualizadas'}` : '';
+        this.avisoPrecio = aviso;
+        clearTimeout(this._timerAvisoPrecio);
+        this._timerAvisoPrecio = setTimeout(() => { this.avisoPrecio = ''; }, 6000);
+        this.edicionPrecio = null;
+      } catch (error) {
+        console.error('[Rendimientos] No se pudo guardar el precio:', error);
+        edicion.guardando = false;
+        edicion.error = esErrorConflictoEmbarque(error)
+          ? 'Otra pantalla está guardando este embarque. Intenta de nuevo en unos segundos.'
+          : 'No se pudo guardar el precio. ' + (error?.message || 'Intenta de nuevo.');
+      }
+    },
+
+    describirOrigenPrecio(detalle) {
+      const textos = {
+        manual: 'Precio capturado a mano en el embarque',
+        especifico: 'Precio específico del cliente',
+        general: 'Precio general',
+        'sin-precio': 'Sin precio: toca para ponerle uno'
+      };
+      const base = textos[detalle.origen] || 'Precio general';
+      const donde = detalle.desdeEmbarque ? ' (línea del embarque)' : ' (catálogo de precios)';
+      const fecha = detalle.fechaPrecio ? `, del ${detalle.fechaPrecio}` : '';
+      return base + donde + fecha;
+    },
+
+    // Precio de maquila por kg: el capturado en Rendimientos y, si está
+    // vacío, el que traen las líneas de maquila del embarque (el mismo que
+    // se le cobra a Ozuna). Antes, vacío daba ganancia de maquila 0.
+    precioMaquilaDelEmbarque(medida) {
+      if (!/maquila\s+ozuna/i.test(medida || '')) return 0;
+      return precioMaquilaPonderado(
+        this.obtenerLineasVentaMedida(medida).map(({ kilos, producto }) => ({ kilos, precio: producto.precio }))
+      );
+    },
+
+    precioMaquilaEfectivo(medida) {
+      const capturado = Number(this.precioMaquila[medida]);
+      if (capturado > 0) return capturado;
+      return this.precioMaquilaDelEmbarque(medida);
+    },
+
+    // Kilos enteros (sin decimales), igual que en limpios.
     calcularGananciaMaquila(medida) {
-      const totalEmbarcado = this.obtenerTotalEmbarcado(medida);
-      const precioMaquila = Number(this.precioMaquila[medida]) || 0;
-      return totalEmbarcado * precioMaquila;
+      return Math.floor(Number(this.obtenerTotalEmbarcado(medida)) || 0) * this.precioMaquilaEfectivo(medida);
+    },
+
+    // Kilos en crudo capturados en la tarjeta (mix: suma de sus dos partes).
+    kilosCrudosDeMedida(medida) {
+      const valor = this.kilosCrudos[medida];
+      if (this.esMedidaMix(medida)) {
+        return (Number(valor?.medida1) || 0) + (Number(valor?.medida2) || 0);
+      }
+      return Number(valor) || 0;
     },
 
 
@@ -3267,6 +5618,7 @@ export default {
   watch: {
     kilosCrudos: {
       handler() {
+        if (this._hidratandoRendimientos) return;
         this.guardarCambiosEnTiempoReal();
         // Recalcular ganancias cuando cambien los kilos crudos
         this.$nextTick(async () => {
@@ -3320,6 +5672,10 @@ export default {
       }
     },
 
+    cargoTaraCrudo() {
+      if (this.embarqueData) this.$nextTick(() => this.calcularGanancias());
+    },
+
     pesoTaraVenta: {
       handler() {
         if (this.embarqueData) {
@@ -3330,20 +5686,9 @@ export default {
       }
     },
 
-    // Watchers para maquila ganancia
-    analizarMaquilaGanancia: {
-      handler() {
-        this.guardarCambiosEnTiempoReal();
-      },
-      deep: true
-    },
-
-    precioMaquila: {
-      handler() {
-        this.guardarCambiosEnTiempoReal();
-      },
-      deep: true
-    },
+    // Maquila y precio se guardan en guardarEstadoAnalisis (el @change / @input).
+    // Un watcher además de eso disparaba un segundo guardado con la revisión
+    // vieja y lo interpretaba como conflicto.
 
 
 
@@ -3353,6 +5698,9 @@ export default {
     if (this.guardarCambiosEnTiempoReal.cancel) {
       this.guardarCambiosEnTiempoReal.cancel();
     }
+    if (this.programarGuardadoAnalisis && this.programarGuardadoAnalisis.cancel) {
+      this.programarGuardadoAnalisis.cancel();
+    }
     window.removeEventListener('online', this.syncOfflineRendimientos);
   }
 }
@@ -3361,6 +5709,46 @@ export default {
 <style scoped>
 .rendimientos-container {
   padding: 20px;
+}
+
+.aviso-conflicto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid #e0b15a;
+  border-radius: 8px;
+  background: #fff4e5;
+  color: #6a4b12;
+}
+
+.aviso-error {
+  border-color: #d36b6b;
+  background: #fdecec;
+  color: #7a2424;
+}
+
+.aviso-conflicto p {
+  margin: 0;
+  flex: 1 1 220px;
+  line-height: 1.35;
+}
+
+.aviso-conflicto button {
+  border: 1px solid #c4923a;
+  background: #fff;
+  color: #6a4b12;
+  border-radius: 6px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .aviso-conflicto button {
+    flex: 1 1 calc(50% - 8px);
+  }
 }
 
 .rendimientos-grid {
@@ -3431,6 +5819,43 @@ input {
   align-items: center;
   gap: 20px;
   margin-bottom: 20px;
+}
+
+/* Total general de ganancias del día: barra fija al hacer scroll */
+.ganancia-total-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #1a202c;
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.ganancia-total-sticky-label {
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #cbd5e0;
+}
+
+.ganancia-total-sticky-valor {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.ganancia-total-sticky-detalle {
+  font-size: 0.85rem;
+  color: #a0aec0;
+  margin-left: auto;
 }
 
 .resumen-header-row {
@@ -3632,6 +6057,12 @@ input {
   margin-right: 10px;
 }
 
+.nombre-medida-input {
+  max-width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+
 .medida-label.editable-label {
   cursor: pointer;
   transition: color 0.3s ease;
@@ -3723,6 +6154,109 @@ input {
   padding: 8px 15px;
   border-radius: 4px;
   cursor: pointer;
+}
+
+.btn-proporcion-rezaga {
+  background-color: #0e7490;
+  color: white;
+  border: none;
+  padding: 8px 15px;
+  border-radius: 4px;
+  cursor: pointer;
+  margin-top: 0;
+}
+
+.proporcion-rezaga-acciones {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.proporcion-pdf-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.modal-proporcion-rezaga {
+  max-width: 560px;
+}
+
+.proporcion-rezaga-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 15px 0;
+}
+
+.proporcion-rezaga-tabla th,
+.proporcion-rezaga-tabla td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+}
+
+.proporcion-rezaga-tabla .numero {
+  text-align: right;
+}
+
+.proporcion-rezaga-tabla tfoot td {
+  font-weight: bold;
+}
+
+.modal-descripcion {
+  font-size: 0.95rem;
+  margin: 10px 0;
+}
+
+.costos-faltantes-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 15px 0;
+}
+
+.costo-faltante-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* El nombre ocupa su propio renglón: en celular no se corta ("P." en vez de "Piojo panga") */
+.costo-faltante-medida {
+  flex: 1 0 100%;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.costo-faltante-input {
+  flex: 1 1 110px;
+  min-width: 0;
+  width: 110px;
+  padding: 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 16px;
+}
+
+.btn-chico {
+  padding: 8px 10px;
+}
+
+.ganancia-total-sticky-costos {
+  background: #e53e3e;
+  color: #fff;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
 .configuracion-grid {
@@ -3951,6 +6485,12 @@ input {
 
 .btn-costos i {
   margin-right: 10px;
+}
+
+.btn-pesadas {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .btn-preparacion {
@@ -4524,6 +7064,7 @@ input {
 }
 
 .header-actions .btn-volver,
+.header-actions .btn-pesadas,
 .header-actions .btn-nota,
 .header-actions .btn-costos,
 .header-actions .btn-preparacion,
@@ -4550,6 +7091,7 @@ input {
 }
 
 .header-actions .btn-volver:hover,
+.header-actions .btn-pesadas:hover,
 .header-actions .btn-nota:hover,
 .header-actions .btn-costos:hover,
 .header-actions .btn-preparacion:hover,
@@ -4563,6 +7105,7 @@ input {
 }
 
 .header-actions .btn-volver i { color: #93c5fd; }
+.header-actions .btn-pesadas i { color: #7dd3fc; }
 .header-actions .btn-nota i { color: #fbbf24; }
 .header-actions .btn-costos i { color: #4ade80; }
 .header-actions .btn-preparacion i { color: #38d9ff; }
@@ -4983,6 +7526,362 @@ input {
   border-radius: 8px;
 }
 
+/* Análisis de ganancia: fuente del costo y desglose de precio por cliente */
+.costo-fuente-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  color: #36506b;
+  background: #e6edf5;
+}
+.costo-fuente-manual { color: #7a4b00; background: #fff1d6; }
+.costo-fuente-catalogo { color: #1d5c3a; background: #e1f4e8; }
+.costo-fuente-embarque { color: #36506b; background: #e6edf5; }
+.costo-fuente-ninguno { color: #9b1c1c; background: #fde2e2; }
+
+.detalles-clientes-limpio { margin-top: 8px; }
+.detalles-clientes-limpio .detalle-cliente {
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  padding: 5px 8px;
+  margin-bottom: 5px;
+  font-size: .85rem;
+}
+.ganancia-info .detalles-clientes-limpio h5 { font-size: .85rem; margin-bottom: 6px; }
+.detalles-clientes-limpio .detalle-cliente-total {
+  margin-top: 2px;
+  border-color: #b8c6d6;
+  border-top-width: 2px;
+  background: #eef3f8;
+  font-weight: 700;
+}
+.detalles-clientes-limpio .detalle-cliente-refri { background: #f3f5f8; color: #7b8794; }
+.detalles-clientes-limpio .detalle-cliente-refri .cliente-nombre,
+.detalles-clientes-limpio .detalle-cliente-refri .cliente-precio { color: #7b8794; }
+.detalles-clientes-limpio .cliente-no-cuenta { color: #7b8794; font-size: .8rem; font-weight: 600; font-style: italic; }
+.detalles-clientes-limpio .detalle-cliente-total .cliente-kilos { color: #2c3e50; font-weight: 700; }
+.detalles-clientes-limpio .detalle-cliente-total .fuente-precio { cursor: default; color: #6c7a89; font-weight: 700; }
+.ganancia-info .detalles-clientes-limpio .leyenda-origen-precio {
+  margin: 4px 0 0;
+  font-size: .7rem;
+  line-height: 1.4;
+  color: #6c7a89;
+}
+.ayuda-editar-precio { font-weight: 400; color: #6c7a89; font-size: .75rem; }
+.detalle-cliente-editable { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.detalle-cliente-editable:hover,
+.detalle-cliente-editable:focus-visible {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, .18);
+  outline: none;
+}
+.btn-cliente-sin-precio {
+  margin: 4px 4px 0 0;
+  padding: 3px 9px;
+  border: 1px solid #f0b429;
+  border-radius: 999px;
+  background: #fff8e6;
+  color: #7a4b00;
+  font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+/* Modal "Editar precio": mismo tema oscuro que los demás modales */
+.modal-content.modal-editar-precio {
+  box-sizing: border-box;
+  max-width: 440px;
+  width: 100%;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  text-align: left;
+}
+/* Botones siempre a la vista al fondo del modal */
+.modal-editar-precio .modal-buttons {
+  position: sticky;
+  bottom: -18px;
+  z-index: 1;
+  margin: 15px -18px -18px;
+  padding: 12px 18px;
+  border-top: 1px solid rgba(148, 163, 184, .18);
+  background: rgba(8, 16, 30, .98);
+}
+.modal-editar-precio .editar-precio-opcion span,
+.modal-editar-precio .inventario-crudo-barcos,
+.modal-editar-precio .inventario-crudo-motivo,
+.modal-editar-precio .editar-precio-nota { overflow-wrap: anywhere; }
+.modal-content.modal-editar-precio h3 { margin: 0 0 4px; }
+.modal-editar-precio .editar-precio-actual { margin: 0 0 12px; color: #9fb3cc; }
+.modal-editar-precio .editar-precio-actual strong { color: #fff; }
+.modal-editar-precio .editar-precio-label { display: block; margin: 12px 0 6px; font-weight: 700; color: #c8d8eb; }
+.modal-content.modal-editar-precio .editar-precio-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 1.25rem;
+}
+.modal-editar-precio .editar-precio-opciones { display: flex; flex-direction: column; gap: 8px; }
+.modal-editar-precio .editar-precio-opcion {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid rgba(148, 163, 184, .24);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .04);
+  cursor: pointer;
+}
+.modal-editar-precio .editar-precio-opcion span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.modal-editar-precio .editar-precio-opcion strong { color: #f3f8ff; }
+.modal-editar-precio .editar-precio-opcion small { color: #9fb3cc; line-height: 1.35; }
+.modal-editar-precio .editar-precio-opcion.activa { border-color: #38bdf8; background: rgba(56, 189, 248, .12); }
+.modal-editar-precio .editar-precio-opcion.deshabilitada { opacity: .5; cursor: not-allowed; }
+.modal-editar-precio .inventario-crudo { margin-bottom: 4px; padding: 10px; border: 1px solid rgba(56, 189, 248, .25); border-radius: 10px; background: rgba(15, 30, 50, .45); }
+.modal-editar-precio .inventario-crudo .editar-precio-label:first-child { margin-top: 0; }
+.modal-editar-precio .inventario-crudo-barcos { margin: 0 0 6px; color: #c8d8eb; font-size: .9rem; }
+.modal-editar-precio .inventario-crudo-motivo { margin: 0 0 8px; color: #fbbf24; font-size: .85rem; }
+.modal-editar-precio .inventario-crudo-motivo.ok { color: #4ade80; }
+.modal-editar-precio .inventario-crudo-opciones { max-height: 260px; overflow-y: auto; }
+.modal-editar-precio button.opcion-inventario,
+.modal-editar-precio button.opcion-promedio { width: 100%; min-height: 0; text-align: left; font: inherit; color: inherit; }
+.modal-editar-precio .opcion-inventario.sugerida { border-color: #22c55e; }
+.modal-editar-precio .opcion-inventario.sin-existencia { opacity: .65; }
+.modal-editar-precio .opcion-promedio { margin-top: 8px; width: 100%; }
+.modal-editar-precio .inventario-crudo-buscar { margin-bottom: 8px; font-size: .9rem; }
+.modal-editar-precio .btn-ver-inventario { margin-top: 6px; padding: 4px 0; border: 0; background: none; color: #7dd3fc; font-weight: 700; cursor: pointer; text-decoration: underline; }
+.modal-editar-precio .badge-sugerido,
+.modal-editar-precio .badge-coincide { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: .7rem; font-style: normal; font-weight: 800; vertical-align: middle; }
+.modal-editar-precio .badge-sugerido { background: #16a34a; color: #fff; }
+.modal-editar-precio .badge-coincide { background: rgba(56, 189, 248, .2); color: #7dd3fc; }
+.btn-barco-costo { display: block; width: 100%; margin-top: 6px; padding: 6px 10px; border: 1px dashed #5b8db8; border-radius: 8px; background: #f3f8fd; color: #1f4e79; font-size: .82rem; font-weight: 700; text-align: left; cursor: pointer; }
+.btn-barco-costo:hover { background: #e3effa; }
+.btn-barco-costo.elegido { border-style: solid; border-color: #2e7d32; background: #edf7ee; color: #1b5e20; }
+.btn-barco-costo.sin-ligar { border-color: #d97706; background: #fff7e6; color: #92400e; }
+.macuil-costo { margin: 6px 0 10px; padding: 10px 12px; border: 1px solid #f0c27a; border-radius: 12px; background: #fffaf0; color: #2c3e50; }
+.macuil-costo-titulo { margin-bottom: 6px; color: #b45309; font-size: .78rem; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }
+.macuil-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 3px 0; font-size: .9rem; }
+.macuil-fila-cuenta { min-width: 0; overflow-wrap: anywhere; }
+.macuil-fila-monto { font-weight: 700; text-align: right; white-space: nowrap; }
+.macuil-fila-total { margin-top: 4px; padding-top: 6px; border-top: 2px solid #1f2a44; font-weight: 800; }
+.resultados .macuil-costo .macuil-fuente { margin: 0 0 6px; padding: 0; border: 0; background: none; color: #64748b; font-size: .78rem; font-weight: 600; line-height: 1.35; }
+.resultados .macuil-costo .macuil-aviso { margin: 0; padding: 0; background: none; } .macuil-aviso { display: block; color: #b45309; font-size: .76rem; font-weight: 700; }
+.btn-link-macuil { padding: 0; border: 0; background: none; color: #1d4ed8; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.macuil-editar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 8px; }
+.macuil-editar-input { flex: 1 1 90px; min-width: 0; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; }
+.macuil-btn { min-height: 36px; padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; font-weight: 800; cursor: pointer; }
+.macuil-btn-guardar { border-color: #15803d; background: #16a34a; color: #fff; }
+.macuil-btn:disabled { opacity: .6; cursor: wait; }
+.btn-barco-costo.sin-ligar:hover { background: #ffedcc; }
+.crudos-sin-ligar { margin: 0 0 12px; padding: 10px 12px; border: 1px solid rgba(251, 191, 36, .45); border-radius: 12px; background: rgba(251, 191, 36, .1); }
+.crudos-sin-ligar-texto { margin: 0 0 8px; color: #fcd34d; font-size: .88rem; font-weight: 700; line-height: 1.35; }
+.crudos-sin-ligar-lista { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn-ligar-crudo { min-height: 36px; padding: 6px 12px; border: 1px solid #f59e0b; border-radius: 999px; background: rgba(245, 158, 11, .16); color: #fde68a; font-size: .85rem; font-weight: 800; cursor: pointer; }
+.btn-ligar-crudo:hover { background: rgba(245, 158, 11, .28); }
+.modal-editar-precio button.opcion-proveedor {
+  width: 100%;
+  min-height: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.modal-editar-precio button.opcion-proveedor:disabled { opacity: .6; cursor: wait; }
+.modal-content.modal-editar-precio input[type='radio'],
+.modal-content.modal-editar-precio input[type='checkbox'] {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  accent-color: #38bdf8;
+}
+.modal-editar-precio .editar-precio-quitar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 2px 0 0 4px;
+  font-size: .9rem;
+  color: #fcd34d;
+  cursor: pointer;
+}
+.modal-editar-precio .editar-precio-nota { margin: 12px 0 0; font-size: .78rem; color: #8da0bd; }
+.modal-editar-precio .editar-precio-error { margin: 8px 0 0; color: #fca5a5; font-weight: 700; }
+button.costo-fuente-btn {
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+button.costo-fuente-btn:hover,
+button.costo-fuente-btn:focus-visible { border-color: currentColor; outline: none; }
+.recordar-costo {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(56, 189, 248, .35);
+  border-radius: 12px;
+  background: rgba(56, 189, 248, .08);
+  cursor: pointer;
+}
+.recordar-costo span { display: flex; flex-direction: column; gap: 3px; }
+.recordar-costo strong { color: #f3f8ff; }
+.recordar-costo small { color: #9fb3cc; line-height: 1.35; }
+.recordar-costo.deshabilitada { opacity: .6; cursor: not-allowed; }
+.modal-content .recordar-costo input[type='checkbox'] {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  accent-color: #38bdf8;
+}
+.editar-costo-nota-base { margin-top: 0; }
+
+.rendimiento-ganancia-ref {
+  margin: 6px 0 0;
+  padding: 8px 12px;
+  border: 1px dashed #38bdf8;
+  border-radius: 10px;
+  background: #eff8ff;
+  color: #1e4e79;
+  font-size: .9rem;
+}
+.rendimiento-ganancia-ref strong { font-size: 1.05rem; }
+.rendimiento-ganancia-ref small { display: block; color: #5b7088; }
+
+.costo-pendiente { color: #b45309; font-size: .85rem; font-weight: 700; font-style: italic; }
+
+/* Tarjeta de crudo: venta, costo y ganancia como cuenta */
+.crudo-analisis { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.crudo-bloque {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #dde5ee;
+  border-radius: 12px;
+  background: #fff;
+}
+.crudo-bloque-titulo { margin-bottom: 6px; font-size: .78rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.crudo-bloque-venta .crudo-bloque-titulo { color: #1b7f3b; }
+.crudo-bloque-costo .crudo-bloque-titulo { color: #b7860b; }
+.crudo-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 0;
+  font-size: .9rem;
+}
+.crudo-bloque-costo .crudo-fila { grid-template-columns: minmax(0, 1fr) auto; }
+.crudo-fila-cliente { overflow: hidden; color: #4a5a6a; text-overflow: ellipsis; white-space: nowrap; }
+.crudo-fila-cuenta { color: #2c3e50; white-space: nowrap; }
+.crudo-fila-monto { min-width: 72px; color: #1f2a44; font-weight: 700; text-align: right; white-space: nowrap; }
+.crudo-fila-total { margin-top: 4px; padding-top: 6px; border-top: 2px solid #1f2a44; font-weight: 800; }
+.crudo-fila-total .crudo-fila-cliente { color: #1f2a44; }
+.crudo-fila-cargo .crudo-fila-cuenta { min-width: 0; color: #b45309; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+/* Flete por cliente (sin kilos): la lista va abajo de la etiqueta y se acomoda en renglones. */
+.crudo-fila-apilada { grid-template-columns: minmax(0, 1fr) !important; gap: 2px; }
+.crudo-fila-apilada .crudo-fila-monto { min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.crudo-sin-precio { color: #b45309; font-weight: 700; }
+.asignar-medida-acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin-top: 10px; }
+.btn-asignar-medida { min-height: 40px; padding: 8px 14px; border: 1px solid #b7860b; border-radius: 10px; background: #fff; color: #7c5a05; font-size: .95rem; font-weight: 800; cursor: pointer; }
+.asignar-medida-precio { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; text-align: left; }
+.asignar-medida-precio label { color: #4a5a6a; font-size: .85rem; font-weight: 700; }
+.asignar-medida-select { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1f2a44; font-size: 1rem; }
+.asignar-medida-botones { display: flex; gap: 8px; }
+.nota-medida-precio { margin: 6px 0 0; color: #4a5a6a !important; font-size: .82rem !important; font-weight: 600; }
+.crudo-estimado-titulo { margin-bottom: 4px; color: #4a5a6a; font-size: .8rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.crudo-estimado .crudo-ganancia-cuenta { line-height: 1.45; }
+.crudo-estimado-fila {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-top: 6px;
+  color: #4a5a6a;
+  font-size: .85rem;
+}
+.crudo-estimado-fila strong { font-size: 1.25rem; }
+.crudo-estimado-flete { display: block; color: #6b7a89; font-size: .72rem; }
+.crudo-estimado-fila.positivo strong { color: #1b7f3b; }
+.crudo-estimado-fila.negativo strong { color: #c0392b; }
+.crudo-bloque-costo .crudo-fila-total { margin-bottom: 6px; }
+.crudo-fuente { font-size: .8rem; cursor: help; }
+.crudo-nota { margin: 6px 0 0; color: #6c7a89; font-size: .75rem; line-height: 1.35; }
+.crudo-nota-perdida { color: #b91c1c; font-weight: 600; }
+.crudo-bloque-ganancia { text-align: center; background: #f4f7fb; }
+.crudo-ganancia-cuenta { color: #4a5a6a; font-size: .9rem; }
+.crudo-ganancia-total { display: flex; justify-content: center; align-items: baseline; gap: 10px; margin-top: 2px; }
+.crudo-ganancia-total span { color: #4a5a6a; font-weight: 700; }
+.crudo-ganancia-total strong { font-size: 1.6rem; }
+.crudo-ganancia-kg { color: #6c7a89; font-size: .8rem; }
+.crudo-ganancia-positiva { border-color: #a7dcb9; background: #eefaf2; }
+.crudo-ganancia-positiva .crudo-ganancia-total strong { color: #1b7f3b; }
+.crudo-ganancia-negativa { border-color: #f3b3b3; background: #fff1f1; }
+.crudo-ganancia-negativa .crudo-ganancia-total strong { color: #c0392b; }
+
+.toggle-costo-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 3px 9px;
+  border: 1px solid #d8e0ea;
+  border-radius: 999px;
+  color: #6c7a89;
+  font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.toggle-costo-extra.activo { color: #b45309; border-color: #f59e0b; background: #fff7e6; }
+.rendimiento-card .toggle-costo-extra input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #f59e0b;
+}
+
+.aviso-precio-guardado {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 2000;
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #14532d;
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .25);
+  cursor: pointer;
+}
+
+.aviso-kilos-sin-precio {
+  margin: 8px 0 0;
+  font-size: .82rem;
+}
+
 .resumen-dia-total {
   display: inline-flex;
   margin: 0 7px 10px 0;
@@ -5042,7 +7941,17 @@ input {
   padding: 16px;
   background: rgba(2, 6, 15, .76);
   backdrop-filter: blur(10px);
+  /* Si el modal es más alto que la pantalla, el fondo se desplaza y nada queda cortado arriba */
+  align-items: flex-start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
+
+.modal-overlay > .modal-content { margin: auto; }
+
+/* La página aísla sus capas (z-index 1): con un modal abierto sube sobre el menú
+   de arriba de la app (z-index 1000) y sus avisos para que no le tape el título. */
+.rendimientos-container:has(> .modal-overlay) { z-index: 10001; }
 
 .modal-content {
   padding: 18px;
@@ -5099,6 +8008,7 @@ input {
   .rendimientos-title-block { width: 100%; }
   .header-actions { width: 100%; justify-content: flex-start; }
   .header-actions button { flex: 1 1 105px; justify-content: center; }
+  .header-actions .btn-pesadas { flex-basis: 148px; white-space: nowrap; }
 }
 
 @media (max-width: 768px) {
@@ -5119,6 +8029,27 @@ input {
   .crudos-ganancias-section,
   .resumen-dia-panel,
   .medidas-hoy-panel { padding: 11px; border-radius: 15px; }
+
+  /* Modales de precio / costo en celular: casi pantalla completa, un solo scroll */
+  .modal-overlay { padding: calc(8px + env(safe-area-inset-top, 0px)) 8px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .modal-content.modal-editar-precio {
+    max-width: none;
+    max-height: calc(100vh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .modal-editar-precio .modal-buttons {
+    bottom: -14px;
+    margin: 12px -14px -14px;
+    padding: 10px 14px;
+  }
+  .modal-editar-precio .modal-buttons button { flex: 1 1 0; min-height: 44px; }
+  .modal-editar-precio .inventario-crudo { padding: 8px; }
+  .modal-editar-precio .inventario-crudo-opciones { max-height: none; overflow: visible; }
+  .modal-editar-precio .editar-precio-opcion { padding: 9px 10px; }
+  .modal-content.modal-editar-precio .inventario-crudo-buscar { font-size: 16px; }
+  .modal-editar-precio .btn-ver-inventario { min-height: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
