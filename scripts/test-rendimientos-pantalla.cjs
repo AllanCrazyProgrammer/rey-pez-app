@@ -124,8 +124,13 @@ function partirHost(valor) {
       throw new Error(dep);
     });
     if (id === './components/PesadasDelDiaModal.vue') return {};
+    if (id.startsWith('./components/rendimientos/') && id.endsWith('.vue')) return {};
+    if (id === './components/rendimientos/formatoRendimientos') return compilar('src/views/Embarques/components/rendimientos/formatoRendimientos.js', dep => {
+      if (dep === '@/utils/rendimientosCalculos') return require('../src/utils/rendimientosCalculos');
+      throw new Error('Dependencia inesperada: ' + dep);
+    });
     if (id === '@/utils/gananciasRendimientos') return compilar('src/utils/gananciasRendimientos.js', require);
-    if (id === '@/utils/preciosAliasCatalogo') return { obtenerGrupoPreciosPorNombre: () => null };
+    if (id === '@/utils/preciosAliasCatalogo') return { obtenerGrupoPreciosPorNombre: () => null, obtenerGrupoPreciosTolerante: () => null, claveTolerante: valor => String(valor || '').toLowerCase() };
     throw new Error('Dependencia inesperada: ' + id);
   }, {
     navigator: nav,

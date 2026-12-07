@@ -17,6 +17,9 @@ const dateUtils = compile(fs.readFileSync('src/utils/dateUtils.js', 'utf8'), {
 });
 const preciosHistoricos = compile(fs.readFileSync('src/utils/preciosHistoricos.js', 'utf8'), { './dateUtils': dateUtils });
 const gananciasRendimientos = compile(fs.readFileSync('src/utils/gananciasRendimientos.js', 'utf8'), {});
+const formatoRendimientos = compile(fs.readFileSync('src/views/Embarques/components/rendimientos/formatoRendimientos.js', 'utf8'), {
+  '@/utils/rendimientosCalculos': require('../src/utils/rendimientosCalculos')
+});
 const preciosAliasCatalogo = compile(fs.readFileSync('src/utils/preciosAliasCatalogo.js', 'utf8'), { './preciosHistoricos': preciosHistoricos });
 test('automatic report reuses real screen calculations, includes current products and never saves shipment edits', async () => {
   const calls = [];
@@ -31,6 +34,9 @@ test('automatic report reuses real screen calculations, includes current product
     '@/utils/renombrarMedidaRendimientos': require('../src/utils/renombrarMedidaRendimientos'),
     '@/utils/rendimientosCalculos': require('../src/utils/rendimientosCalculos'),
     '@/utils/pesadas': {}, '@/utils/pesadasPorMedida': {}, './components/PesadasDelDiaModal.vue': {},
+    './components/rendimientos/GananciaLimpioDetalle.vue': {}, './components/rendimientos/SinPrecioVenta.vue': {},
+    './components/rendimientos/CapturaMedidaFila.vue': {}, './components/rendimientos/GananciaFila.vue': {}, './components/rendimientos/GananciaCrudoDetalle.vue': {},
+    './components/rendimientos/formatoRendimientos': formatoRendimientos,
     '@/utils/pdf/sacadas': {}, '@/components/Existencias/MedidasParaHoyCards.vue': {}, '@/services/EmbarquesOfflineService': offline, '@/utils/formatters': { formatearFecha: value => value },
     '@/utils/preciosHistoricos': preciosHistoricos,
     '@/utils/preciosAliasCatalogo': preciosAliasCatalogo,

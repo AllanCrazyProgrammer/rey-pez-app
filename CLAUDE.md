@@ -110,8 +110,13 @@ Reglas únicas en `src/utils/gananciasRendimientos.js` (pruebas:
   embarques anteriores sin cargo guardado siguen con $3.50 por kilo. La ganancia por cliente usa su propio precio.
   Sin kilos (esqueleto): la tarjeta muestra precios y costo con el estimado por tara
   (`estimarCrudoPorTara`); esas tallas no van a la hoja del PDF.
-- Maquila Ozuna: precio vacío usa el de las líneas del embarque; esas medidas no
-  prenden "Analizar ganancia" por default (se contaría doble).
+- Maquila: una medida es maquila si es "… Maquila Ozuna" o si se marca la casilla "Es maquila"
+  (`medidaEsMaquila[medida]`, cualquier cliente; el valor guardado manda sobre el nombre,
+  `esMedidaMaquila`). Una medida maquila solo cuenta kilos enteros × precio de maquila
+  (`analizarMaquilaGanancia`, `precioMaquila`): `calcularGanancias` no calcula su ganancia de
+  limpio (se contaría doble), no pide rendimiento ("Completar") y en la vista nueva sale en la
+  sección "Maquila". Precio vacío usa el de las líneas del embarque (`precioMaquilaDelEmbarque`);
+  se edita en Rendimientos (tarjeta clásica o pestaña Ganancia).
 - Editar precio desde "Precio por cliente" (modal en Rendimientos): solo este embarque
   (líneas `precioOrigen: 'manual'`), precio específico del cliente o nuevo general
   (registro en `precios` con la fecha del embarque). Escribe `clientes` de cada camión
@@ -122,6 +127,10 @@ Reglas únicas en `src/utils/gananciasRendimientos.js` (pruebas:
   "Recordar para los siguientes días" agrega un renglón a `historial_costos` con la fecha
   del embarque (`entradaCatalogoCosto`) y quita el manual de ese embarque; desmarcado
   queda como costo manual solo de ese embarque.
+- Talla corta ("41 nacional"): `expandirTallaCorta` la reconoce como talla 41/50 con proveedor
+  "nacional" (solo si el primer número inicia una talla del catálogo y no trae "/"). Si no hay
+  entrada exacta se busca en el catálogo por talla + proveedor, y el modal de costo lista las
+  entradas de esa talla (`entradaEsDeTalla`); lo que se elige ahí manda sobre la exacta.
 - Proveedor activo (medida sin proveedor en el nombre, ej. "51/60", con varios en el
   catálogo): elección del embarque (`proveedorActivoPorMedida`) > default general
   `configuracion/costosProveedorActivo.porMedida` (última elección en Costos o en el modal

@@ -28,6 +28,16 @@
         <button type="button" @click="abrirModalConfiguracion" class="btn-configuracion">
           <i class="fas fa-cog"></i> Pesos
         </button>
+        <button
+          type="button"
+          class="btn-vista-nueva"
+          :class="{ activo: vistaNueva }"
+          :aria-pressed="vistaNueva ? 'true' : 'false'"
+          title="Probar la estructura nueva: pestañas Captura y Ganancia"
+          @click="alternarVistaNueva"
+        >
+          <i class="fas fa-columns"></i> {{ vistaNueva ? 'Vista clásica' : 'Vista nueva' }}
+        </button>
         <button type="button" @click="generarPDF" class="btn-pdf">
           <i class="fas fa-file-pdf"></i> PDF
         </button>
@@ -80,6 +90,28 @@
     
     <div class="resumen-header-row">
       <div class="resumen-tabs" role="tablist" aria-label="Vistas del embarque">
+        <template v-if="vistaNueva">
+          <button
+            type="button"
+            class="resumen-tab-button"
+            :class="{ activo: activeVistaTab === 'captura' }"
+            role="tab"
+            :aria-selected="activeVistaTab === 'captura'"
+            @click="activeVistaTab = 'captura'"
+          >
+            Captura
+          </button>
+          <button
+            type="button"
+            class="resumen-tab-button"
+            :class="{ activo: activeVistaTab === 'ganancia' }"
+            role="tab"
+            :aria-selected="activeVistaTab === 'ganancia'"
+            @click="activeVistaTab = 'ganancia'"
+          >
+            Ganancia
+          </button>
+        </template>
         <button
           type="button"
           class="resumen-tab-button"
@@ -146,9 +178,9 @@
                 >
                 <label :for="'ocultar-' + index">Ocultar en PDF</label>
               </div>
-              <div class="analizar-ganancia-control">
-                <input 
-                  type="checkbox" 
+              <div v-if="!esMedidaMaquila(medida)" class="analizar-ganancia-control">
+                <input
+                  type="checkbox"
                   :id="'analizar-' + index"
                   v-model="analizarGanancia[medida]"
                   @change="guardarEstadoAnalisis"
@@ -156,13 +188,32 @@
                 <label :for="'analizar-' + index">Analizar ganancia</label>
               </div>
               <div class="maquila-ganancia-control">
-                <input 
-                  type="checkbox" 
+                <input
+                  type="checkbox"
+                  :id="'es-maquila-' + index"
+                  :checked="esMedidaMaquila(medida)"
+                  @change="alternarEsMaquila(medida, $event.target.checked)"
+                >
+                <label :for="'es-maquila-' + index">Es maquila</label>
+              </div>
+              <div v-if="esMedidaMaquila(medida)" class="analizar-ganancia-control">
+                <input
+                  type="checkbox"
+                  :id="'analizar-maquila-' + index"
+                  v-model="analizarMaquilaGanancia[medida]"
+                  @change="guardarEstadoAnalisis"
+                >
+                <label :for="'analizar-maquila-' + index">Analizar ganancia de maquila</label>
+              </div>
+              <!-- Marca vieja "Maquila ganancia" en una medida limpia: se puede apagar -->
+              <div v-else-if="analizarMaquilaGanancia[medida]" class="maquila-ganancia-control">
+                <input
+                  type="checkbox"
                   :id="'maquila-' + index"
                   v-model="analizarMaquilaGanancia[medida]"
                   @change="guardarEstadoAnalisis"
                 >
-                <label :for="'maquila-' + index">Maquila ganancia</label>
+                <label :for="'maquila-' + index">Maquila ganancia (extra)</label>
               </div>
 
               <div v-if="analizarMaquilaGanancia[medida]" class="maquila-precio-input">
@@ -303,266 +354,44 @@
             </div>
             
             <!-- Sección de ganancia -->
-            <div v-if="gananciasCalculadas[medida] && analizarGanancia[medida]" class="ganancia-info">
-              <div class="ganancia-header">
-                <h4>💰 Análisis de Ganancia</h4>
-              </div>
-              <div class="ganancia-detalles">
-                <div class="ganancia-item">
-                  <span class="label">Precio de Venta:</span>
-                  <div class="precio-venta-container">
-                    <span class="valor precio-venta">${{ formatearPrecioVenta(gananciasCalculadas[medida].precioVenta) }}</span>
-                    
-                    <!-- Precio promedio de múltiples clientes -->
-                    <span v-if="gananciasCalculadas[medida].esPromedio" 
-                          class="precio-promedio-badge"
-                          title="Precio promedio ponderado por kilos. Cada cliente usa su propio precio (ver desglose).">
-                      📊 Promedio
-                    </span>
-                    
-                    <!-- Precio específico de un cliente -->
-                    <span v-else-if="gananciasCalculadas[medida].esEspecifico" 
-                          class="precio-especifico-badge"
-                          :title="`Precio propio de ${gananciasCalculadas[medida].clienteEspecifico}`">
-                      📌 {{ gananciasCalculadas[medida].clienteEspecifico }}
-                    </span>
-                    
-                  </div>
-                </div>
-                <!-- Macuil: costo = crudo (barco del inventario) + gastos ($12/kg) + taras -->
-                <div v-if="gananciasCalculadas[medida].macuil" class="macuil-costo">
-                  <div class="macuil-costo-titulo">Costo del macuil</div>
-                  <div class="macuil-fila">
-                    <span class="macuil-fila-cuenta">
-                      Crudo: {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosCrudo) }} kg × ${{ formatearPrecioVenta(gananciasCalculadas[medida].macuil.costoCrudoKg) }}
-                      <small v-if="!(gananciasCalculadas[medida].macuil.kilosCrudo > 0)" class="macuil-aviso">escribe los kilos en crudo arriba</small>
-                    </span>
-                    <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.costoCrudo) }}</span>
-                  </div>
-                  <button
-                    type="button"
-                    class="btn-barco-costo"
-                    :class="{ elegido: barcoMacuil(medida), 'sin-ligar': !barcoMacuil(medida) }"
-                    title="Elegir el crudo del inventario del que salió el macuil y su costo"
-                    @click="abrirEdicionCosto(medida, 'crudo')"
-                  >🚢 {{ barcoMacuil(medida)
-                    ? `Barco: ${barcoMacuil(medida).barco}${barcoMacuil(medida).producto ? ' · ' + barcoMacuil(medida).producto : ''}`
-                    : (gananciasCalculadas[medida].macuil.costoCrudoKg > 0 ? 'Sin ligar a tu inventario · ligar barco y costo' : 'Sin costo de crudo · elegir barco y costo') }}</button>
+            <GananciaLimpioDetalle
+              v-if="gananciasCalculadas[medida] && analizarGanancia[medida]"
+              :ganancia="gananciasCalculadas[medida]"
+              :editable="puedeEditarPrecio(medida)"
+              :costo-extra-activo="debeAplicarCostoExtra(medida)"
+              :costo-extra="costoExtraEfectivo"
+              :medida-asignada="medidaAsignadaPrecio(medida)"
+              :asignacion="asignacionMedidaPrecio && asignacionMedidaPrecio.medida === medida ? asignacionMedidaPrecio : null"
+              :opciones-medida="opcionesMedidaPrecio"
+              :barco="barcoMacuil(medida)"
+              :edicion-despicados="edicionDespicadosMacuil && edicionDespicadosMacuil.medida === medida ? edicionDespicadosMacuil : null"
+              @editar-precio="abrirEdicionPrecio(medida, $event)"
+              @alternar-exclusion="alternarExclusionVenta"
+              @editar-costo="abrirEdicionCosto(medida, $event)"
+              @cambiar-costo-extra="cambiarCostoExtra(medida, $event)"
+              @abrir-asignacion="abrirAsignacionMedidaPrecio(medida)"
+              @guardar-medida-precio="guardarMedidaPrecio(medida, $event)"
+              @cambiar-asignacion="asignacionMedidaPrecio.valor = $event"
+              @cancelar-asignacion="asignacionMedidaPrecio = null"
+              @elegir-barco="abrirEdicionCosto(medida, 'crudo')"
+              @editar-despicados="abrirEdicionDespicadosMacuil(medida)"
+              @guardar-despicados="guardarKilosDespicadosMacuil(medida, $event)"
+              @cambiar-despicados="edicionDespicadosMacuil.valor = $event"
+              @cancelar-despicados="edicionDespicadosMacuil = null"
+            />
 
-                  <div class="macuil-fila">
-                    <span class="macuil-fila-cuenta">
-                      Gastos: {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosDespicados) }} kg × ${{ formatearPrecioVenta(gananciasCalculadas[medida].macuil.precioDespiqueKg) }}
-                    </span>
-                    <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.costoDespique) }}</span>
-                  </div>
-                  <div v-if="edicionDespicadosMacuil && edicionDespicadosMacuil.medida === medida" class="macuil-editar">
-                    <input
-                      ref="inputDespicadosMacuil"
-                      v-model="edicionDespicadosMacuil.valor"
-                      type="number"
-                      min="0"
-                      step="0.1"
-                      inputmode="decimal"
-                      class="macuil-editar-input"
-                      placeholder="kg despicados"
-                      @keydown.enter.prevent="guardarKilosDespicadosMacuil(medida, edicionDespicadosMacuil.valor)"
-                    >
-                    <button type="button" class="macuil-btn macuil-btn-guardar" :disabled="edicionDespicadosMacuil.guardando" @click="guardarKilosDespicadosMacuil(medida, edicionDespicadosMacuil.valor)">Guardar</button>
-                    <button type="button" class="macuil-btn" :disabled="edicionDespicadosMacuil.guardando" @click="edicionDespicadosMacuil = null">Cancelar</button>
-                    <p v-if="edicionDespicadosMacuil.error" class="macuil-aviso">{{ edicionDespicadosMacuil.error }}</p>
-                  </div>
-                  <p v-else class="macuil-fuente">
-                    <template v-if="gananciasCalculadas[medida].macuil.fuenteDespicados === 'manual'">
-                      ✋ Escrito a mano<template v-if="gananciasCalculadas[medida].macuil.kilosPesadas !== null"> (pesadas del día: {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosPesadas) }} kg)</template>
-                    </template>
-                    <template v-else-if="gananciasCalculadas[medida].macuil.fuenteDespicados === 'pesadas'">⚖️ De las pesadas de despique del día</template>
-                    <template v-else>⚠️ {{ gananciasCalculadas[medida].macuil.errorPesadas || 'Sin pesadas de macuil' }}</template>
-                    · <button type="button" class="btn-link-macuil" @click="abrirEdicionDespicadosMacuil(medida)">editar</button>
-                    <template v-if="gananciasCalculadas[medida].macuil.fuenteDespicados === 'manual'">
-                      · <button type="button" class="btn-link-macuil" @click="guardarKilosDespicadosMacuil(medida, null)">usar pesadas</button>
-                    </template>
-                  </p>
-
-                  <div class="macuil-fila">
-                    <span class="macuil-fila-cuenta">Taras: {{ formatearNumero(gananciasCalculadas[medida].macuil.taras) }} × ${{ formatearPrecioVenta(gananciasCalculadas[medida].macuil.cargoTara) }}</span>
-                    <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.costoTaras) }}</span>
-                  </div>
-                  <div class="macuil-fila macuil-fila-total">
-                    <span class="macuil-fila-cuenta">Costo total</span>
-                    <span class="macuil-fila-monto">{{ dineroConSigno(gananciasCalculadas[medida].macuil.total) }}</span>
-                  </div>
-                  <div class="macuil-fila">
-                    <span class="macuil-fila-cuenta">÷ {{ formatearNumero(gananciasCalculadas[medida].macuil.kilosVendidos) }} kg vendidos = costo por kg</span>
-                    <span class="macuil-fila-monto">${{ formatearPrecioConDecimales(gananciasCalculadas[medida].macuil.costoKg) }}</span>
-                  </div>
-                </div>
-                <div v-if="!gananciasCalculadas[medida].macuil" class="ganancia-item">
-                  <span class="label">Costo medida:</span>
-                  <div class="costo-final-container">
-                    <span class="valor costo-medida">${{ formatearPrecio(gananciasCalculadas[medida].costoBase) }}</span>
-                    <button
-                      type="button"
-                      class="costo-fuente-badge costo-fuente-btn"
-                      :class="'costo-fuente-' + (gananciasCalculadas[medida].costoFuente || 'ninguno')"
-                      :title="`${gananciasCalculadas[medida].costoFuenteTexto} · tocar para cambiar el costo`"
-                      @click="abrirEdicionCosto(medida, 'limpio')"
-                    >{{ gananciasCalculadas[medida].costoFuente ? gananciasCalculadas[medida].costoFuenteTexto : 'Sin costo · agregar' }} ✏️</button>
-                  </div>
-                </div>
-                <div v-if="!gananciasCalculadas[medida].macuil" class="ganancia-item">
-                  <span class="label">Costo Final:</span>
-                  <div class="costo-final-container">
-                    <span v-if="gananciasCalculadas[medida].sinRendimiento" class="valor costo-final costo-pendiente" title="Falta capturar kilos en crudo (o rendimiento) para calcular el costo final">pendiente (sin rendimiento)</span>
-                    <span v-else class="valor costo-final">${{ formatearPrecio(gananciasCalculadas[medida].costoFinal) }}</span>
-                    <label class="toggle-costo-extra" :class="{ activo: debeAplicarCostoExtra(medida) }">
-                      <input
-                        type="checkbox"
-                        :checked="debeAplicarCostoExtra(medida)"
-                        @change="cambiarCostoExtra(medida, $event.target.checked)"
-                      >
-                      + ${{ costoExtraEfectivo }} costo extra
-                    </label>
-                  </div>
-                </div>
-                <div class="ganancia-item">
-                  <span class="label">Ganancia/kg:</span>
-                  <span v-if="gananciasCalculadas[medida].sinRendimiento" class="valor costo-pendiente">{{ gananciasCalculadas[medida].macuil ? 'pendiente (faltan kilos en crudo)' : 'pendiente' }}</span>
-                  <span v-else class="valor ganancia-unitaria" 
-                        :class="{ 
-                          'ganancia-positiva': gananciasCalculadas[medida].gananciaUnitaria > 0,
-                          'ganancia-negativa': gananciasCalculadas[medida].gananciaUnitaria < 0
-                        }">
-                    ${{ formatearPrecio(gananciasCalculadas[medida].gananciaUnitaria) }}
-                  </span>
-                </div>
-                <div class="ganancia-item ganancia-total-item">
-                  <span class="label">Ganancia Total:</span>
-                  <span class="valor ganancia-total"
-                        :class="{ 
-                          'ganancia-positiva': gananciasCalculadas[medida].gananciaTotal > 0,
-                          'ganancia-negativa': gananciasCalculadas[medida].gananciaTotal < 0
-                        }">
-                    ${{ formatearPrecio(gananciasCalculadas[medida].gananciaTotal) }}
-                  </span>
-                </div>
-                <div
-                  v-if="gananciasCalculadas[medida].detallesPorCliente.length"
-                  class="detalles-clientes detalles-clientes-limpio"
-                >
-                  <h5>Precio por cliente<span v-if="puedeEditarPrecio(medida)" class="ayuda-editar-precio"> · toca para editar</span>:</h5>
-                  <div
-                    v-for="detalle in gananciasCalculadas[medida].detallesPorCliente"
-                    :key="detalle.cliente + '-' + detalle.precioVenta + '-' + detalle.origen"
-                    class="detalle-cliente"
-                    :class="{ 'detalle-cliente-editable': puedeEditarPrecio(medida), 'detalle-cliente-refri': detalle.noCuenta, 'detalle-cliente-excluido': detalle.excluido, 'detalle-cliente-con-boton': puedeExcluirVenta(detalle) }"
-                    :role="puedeEditarPrecio(medida) ? 'button' : null"
-                    :tabindex="puedeEditarPrecio(medida) ? 0 : null"
-                    :aria-label="puedeEditarPrecio(medida) ? `Editar precio de ${detalle.cliente}` : null"
-                    @click="abrirEdicionPrecio(medida, detalle)"
-                    @keydown.enter.prevent="abrirEdicionPrecio(medida, detalle)"
-                  >
-                    <span class="cliente-nombre">{{ detalle.cliente }}:</span>
-                    <span class="cliente-kilos">
-                      {{ formatearNumero(detalle.totalEmbarcado) }}kg
-                      <small v-if="detalle.nombrePdf" class="cliente-medida-pdf" title="Nombre de la medida en la nota de cliente (PDF)">{{ detalle.nombrePdf }}</small>
-                    </span>
-                    <span class="cliente-precio">{{ detalle.precioVenta ? '$' + formatearPrecioVenta(detalle.precioVenta) : '—' }}</span>
-                    <span v-if="detalle.excluido" class="cliente-ganancia cliente-no-cuenta" title="Marcado para no tomarlo en cuenta en la ganancia del día">excluido</span>
-                    <span v-else-if="detalle.noCuenta" class="cliente-ganancia cliente-no-cuenta" title="Se refrigeró, no se vendió: no cuenta en la ganancia del día">no cuenta</span>
-                    <span v-else class="cliente-ganancia" :class="{
-                      'ganancia-positiva': detalle.gananciaTotal > 0,
-                      'ganancia-negativa': detalle.gananciaTotal < 0
-                    }">
-                      ${{ formatearPrecio(detalle.gananciaTotal) }}
-                    </span>
-                    <span v-if="detalle.excluido" class="fuente-precio" title="Excluido a mano de la ganancia">🚫</span>
-                    <span v-else-if="detalle.noCuenta" class="fuente-precio" title="Refri: se refrigeró, no se vendió">🧊</span>
-                    <span v-else class="fuente-precio" :title="describirOrigenPrecio(detalle)">
-                      {{ iconoOrigenPrecio(detalle.origen) }}
-                    </span>
-                    <button
-                      v-if="puedeExcluirVenta(detalle)"
-                      type="button"
-                      class="btn-excluir-venta"
-                      :class="{ 'btn-excluir-venta-activo': detalle.excluido }"
-                      :title="detalle.excluido ? 'Volver a tomarlo en cuenta' : 'No tomarlo en cuenta en la ganancia'"
-                      :aria-label="(detalle.excluido ? 'Volver a tomar en cuenta a ' : 'No tomar en cuenta a ') + detalle.cliente"
-                      :aria-pressed="detalle.excluido ? 'true' : 'false'"
-                      @click.stop="alternarExclusionVenta(detalle)"
-                      @keydown.enter.stop
-                    >{{ detalle.excluido ? '↩' : '🚫' }}</button>
-                  </div>
-                  <div
-                    v-if="gananciasCalculadas[medida].detallesPorCliente.length > 1"
-                    class="detalle-cliente detalle-cliente-total"
-                  >
-                    <span class="cliente-nombre">Total:</span>
-                    <span class="cliente-kilos">{{ formatearNumero(sumarKilosDetalle(gananciasCalculadas[medida].detallesPorCliente)) }}kg</span>
-                    <span class="cliente-precio" title="Precio promedio ponderado por kilos">${{ formatearPrecioVenta(gananciasCalculadas[medida].precioVenta) }}</span>
-                    <span class="cliente-ganancia" :class="{
-                      'ganancia-positiva': gananciasCalculadas[medida].gananciaTotal > 0,
-                      'ganancia-negativa': gananciasCalculadas[medida].gananciaTotal < 0
-                    }">
-                      ${{ formatearPrecio(gananciasCalculadas[medida].gananciaTotal) }}
-                    </span>
-                    <span class="fuente-precio" aria-hidden="true">Σ</span>
-                  </div>
-                  <p class="leyenda-origen-precio">✋ manual · 📌 del cliente · 🌐 general<template v-if="gananciasCalculadas[medida].kilosRefri"> · 🧊 refri: no se vendió, no cuenta en la ganancia ni en el total</template></p>
-                </div>
-                <p v-if="gananciasCalculadas[medida].kilosSinPrecio > 0" class="aviso-sin-precio aviso-kilos-sin-precio">
-                  ⚠️ {{ formatearNumero(gananciasCalculadas[medida].kilosSinPrecio) }} kg sin precio no entran en la ganancia:
-                  <template v-for="clienteSinPrecio in gananciasCalculadas[medida].clientesSinPrecio">
-                    <button
-                      v-if="puedeEditarPrecio(medida)"
-                      :key="'sp-' + clienteSinPrecio"
-                      type="button"
-                      class="btn-cliente-sin-precio"
-                      @click="abrirEdicionPrecio(medida, { cliente: clienteSinPrecio, precioVenta: null, origen: null })"
-                    >✏️ {{ clienteSinPrecio }}</button>
-                    <span v-else :key="'sp-' + clienteSinPrecio">{{ clienteSinPrecio }} </span>
-                  </template>
-                </p>
-                <p v-if="medidaAsignadaPrecio(medida)" class="nota-medida-precio">
-                  🔗 Precio de la medida {{ medidaAsignadaPrecio(medida) }}
-                  · <button type="button" class="btn-link-macuil" @click="abrirAsignacionMedidaPrecio(medida)">cambiar</button>
-                  · <button type="button" class="btn-link-macuil" @click="guardarMedidaPrecio(medida, null)">quitar</button>
-                </p>
-                <div v-if="asignacionMedidaPrecio && asignacionMedidaPrecio.medida === medida && gananciasCalculadas[medida].precioVenta" class="asignar-medida-precio">
-                  <select v-model="asignacionMedidaPrecio.valor" class="asignar-medida-select" aria-label="Medida del precio">
-                    <option value="">Elegir medida…</option>
-                    <option v-for="op in opcionesMedidaPrecio" :key="op.clave" :value="op.clave">{{ op.nombre }}</option>
-                  </select>
-                  <div class="asignar-medida-botones">
-                    <button type="button" class="macuil-btn macuil-btn-guardar" :disabled="asignacionMedidaPrecio.guardando || !asignacionMedidaPrecio.valor" @click="guardarMedidaPrecio(medida, asignacionMedidaPrecio.valor)">Guardar</button>
-                    <button type="button" class="macuil-btn" :disabled="asignacionMedidaPrecio.guardando" @click="asignacionMedidaPrecio = null">Cancelar</button>
-                  </div>
-                </div>
-                <div v-if="gananciasCalculadas[medida].fechaPrecio" class="ganancia-fecha">
-                  <span class="fecha-precio">Precio del: {{ formatearFecha(gananciasCalculadas[medida].fechaPrecio) }}</span>
-                </div>
-              </div>
-            </div>
-            
             <!-- Mensaje cuando no hay precio de venta -->
-            <div v-else-if="analizarGanancia[medida]" class="sin-precio-venta">
-              <p class="aviso-sin-precio">⚠️ No se encontró precio de venta para {{ medidaAsignadaPrecio(medida) ? medidaAsignadaPrecio(medida) + ' (asignada)' : 'esta medida' }}</p>
-              <div v-if="asignacionMedidaPrecio && asignacionMedidaPrecio.medida === medida" class="asignar-medida-precio">
-                <label :for="'asignar-medida-' + medida">Tomar el precio de la medida:</label>
-                <select :id="'asignar-medida-' + medida" v-model="asignacionMedidaPrecio.valor" class="asignar-medida-select">
-                  <option value="">Elegir medida…</option>
-                  <option v-for="op in opcionesMedidaPrecio" :key="op.clave" :value="op.clave">{{ op.nombre }}</option>
-                </select>
-                <div class="asignar-medida-botones">
-                  <button type="button" class="macuil-btn macuil-btn-guardar" :disabled="asignacionMedidaPrecio.guardando || !asignacionMedidaPrecio.valor" @click="guardarMedidaPrecio(medida, asignacionMedidaPrecio.valor)">Guardar</button>
-                  <button type="button" class="macuil-btn" :disabled="asignacionMedidaPrecio.guardando" @click="asignacionMedidaPrecio = null">Cancelar</button>
-                </div>
-                <p v-if="asignacionMedidaPrecio.error" class="macuil-aviso">{{ asignacionMedidaPrecio.error }}</p>
-              </div>
-              <div v-else class="asignar-medida-acciones">
-                <button type="button" class="btn-asignar-medida" @click="abrirAsignacionMedidaPrecio(medida)">🔗 {{ medidaAsignadaPrecio(medida) ? 'Cambiar medida del precio' : 'Asignar medida para el precio' }}</button>
-                <button v-if="medidaAsignadaPrecio(medida)" type="button" class="btn-link-macuil" @click="guardarMedidaPrecio(medida, null)">quitar</button>
-              </div>
-            </div>
+            <SinPrecioVenta
+              v-else-if="analizarGanancia[medida]"
+              :medida="medida"
+              :medida-asignada="medidaAsignadaPrecio(medida)"
+              :asignacion="asignacionMedidaPrecio && asignacionMedidaPrecio.medida === medida ? asignacionMedidaPrecio : null"
+              :opciones-medida="opcionesMedidaPrecio"
+              @abrir-asignacion="abrirAsignacionMedidaPrecio(medida)"
+              @guardar-medida-precio="guardarMedidaPrecio(medida, $event)"
+              @cambiar-asignacion="asignacionMedidaPrecio.valor = $event"
+              @cancelar-asignacion="asignacionMedidaPrecio = null"
+            />
             
             <!-- Sección de maquila ganancia -->
             <div v-if="analizarMaquilaGanancia[medida]" class="maquila-ganancia-info">
@@ -787,6 +616,210 @@
             </div>
           </div>
         </div>
+      </div>
+    </template>
+
+    <!-- Vista nueva: pestaña Captura (kilos en crudo, embarcado y rendimiento) -->
+    <template v-else-if="activeVistaTab === 'captura'">
+      <div v-if="!embarqueData">
+        <p>Cargando datos del embarque...</p>
+      </div>
+      <div v-else class="vn-lista">
+        <CapturaMedidaFila
+          v-for="medida in medidasUnicas"
+          :key="'cap-' + medida"
+          v-bind="propsCaptura(medida)"
+          @editar-nombre="editarNombreMedida(medida)"
+          @cambiar-nombre="edicionNombreMedida.nombre = $event"
+          @guardar-nombre="guardarNombreMedida"
+          @cancelar-nombre="cancelarNombreMedida"
+          @editar-etiqueta="editarEtiqueta(medida, $event)"
+          @cambiar-kilos="cambiarKilosCaptura(medida, $event)"
+          @cambiar-rendimiento-manual="actualizarRendimientoManual(medida, $event)"
+          @alternar-oculta="alternarOcultaMedida(medida, $event)"
+          @ver-proporcion="abrirModalProporcionRezaga"
+          @cambiar-proporcion-pdf="cambiarProporcionPdf($event)"
+          @cambiar-es-maquila="alternarEsMaquila(medida, $event)"
+        />
+        <p v-if="!medidasUnicas.length" class="vn-nota">Este embarque todavía no tiene medidas.</p>
+      </div>
+    </template>
+
+    <!-- Vista nueva: pestaña Ganancia (tabla de limpios, maquila y crudos) -->
+    <template v-else-if="activeVistaTab === 'ganancia'">
+      <div v-if="!embarqueData">
+        <p>Cargando datos del embarque...</p>
+      </div>
+      <div v-else class="vn-tabla">
+        <div class="vn-barra">
+          <span class="vn-barra-texto">{{ resumenAnalisisGanancia }}</span>
+          <button type="button" class="vn-barra-boton" @click="expandirFilasGanancia(true)">Expandir todo</button>
+          <button type="button" class="vn-barra-boton" @click="expandirFilasGanancia(false)">Contraer todo</button>
+        </div>
+
+        <h3 class="vn-seccion">Limpios</h3>
+        <div class="vn-grid">
+        <template v-for="medida in medidasLimpias">
+          <GananciaFila
+            :key="'gl-' + medida"
+            v-bind="propsFilaLimpio(medida)"
+            :expandida="Boolean(filasExpandidas['l:' + medida])"
+            @alternar-detalle="alternarDetalleGanancia('l:' + medida)"
+            @cambiar-analizar="alternarAnalizarMedida(medida, $event)"
+          >
+            <template #detalle>
+              <GananciaLimpioDetalle
+                v-if="gananciasCalculadas[medida] && analizarGanancia[medida]"
+                ancho
+                :ganancia="gananciasCalculadas[medida]"
+                :editable="puedeEditarPrecio(medida)"
+                :costo-extra-activo="debeAplicarCostoExtra(medida)"
+                :costo-extra="costoExtraEfectivo"
+                :medida-asignada="medidaAsignadaPrecio(medida)"
+                :asignacion="asignacionMedidaPrecio && asignacionMedidaPrecio.medida === medida ? asignacionMedidaPrecio : null"
+                :opciones-medida="opcionesMedidaPrecio"
+                :barco="barcoMacuil(medida)"
+                :edicion-despicados="edicionDespicadosMacuil && edicionDespicadosMacuil.medida === medida ? edicionDespicadosMacuil : null"
+                @editar-precio="abrirEdicionPrecio(medida, $event)"
+                @alternar-exclusion="alternarExclusionVenta"
+                @editar-costo="abrirEdicionCosto(medida, $event)"
+                @cambiar-costo-extra="cambiarCostoExtra(medida, $event)"
+                @abrir-asignacion="abrirAsignacionMedidaPrecio(medida)"
+                @guardar-medida-precio="guardarMedidaPrecio(medida, $event)"
+                @cambiar-asignacion="asignacionMedidaPrecio.valor = $event"
+                @cancelar-asignacion="asignacionMedidaPrecio = null"
+                @elegir-barco="abrirEdicionCosto(medida, 'crudo')"
+                @editar-despicados="abrirEdicionDespicadosMacuil(medida)"
+                @guardar-despicados="guardarKilosDespicadosMacuil(medida, $event)"
+                @cambiar-despicados="edicionDespicadosMacuil.valor = $event"
+                @cancelar-despicados="edicionDespicadosMacuil = null"
+              />
+              <SinPrecioVenta
+                v-else-if="analizarGanancia[medida]"
+                :medida="medida"
+                :medida-asignada="medidaAsignadaPrecio(medida)"
+                :asignacion="asignacionMedidaPrecio && asignacionMedidaPrecio.medida === medida ? asignacionMedidaPrecio : null"
+                :opciones-medida="opcionesMedidaPrecio"
+                @abrir-asignacion="abrirAsignacionMedidaPrecio(medida)"
+                @guardar-medida-precio="guardarMedidaPrecio(medida, $event)"
+                @cambiar-asignacion="asignacionMedidaPrecio.valor = $event"
+                @cancelar-asignacion="asignacionMedidaPrecio = null"
+              />
+              <p v-else class="vn-nota">Prende "Analizar" para ver el precio, el costo y la ganancia de esta medida.</p>
+
+              <div class="vn-maquila">
+                <label class="vn-maquila-check">
+                  <input
+                    type="checkbox"
+                    :checked="false"
+                    @change="alternarEsMaquila(medida, $event.target.checked)"
+                  >
+                  Es maquila (solo cobro de maquila: sin precio de venta ni costo)
+                </label>
+              </div>
+            </template>
+          </GananciaFila>
+        </template>
+        </div>
+
+        <template v-if="medidasMaquila.length">
+          <h3 class="vn-seccion">Maquila</h3>
+          <div class="vn-grid">
+            <GananciaFila
+              v-for="medida in medidasMaquila"
+              :key="'gm-' + medida"
+              v-bind="propsFilaMaquila(medida)"
+              :expandida="Boolean(filasExpandidas['m:' + medida])"
+              @alternar-detalle="alternarDetalleGanancia('m:' + medida)"
+              @cambiar-analizar="alternarAnalizarMaquila(medida, $event)"
+            >
+              <template #detalle>
+                <div class="vn-maquila-editor">
+                  <label class="vn-campo">
+                    <span class="vn-campo-etiqueta">Precio de maquila por kg</span>
+                    <input
+                      class="vn-maquila-precio"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      :value="precioMaquila[medida]"
+                      :placeholder="precioMaquilaDelEmbarque(medida) ? `$${precioMaquilaDelEmbarque(medida)} del embarque` : 'Precio por kg'"
+                      @input="cambiarPrecioMaquila(medida, $event.target.value)"
+                    >
+                  </label>
+                  <button
+                    v-if="precioMaquila[medida]"
+                    type="button"
+                    class="vn-link"
+                    @click="cambiarPrecioMaquila(medida, '')"
+                  >Usar el precio del embarque<template v-if="precioMaquilaDelEmbarque(medida)"> (${{ formatearPrecioConDecimales(precioMaquilaDelEmbarque(medida)) }})</template></button>
+                </div>
+                <MaquilaGananciaInfo
+                  :kilos="Math.floor(Number(obtenerTotalEmbarcado(medida)) || 0)"
+                  :precio="Number(precioMaquilaEfectivo(medida)) || 0"
+                  :ganancia="Number(calcularGananciaMaquila(medida)) || 0"
+                />
+                <div v-if="esMedidaMaquila(medida)" class="vn-maquila">
+                  <label class="vn-maquila-check">
+                    <input
+                      type="checkbox"
+                      checked
+                      @change="alternarEsMaquila(medida, $event.target.checked)"
+                    >
+                    Es maquila
+                  </label>
+                </div>
+              </template>
+            </GananciaFila>
+          </div>
+        </template>
+
+        <template v-if="obtenerTallasCrudosUnicas().length > 0">
+          <h3 class="vn-seccion">Crudos por talla</h3>
+
+          <!-- Medidas de crudo que todavía no están ligadas a un barco del inventario -->
+          <div v-if="tallasCrudoSinLigar().length" class="crudos-sin-ligar" role="status">
+            <p class="crudos-sin-ligar-texto">
+              ⚠️ {{ tallasCrudoSinLigar().length === 1 ? 'Esta medida no está ligada' : `Estas ${tallasCrudoSinLigar().length} medidas no están ligadas` }}
+              a ningún crudo de tu inventario. Toca una para ligarla a su barco y costo:
+            </p>
+            <div class="crudos-sin-ligar-lista">
+              <button
+                v-for="talla in tallasCrudoSinLigar()"
+                :key="'vn-sin-ligar-' + talla"
+                type="button"
+                class="btn-ligar-crudo"
+                @click="abrirEdicionCosto(talla, 'crudo')"
+              >🔗 {{ talla }}</button>
+            </div>
+          </div>
+
+          <div class="vn-grid">
+          <GananciaFila
+            v-for="talla in obtenerTallasCrudosUnicas()"
+            :key="'gc-' + talla"
+            v-bind="propsFilaCrudo(talla)"
+            :expandida="Boolean(filasExpandidas['c:' + talla])"
+            @alternar-detalle="alternarDetalleGanancia('c:' + talla)"
+            @cambiar-analizar="alternarAnalizarCrudo(talla, $event)"
+          >
+            <template #detalle>
+              <GananciaCrudoDetalle
+                v-if="gananciasCalculadasCrudos[talla] && analizarGananciaCrudos[talla]"
+                ancho
+                :ganancia="gananciasCalculadasCrudos[talla]"
+                :filas="filasVentaCrudo(talla)"
+                :texto-cargo-crudo="textoCargoCrudo"
+                :texto-cargo-unitario="textoCargoUnitario"
+                :texto-cargo-en-tara="textoCargoEnTara"
+                @editar-costo="abrirEdicionCosto(talla, 'crudo')"
+              />
+              <p v-else-if="!analizarGananciaCrudos[talla]" class="vn-nota">Prende "Analizar" para ver el detalle de esta talla.</p>
+              <p v-else class="vn-nota">⚠️ No se encontraron datos de venta para esta talla.</p>
+            </template>
+          </GananciaFila>
+          </div>
+        </template>
       </div>
     </template>
 
@@ -1109,7 +1142,7 @@
               @click="elegirProveedorCosto(proveedor)"
             >
               <span>
-                <strong>{{ proveedor.proveedorNombre || 'Sin proveedor' }} · ${{ formatearPrecioVenta(proveedor.costoBase) }}</strong>
+                <strong>{{ proveedor.proveedorNombre || 'Sin proveedor' }}<template v-if="proveedor.medida && proveedor.medida.toLowerCase().trim() !== String(edicionCosto.clave).toLowerCase().trim()"> · {{ proveedor.medida }}</template> · ${{ formatearPrecioVenta(proveedor.costoBase) }}</strong>
                 <small>{{ proveedor.costoKey === edicionCosto.proveedorActual ? 'En uso' : 'Usar este' }} · del {{ formatearFecha(proveedor.fechaTexto) }}</small>
               </span>
             </button>
@@ -1265,10 +1298,20 @@ import { debounce } from 'lodash';
 import { generarPDFRendimientos } from '@/utils/RendimientosPdf';
 import { normalizarGruposListaMedidasParaPdf } from '@/utils/pdf/sacadas';
 import MedidasParaHoyCards from '@/components/Existencias/MedidasParaHoyCards.vue';
+import GananciaLimpioDetalle from './components/rendimientos/GananciaLimpioDetalle.vue';
+import SinPrecioVenta from './components/rendimientos/SinPrecioVenta.vue';
+import CapturaMedidaFila from './components/rendimientos/CapturaMedidaFila.vue';
+import GananciaFila from './components/rendimientos/GananciaFila.vue';
+import GananciaCrudoDetalle from './components/rendimientos/GananciaCrudoDetalle.vue';
+import MaquilaGananciaInfo from './components/rendimientos/MaquilaGananciaInfo.vue';
+import {
+  formatearPrecioVenta, dineroConSigno, iconoOrigenPrecio, textoOrigenCorto,
+  describirOrigenPrecio, sumarKilosDetalle, puedeExcluirVenta
+} from './components/rendimientos/formatoRendimientos';
 import EmbarquesOfflineService from '@/services/EmbarquesOfflineService';
 import { formatearFecha } from '@/utils/formatters';
 import { normalizarNombreProductoPrecio, obtenerClavesBusquedaMedida, normalizarMedida } from '@/utils/preciosHistoricos';
-import { obtenerGrupoPreciosPorNombre } from '@/utils/preciosAliasCatalogo';
+import { obtenerGrupoPreciosPorNombre, obtenerGrupoPreciosTolerante, claveTolerante } from '@/utils/preciosAliasCatalogo';
 import { opcionesInventarioCrudos, sugerirCostoCrudo, barcosDeTalla, filtrarOpciones, textoComparable } from '@/utils/costoCrudoInventario';
 import {
   calcularCargoCrudo,
@@ -1290,6 +1333,8 @@ import {
   categoriaProductoPrecio,
   entradaCatalogoCosto,
   normalizarMedidaCosto as normalizarMedidaCatalogoCosto,
+  expandirTallaCorta,
+  entradaEsDeTalla,
   proveedorActivoParaMedida,
   ordenarProveedoresDefault,
   DOC_PROVEEDOR_ACTIVO,
@@ -1326,9 +1371,22 @@ import {
   formatearPrecioConDecimales,
   formatearNumero
 } from '@/utils/rendimientosCalculos';
+// Vista nueva (pestañas Captura / Ganancia): se prende con el botón de la cabecera
+// y se recuerda en este equipo. La vista clásica sigue siendo la predeterminada.
+const CLAVE_VISTA_NUEVA = 'rendimientos:vistaNueva';
+function leerVistaNueva() {
+  try { return localStorage.getItem(CLAVE_VISTA_NUEVA) === '1'; } catch (error) { return false; }
+}
+
 export default {
   name: 'Rendimientos',
   components: {
+    GananciaLimpioDetalle,
+    SinPrecioVenta,
+    CapturaMedidaFila,
+    GananciaFila,
+    GananciaCrudoDetalle,
+    MaquilaGananciaInfo,
     MedidasParaHoyCards,
     PesadasDelDiaModal
   },
@@ -1375,6 +1433,9 @@ export default {
       costosFaltantesInputs: {},
       costosPromptMostrado: false,
       analizarMaquilaGanancia: {},
+      // Casilla "Es maquila" por medida (cualquier cliente): { [medida]: true|false }.
+      // Sin valor guardado, solo las "… Maquila Ozuna" cuentan como maquila.
+      medidaEsMaquila: {},
       precioMaquila: {},
       costosCalculados: {}, // Cache de costos calculados para cada medida
       costosGlobalesCache: null, // Cache de costos globales
@@ -1393,7 +1454,10 @@ export default {
       embarqueDiaAnteriorCache: null,
       embarqueDiaAnteriorFecha: '',
       rendimientoDiaAnteriorCache: {},
-      activeVistaTab: 'rendimientos',
+      vistaNueva: leerVistaNueva(),
+      activeVistaTab: leerVistaNueva() ? 'captura' : 'rendimientos',
+      // Filas desplegadas en la pestaña Ganancia: { 'l:<medida>': true, 'c:<talla>': true }
+      filasExpandidas: {},
       resumenSacadaHoy: {
         loading: false,
         disponible: false,
@@ -1541,9 +1605,23 @@ export default {
       return medidas.every(m => this.analizarGanancia[m]) &&
         tallas.every(t => this.analizarGananciaCrudos[t]);
     },
+    // Pestaña a la que se regresa al cerrar "Resumen de sacadas" / "Medidas para hoy"
+    vistaBase() {
+      return this.vistaNueva ? 'captura' : 'rendimientos';
+    },
+    // Medidas limpias (con precio de venta, costo y rendimiento) y medidas maquila
+    medidasLimpias() {
+      return (this.medidasUnicas || []).filter(medida => !this.esMedidaMaquila(medida));
+    },
+    // Una medida con "Maquila ganancia" viejo (limpio + maquila a la vez) también
+    // sale en la sección Maquila, para poder editar su precio.
+    medidasMaquila() {
+      return (this.medidasUnicas || []).filter(medida =>
+        this.esMedidaMaquila(medida) || this.analizarMaquilaGanancia[medida]);
+    },
     resumenAnalisisGanancia() {
       const limpios = (this.medidasUnicas || [])
-        .filter(medida => this.analizarGanancia[medida] && !this.medidaOculta[medida]).length;
+        .filter(medida => !this.esMedidaMaquila(medida) && this.analizarGanancia[medida] && !this.medidaOculta[medida]).length;
       const crudos = Object.values(this.analizarGananciaCrudos || {}).filter(Boolean).length;
       const maquila = Object.entries(this.analizarMaquilaGanancia || {})
         .filter(([medida, activo]) => activo && !this.medidaOculta[medida]).length;
@@ -1646,6 +1724,13 @@ export default {
     formatearPrecio,
     formatearPrecioConDecimales,
     formatearNumero,
+    formatearPrecioVenta,
+    dineroConSigno,
+    iconoOrigenPrecio,
+    textoOrigenCorto,
+    describirOrigenPrecio,
+    sumarKilosDetalle,
+    puedeExcluirVenta,
 
         formatearFecha,
     async cargarResumenSacadasHoy() {
@@ -1761,6 +1846,7 @@ export default {
         analizarGananciaCrudos: { ...this.analizarGananciaCrudos },
         rendimientoManual: { ...this.rendimientoManual },
         analizarMaquilaGanancia: { ...this.analizarMaquilaGanancia },
+        medidaEsMaquila: { ...this.medidaEsMaquila },
         mostrarProporcionRezagaEnPdf: !!this.mostrarProporcionRezagaEnPdf,
         precioMaquila: { ...this.precioMaquila },
         pesoTaraCosto: Number(this.pesoTaraCosto) || 0,
@@ -2085,11 +2171,11 @@ export default {
       }
     },
     toggleVistaResumenSacadas() {
-      this.activeVistaTab = this.activeVistaTab === 'sacada-hoy' ? 'rendimientos' : 'sacada-hoy';
+      this.activeVistaTab = this.activeVistaTab === 'sacada-hoy' ? this.vistaBase : 'sacada-hoy';
     },
     async toggleVistaMedidasHoy() {
       if (this.activeVistaTab === 'medidas-hoy') {
-        this.activeVistaTab = 'rendimientos';
+        this.activeVistaTab = this.vistaBase;
         return;
       }
       this.activeVistaTab = 'medidas-hoy';
@@ -2139,6 +2225,7 @@ export default {
       this.aplicarCostoExtra = { ...(this.embarqueData.aplicarCostoExtra || {}) };
       this.costoExtraDecidido = { ...(this.embarqueData.costoExtraDecidido || {}) };
       this.analizarMaquilaGanancia = this.embarqueData.analizarMaquilaGanancia || {};
+      this.medidaEsMaquila = this.embarqueData.medidaEsMaquila || {};
       this.mostrarProporcionRezagaEnPdf = !!this.embarqueData.mostrarProporcionRezagaEnPdf;
       this.precioMaquila = this.embarqueData.precioMaquila || {};
       this.pesoTaraCosto = this.embarqueData.pesoTaraCosto || 19;
@@ -2224,6 +2311,7 @@ export default {
         mergeConfig('analizarGanancia', data.analizarGanancia);
         mergeConfig('analizarGananciaCrudos', data.analizarGananciaCrudos);
         mergeConfig('analizarMaquilaGanancia', data.analizarMaquilaGanancia);
+        mergeConfig('medidaEsMaquila', data.medidaEsMaquila);
         mergeConfig('precioMaquila', data.precioMaquila);
         mergeConfig('aplicarCostoExtra', data.aplicarCostoExtra);
         mergeConfig('costoExtraDecidido', data.costoExtraDecidido);
@@ -2426,7 +2514,7 @@ export default {
       const salida = { ...(servidor || {}) };
       const mapas = new Set([
         'kilosCrudos', 'rendimientoManual', 'costosPorMedida', 'precioMaquila',
-        'analizarGanancia', 'analizarGananciaCrudos', 'analizarMaquilaGanancia',
+        'analizarGanancia', 'analizarGananciaCrudos', 'analizarMaquilaGanancia', 'medidaEsMaquila',
         'medidaOculta', 'nombresMedidasPersonalizados', 'costosCrudoBarco',
         'kilosDespicadosMacuil', 'medidaPrecioAsignada', 'ventasExcluidasGanancia',
       ]);
@@ -2650,7 +2738,9 @@ export default {
         if (grupo) return grupo;
       }
 
-      return null; // No se encontró
+      // Último recurso: el mismo nombre escrito un poco distinto ("med ch" =
+      // "Med Ch c/c", "Med-Ch", mayúsculas, acentos).
+      return obtenerGrupoPreciosTolerante(this.preciosVenta, medida); // null si no hay
     },
 
     // Precio de catálogo a la fecha del embarque con la misma regla que las
@@ -2843,9 +2933,18 @@ export default {
         const match = texto.match(/\d+\/\d+/);
         return match ? match[0] : '';
       };
-      const tallaEmbarque = extraerTallaBase(medidaEmbarqueNormalizada);
+      // "41 nacional" = talla 41/50 con proveedor "nacional" (el catálogo guarda 41/50)
+      const tallaCorta = expandirTallaCorta(medidaEmbarqueNormalizada);
+      const tallaEmbarque = extraerTallaBase(medidaEmbarqueNormalizada) || (tallaCorta ? tallaCorta.talla : '');
 
       const obtenerProveedorImplicitoEmbarque = () => {
+        if (tallaCorta) {
+          return tallaCorta.resto
+            .replace(/\bmaquila\b/g, '')
+            .replace(/\bozuna\b/g, '')
+            .replace(/\s+c\/c/g, '')
+            .trim();
+        }
         if (!tallaEmbarque || tallaEmbarque === medidaEmbarqueNormalizada) return '';
         return medidaEmbarqueNormalizada
           .replace(tallaEmbarque, '')
@@ -2913,6 +3012,13 @@ export default {
         return ordenarProveedoresDefault(coincidencias);
       };
 
+      // Talla corta ("41 nacional"): la entrada elegida en el modal de costo manda.
+      const buscarElegida = (entradas) => {
+        if (!tallaCorta || !proveedorActivoKey) return null;
+        const elegida = entradas.find(costoInfo => costoInfo.costoKey === proveedorActivoKey);
+        return elegida ? crearResultado(elegida, 'proveedor-activo') : null;
+      };
+
       const buscarExacta = (entradas) => {
         const exactas = entradas.filter(costoInfo => this.normalizarMedidaCosto(costoInfo.medida) === medidaEmbarqueNormalizada);
         if (exactas.length === 0) return null;
@@ -2957,11 +3063,21 @@ export default {
         return crearResultado(seleccionado, seleccionado.tipoCoincidencia || 'parcial');
       };
 
+      // Mismo nombre escrito un poco distinto ("med ch" = "Med Ch c/c"): último recurso.
+      const claveEmbarque = claveTolerante(medidaEmbarque);
+      const buscarTolerante = (entradas) => {
+        if (!claveEmbarque) return null;
+        const iguales = entradas.filter(costoInfo => claveTolerante(costoInfo.medida) === claveEmbarque);
+        if (iguales.length === 0) return null;
+        const seleccionado = ordenarPreferencias(iguales)[0];
+        return crearResultado(seleccionado, seleccionado.tipoCoincidencia || 'tolerante');
+      };
+
       // Estrategias ordenadas de más específica a menos específica. Cada
       // estrategia se ejecuta en TODAS las listas antes de pasar a la
       // siguiente, de modo que un match exacto en cualquier lista siempre
       // gana sobre un match por talla o parcial en otra lista.
-      const estrategias = [buscarExacta, buscarPorTalla, buscarBaseOzuna, buscarParcial];
+      const estrategias = [buscarElegida, buscarExacta, buscarPorTalla, buscarBaseOzuna, buscarParcial, buscarTolerante];
       for (const estrategia of estrategias) {
         for (const entradas of listas) {
           if (!entradas || entradas.length === 0) continue;
@@ -3029,8 +3145,8 @@ export default {
         this.costosGlobalesCache = await this.obtenerCostosRegistradosGlobales();
       }
       
-      // Precargar costos para cada medida
-      const promesasCostos = this.medidasUnicas.map(async (medida) => {
+      // Precargar costos para cada medida (las maquila no llevan costo)
+      const promesasCostos = this.medidasUnicas.filter(medida => !this.esMedidaMaquila(medida)).map(async (medida) => {
         try {
           const costoCalculado = await this.calcularCostoFinal(medida);
           this.$set(this.costosCalculados, medida, costoCalculado);
@@ -3087,12 +3203,6 @@ export default {
     ventaExcluida(producto) {
       const mapa = (this.embarqueData && this.embarqueData.ventasExcluidasGanancia) || {};
       return Boolean(producto && producto.id && mapa[producto.id]);
-    },
-
-    // El refri ya no cuenta solo; los renglones sin id de producto no se pueden marcar.
-    puedeExcluirVenta(detalle) {
-      return Boolean(detalle && (detalle.excluido || !detalle.noCuenta) &&
-        Array.isArray(detalle.productoIds) && detalle.productoIds.length);
     },
 
     async alternarExclusionVenta(detalle) {
@@ -3317,7 +3427,7 @@ export default {
 
         // Maquila: medidas "Maquila Ozuna" con kilos embarcados.
         if (this.analizarMaquilaGanancia[medida] === undefined) {
-          if (medida.toLowerCase().includes('maquila ozuna') && this.obtenerTotalEmbarcado(medida) > 0) {
+          if (this.esMedidaMaquila(medida) && this.obtenerTotalEmbarcado(medida) > 0) {
             this.$set(this.analizarMaquilaGanancia, medida, true);
             cambios = true;
           }
@@ -3350,7 +3460,8 @@ export default {
         const clave = baseRefri || medida;
         if (!tieneCosto(clave) && !faltantes.includes(clave)) faltantes.push(clave);
       };
-      (this.medidasUnicas || []).forEach(medida => agregarFaltante(medida));
+      // Las medidas maquila no llevan costo: no se piden en "Faltan costos"
+      (this.medidasUnicas || []).filter(medida => !this.esMedidaMaquila(medida)).forEach(medida => agregarFaltante(medida));
       this.obtenerTallasCrudosUnicas().forEach(talla => agregarFaltante(talla));
       return faltantes;
     },
@@ -3619,15 +3730,20 @@ export default {
       const cache = this.costosGlobalesCache;
       if (!cache) return [];
       const objetivo = normalizarMedidaCatalogoCosto(clave);
+      // "41 nacional" se muestra con las entradas del catálogo de 41/50
+      const corta = expandirTallaCorta(objetivo);
       const porKey = new Map();
       [cache.activos || [], cache.porFecha || []].forEach(lista => {
         lista.forEach(entrada => {
-          if (normalizarMedidaCatalogoCosto(entrada.medida) !== objetivo || entrada.archivado) return;
+          if (entrada.archivado) return;
+          const medidaEntrada = normalizarMedidaCatalogoCosto(entrada.medida);
+          if (medidaEntrada !== objetivo && !(corta && entradaEsDeTalla(medidaEntrada, corta.talla))) return;
           porKey.set(entrada.costoKey, entrada); // porFecha (vigente) va al final y gana
         });
       });
       return ordenarProveedoresDefault(Array.from(porKey.values())).map(entrada => ({
         costoKey: entrada.costoKey,
+        medida: entrada.medida || '',
         proveedorNombre: entrada.proveedorNombre || '',
         costoBase: Number(entrada.costoBase) || 0,
         fechaTexto: typeof entrada.fecha === 'string' ? entrada.fecha.slice(0, 10) : this.toLocalYMD(this.normalizarFecha(entrada.fecha) || new Date())
@@ -3859,11 +3975,6 @@ export default {
         guardando: false,
         error: ''
       };
-      this.$nextTick(() => {
-        const input = this.$refs.inputDespicadosMacuil;
-        const el = Array.isArray(input) ? input[0] : input;
-        if (el && typeof el.focus === 'function') { el.focus(); if (el.select) el.select(); }
-      });
     },
 
     // valor null = volver a los kilos de las pesadas del día.
@@ -4097,6 +4208,8 @@ export default {
       }
       
       for (const medida of this.medidasUnicas) {
+        // Maquila: solo cuenta su ganancia de maquila, nunca la de limpio
+        if (this.esMedidaMaquila(medida)) continue;
         // Solo calcular ganancias si el análisis está activado para esta medida
         if (!this.analizarGanancia[medida]) continue;
 
@@ -4952,6 +5065,7 @@ export default {
 
     requiereCompletarMedida(medida) {
       if (this.medidaOculta[medida]) return false;
+      if (this.esMedidaMaquila(medida)) return false;
       return this.tieneEntradaPendiente(medida) ||
         (Number(this.obtenerTotalEmbarcado(medida)) || 0) <= 0 ||
         (Number(this.obtenerRendimientoActual(medida)) || 0) <= 0;
@@ -5031,7 +5145,8 @@ export default {
           }
 
           const rendimiento = this.getRendimiento(medida);
-          const incluyeCostoFinal = !!this.analizarGanancia[medida];
+          // Maquila: solo rendimiento, sin costo (no hay costo de limpio que calcular)
+          const incluyeCostoFinal = !!this.analizarGanancia[medida] && !this.esMedidaMaquila(medida);
 
           // Usar la versión síncrona que usa el cache cuando aplica
           const costoFinal = incluyeCostoFinal ? this.calcularCostoFinalSync(medida) : null;
@@ -5206,6 +5321,190 @@ export default {
       console.log('Estado de ocultación guardado correctamente');
     },
 
+    // ============ VISTA NUEVA (pestañas Captura / Ganancia) ============
+
+    alternarVistaNueva() {
+      this.vistaNueva = !this.vistaNueva;
+      try { localStorage.setItem(CLAVE_VISTA_NUEVA, this.vistaNueva ? '1' : '0'); } catch (error) { /* sin almacenamiento */ }
+      if (['rendimientos', 'captura', 'ganancia'].includes(this.activeVistaTab)) {
+        this.activeVistaTab = this.vistaBase;
+      }
+    },
+
+    // Props de la fila de captura de una medida limpia
+    propsCaptura(medida) {
+      const refri = this.esMedidaRefri(medida);
+      const mix = !refri && this.esMedidaMix(medida);
+      const valores = this.kilosCrudos[medida];
+      const anterior = refri ? this.rendimientoRefriAnterior(medida) : null;
+      const base = refri ? this.medidaBaseRefri(medida) : '';
+      let notaRefri = '';
+      if (refri) {
+        if (typeof anterior === 'number') notaRefri = `Usa el rendimiento de ${base} del embarque anterior`;
+        else if (anterior === undefined) notaRefri = `Buscando el rendimiento de ${base} del embarque anterior…`;
+        else notaRefri = 'Prende "Analizar" en Ganancia para capturar su rendimiento';
+      }
+      return {
+        nombre: this.obtenerNombreMedidaPersonalizado(medida),
+        tipo: refri ? 'refri' : (mix ? 'mix' : 'normal'),
+        kilos: refri || mix || valores === undefined || valores === null ? '' : valores,
+        mix: mix ? {
+          medida1: valores && valores.medida1 !== undefined ? valores.medida1 : '',
+          medida2: valores && valores.medida2 !== undefined ? valores.medida2 : '',
+          etiqueta1: this.obtenerEtiqueta(medida, 'medida1'),
+          etiqueta2: this.obtenerEtiqueta(medida, 'medida2')
+        } : null,
+        rendimientoManual: this.rendimientoManual[medida] === undefined ? null : this.rendimientoManual[medida],
+        rendimientoManualVisible: refri && Boolean(this.analizarGanancia[medida]) && anterior === null,
+        notaRefri,
+        totalEmbarcado: Number(this.obtenerTotalEmbarcado(medida)) || 0,
+        rendimiento: Number(this.getRendimiento(medida)) || 0,
+        pendiente: this.requiereCompletarMedida(medida),
+        oculta: Boolean(this.medidaOculta[medida]),
+        alertaKilos: !refri && !mix && this.debeAlertarCero(medida, valores),
+        alertasMix: mix ? {
+          medida1: this.debeAlertarCero(medida, valores && valores.medida1),
+          medida2: this.debeAlertarCero(medida, valores && valores.medida2)
+        } : {},
+        alertaTotal: this.debeAlertarCero(medida, this.obtenerTotalEmbarcado(medida)),
+        alertaRendimiento: this.debeAlertarCero(medida, this.obtenerRendimientoActual(medida)),
+        esRezaga: medida.toLowerCase().trim() === 'rezaga',
+        esMaquila: this.esMedidaMaquila(medida),
+        proporcionEnPdf: Boolean(this.mostrarProporcionRezagaEnPdf),
+        edicionNombre: this.edicionNombreMedida && this.edicionNombreMedida.medida === medida
+          ? this.edicionNombreMedida : null
+      };
+    },
+
+    // Mismo efecto que el v-model + @input de la tarjeta clásica
+    cambiarKilosCaptura(medida, { campo, valor }) {
+      if (campo) {
+        if (!this.kilosCrudos[medida] || typeof this.kilosCrudos[medida] !== 'object') {
+          this.$set(this.kilosCrudos, medida, { medida1: 0, medida2: 0 });
+        }
+        this.$set(this.kilosCrudos[medida], campo, valor);
+      } else {
+        this.$set(this.kilosCrudos, medida, valor);
+      }
+      this.calcularRendimiento(medida);
+    },
+
+    async alternarOcultaMedida(medida, valor) {
+      this.$set(this.medidaOculta, medida, valor);
+      await this.guardarEstadoOculto();
+    },
+
+    cambiarProporcionPdf(valor) {
+      this.mostrarProporcionRezagaEnPdf = valor;
+      this.guardarEstadoAnalisis();
+    },
+
+    alternarAnalizarMedida(medida, valor) {
+      this.$set(this.analizarGanancia, medida, valor);
+      this.guardarEstadoAnalisis();
+    },
+
+    alternarAnalizarCrudo(talla, valor) {
+      this.$set(this.analizarGananciaCrudos, talla, valor);
+      this.guardarEstadoAnalisisCrudos();
+    },
+
+    cambiarPrecioMaquila(medida, valor) {
+      this.$set(this.precioMaquila, medida, valor);
+      this.programarGuardadoAnalisis();
+    },
+
+    alternarDetalleGanancia(clave) {
+      this.$set(this.filasExpandidas, clave, !this.filasExpandidas[clave]);
+    },
+
+    expandirFilasGanancia(abrir) {
+      const claves = [
+        ...this.medidasLimpias.map(m => 'l:' + m),
+        ...this.medidasMaquila.map(m => 'm:' + m),
+        ...this.obtenerTallasCrudosUnicas().map(t => 'c:' + t)
+      ];
+      const siguiente = {};
+      claves.forEach(clave => { siguiente[clave] = abrir; });
+      this.filasExpandidas = siguiente;
+    },
+
+    // Resumen de una medida limpia para la tabla de Ganancia
+    propsFilaLimpio(medida) {
+      const g = this.gananciasCalculadas[medida];
+      const analizar = Boolean(this.analizarGanancia[medida]);
+      const base = {
+        nombre: this.obtenerNombreMedidaPersonalizado(medida),
+        tipo: 'limpio',
+        analizar,
+        oculta: Boolean(this.medidaOculta[medida])
+      };
+      if (!analizar) return { ...base, estado: 'sin-analizar', motivo: 'Sin analizar' };
+      if (!g) return { ...base, estado: 'pendiente', motivo: 'Falta el precio de venta' };
+      if (g.sinRendimiento) {
+        return { ...base, estado: 'pendiente', motivo: g.macuil ? 'Faltan los kilos en crudo' : 'Faltan los kilos en crudo (rendimiento)' };
+      }
+      if (!g.macuil && !g.costoFuente) return { ...base, estado: 'pendiente', motivo: 'Falta el costo de la medida' };
+      return {
+        ...base,
+        estado: g.gananciaTotal < 0 ? 'perdida' : 'ok',
+        motivo: '',
+        kilos: Number(g.totalEmbarcado) || 0,
+        precio: Number(g.precioVenta) || 0,
+        costo: g.macuil ? Number(g.macuil.costoKg) || 0 : Number(g.costoFinal) || 0,
+        gananciaKg: Number(g.gananciaUnitaria) || 0,
+        ganancia: Number(g.gananciaTotal) || 0
+      };
+    },
+
+    // Mosaico de una medida maquila: kilos embarcados x precio de maquila
+    propsFilaMaquila(medida) {
+      const esLegado = !this.esMedidaMaquila(medida);
+      const base = {
+        nombre: this.obtenerNombreMedidaPersonalizado(medida) + (esLegado ? ' · maquila extra' : ''),
+        tipo: 'maquila',
+        analizar: Boolean(this.analizarMaquilaGanancia[medida]),
+        oculta: Boolean(this.medidaOculta[medida])
+      };
+      if (!base.analizar) return { ...base, estado: 'sin-analizar', motivo: 'Sin analizar' };
+      const precio = Number(this.precioMaquilaEfectivo(medida)) || 0;
+      if (!(precio > 0)) return { ...base, estado: 'pendiente', motivo: 'Falta el precio de maquila' };
+      return {
+        ...base,
+        estado: 'ok',
+        motivo: '',
+        kilos: Math.floor(Number(this.obtenerTotalEmbarcado(medida)) || 0),
+        precio,
+        costo: null,
+        gananciaKg: null,
+        ganancia: Number(this.calcularGananciaMaquila(medida)) || 0
+      };
+    },
+
+    // Resumen de una talla de crudo para la tabla de Ganancia
+    propsFilaCrudo(talla) {
+      const g = this.gananciasCalculadasCrudos[talla];
+      const analizar = Boolean(this.analizarGananciaCrudos[talla]);
+      const base = { nombre: talla, tipo: 'crudo', analizar };
+      if (!analizar) return { ...base, estado: 'sin-analizar', motivo: 'Sin analizar' };
+      if (!g) return { ...base, estado: 'pendiente', motivo: 'Sin datos de venta para esta talla' };
+      if (g.sinKilos) {
+        const sinPrecio = Math.round(Number(g.kilosSinPrecio) || 0);
+        return { ...base, estado: 'pendiente', motivo: sinPrecio > 0 ? `Falta el precio de venta (${sinPrecio} kg sin precio)` : 'Sin kilos pesados todavía' };
+      }
+      if (!g.costoFuente) return { ...base, estado: 'pendiente', motivo: 'Falta el costo del crudo' };
+      return {
+        ...base,
+        estado: g.gananciaTotal < 0 ? 'perdida' : 'ok',
+        motivo: '',
+        kilos: Number(g.totalKilos) || 0,
+        precio: Number(g.precioVenta) || 0,
+        costo: Number(g.costoBase) || 0,
+        gananciaKg: Number(g.gananciaUnitaria) || 0,
+        ganancia: Number(g.gananciaTotal) || 0
+      };
+    },
+
     // Prende o apaga "Analizar ganancia" en todas las medidas visibles y tallas de crudo
     async toggleAnalizarGananciaGeneral() {
       const activar = !this.todoAnalizarGananciaActivo;
@@ -5224,6 +5523,7 @@ export default {
         analizarGananciaCrudos: { ...this.analizarGananciaCrudos },
         rendimientoManual: { ...this.rendimientoManual },
         analizarMaquilaGanancia: { ...this.analizarMaquilaGanancia },
+        medidaEsMaquila: { ...this.medidaEsMaquila },
         mostrarProporcionRezagaEnPdf: !!this.mostrarProporcionRezagaEnPdf,
         precioMaquila: { ...this.precioMaquila }
       });
@@ -5377,22 +5677,6 @@ export default {
       this.calcularGanancias();
     },
 
-    // Calcular ganancia de maquila para una medida
-    formatearPrecioVenta(precio) {
-      const n = Number(precio) || 0;
-      return Number.isInteger(n) ? this.formatearPrecio(n) : this.formatearPrecioConDecimales(n);
-    },
-
-    iconoOrigenPrecio(origen) {
-      return { manual: '✋', especifico: '📌', general: '🌐', 'sin-precio': '⚠️' }[origen] || '🌐';
-    },
-
-    // Suma de kilos del desglose "Precio por cliente" (renglón Total).
-    // Solo lo vendido: el renglón "refri" no cuenta.
-    sumarKilosDetalle(detalles) {
-      return (detalles || []).reduce((total, d) => total + (d.noCuenta ? 0 : (Number(d.totalEmbarcado) || 0)), 0);
-    },
-
     // Cargo de crudo de una talla (datos de calcularTarasCrudosPorMedida).
     cargoCrudoDeTalla(datos) {
       return calcularCargoCrudo({
@@ -5460,12 +5744,6 @@ export default {
       return '';
     },
 
-    // $ con el signo antes ("-$2,157"), sin decimales.
-    dineroConSigno(valor) {
-      const n = Math.round(Number(valor) || 0);
-      return `${n < 0 ? '-' : ''}$${this.formatearPrecio(Math.abs(n))}`;
-    },
-
     // Renglones de venta de una talla de crudo: por cliente y precio.
     filasVentaCrudo(talla) {
       const grupos = new Map();
@@ -5481,10 +5759,6 @@ export default {
         if (d.fuentePrecio === 'individual') grupo.individual = true;
       });
       return Array.from(grupos.values()).map(g => ({ ...g, subtotal: g.kilos * g.precio }));
-    },
-
-    textoOrigenCorto(origen) {
-      return { manual: 'manual', especifico: 'del cliente', general: 'general', 'sin-precio': 'sin precio' }[origen] || 'general';
     },
 
     // Las medidas de maquila de Ozuna no se editan aquí: su precio es la
@@ -5669,24 +5943,35 @@ export default {
       }
     },
 
-    describirOrigenPrecio(detalle) {
-      const textos = {
-        manual: 'Precio capturado a mano en el embarque',
-        especifico: 'Precio específico del cliente',
-        general: 'Precio general',
-        'sin-precio': 'Sin precio: toca para ponerle uno'
-      };
-      const base = textos[detalle.origen] || 'Precio general';
-      const donde = detalle.desdeEmbarque ? ' (línea del embarque)' : ' (catálogo de precios)';
-      const fecha = detalle.fechaPrecio ? `, del ${detalle.fechaPrecio}` : '';
-      return base + donde + fecha;
+    // ¿La medida es maquila? Casilla "Es maquila" (cualquier cliente) y, si no se
+    // ha decidido, las "… Maquila Ozuna". Una medida maquila no tiene ganancia
+    // de limpio (precio de venta / costo / rendimiento): solo kilos × precio de
+    // maquila, para no contarla doble.
+    esMedidaMaquila(medida) {
+      const decidido = this.medidaEsMaquila[medida];
+      if (decidido !== undefined) return Boolean(decidido);
+      return /maquila\s+ozuna/i.test(medida || '');
+    },
+
+    async alternarEsMaquila(medida, valor) {
+      this.$set(this.medidaEsMaquila, medida, Boolean(valor));
+      // Al marcarla maquila queda contando su ganancia de maquila (se apaga a mano)
+      if (valor && this.analizarMaquilaGanancia[medida] === undefined) {
+        this.$set(this.analizarMaquilaGanancia, medida, true);
+      }
+      await this.guardarEstadoAnalisis();
+    },
+
+    alternarAnalizarMaquila(medida, valor) {
+      this.$set(this.analizarMaquilaGanancia, medida, valor);
+      this.guardarEstadoAnalisis();
     },
 
     // Precio de maquila por kg: el capturado en Rendimientos y, si está
     // vacío, el que traen las líneas de maquila del embarque (el mismo que
     // se le cobra a Ozuna). Antes, vacío daba ganancia de maquila 0.
     precioMaquilaDelEmbarque(medida) {
-      if (!/maquila\s+ozuna/i.test(medida || '')) return 0;
+      if (!this.esMedidaMaquila(medida)) return 0;
       return precioMaquilaPonderado(
         this.obtenerLineasVentaMedida(medida).map(({ kilos, producto }) => ({ kilos, precio: producto.precio }))
       );
@@ -6134,6 +6419,51 @@ input {
   color: #3498db;
   text-decoration: underline;
 }
+
+.header-actions .btn-vista-nueva {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.header-actions .btn-vista-nueva.activo {
+  color: #fff;
+  border-color: rgba(34, 197, 94, .7);
+  background: rgba(22, 101, 52, .55);
+}
+
+/* Vista nueva: contenedores de las pestañas Captura y Ganancia */
+.vn-tabla { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+/* Tarjetas / mosaicos: tantas por renglón como quepan, sin huecos grandes */
+.vn-lista, .vn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+.vn-lista { margin-top: 12px; }
+.vn-lista > .vn-nota { grid-column: 1 / -1; }
+.vn-seccion { margin: 8px 2px 0; font-size: 1.05rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #cbd5e1; }
+.vn-nota { margin: 8px 0; color: #64748b; font-size: 1.05rem; }
+.vn-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vn-barra-texto { margin-right: auto; font-size: 1.05rem; font-weight: 600; color: #cbd5e1; }
+.vn-barra-boton {
+  padding: 8px 16px;
+  border: 1px solid rgba(148, 163, 184, .45);
+  border-radius: 999px;
+  background: rgba(20, 33, 55, .6);
+  color: #dbe7f8;
+  font-size: .95rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.vn-maquila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #dbe5ef; }
+.vn-maquila-check { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; font-weight: 700; color: #334155; }
+.vn-maquila-check input { width: 20px; height: 20px; }
+.vn-maquila-editor { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin: 6px 0 10px; }
+.vn-campo { display: flex; flex-direction: column; gap: 4px; }
+.vn-campo-etiqueta { font-size: 1rem; font-weight: 700; color: #475569; }
+.vn-link { padding: 0 0 6px; border: 0; background: none; color: #2563eb; font-size: 1rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.vn-maquila-precio { width: 190px; padding: 8px 10px; border: 2px solid #cbd5e1; border-radius: 10px; font-size: 1.2rem; font-weight: 700; }
 
 .btn-pdf {
   display: inline-flex;
@@ -7218,6 +7548,7 @@ input {
 .header-actions .btn-costos,
 .header-actions .btn-preparacion,
 .header-actions .btn-configuracion,
+.header-actions .btn-vista-nueva,
 .header-actions .btn-pdf {
   min-height: 40px;
   margin: 0;

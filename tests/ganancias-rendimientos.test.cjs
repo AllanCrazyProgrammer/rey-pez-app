@@ -468,3 +468,25 @@ test('macuil: costo = crudo del inventario + $4 por kilo despicado + $100 por ta
   assert.equal(c.costoTaras, 400)
   assert.equal(c.total, 6528)
 })
+
+test('"41 nacional" se reconoce como la talla 41/50 con proveedor "nacional"', () => {
+  assert.deepEqual(g.expandirTallaCorta('41 nacional'), { talla: '41/50', resto: 'nacional' })
+  assert.deepEqual(g.expandirTallaCorta('  51   Tirado '), { talla: '51/60', resto: 'tirado' })
+  assert.deepEqual(g.expandirTallaCorta('71'), { talla: '71/90', resto: '' })
+  // Ya trae la talla completa, no es número de talla o no es limpio: no cambia
+  assert.equal(g.expandirTallaCorta('41/50 nacional'), null)
+  assert.equal(g.expandirTallaCorta('51/60 tirado'), null)
+  assert.equal(g.expandirTallaCorta('45 nacional'), null)
+  assert.equal(g.expandirTallaCorta('Med c/c'), null)
+  assert.equal(g.expandirTallaCorta('61/70 mix'), null)
+  assert.equal(g.expandirTallaCorta(''), null)
+})
+
+test('entradas del catálogo de una talla: la talla sola y la talla con proveedor en el nombre', () => {
+  assert.equal(g.entradaEsDeTalla('41/50', '41/50'), true)
+  assert.equal(g.entradaEsDeTalla('41/50 Honduras', '41/50'), true)
+  assert.equal(g.entradaEsDeTalla('41/500', '41/50'), false)
+  assert.equal(g.entradaEsDeTalla('51/60 tirado', '41/50'), false)
+  assert.equal(g.entradaEsDeTalla('41 nacional', '41/50'), false)
+  assert.equal(g.entradaEsDeTalla('41/50', ''), false)
+})

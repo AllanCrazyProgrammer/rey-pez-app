@@ -35,6 +35,8 @@ export const CAMPOS_RENDIMIENTOS = [
   'analizarGananciaCrudos',
   'rendimientoManual',
   'analizarMaquilaGanancia',
+  // Casilla "Es maquila" por medida: la medida solo cuenta ganancia de maquila.
+  'medidaEsMaquila',
   'precioMaquila',
   // Incluir el desglose de proporción de rezaga en el PDF de rendimientos.
   'mostrarProporcionRezagaEnPdf',

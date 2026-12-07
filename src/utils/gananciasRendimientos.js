@@ -619,6 +619,33 @@ export function normalizarMedidaCosto(medida) {
     .replace(/\s*-\s*/g, '-');
 }
 
+// Tallas de limpio del catálogo de costos.
+export const TALLAS_CATALOGO = ['26/30', '31/35', '36/40', '41/50', '51/60', '61/70', '71/90', '91/110'];
+
+/**
+ * Reconoce una talla escrita solo con su primer número seguido de un proveedor
+ * o calificativo: "41 nacional" es la talla 41/50 con "nacional". Sirve para
+ * buscar su costo en el catálogo (que guarda "41/50"). Sin "/" en el primer
+ * token y con un número que sea el inicio de una talla del catálogo; si no,
+ * devuelve null ("51/60 tirado", "mix", "Med" no cambian).
+ * @returns {{ talla: string, resto: string }|null}
+ */
+export function expandirTallaCorta(medida) {
+  const m = /^(\d{2,3})(?:\s+(.*))?$/.exec(normalizarMedidaCosto(medida));
+  if (!m) return null;
+  const talla = TALLAS_CATALOGO.find(t => t.startsWith(m[1] + '/'));
+  return talla ? { talla, resto: (m[2] || '').trim() } : null;
+}
+
+/**
+ * ¿La entrada del catálogo (medida normalizada) es de la familia de esta talla?
+ * Es la talla sola ("41/50") o la talla con proveedor en el nombre ("41/50 honduras").
+ */
+export function entradaEsDeTalla(medidaEntrada, talla) {
+  const medida = normalizarMedidaCosto(medidaEntrada);
+  return Boolean(talla) && (medida === talla || medida.startsWith(talla + ' '));
+}
+
 /** Clave medida + proveedor del catálogo (misma que Gestión de Costos). */
 export function generarCostoKey(medida, proveedorNombre = '') {
   const proveedor = String(proveedorNombre || '').trim().toLowerCase().replace(/\s+/g, ' ') || 'sin-proveedor';

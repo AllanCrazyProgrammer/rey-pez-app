@@ -154,7 +154,7 @@ function partirHost(valor) {
     });
     if (id === './components/PesadasDelDiaModal.vue') return {};
     if (id === '@/utils/gananciasRendimientos') return compilar('src/utils/gananciasRendimientos.js', require);
-    if (id === '@/utils/preciosAliasCatalogo') return { obtenerGrupoPreciosPorNombre: () => null };
+    if (id === '@/utils/preciosAliasCatalogo') return { obtenerGrupoPreciosPorNombre: () => null, obtenerGrupoPreciosTolerante: () => null, claveTolerante: valor => String(valor || '').toLowerCase() };
     throw new Error('Rendimientos: ' + id);
   }, {
     navigator: nav,
