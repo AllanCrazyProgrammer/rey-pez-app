@@ -150,6 +150,10 @@
         </h2>
       </div>
 
+      <div class="bascula-barco-fila">
+        <BotonBascula />
+      </div>
+
       <!-- Fecha de la descarga -->
       <div class="fecha-card">
         <h3 class="section-title">
@@ -246,10 +250,6 @@
           v-model="medidaActiva.coloresHilo"
         />
 
-        <div class="bascula-barco-fila">
-          <BotonBascula />
-        </div>
-
         <div ref="tablaWrapper" class="tabla-wrapper" :class="{ 'tabla-scrollable': medidaActiva.filas.length > 9 }">
           <table class="tabla-medida">
             <thead>
@@ -276,9 +276,7 @@
                 <td>
                   <input
                     v-model.number="fila.kilos"
-                    type="number"
-                    step="any"
-                    min="0"
+                    type="tel"
                     placeholder="0.00"
                     data-bascula-kilos
                     data-bascula-decimales="0"
@@ -2014,5 +2012,5 @@ export default {
   }
 }
 
-.bascula-barco-fila { display: flex; justify-content: flex-end; margin: 8px 0; }
+.bascula-barco-fila { display: flex; justify-content: flex-start; margin: 8px 0 12px; }
 </style>
