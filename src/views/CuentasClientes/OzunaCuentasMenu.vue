@@ -1,14 +1,20 @@
 <template>
   <div class="ozuna-cuentas-menu-container">
-    <h1>Menú de Cuentas Ozuna</h1>
-    
-    <div class="actions-container">
-      <router-link to="/cuentas-mexico" class="action-button back-btn">
-        Cuentas México
-      </router-link>
+    <router-link to="/cuentas-mexico" class="action-button menu-regresar">
+      <span aria-hidden="true">←</span> Cuentas México
+    </router-link>
+    <header class="menu-encabezado">
+      <div>
+        <p class="menu-eyebrow">CUENTAS MÉXICO / OZUNA</p>
+        <h1>Cuentas de Ozuna</h1>
+        <p class="menu-descripcion">Ozuna · Notas, abonos y seguimiento de ventas.</p>
+      </div>
       <router-link to="/cuentas-ozuna/nueva" class="action-button new-cuenta-btn">
-        Nueva Cuenta
+        <span aria-hidden="true">+</span> Nueva cuenta
       </router-link>
+    </header>
+
+    <div class="actions-container" aria-label="Herramientas de Ozuna">
       <StashModalV2 cliente="ozuna" />
       <button
         v-if="cuentasPendientesCount > 0"
@@ -25,6 +31,15 @@
 
     <div v-if="bulkResultado" class="bulk-result" :class="{ 'bulk-result-error': bulkResultado.errores > 0 }">
       Listo: {{ bulkResultado.creadas }} creadas, {{ bulkResultado.errores }} con error de {{ bulkResultado.total }} totales.
+    </div>
+
+    <div class="herramientas-grid">
+      <section class="reporte-cuentas-card card">
+        <p class="seccion-eyebrow">REPORTES</p>
+        <h2>Cuentas en PDF</h2>
+        <p class="seccion-descripcion">Selecciona un periodo para generar tu reporte.</p>
+        <ReporteCuentasOzunaButton />
+      </section>
     </div>
 
     <div v-if="mostrarPanelPendientes" class="bulk-modal-overlay" @click.self="cerrarPanelPendientes">
@@ -85,8 +100,24 @@
       </div>
     </div>
 
-    <div class="cuentas-list">
-      <h2>Registros de Cuentas</h2>
+    <section class="cuentas-list card" aria-labelledby="registros-ozuna">
+      <div class="registros-encabezado">
+        <div>
+          <h2 id="registros-ozuna">Registros de cuentas</h2>
+          <p class="seccion-descripcion" aria-live="polite">{{ isLoading ? 'Consultando registros…' : cuentasFiltradas.length + ' registros encontrados' }}</p>
+        </div>
+      </div>
+      <div class="filter-container">
+        <div class="filter-group">
+          <label for="filter-select">Filtrar por estado:</label>
+          <select id="filter-select" v-model="filtroEstado">
+            <option value="todas">Todas</option>
+            <option value="pagadas">Pagadas</option>
+            <option value="no-pagadas">No Pagadas</option>
+            <option value="sin-nota">Sin nota</option>
+          </select>
+        </div>
+      </div>
       <div v-if="!isLoading && fechaMarcaCuadre" class="cuadre-banner">
         <span class="cuadre-banner-texto">
           <strong>✓ Cuadrado con apuntes hasta el {{ formatDate(fechaMarcaCuadre) }}</strong>
@@ -106,9 +137,9 @@
       <p v-else-if="!isLoading && cuentas.length > 0 && marcaCuadreCargada" class="cuadre-ayuda">
         Usa "Cuadré aquí" en el último día que cuadraste con los apuntes.
       </p>
-      <div v-if="isLoading" class="loading">Cargando registros...</div>
-      <div v-else-if="cuentas.length === 0" class="no-records">
-        No hay registros de cuentas.
+      <div v-if="isLoading" class="loading" role="status">Cargando registros...</div>
+      <div v-else-if="cuentasFiltradas.length === 0" class="no-records">
+        No hay registros de cuentas que coincidan con el filtro.
       </div>
       <ul v-else>
         <li
@@ -121,20 +152,16 @@
             <div class="cuenta-encabezado">
               <span class="cuenta-date">{{ formatDate(cuenta.fecha) }}</span>
               <span v-if="esMarcada(cuenta)" class="cuadre-insignia">✓ Cuadrado con apuntes</span>
+              <span :class="['estado-cuenta', cuenta.missingNota ? 'estado-sin-nota' : cuenta.estadoPagado ? 'pagado' : 'no-pagado']">
+                {{ cuenta.missingNota ? 'Sin nota' : cuenta.estadoPagado ? 'Pagado' : 'No pagado' }}
+              </span>
             </div>
             <p class="cuenta-summary">
-              <span v-if="!cuenta.missingNota">Saldo Hoy: ${{ formatNumber(cuenta.saldoHoy) }}</span>
+              <span v-if="!cuenta.missingNota">Venta del día <strong>${{ formatNumber(cuenta.saldoHoy) }}</strong></span>
               <span v-else class="texto-sin-nota">Sin nota registrada</span>
-              <span v-if="!cuenta.missingNota">Total Acumulado: ${{ formatNumber(cuenta.totalNota) }}</span>
-              <span
-                v-if="!cuenta.missingNota && cuenta.totalAbonos > 0 && cuenta.abonosConFecha.length <= 1"
-                class="abono-indicator"
-              >
-                {{ textoAbonoUnico(cuenta) }}: ${{ formatNumber(cuenta.totalAbonos) }}
-              </span>
-              <span v-if="!cuenta.missingNota && cuenta.totalCobros > 0" class="cobro-indicator">
-                Cobro: ${{ formatNumber(cuenta.totalCobros) }}
-              </span>
+              <span v-if="!cuenta.missingNota">Saldo acumulado <strong>${{ formatNumber(cuenta.totalNota) }}</strong></span>
+              <span v-if="!cuenta.missingNota && cuenta.totalCobros > 0">Cobros <strong>${{ formatNumber(cuenta.totalCobros) }}</strong></span>
+              <span v-if="!cuenta.missingNota && cuenta.totalAbonos > 0 && cuenta.abonosConFecha.length <= 1">{{ textoAbonoUnico(cuenta) }} <strong>${{ formatNumber(cuenta.totalAbonos) }}</strong></span>
             </p>
             <ul
               v-if="!cuenta.missingNota && cuenta.abonosConFecha.length > 1"
@@ -193,7 +220,7 @@
         <button @click="paginaActual++" :disabled="paginaActual === totalPaginas" class="pagination-btn">Siguiente &rsaquo;</button>
         <button @click="paginaActual = totalPaginas" :disabled="paginaActual === totalPaginas" class="pagination-btn">&raquo;</button>
       </div>
-    </div>
+    </section>
 
     <div v-if="mostrarModalAbono" class="bulk-modal-overlay" @click.self="cerrarModalAbono">
       <div class="bulk-modal abono-modal">
@@ -273,16 +300,19 @@ import {
 } from '@/utils/ozunaCuadreApuntes';
 import { abonosConFechaOzuna, crearAbonoOzuna, fechaHoyAbonoOzuna } from '@/utils/ozunaAbonosFecha';
 import StashModalV2 from '@/components/Pedidos/StashModalV2.vue';
+import ReporteCuentasOzunaButton from '@/components/Cuentas/ReporteCuentasOzunaButton.vue';
 
 export default {
   name: 'OzunaCuentasMenu',
   components: {
-    StashModalV2
+    StashModalV2,
+    ReporteCuentasOzunaButton
   },
   data() {
     return {
       cuentas: [],
       isLoading: true,
+      filtroEstado: 'todas',
       creatingFecha: null,
       paginaActual: 1,
       creandoTodas: false,
@@ -307,12 +337,24 @@ export default {
       const monto = Number(this.nuevoAbono.monto);
       return Number.isFinite(monto) && monto > 0 && Boolean(this.nuevoAbono.fecha);
     },
+    cuentasFiltradas() {
+      switch (this.filtroEstado) {
+        case 'pagadas':
+          return this.cuentas.filter(cuenta => !cuenta.missingNota && cuenta.estadoPagado);
+        case 'sin-nota':
+          return this.cuentas.filter(cuenta => cuenta.missingNota);
+        case 'no-pagadas':
+          return this.cuentas.filter(cuenta => !cuenta.missingNota && !cuenta.estadoPagado);
+        default:
+          return this.cuentas;
+      }
+    },
     totalPaginas() {
-      return Math.max(1, Math.ceil(this.cuentas.length / 10));
+      return Math.max(1, Math.ceil(this.cuentasFiltradas.length / 10));
     },
     cuentasPaginadas() {
       const inicio = (this.paginaActual - 1) * 10;
-      return this.cuentas.slice(inicio, inicio + 10);
+      return this.cuentasFiltradas.slice(inicio, inicio + 10);
     },
     cuentasPendientesCount() {
       return this.cuentas.filter(c => c.missingNota).length;
@@ -341,6 +383,14 @@ export default {
     },
     pendientesSeleccionadasCount() {
       return this.bulkSeleccionadas.filter(f => this.pendientesFiltradas.includes(f)).length;
+    }
+  },
+  watch: {
+    totalPaginas(total) {
+      this.paginaActual = Math.min(this.paginaActual, total);
+    },
+    filtroEstado() {
+      this.paginaActual = 1;
     }
   },
   methods: {
@@ -386,11 +436,13 @@ export default {
           );
           const totalCobros = sumarMontos((data.cobros || []).map(c => c.monto));
           const abonosConFecha = abonosConFechaOzuna(data.abonos);
+          const totalNota = totalesPorId.get(docSnap.id) ?? netoDiaCuentaOzuna(data);
           return {
             id: docSnap.id,
             fecha: this.normalizarFechaValor(data.fecha) || data.fecha,
             saldoHoy: data.totalGeneral || 0,
-            totalNota: totalesPorId.get(docSnap.id) ?? netoDiaCuentaOzuna(data),
+            totalNota,
+            estadoPagado: totalNota <= 0.01,
             totalAbonos: totalAbonos,
             abonosConFecha,
             totalCobros: totalCobros
@@ -429,6 +481,7 @@ export default {
               fecha: fechaEmbarque,
               saldoHoy: 0,
               totalNota: 0,
+              estadoPagado: false,
               totalAbonos: 0,
               abonosConFecha: [],
               totalCobros: 0,
@@ -741,683 +794,161 @@ export default {
 
 <style scoped>
 .ozuna-cuentas-menu-container {
-  max-width: 800px;
-  width: 95%;
-  margin: 0 auto;
-  padding: 20px;
-  min-height: calc(100vh - 160px);
-  display: flex;
-  flex-direction: column;
-}
-
-h1, h2 {
-  color: #07711e;
-  text-align: center;
-}
-
-.actions-container {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 20px;
-}
-
-.action-button {
-  background-color: #07711e;
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 4px;
-  cursor: pointer;
-  text-decoration: none;
-  display: inline-block;
-  font-size: 16px;
-  transition: background-color 0.3s ease;
-}
-
-.action-button:hover {
-  background-color: #065d18;
-}
-
-.back-btn {
-  background-color: #6c757d;
-}
-
-.back-btn:hover {
-  background-color: #5a6268;
-}
-
-.bulk-create-btn {
-  background-color: #1565c0;
-  border: none;
-  color: white;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 16px;
-}
-
-.bulk-create-btn:hover:not(:disabled) {
-  background-color: #0d47a1;
-}
-
-.bulk-create-btn:disabled {
-  background-color: #90caf9;
-  cursor: not-allowed;
-}
-
-.bulk-result {
-  background: #e9f6ee;
-  border: 1px solid #6bbf86;
-  border-radius: 6px;
-  padding: 10px 14px;
-  margin-bottom: 15px;
-  color: #07711e;
-  font-weight: 600;
-  text-align: center;
-}
-
-.bulk-result-error {
-  background: #fdecea;
-  border-color: #f5a39c;
-  color: #b71c1c;
-}
-
-.bulk-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 20px;
-}
-
-.bulk-modal {
-  background: white;
-  border-radius: 10px;
-  padding: 24px;
-  width: 100%;
-  max-width: 520px;
-  max-height: 85vh;
-  overflow-y: auto;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.bulk-modal h2 {
-  margin: 0;
-  color: #07711e;
-  text-align: left;
-}
-
-.bulk-modal-info {
-  margin: 0;
-  color: #555;
-  font-size: 14px;
-}
-
-.bulk-modal-filtros {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: flex-end;
-}
-
-.bulk-modal-filtros label {
-  display: flex;
-  flex-direction: column;
-  font-size: 13px;
-  color: #555;
-  font-weight: 600;
-  gap: 4px;
-}
-
-.bulk-modal-filtros input[type="date"] {
-  padding: 6px 8px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  font-size: 14px;
-}
-
-.bulk-modal-acciones-rapidas {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-}
-
-.bulk-link-btn {
-  background: none;
-  border: none;
-  color: #1565c0;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  padding: 4px 6px;
-  text-decoration: underline;
-}
-
-.bulk-link-btn:hover {
-  color: #0d47a1;
-}
-
-.bulk-modal-conteo {
-  margin-left: auto;
-  color: #666;
-  font-weight: 600;
-}
-
-.bulk-modal-lista {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  max-height: 280px;
-  overflow-y: auto;
-}
-
-.bulk-modal-item {
-  border-bottom: 1px solid #f0f0f0;
-}
-
-.bulk-modal-item:last-child {
-  border-bottom: none;
-}
-
-.bulk-modal-item label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  cursor: pointer;
-  font-size: 14px;
-}
-
-.bulk-modal-item label:hover {
-  background: #f7f7f7;
-}
-
-.bulk-modal-vacio {
-  margin: 0;
-  padding: 20px;
-  text-align: center;
-  color: #888;
-  background: #fafafa;
-  border-radius: 6px;
-}
-
-.bulk-modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding-top: 6px;
-}
-
-.bulk-cancel-btn {
-  background: #eee;
-  border: none;
-  border-radius: 4px;
-  padding: 10px 18px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
-  color: #444;
-}
-
-.bulk-cancel-btn:hover {
-  background: #ddd;
-}
-
-@media (max-width: 600px) {
-  .bulk-modal {
-    padding: 18px;
-  }
-  .bulk-modal-filtros {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .bulk-modal-conteo {
-    margin-left: 0;
-    width: 100%;
-  }
-}
-
-.cuentas-list {
-  background-color: #f0f4f8;
-  border-radius: 8px;
-  padding: 20px;
-  flex-grow: 1;
-}
-
-.loading, .no-records {
-  text-align: center;
-  color: #666;
-  padding: 20px;
-}
-
-.cuenta-item {
-  background-color: white;
-  border-radius: 4px;
-  margin-bottom: 15px;
-  padding: 15px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  display: flex;
-  flex-direction: column;
-  transition: box-shadow 0.3s ease;
-}
-
-.cuenta-item.cuenta-sin-nota {
-  background: #f2f2f2;
-  border-left: 4px solid #bdbdbd;
-}
-
-.cuenta-item:hover {
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
-}
-
-.cuenta-content {
-  margin-bottom: 10px;
-}
-
-.cuenta-date {
-  color: #07711e;
-  font-weight: bold;
-  font-size: 1.1em;
-  display: block;
-  margin-bottom: 5px;
-}
-
-.cuenta-encabezado {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
-  margin-bottom: 5px;
-}
-
-.cuenta-encabezado .cuenta-date {
-  margin-bottom: 0;
-}
-
-.cuenta-item.cuenta-marcada {
-  background: #f3faf5;
-  border: 2px solid #07711e;
-  border-left-width: 8px;
-  box-shadow: 0 3px 10px rgba(7, 113, 30, 0.2);
-}
-
-.cuadre-insignia {
-  background: #07711e;
-  color: white;
-  font-weight: 700;
-  font-size: 0.85em;
-  padding: 4px 10px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-.cuadre-btn {
-  padding: 5px 10px;
-  border: 1px solid #07711e;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.9em;
-  background: white;
-  color: #07711e;
-  font-weight: 600;
-  transition: background-color 0.3s ease;
-}
-
-.cuadre-btn:hover:not(:disabled) {
-  background: #e9f6ee;
-}
-
-.cuadre-btn.cuadre-btn-activo {
-  background: #fff;
-  border-color: #888;
-  color: #555;
-}
-
-.cuadre-btn.cuadre-btn-activo:hover:not(:disabled) {
-  background: #f2f2f2;
-}
-
-.cuadre-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.cuadre-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  background: #e9f6ee;
-  border: 1px solid #6bbf86;
-  border-left: 6px solid #07711e;
-  border-radius: 6px;
-  padding: 10px 14px;
-  margin-bottom: 15px;
-  color: #07711e;
-}
-
-.cuadre-banner-texto {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.cuadre-banner-pendientes {
-  color: #555;
-  font-size: 0.9em;
-}
-
-.cuadre-banner-ir {
-  background: #07711e;
-  color: white;
-  border: none;
-  border-radius: 4px;
-  padding: 8px 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.cuadre-banner-ir:hover {
-  background: #065d18;
-}
-
-.cuadre-ayuda {
-  text-align: center;
-  color: #777;
-  font-size: 0.9em;
-  margin: -6px 0 14px;
-}
-
-.cuenta-summary {
-  font-size: 0.9em;
-  color: #666;
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.cuenta-summary span {
-  flex: 1 1 auto;
-}
-
-.cuenta-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
-.edit-btn, .delete-btn, .abono-btn {
-  padding: 5px 10px;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.9em;
-  transition: background-color 0.3s ease;
-}
-
-.abono-btn {
-  background-color: #1565c0;
-  color: white;
-}
-
-.abono-btn:hover {
-  background-color: #0d47a1;
-}
-
-.abono-modal .abono-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #555;
-}
-
-.abono-modal .abono-field input {
-  padding: 8px 10px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  font-size: 15px;
-  font-weight: 400;
-}
-
-.abono-save-btn {
-  background-color: #1565c0;
-}
-
-.abono-save-btn:hover:not(:disabled) {
-  background-color: #0d47a1;
-}
-
-.abono-save-btn:disabled {
-  background-color: #90caf9;
-  cursor: not-allowed;
-}
-
-.edit-btn {
-  background-color: #4CAF50;
-  color: white;
-}
-
-.edit-btn:hover {
-  background-color: #45a049;
-}
-
-.delete-btn {
-  background-color: #f44336;
-  color: white;
-}
-
-.delete-btn:hover {
-  background-color: #d32f2f;
-}
-
-.texto-sin-nota {
-  color: #666;
-  font-weight: 600;
-}
-
+  box-sizing: border-box; width: calc(100% - 32px); max-width: 1080px; margin: 24px auto;
+  padding: 24px; background: #eef0f3; border: 1px solid #cbd2da; border-top: 5px solid #07711e;
+  border-radius: 14px; color: #243047; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+.ozuna-cuentas-menu-container *, .ozuna-cuentas-menu-container *::before { box-sizing: border-box; }
+h1, h2, p { overflow-wrap: anywhere; }
+h1 { margin: 0; font-size: clamp(28px, 3vw, 36px); font-weight: 750; letter-spacing: -.7px; color: #065d18; }
+h2 { margin: 0; font-size: 20px; color: #243047; text-align: left; }
+.menu-encabezado, .registros-encabezado, .cuenta-encabezado { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
+.menu-encabezado { margin: 20px 0; }
+.menu-eyebrow, .seccion-eyebrow { margin: 0 0 8px; color: #065d18; font-size: 11px; font-weight: 750; letter-spacing: 1.4px; }
+.menu-descripcion, .seccion-descripcion { margin: 8px 0 0; color: #5d6879; font-size: 14px; line-height: 1.6; }
+button, input, select { font: inherit; }
+button, .action-button { cursor: pointer; }
+.action-button, .cuenta-actions button, .pagination-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px;
+  padding: 9px 16px; border: 1px solid #07711e; border-radius: 7px; background: #07711e;
+  color: #fff; font-size: 14px; font-weight: 650; text-decoration: none; line-height: 1.3;
+}
+.action-button:hover, .edit-btn:hover, .abono-btn:hover { background: #065d18; }
+.menu-regresar { background: #fff; color: #344256; border-color: #bac4d0; }
+.menu-regresar:hover { background: #243047; color: #fff; }
+.actions-container { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; margin-bottom: 20px; border: 1px solid #cbd2da; border-radius: 10px; background: #fff; }
+.herramientas-grid { display: grid; grid-template-columns: 1fr; gap: 20px; margin-bottom: 24px; }
+.card { min-width: 0; padding: 22px; background: #fff; border: 1px solid #cbd2da; border-radius: 10px; box-shadow: 0 3px 10px #24304705; }
+.reporte-cuentas-card .seccion-descripcion { margin-bottom: 18px; }
+.registros-encabezado { margin-bottom: 18px; }
+.filter-container { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 16px; padding: 16px; margin-bottom: 20px; background: #f3f5f7; border: 1px solid #e1e5eb; border-radius: 8px; }
+.filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.filter-group label { flex-basis: 100%; color: #475569; font-size: 12px; font-weight: 700; }
+.filter-container select { min-height: 42px; width: 100%; min-width: 0; padding: 9px 12px; border: 1px solid #b6c0cc; border-radius: 6px; background: #fff; color: #243047; }
+.loading, .no-records { padding: 40px 16px; text-align: center; color: #5d6879; }
+.cuentas-list > ul { list-style: none; margin: 0; padding: 0; }
+.cuenta-item { padding: 20px; margin-bottom: 14px; border: 1px solid #d5dce5; border-left: 4px solid #07711e; border-radius: 9px; background: #fff; }
+.cuenta-item:last-child { margin-bottom: 0; }
+.cuenta-item.cuenta-sin-nota { background: #f8fafc; border-left-color: #94a3b8; }
+.cuenta-item.cuenta-marcada { background: #f3faf5; border: 2px solid #07711e; border-left-width: 8px; box-shadow: 0 3px 10px rgba(7, 113, 30, 0.2); }
+.cuenta-encabezado { gap: 10px; margin-bottom: 16px; }
+.cuenta-encabezado .cuenta-date { margin-bottom: 0; }
+.cuenta-date { color: #243047; font-size: 16px; font-weight: 750; }
+.estado-cuenta { display: inline-flex; padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+.pagado { background: #dcfce7; color: #166534; }
+.no-pagado { background: #fff1f2; color: #9f1239; }
+.estado-sin-nota { background: #e2e8f0; color: #475569; }
+.cuenta-summary { display: flex; flex-wrap: wrap; gap: 16px 40px; margin: 0 0 12px; color: #64748b; font-size: 12px; }
+.cuenta-summary > span { display: grid; gap: 4px; }
+.cuenta-summary strong { color: #243047; font-size: 20px; font-variant-numeric: tabular-nums; }
+.abonos-lista { list-style: none; margin: 14px 0 0; padding: 12px 14px; background: #f0fdf4; border-radius: 6px; font-size: 13px; color: #166534; font-weight: 600; max-width: 360px; margin-left: auto; }
+.abonos-lista li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.abonos-lista .abono-fecha { font-weight: 600; }
+.abono-monto { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.abonos-lista-total { border-top: 1px solid #bbdfc6; margin-top: 2px; padding-top: 4px !important; font-weight: 700; }
+.cuenta-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid #edf0f4; }
+.cuenta-actions .delete-btn { background: #fff; color: #be123c; border-color: #f1c7d1; }
+.cuenta-actions .delete-btn:hover { background: #fff1f2; }
+.cuenta-actions .nota-pendiente-hint { background: #fff; color: #065d18; border-style: dashed; }
+.texto-sin-nota { color: #666; font-weight: 600; }
 .nota-pendiente-hint {
-  color: #07711e;
-  font-weight: 700;
-  align-self: center;
-  background: #e9f6ee;
-  border: 1px dashed #6bbf86;
-  border-radius: 8px;
-  padding: 8px 14px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  min-width: 140px;
-  text-align: center;
+  color: #065d18; font-weight: 700; align-self: center; background: #e9f6ee;
+  border: 1px dashed #6bbf86; border-radius: 8px; padding: 8px 14px; cursor: pointer;
+  transition: all 0.2s ease; min-width: 140px; text-align: center;
 }
+.nota-pendiente-hint[disabled] { opacity: 0.7; cursor: not-allowed; transform: none; box-shadow: none; }
+.nota-pendiente-hint:hover, .nota-pendiente-hint:focus { background: #d7efe1; box-shadow: 0 2px 6px rgba(0,0,0,0.12); transform: translateY(-1px); }
+.nota-pendiente-hint:active { transform: translateY(0); }
+.nota-pendiente-hint:focus { outline: 2px solid #07711e; outline-offset: 2px; }
+.cuadre-insignia { background: #07711e; color: white; font-weight: 700; font-size: 0.85em; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.cuadre-btn { padding: 5px 10px; border: 1px solid #07711e; border-radius: 4px; cursor: pointer; font-size: 0.9em; background: white; color: #07711e; font-weight: 600; transition: background-color 0.3s ease; }
+.cuenta-actions .cuadre-btn { background: #fff; color: #07711e; border-color: #07711e; }
+.cuadre-btn:hover:not(:disabled), .cuenta-actions .cuadre-btn:hover:not(:disabled) { background: #e9f6ee; }
+.cuadre-btn.cuadre-btn-activo, .cuenta-actions .cuadre-btn.cuadre-btn-activo { background: #fff; border-color: #888; color: #555; }
+.cuadre-btn.cuadre-btn-activo:hover:not(:disabled), .cuenta-actions .cuadre-btn.cuadre-btn-activo:hover:not(:disabled) { background: #f2f2f2; }
+.cuadre-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.cuadre-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; background: #e9f6ee; border: 1px solid #6bbf86; border-left: 6px solid #07711e; border-radius: 6px; padding: 10px 14px; margin-bottom: 15px; color: #07711e; }
+.cuadre-banner-texto { display: flex; flex-direction: column; gap: 2px; }
+.cuadre-banner-pendientes { color: #555; font-size: 0.9em; }
+.cuadre-banner-ir { background: #07711e; color: white; border: none; border-radius: 4px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+.cuadre-banner-ir:hover { background: #065d18; }
+.cuadre-ayuda { text-align: center; color: #777; font-size: 0.9em; margin: -6px 0 14px; }
+.pagination-controls { display: flex; justify-content: center; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 24px; }
+.pagination-btn { background: #fff; color: #475569; border-color: #cbd2da; padding: 8px 12px; }
+.pagination-btn:not(:disabled):hover { background: #e9f6ee; border-color: #07711e; }
+.pagination-info { font-size: 13px; font-weight: 700; padding: 0 8px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #07711e; outline-offset: 3px; }
 
-.nota-pendiente-hint[disabled] {
-  opacity: 0.7;
-  cursor: not-allowed;
-  transform: none;
-  box-shadow: none;
+/* Panel "Crear pendientes..." y modal de Abono (funcionalidad propia de Ozuna) */
+.bulk-create-btn { background-color: #07711e; border-color: #07711e; }
+.bulk-create-btn:hover:not(:disabled) { background-color: #065d18; }
+.bulk-create-btn:disabled { background-color: #a8d5b5; cursor: not-allowed; }
+.bulk-result {
+  background: #e9f6ee; border: 1px solid #6bbf86; border-radius: 6px;
+  padding: 10px 14px; margin-bottom: 15px; color: #07711e; font-weight: 600; text-align: center;
 }
-
-.nota-pendiente-hint:hover,
-.nota-pendiente-hint:focus {
-  background: #d7efe1;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.12);
-  transform: translateY(-1px);
+.bulk-result-error { background: #fdecea; border-color: #f5a39c; color: #b71c1c; }
+.bulk-modal-overlay {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5);
+  display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px;
 }
-
-.nota-pendiente-hint:active {
-  transform: translateY(0);
+.bulk-modal {
+  background: white; border-radius: 10px; padding: 24px; width: 100%; max-width: 520px;
+  max-height: 85vh; overflow-y: auto; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+  display: flex; flex-direction: column; gap: 14px;
 }
-
-.nota-pendiente-hint:focus {
-  outline: 2px solid #07711e;
-  outline-offset: 2px;
+.bulk-modal h2 { margin: 0; color: #07711e; text-align: left; }
+.bulk-modal-info { margin: 0; color: #555; font-size: 14px; }
+.bulk-modal-filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.bulk-modal-filtros label { display: flex; flex-direction: column; font-size: 13px; color: #555; font-weight: 600; gap: 4px; }
+.bulk-modal-filtros input[type="date"] { padding: 6px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+.bulk-modal-acciones-rapidas { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; }
+.bulk-link-btn {
+  background: none; border: none; color: #07711e; cursor: pointer;
+  font-size: 13px; font-weight: 600; padding: 4px 6px; text-decoration: underline;
 }
-
-@media (max-width: 768px) {
-  .nota-pendiente-hint {
-    width: 100%;
-  }
+.bulk-link-btn:hover { color: #065d18; }
+.bulk-modal-conteo { margin-left: auto; color: #666; font-weight: 600; }
+.bulk-modal-lista {
+  list-style: none; margin: 0; padding: 0; border: 1px solid #e0e0e0;
+  border-radius: 6px; max-height: 280px; overflow-y: auto;
 }
-
-.abono-indicator {
-  color: #4CAF50;
-  font-weight: bold;
-  margin-left: 10px;
+.bulk-modal-item { border-bottom: 1px solid #f0f0f0; }
+.bulk-modal-item:last-child { border-bottom: none; }
+.bulk-modal-item label { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; font-size: 14px; }
+.bulk-modal-item label:hover { background: #f7f7f7; }
+.bulk-modal-vacio { margin: 0; padding: 20px; text-align: center; color: #888; background: #fafafa; border-radius: 6px; }
+.bulk-modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding-top: 6px; }
+.bulk-cancel-btn {
+  background: #eee; border: none; border-radius: 4px; padding: 10px 18px;
+  cursor: pointer; font-size: 14px; font-weight: 600; color: #444;
 }
+.bulk-cancel-btn:hover { background: #ddd; }
+.abono-modal .abono-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #555; }
+.abono-modal .abono-field input { padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 15px; font-weight: 400; }
+.abono-save-btn { background-color: #07711e; border-color: #07711e; }
+.abono-save-btn:hover:not(:disabled) { background-color: #065d18; }
+.abono-save-btn:disabled { background-color: #a8d5b5; cursor: not-allowed; }
 
-.abonos-lista .abono-fecha {
-  font-weight: 600;
-}
-
-.abono-monto {
-  white-space: nowrap;
-}
-
-.abonos-lista {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 6px 10px;
-  background: #f1f8f2;
-  border-radius: 6px;
-  font-size: 0.9em;
-  color: #2e7d32;
-  font-weight: 600;
-  max-width: 360px;
-  margin-left: auto;
-}
-
-.abonos-lista li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 2px 0;
-}
-
-.abonos-lista-total {
-  border-top: 1px solid #c8e6c9;
-  margin-top: 2px;
-  padding-top: 4px !important;
-  font-weight: 700;
-}
-
-.cobro-indicator {
-  color: #f44336;
-  font-weight: bold;
-  margin-left: 10px;
-}
-
-@media (max-width: 768px) {
-  .ozuna-cuentas-menu-container {
-    padding: 10px;
-    width: 100%;
-  }
-
-  .actions-container {
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .action-button {
-    width: 100%;
-    text-align: center;
-  }
-
-  .cuenta-item {
-    padding: 10px;
-  }
-
-  .cuenta-date {
-    font-size: 1em;
-  }
-
-  .cuenta-summary {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .cuenta-summary span {
-    width: 100%;
-  }
-
-  .cuenta-actions {
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-
-  .edit-btn, .delete-btn, .abono-btn, .cuadre-btn {
-    padding: 8px 12px;
-    font-size: 0.8em;
-    flex: 1 1 calc(50% - 8px);
-    min-width: 72px;
-  }
-
-  .cuadre-banner-ir {
-    width: 100%;
-  }
-
-  .abonos-lista {
-    max-width: none;
-    margin-left: 0;
-  }
-  .pagination-controls {
-    gap: 6px;
-  }
-  .pagination-btn {
-    padding: 6px 10px;
-    font-size: 13px;
-  }
-}
-
-.pagination-controls {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  margin-top: 20px;
-  flex-wrap: wrap;
-}
-
-.pagination-btn {
-  background-color: #07711e;
-  color: white;
-  border: none;
-  padding: 8px 14px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
-  transition: background-color 0.2s ease;
-}
-
-.pagination-btn:disabled {
-  background-color: #ccc;
-  cursor: not-allowed;
-}
-
-.pagination-btn:not(:disabled):hover {
-  background-color: #065d18;
-}
-
-.pagination-info {
-  font-weight: 700;
-  font-size: 15px;
-  color: #07711e;
-  min-width: 60px;
-  text-align: center;
+@media (max-width: 700px) {
+  .ozuna-cuentas-menu-container { width: calc(100% - 16px); margin: 12px auto; padding: 16px; }
+  .herramientas-grid { grid-template-columns: 1fr; gap: 12px; }
+  .card { padding: 16px; }
+  .menu-encabezado { align-items: flex-start; }
+  .actions-container { gap: 10px; padding: 12px; }
+  .filter-container { flex-direction: column; align-items: stretch; padding: 12px; }
+  .cuenta-item { padding: 14px; }
+  .cuenta-summary { gap: 12px 24px; }
+  .cuenta-summary strong { font-size: 18px; }
+  .cuenta-actions button { flex: 1 1 auto; }
+  .pagination-controls { gap: 5px; }
+  .pagination-btn { padding: 8px; font-size: 12px; }
+  .bulk-modal { padding: 18px; }
+  .bulk-modal-filtros { flex-direction: column; align-items: stretch; }
+  .bulk-modal-conteo { margin-left: 0; width: 100%; }
+  .nota-pendiente-hint { width: 100%; }
+  .cuadre-banner-ir { width: 100%; }
+  .abonos-lista { max-width: none; margin-left: 0; }
 }
 </style>
