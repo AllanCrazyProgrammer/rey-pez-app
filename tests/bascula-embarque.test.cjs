@@ -146,3 +146,13 @@ test('barcos: sin decimales, hasta .6 se queda y arriba de .6 brinca al siguient
   assert.equal(decimalesDeCampo({ getAttribute: () => '0' }), 0);
   assert.deepEqual([10.5, 10.59, 10.6, 10.99, 10.4].map(k => redondearKilos(k, 0)), [10, 10, 11, 11, 10]);
 });
+
+test('embarque: kilos enteros, salvo el seco de Otilio y Catarro con dos decimales', async () => {
+  const { decimalesBasculaEmbarque } = await flotante;
+  assert.equal(decimalesBasculaEmbarque('Otilio', 's/h20'), 2);
+  assert.equal(decimalesBasculaEmbarque('Catarro', 's/h20'), 2);
+  assert.equal(decimalesBasculaEmbarque('Otilio', 'c/h20'), 0);
+  assert.equal(decimalesBasculaEmbarque('Catarro', ''), 0);
+  assert.equal(decimalesBasculaEmbarque('Ozuna', 's/h20'), 0);
+  assert.equal(decimalesBasculaEmbarque('Elizabeth', 'c/h20'), 0);
+});

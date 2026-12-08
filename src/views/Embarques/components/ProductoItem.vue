@@ -345,7 +345,7 @@
 <script>
 import { claveReferenciaProducto, referenciaPedidoProducto, estadoPedido, totalTarasReportadas } from '@/utils/embarquePedidoEstado';
 import { calcularTotalesPesadas } from '@/utils/embarquePesadas';
-import { decimalesPorCliente } from '@/utils/basculaFlotante';
+import { decimalesBasculaEmbarque } from '@/utils/basculaFlotante';
 import campoColaborativo from '@/directives/campoColaborativo';
 import { insertarFilaProducto, eliminarFilaProducto } from '@/utils/embarqueColaboracion';
 import PedidoReferencia from './PedidoReferencia.vue';
@@ -456,7 +456,7 @@ export default {
 
         // Decimales del peso de la báscula para este cliente (BasculaPesoFlotante lo lee del campo).
         decimalesBascula() {
-            return decimalesPorCliente(this.nombreCliente);
+            return decimalesBasculaEmbarque(this.nombreCliente, this.producto.tipo);
         },
 
         // Detectar si es un cliente agregado (no predefinido)
