@@ -76,11 +76,12 @@ export function decimalesPorCliente(nombreCliente) {
   return CLIENTES_UN_DECIMAL.includes(String(nombreCliente || '').trim().toLowerCase()) ? 1 : 2;
 }
 
-// Embarque: kilos enteros (de .6 en adelante sube), salvo el seco (s/h20) de Otilio y Catarro,
-// que conserva dos decimales.
+// Embarque: kilos enteros (de .6 en adelante sube), salvo el seco (s/h20) de Otilio, con dos
+// decimales, y el de Catarro, con uno.
 export function decimalesBasculaEmbarque(nombreCliente, tipo) {
   const cliente = String(nombreCliente || '').trim().toLowerCase();
-  return tipo === 's/h20' && (cliente === 'otilio' || cliente === 'catarro') ? 2 : 0;
+  if (tipo !== 's/h20') return 0;
+  return cliente === 'otilio' ? 2 : cliente === 'catarro' ? 1 : 0;
 }
 
 // Lo que dice el campo (data-bascula-decimales); si no dice nada, dos decimales.

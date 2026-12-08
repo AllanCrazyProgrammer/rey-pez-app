@@ -378,3 +378,16 @@ test('el cambio de Catarro no cambia el redondeo de Elizabeth', async () => {
   const filas = await generarNota(embarque, { clientes: [{ id: '5', nombre: 'Elizabeth' }] });
   assert.deepEqual(filas.map(row => row[0]), ['94 kg', '94 kg']);
 });
+
+test('Catarro desde el 8 de diciembre: nota, copia y cuenta con un solo decimal', async () => {
+  const embarque = { fecha: '2026-12-08', productos: [
+    productoCatarro(),
+    productoCatarro({ medida: '51/60', tipo: 'c/h20', kilos: [], reporteTaras: [1], reporteBolsas: [3], camaronNeto: 0.65 }),
+  ], clienteCrudos: { '2': [{ items: [{ talla: 'Gde c/c', taras: '2-18.5', sobrantes: ['1-2.5', '1-3.29'], precio: 100 }] }] },
+  clientesSumarKgCatarro: { '2': true } };
+  const { servicio, cuenta } = cargarServicio();
+  await servicio.crearCuentaCatarro(embarque, null);
+  assert.deepEqual(Array.from(cuenta().itemsVenta, item => item.kilosVenta), [95.3, 2, 45.8]);
+  const filas = await generarNota(embarque, { sumarKg: true });
+  assert.deepEqual(filas.map(row => row[0]), ['95.3 kg', '2.0 kg', '45.8 kg', '95.3 kg', '2.0 kg', '45.8 kg']);
+});

@@ -150,7 +150,7 @@ test('barcos: sin decimales, hasta .6 se queda y arriba de .6 brinca al siguient
 test('embarque: kilos enteros, salvo el seco de Otilio y Catarro con dos decimales', async () => {
   const { decimalesBasculaEmbarque } = await flotante;
   assert.equal(decimalesBasculaEmbarque('Otilio', 's/h20'), 2);
-  assert.equal(decimalesBasculaEmbarque('Catarro', 's/h20'), 2);
+  assert.equal(decimalesBasculaEmbarque('Catarro', 's/h20'), 1);
   assert.equal(decimalesBasculaEmbarque('Otilio', 'c/h20'), 0);
   assert.equal(decimalesBasculaEmbarque('Catarro', ''), 0);
   assert.equal(decimalesBasculaEmbarque('Ozuna', 's/h20'), 0);

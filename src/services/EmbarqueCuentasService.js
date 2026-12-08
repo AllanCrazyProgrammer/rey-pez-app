@@ -883,9 +883,9 @@ const prepararDatosCuentaCatarro = async (embarqueData) => {
         const kilosVenta = calcularKilosCrudos(medida, kilos, false);
         
         // Solo agregar el item si tiene kilos
-        if ((conservarDecimales ? calcularKilosProductoCatarro(producto, sumarKg) : kilos) > 0) {
+        if ((conservarDecimales ? calcularKilosProductoCatarro(producto, sumarKg, fecha) : kilos) > 0) {
           // Desde la fecha de corte, usar exactamente los kilos de la nota.
-          const kilosCostoCuenta = conservarDecimales ? calcularKilosProductoCatarro(producto, sumarKg) : Math.round(kilosCosto);
+          const kilosCostoCuenta = conservarDecimales ? calcularKilosProductoCatarro(producto, sumarKg, fecha) : Math.round(kilosCosto);
           const kilosVentaCuenta = conservarDecimales ? kilosCostoCuenta : Math.round(kilosVenta);
           
           // Item para costos
@@ -1008,9 +1008,9 @@ const prepararDatosCuentaCatarro = async (embarqueData) => {
             const kilosVenta = esProductoEspecifico ? 210 : kilosTarasVenta + kilosSobranteVenta + kilosSobranteVenta2;
             
             // Solo agregar el item si tiene kilos
-            if ((conservarDecimales ? calcularKilosCrudoCatarro(item) : kilosCosto) > 0) {
+            if ((conservarDecimales ? calcularKilosCrudoCatarro(item, fecha) : kilosCosto) > 0) {
               // Conservar también los decimales de los sobrantes.
-              const kilosVentaCuenta = conservarDecimales ? calcularKilosCrudoCatarro(item) : Math.round(kilosVenta);
+              const kilosVentaCuenta = conservarDecimales ? calcularKilosCrudoCatarro(item, fecha) : Math.round(kilosVenta);
               const kilosCostoCuenta = conservarDecimales
                 ? (esProductoEspecifico ? kilosCosto : kilosVentaCuenta)
                 : Math.round(kilosCosto);
