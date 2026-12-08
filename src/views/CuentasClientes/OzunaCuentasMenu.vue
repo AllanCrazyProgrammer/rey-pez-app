@@ -87,25 +87,68 @@
 
     <div class="cuentas-list">
       <h2>Registros de Cuentas</h2>
+      <div v-if="!isLoading && fechaMarcaCuadre" class="cuadre-banner">
+        <span class="cuadre-banner-texto">
+          <strong>✓ Cuadrado con apuntes hasta el {{ formatDate(fechaMarcaCuadre) }}</strong>
+          <span v-if="diasPorCuadrar > 0" class="cuadre-banner-pendientes">
+            {{ diasPorCuadrar }} {{ diasPorCuadrar === 1 ? 'día después' : 'días después' }} por cuadrar
+          </span>
+        </span>
+        <button
+          v-if="paginaMarca"
+          type="button"
+          class="cuadre-banner-ir"
+          @click="irAMarcaCuadre"
+        >
+          Ir al día
+        </button>
+      </div>
+      <p v-else-if="!isLoading && cuentas.length > 0 && marcaCuadreCargada" class="cuadre-ayuda">
+        Usa "Cuadré aquí" en el último día que cuadraste con los apuntes.
+      </p>
       <div v-if="isLoading" class="loading">Cargando registros...</div>
       <div v-else-if="cuentas.length === 0" class="no-records">
         No hay registros de cuentas.
       </div>
       <ul v-else>
-        <li v-for="cuenta in cuentasPaginadas" :key="cuenta.id" class="cuenta-item" :class="{ 'cuenta-sin-nota': cuenta.missingNota }">
+        <li
+          v-for="cuenta in cuentasPaginadas"
+          :key="cuenta.id"
+          class="cuenta-item"
+          :class="{ 'cuenta-sin-nota': cuenta.missingNota, 'cuenta-marcada': esMarcada(cuenta) }"
+        >
           <div class="cuenta-content">
-            <span class="cuenta-date">{{ formatDate(cuenta.fecha) }}</span>
+            <div class="cuenta-encabezado">
+              <span class="cuenta-date">{{ formatDate(cuenta.fecha) }}</span>
+              <span v-if="esMarcada(cuenta)" class="cuadre-insignia">✓ Cuadrado con apuntes</span>
+            </div>
             <p class="cuenta-summary">
               <span v-if="!cuenta.missingNota">Saldo Hoy: ${{ formatNumber(cuenta.saldoHoy) }}</span>
               <span v-else class="texto-sin-nota">Sin nota registrada</span>
               <span v-if="!cuenta.missingNota">Total Acumulado: ${{ formatNumber(cuenta.totalNota) }}</span>
-              <span v-if="!cuenta.missingNota && cuenta.totalAbonos > 0" class="abono-indicator">
-                Abono: ${{ formatNumber(cuenta.totalAbonos) }}
+              <span
+                v-if="!cuenta.missingNota && cuenta.totalAbonos > 0 && cuenta.abonosConFecha.length <= 1"
+                class="abono-indicator"
+              >
+                {{ textoAbonoUnico(cuenta) }}: ${{ formatNumber(cuenta.totalAbonos) }}
               </span>
               <span v-if="!cuenta.missingNota && cuenta.totalCobros > 0" class="cobro-indicator">
                 Cobro: ${{ formatNumber(cuenta.totalCobros) }}
               </span>
             </p>
+            <ul
+              v-if="!cuenta.missingNota && cuenta.abonosConFecha.length > 1"
+              class="abonos-lista"
+            >
+              <li v-for="abono in cuenta.abonosConFecha" :key="abono.indice">
+                <span class="abono-fecha">{{ abono.fechaTexto || 'Sin fecha' }}</span>
+                <span class="abono-monto">${{ formatNumber(abono.monto) }}</span>
+              </li>
+              <li class="abonos-lista-total">
+                <span>Total abonos</span>
+                <span>${{ formatNumber(cuenta.totalAbonos) }}</span>
+              </li>
+            </ul>
           </div>
           <div class="cuenta-actions">
             <button
@@ -118,6 +161,19 @@
             </button>
             <button v-if="!cuenta.missingNota" @click="editarCuenta(cuenta.id)" class="edit-btn">Editar</button>  
             <button v-if="!cuenta.missingNota" @click="borrarCuenta(cuenta.id)" class="delete-btn">Borrar</button>
+            <button
+              v-if="!cuenta.missingNota"
+              type="button"
+              class="cuadre-btn"
+              :class="{ 'cuadre-btn-activo': esMarcada(cuenta) }"
+              :disabled="guardandoMarcaCuadre"
+              :title="esMarcada(cuenta)
+                ? 'Quitar la marca de cuadre con los apuntes'
+                : 'Marcar que hasta este día cuadraste con los apuntes'"
+              @click="alternarMarcaCuadre(cuenta)"
+            >
+              {{ esMarcada(cuenta) ? 'Quitar marca' : '✓ Cuadré aquí' }}
+            </button>
             <button
               v-else
               class="nota-pendiente-hint"
@@ -145,6 +201,15 @@
         <p class="bulk-modal-info">
           {{ cuentaAbonoSeleccionada ? formatDate(cuentaAbonoSeleccionada.fecha) : '' }}
         </p>
+        <label class="abono-field">
+          Fecha del abono
+          <input
+            v-model="nuevoAbono.fecha"
+            type="date"
+            :max="fechaHoyAbono"
+            :disabled="guardandoAbono"
+          />
+        </label>
         <label class="abono-field">
           Monto
           <input
@@ -185,7 +250,7 @@
 
 <script>
 import { db } from '@/firebase';
-import { collection, getDocs, query, orderBy, doc, limit, runTransaction } from 'firebase/firestore';
+import { collection, getDocs, getDoc, setDoc, query, orderBy, doc, limit, runTransaction } from 'firebase/firestore';
 import EmbarqueCuentasService from '@/services/EmbarqueCuentasService';
 import PapeleraService from '@/services/PapeleraService';
 import { formatNumber, formatearFecha as formatDate } from '@/utils/formatters';
@@ -198,6 +263,15 @@ import {
   normalizarFechaOzuna as normalizarFechaSaldo
 } from '@/utils/ozunaCuentasSaldo';
 import { esAbonoAutomaticoOzuna } from '@/utils/ozunaCuentaNota';
+import {
+  DOC_CUADRE_APUNTES_OZUNA,
+  fechaMarcaCuadre as leerFechaMarcaCuadre,
+  esCuentaMarcada,
+  datosAlternarMarca,
+  paginaDeFechaMarcada,
+  diasDespuesDeMarca
+} from '@/utils/ozunaCuadreApuntes';
+import { abonosConFechaOzuna, crearAbonoOzuna, fechaHoyAbonoOzuna } from '@/utils/ozunaAbonosFecha';
 import StashModalV2 from '@/components/Pedidos/StashModalV2.vue';
 
 export default {
@@ -220,14 +294,18 @@ export default {
       bulkSeleccionadas: [],
       mostrarModalAbono: false,
       cuentaAbonoSeleccionada: null,
-      nuevoAbono: { monto: null, descripcion: '' },
-      guardandoAbono: false
+      nuevoAbono: { monto: null, descripcion: '', fecha: '' },
+      fechaHoyAbono: fechaHoyAbonoOzuna(),
+      guardandoAbono: false,
+      fechaMarcaCuadre: null,
+      marcaCuadreCargada: false,
+      guardandoMarcaCuadre: false
     };
   },
   computed: {
     puedeGuardarAbono() {
       const monto = Number(this.nuevoAbono.monto);
-      return Number.isFinite(monto) && monto > 0;
+      return Number.isFinite(monto) && monto > 0 && Boolean(this.nuevoAbono.fecha);
     },
     totalPaginas() {
       return Math.max(1, Math.ceil(this.cuentas.length / 10));
@@ -254,6 +332,12 @@ export default {
         if (hasta && fecha > hasta) return false;
         return true;
       });
+    },
+    paginaMarca() {
+      return paginaDeFechaMarcada(this.cuentas, this.fechaMarcaCuadre, 10);
+    },
+    diasPorCuadrar() {
+      return diasDespuesDeMarca(this.cuentas, this.fechaMarcaCuadre);
     },
     pendientesSeleccionadasCount() {
       return this.bulkSeleccionadas.filter(f => this.pendientesFiltradas.includes(f)).length;
@@ -301,12 +385,14 @@ export default {
             (data.abonos || []).filter(a => !esAbonoAutomaticoOzuna(a)).map(a => a.monto)
           );
           const totalCobros = sumarMontos((data.cobros || []).map(c => c.monto));
+          const abonosConFecha = abonosConFechaOzuna(data.abonos);
           return {
             id: docSnap.id,
             fecha: this.normalizarFechaValor(data.fecha) || data.fecha,
             saldoHoy: data.totalGeneral || 0,
             totalNota: totalesPorId.get(docSnap.id) ?? netoDiaCuentaOzuna(data),
             totalAbonos: totalAbonos,
+            abonosConFecha,
             totalCobros: totalCobros
           };
         });
@@ -344,6 +430,7 @@ export default {
               saldoHoy: 0,
               totalNota: 0,
               totalAbonos: 0,
+              abonosConFecha: [],
               totalCobros: 0,
               missingNota: true
             });
@@ -359,19 +446,71 @@ export default {
         this.isLoading = false;
       }
     },
+    textoAbonoUnico(cuenta) {
+      const abono = cuenta.abonosConFecha && cuenta.abonosConFecha[0];
+      return abono && abono.fechaTexto ? `Abono ${abono.fechaTexto}` : 'Abono';
+    },
+    esMarcada(cuenta) {
+      return esCuentaMarcada(cuenta, this.fechaMarcaCuadre);
+    },
+    async cargarMarcaCuadre() {
+      try {
+        const snap = await getDoc(doc(db, ...DOC_CUADRE_APUNTES_OZUNA));
+        this.fechaMarcaCuadre = snap.exists() ? leerFechaMarcaCuadre(snap.data()) : null;
+        this.marcaCuadreCargada = true;
+      } catch (error) {
+        console.error('Error al cargar la marca de cuadre:', error);
+      }
+    },
+    // Solo escribe configuracion/ozunaCuadreApuntes: no toca la cuenta del día,
+    // así que saldos, abonos y cobros quedan igual.
+    async alternarMarcaCuadre(cuenta) {
+      if (this.guardandoMarcaCuadre) return;
+      const cambio = datosAlternarMarca(cuenta, this.fechaMarcaCuadre);
+      if (!cambio) return;
+      const fechaTexto = this.formatDate(cuenta.fecha);
+      if (cambio.accion === 'quitar') {
+        if (!confirm(`¿Quitar la marca de cuadre del ${fechaTexto}?`)) return;
+      } else if (this.fechaMarcaCuadre && cambio.datos.fecha < this.fechaMarcaCuadre) {
+        const anterior = this.formatDate(this.fechaMarcaCuadre);
+        if (!confirm(`Ya estaba cuadrado hasta el ${anterior}. ¿Mover la marca atrás, al ${fechaTexto}?`)) return;
+      }
+      this.guardandoMarcaCuadre = true;
+      try {
+        await setDoc(doc(db, ...DOC_CUADRE_APUNTES_OZUNA), cambio.datos, { merge: true });
+        this.fechaMarcaCuadre = cambio.datos.fecha;
+      } catch (error) {
+        console.error('Error al guardar la marca de cuadre:', error);
+        alert('No se pudo guardar la marca. Intenta de nuevo.');
+      } finally {
+        this.guardandoMarcaCuadre = false;
+      }
+    },
+    irAMarcaCuadre() {
+      const pagina = this.paginaMarca;
+      if (!pagina) return;
+      this.paginaActual = pagina;
+      this.$nextTick(() => {
+        const tarjeta = this.$el && this.$el.querySelector('.cuenta-marcada');
+        if (tarjeta && tarjeta.scrollIntoView) {
+          tarjeta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
+    },
     editarCuenta(id) {
       this.$router.push(`/cuentas-ozuna/${id}?edit=true`);
     },
     abrirModalAbono(cuenta) {
       this.cuentaAbonoSeleccionada = cuenta;
-      this.nuevoAbono = { monto: null, descripcion: '' };
+      this.fechaHoyAbono = fechaHoyAbonoOzuna();
+      this.nuevoAbono = { monto: null, descripcion: '', fecha: this.fechaHoyAbono };
       this.mostrarModalAbono = true;
     },
     cerrarModalAbono() {
       if (this.guardandoAbono) return;
       this.mostrarModalAbono = false;
       this.cuentaAbonoSeleccionada = null;
-      this.nuevoAbono = { monto: null, descripcion: '' };
+      this.nuevoAbono = { monto: null, descripcion: '', fecha: '' };
     },
     async guardarAbonoEnCuenta() {
       if (!this.cuentaAbonoSeleccionada || !this.puedeGuardarAbono || this.guardandoAbono) return;
@@ -380,11 +519,7 @@ export default {
       try {
         const cuentaId = this.cuentaAbonoSeleccionada.id;
         const cuentaRef = doc(db, 'cuentasOzuna', cuentaId);
-        const abonoNuevo = {
-          descripcion: (this.nuevoAbono.descripcion || '').trim() || 'Abono',
-          monto: Number(this.nuevoAbono.monto),
-          fechaRegistro: new Date().toISOString()
-        };
+        const abonoNuevo = crearAbonoOzuna(this.nuevoAbono);
 
         // El resto de las cuentas se lee fuera de la transacción (solo se usa
         // para el saldo acumulado anterior); la lectura y escritura del array
@@ -599,6 +734,7 @@ export default {
   },
   mounted() {
     this.loadCuentas();
+    this.cargarMarcaCuadre();
   }
 };
 </script>
@@ -895,6 +1031,114 @@ h1, h2 {
   margin-bottom: 5px;
 }
 
+.cuenta-encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-bottom: 5px;
+}
+
+.cuenta-encabezado .cuenta-date {
+  margin-bottom: 0;
+}
+
+.cuenta-item.cuenta-marcada {
+  background: #f3faf5;
+  border: 2px solid #07711e;
+  border-left-width: 8px;
+  box-shadow: 0 3px 10px rgba(7, 113, 30, 0.2);
+}
+
+.cuadre-insignia {
+  background: #07711e;
+  color: white;
+  font-weight: 700;
+  font-size: 0.85em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cuadre-btn {
+  padding: 5px 10px;
+  border: 1px solid #07711e;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.9em;
+  background: white;
+  color: #07711e;
+  font-weight: 600;
+  transition: background-color 0.3s ease;
+}
+
+.cuadre-btn:hover:not(:disabled) {
+  background: #e9f6ee;
+}
+
+.cuadre-btn.cuadre-btn-activo {
+  background: #fff;
+  border-color: #888;
+  color: #555;
+}
+
+.cuadre-btn.cuadre-btn-activo:hover:not(:disabled) {
+  background: #f2f2f2;
+}
+
+.cuadre-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cuadre-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  background: #e9f6ee;
+  border: 1px solid #6bbf86;
+  border-left: 6px solid #07711e;
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-bottom: 15px;
+  color: #07711e;
+}
+
+.cuadre-banner-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cuadre-banner-pendientes {
+  color: #555;
+  font-size: 0.9em;
+}
+
+.cuadre-banner-ir {
+  background: #07711e;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  padding: 8px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cuadre-banner-ir:hover {
+  background: #065d18;
+}
+
+.cuadre-ayuda {
+  text-align: center;
+  color: #777;
+  font-size: 0.9em;
+  margin: -6px 0 14px;
+}
+
 .cuenta-summary {
   font-size: 0.9em;
   color: #666;
@@ -1034,6 +1278,41 @@ h1, h2 {
   margin-left: 10px;
 }
 
+.abonos-lista .abono-fecha {
+  font-weight: 600;
+}
+
+.abono-monto {
+  white-space: nowrap;
+}
+
+.abonos-lista {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  background: #f1f8f2;
+  border-radius: 6px;
+  font-size: 0.9em;
+  color: #2e7d32;
+  font-weight: 600;
+  max-width: 360px;
+  margin-left: auto;
+}
+
+.abonos-lista li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.abonos-lista-total {
+  border-top: 1px solid #c8e6c9;
+  margin-top: 2px;
+  padding-top: 4px !important;
+  font-weight: 700;
+}
+
 .cobro-indicator {
   color: #f44336;
   font-weight: bold;
@@ -1080,11 +1359,20 @@ h1, h2 {
     gap: 8px;
   }
 
-  .edit-btn, .delete-btn, .abono-btn {
+  .edit-btn, .delete-btn, .abono-btn, .cuadre-btn {
     padding: 8px 12px;
     font-size: 0.8em;
-    flex: 1 1 calc(33% - 8px);
+    flex: 1 1 calc(50% - 8px);
     min-width: 72px;
+  }
+
+  .cuadre-banner-ir {
+    width: 100%;
+  }
+
+  .abonos-lista {
+    max-width: none;
+    margin-left: 0;
   }
   .pagination-controls {
     gap: 6px;

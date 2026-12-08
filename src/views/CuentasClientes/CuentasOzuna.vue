@@ -80,6 +80,7 @@
     <h2>Abonos</h2>
     <div class="abonos">
       <div class="input-row" v-for="(abono, index) in abonos" :key="index">
+        <input v-model="abono.fechaAbono" type="date" class="abono-fecha-input" title="Fecha del abono">
         <input v-model="abono.descripcion" type="text" placeholder="Descripción">
         <input v-model.number="abono.monto" type="number" placeholder="Monto">
         <button @click="removeAbono(index)" class="delete-btn">Eliminar</button>
@@ -134,6 +135,7 @@ import { collection, addDoc, doc, getDoc, updateDoc, query, where, getDocs, orde
 import BackButton from '@/components/layout/BackButton.vue';
 import PreciosClienteButton from '@/components/Precios/PreciosClienteButton.vue';
 import { formatNumber } from '@/utils/formatters';
+import { fechaHoyAbonoOzuna } from '@/utils/ozunaAbonosFecha';
 import {
   saldoAcumuladoAntesDeFecha,
   normalizarFechaOzuna
@@ -345,7 +347,7 @@ export default {
       this.cobros.splice(index, 1);
     },
     addAbono() {
-      this.abonos.push({descripcion: '', monto: 0});
+      this.abonos.push({ descripcion: '', monto: 0, fechaAbono: fechaHoyAbonoOzuna() });
     },
     removeAbono(index) {
       this.abonos.splice(index, 1);
