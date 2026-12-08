@@ -26,7 +26,8 @@ function load(id, mocks = {}) {
   if (!(id in sources)) return {};
   const module = { exports: {} };
   vm.runInNewContext(sources[id], { module, exports: module.exports,
-    require: dep => load(dep, mocks), console, setTimeout: () => 0, clearTimeout() {} });
+    require: dep => load(dep, mocks), console, setTimeout: () => 0, clearTimeout() {},
+    confirm: (...args) => (load.confirm ? load.confirm(...args) : true) });
   return module.exports;
 }
 const { encadenarSaldosCatarro, aplicarCadenaCatarro, saldoDiaCatarro, estaPagadoCatarro, resumenExcedenteCatarro } = load('@/utils/saldosCatarro');
@@ -252,6 +253,54 @@ for (const metodo of ['guardarNota', 'autoSaveNota']) {
     assert.equal(registros.get('2026-10-18').nuevoSaldoAcumulado, 6034);
   });
 }
+
+test('eliminar un abono de Catarro no mueve los abonos de las otras notas', async () => {
+  const registros = new Map([
+    ['2026-10-17', { ...cuenta('2026-10-17', 36034), abonos: [
+      { descripcion: 'Depósito A', monto: 10000 }, { descripcion: 'Depósito B', monto: 20000 }] }],
+    ['2026-10-18', cuenta('2026-10-18', 5000, 5000)],
+    ['2026-10-19', cuenta('2026-10-19', 3000, 1000)],
+  ]);
+  const { ctx } = formulario({ registros, abonos: plain(registros.get('2026-10-17').abonos) });
+  await ctx.autoSaveNota();
+  const mensajes = [];
+  load.confirm = mensaje => { mensajes.push(mensaje); return true; };
+  try {
+    await ctx.removeAbono(0);
+  } finally { delete load.confirm; }
+
+  assert.equal(mensajes.length, 1);
+  assert.match(mensajes[0], /Depósito A/);
+  assert.deepEqual(registros.get('2026-10-17').abonos.map(a => [a.descripcion, a.monto]), [['Depósito B', 20000]]);
+  assert.deepEqual(registros.get('2026-10-18').abonos.map(a => [a.descripcion, a.monto]), [['Depósito', 5000]]);
+  assert.deepEqual(registros.get('2026-10-19').abonos.map(a => [a.descripcion, a.monto]), [['Depósito', 1000]]);
+  assert.equal(registros.get('2026-10-17').nuevoSaldoAcumulado, 16034);
+  assert.equal(registros.get('2026-10-18').saldoAcumuladoAnterior, 16034);
+  assert.equal(registros.get('2026-10-18').nuevoSaldoAcumulado, 16034);
+  assert.equal(registros.get('2026-10-19').saldoAcumuladoAnterior, 16034);
+  assert.equal(registros.get('2026-10-19').nuevoSaldoAcumulado, 18034);
+});
+
+test('eliminar un abono de Catarro conserva el saldo a favor y no escribe si se cancela', async () => {
+  const registros = new Map([
+    ['2026-10-17', { ...cuenta('2026-10-17', 36034), abonos: [
+      { descripcion: 'Depósito A', monto: 1000 }, { descripcion: 'Depósito B', monto: 40000 }] }],
+    ['2026-10-18', cuenta('2026-10-18', 5000, 2000)],
+  ]);
+  const { ctx } = formulario({ registros, abonos: plain(registros.get('2026-10-17').abonos) });
+  await ctx.autoSaveNota();
+  const antes = plain([...registros.values()]);
+  load.confirm = () => false;
+  try { await ctx.removeAbono(0); } finally { delete load.confirm; }
+  assert.deepEqual(plain([...registros.values()]), antes, 'cancelar no cambia nada');
+  assert.equal(ctx.abonos.length, 2);
+
+  await ctx.removeAbono(0);
+  assert.equal(registros.get('2026-10-17').nuevoSaldoAcumulado, -3966);
+  assert.equal(registros.get('2026-10-18').saldoAcumuladoAnterior, -3966);
+  assert.equal(registros.get('2026-10-18').nuevoSaldoAcumulado, -966);
+  assert.deepEqual(registros.get('2026-10-18').abonos.map(a => a.monto), [2000]);
+});
 
 test('guardar Catarro recalcula más de 50 cuentas y no suma el día actual otra vez', async () => {
   const registros = new Map([

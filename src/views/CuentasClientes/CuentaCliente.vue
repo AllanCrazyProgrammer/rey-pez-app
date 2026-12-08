@@ -1417,6 +1417,10 @@ export default {
         this.abonos.splice(index, 1);
         return;
       }
+      if (this.clienteId === 'catarro') {
+        await this.eliminarAbonoCatarro(index, abonoEliminado);
+        return;
+      }
       const id = this.$route.params.id;
       if (id) {
         try {
@@ -1430,6 +1434,30 @@ export default {
       } else {
         this.abonos.splice(index, 1);
       }
+    },
+
+    // Catarro: borrar un abono solo quita ese abono. Los abonos de las demás
+    // notas se quedan donde están (no se redistribuyen ni van al stash); solo se
+    // recalcula la cadena de saldos con encadenarSaldosCatarro, que arrastra el
+    // saldo a favor como saldo anterior.
+    async eliminarAbonoCatarro(index, abonoEliminado) {
+      const confirmar = confirm(
+        `¿Eliminar el abono "${abonoEliminado.descripcion || 'Sin descripción'}" de $${this.formatNumber(this.redondearMonto(abonoEliminado.monto))}?\n\n` +
+        'Solo se quita este abono. Los abonos de las otras notas no se mueven; ' +
+        'solo se recalcula el saldo de las notas siguientes.'
+      );
+      if (!confirmar) return false;
+
+      if (this.autoSaveTimer) clearTimeout(this.autoSaveTimer);
+      this.abonos.splice(index, 1);
+      if (!this.$route.params.id) return true;
+
+      if (this.avisarMetodoPagoPendiente()) return true;
+      await this.queueSave();
+      if (this.lastSaveMessage !== 'Error en auto-guardado') {
+        this.showMessage('Abono eliminado; las demás notas conservan sus abonos');
+      }
+      return true;
     },
 
     editField(index, field) {
