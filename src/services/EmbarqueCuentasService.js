@@ -2,9 +2,11 @@ import { getFirestore, collection, doc, query, where, getDocs, orderBy, limit, r
 import {
   decidirCuentaOzunaNota,
   esNotaOzunaPendienteDeEmbarque,
-  fusionarNotaOzunaConEmbarque
+  fusionarNotaOzunaConEmbarque,
+  validarPreciosCuentaOzuna
 } from '../utils/ozunaCuentaNota';
 import { saldoAcumuladoAntesDeFecha } from '../utils/ozunaCuentasSaldo';
+import { PRODUCTO_PRECIO_MAQUILA_OZUNA, PRECIO_MAQUILA_OZUNA_FALLBACK } from '../utils/preciosHistoricos';
 import {
   formatDate,
   normalizarFechaISO,
@@ -1092,6 +1094,10 @@ const prepararDatosCuentaOzuna = async (embarqueData) => {
   
   // Obtener los precios de venta más recientes según la fecha del embarque
   const preciosVenta = await obtenerPreciosVenta('ozuna', fecha);
+  // Maquila sin precio en la línea: "Precio maquila Ozuna" del catálogo a la fecha
+  // del embarque (el mismo que propone el embarque) o $21.
+  const precioMaquilaCatalogo = Number(preciosVenta.get(normalizarMedida(PRODUCTO_PRECIO_MAQUILA_OZUNA)));
+  const precioMaquilaDefault = precioMaquilaCatalogo > 0 ? precioMaquilaCatalogo : PRECIO_MAQUILA_OZUNA_FALLBACK;
   
   // Preparar los items de la cuenta
   const items = [];
@@ -1144,7 +1150,7 @@ const prepararDatosCuentaOzuna = async (embarqueData) => {
         } else {
           // Si es maquila, usar el precio del embarque (DOM) si existe
           const precioMaquila = parseFloat(producto.precioMaquila ?? producto.precio);
-          costo = Number.isFinite(precioMaquila) ? precioMaquila : 20;
+          costo = Number.isFinite(precioMaquila) ? precioMaquila : precioMaquilaDefault;
         }
         
         // Solo agregar el item si tiene kilos
@@ -1180,16 +1186,17 @@ const prepararDatosCuentaOzuna = async (embarqueData) => {
             const medida = item.talla || item.medida || 'Crudo';
 
             // Para crudos de Ozuna, aplicar la misma lógica que productos normales
-            // Si no es venta (maquila), usar precio fijo de 20, si es venta buscar precios históricos
-            let costo = 20; // Por defecto maquila
+            // Maquila: precio de maquila de Ozuna; si es venta, buscar precios históricos
+            let costo = precioMaquilaDefault;
             
             // Verificar si el item tiene la propiedad esVenta marcada como true
             if (item.esVenta) {
               const medidaNormalizada = normalizarMedida(medida);
               const precioEncontrado = preciosVenta.get(medidaNormalizada);
               
-              // Usar precio histórico o precio manual como fallback para ventas
-              costo = precioEncontrado || parseFloat(item.precio) || 20;
+              // Precio histórico o manual; una venta sin precio queda en 0 y la
+              // cuenta no se crea (validarPreciosCuentaOzuna), en vez de cobrar $20.
+              costo = precioEncontrado || parseFloat(item.precio) || 0;
             }
             
             // Solo agregar el item si tiene kilos
@@ -1843,8 +1850,9 @@ export const crearCuentaOzuna = async (embarqueData, router) => {
     // Preparar los datos para la cuenta
     const datosCuenta = await prepararDatosCuentaOzuna(embarqueData);
 
-    // Validar precios. El alta o la fusión del placeholder ocurren en una transacción.
-    validarItemsVentaConPrecio(datosCuenta, 'Ozuna');
+    // Sin precio en algún renglón no se crea. El alta o la fusión del placeholder
+    // ocurren en una transacción.
+    validarPreciosCuentaOzuna(datosCuenta);
     const db = getFirestore();
     const id = await aplicarCuentaOzuna(db, fechaNormalizada, (notas) => {
       const placeholder = notas.filter((nota) => esNotaOzunaPendienteDeEmbarque(nota.data));
@@ -1895,6 +1903,9 @@ export const sincronizarCuentaOzunaParaNota = async (embarqueData, embarqueId) =
   const db = getFirestore();
   return aplicarCuentaOzuna(db, fecha, (notas) => {
     const decision = decidirCuentaOzunaNota(notas, nueva, embarqueId);
+    // Lo que sale del embarque no se guarda ni se imprime sin precio. Una cuenta
+    // editada a mano ('manual') no se toca y se imprime tal cual.
+    if (decision.accion !== 'manual') validarPreciosCuentaOzuna(decision.datos);
     return { ...decision, resultado: decision };
   });
 };

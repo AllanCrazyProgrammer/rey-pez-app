@@ -22,6 +22,34 @@ export function esNotaOzunaPendienteDeEmbarque(data) {
   return !(Array.isArray(data.items) && data.items.length);
 }
 
+/** Renglones de la cuenta de Ozuna sin precio (costo vacío, 0 o negativo). */
+export function itemsOzunaSinPrecio(cuenta) {
+  return ((cuenta && cuenta.items) || []).filter((item) => {
+    const costo = Number(item && item.costo);
+    return !Number.isFinite(costo) || costo <= 0;
+  });
+}
+
+/**
+ * La cuenta de Ozuna no se crea ni se reescribe si algún renglón no tiene precio:
+ * quedaría con total $0 en esa medida y el saldo saldría mal.
+ */
+export function validarPreciosCuentaOzuna(cuenta) {
+  const sinPrecio = itemsOzunaSinPrecio(cuenta);
+  if (!sinPrecio.length) return;
+  const detalle = sinPrecio
+    .map((item) => `• ${item.medida || 'Sin medida'} (${formatNumber(item.kilos)} kg) - ${item.esVenta ? 'venta' : 'maquila'}`)
+    .join('\n');
+  const error = new Error(
+    'NO SE PUEDE CREAR LA CUENTA DE OZUNA\n\n' +
+    `${sinPrecio.length === 1 ? 'Esta medida no tiene' : 'Estas medidas no tienen'} precio:\n\n${detalle}\n\n` +
+    'Ponle precio en el embarque y vuelve a intentarlo.'
+  );
+  error.code = 'cuenta-sin-precio';
+  error.medidasSinPrecio = sinPrecio.map((item) => item.medida || '');
+  throw error;
+}
+
 /** Items del embarque + abonos automáticos de venta, conservando los abonos manuales. */
 export function fusionarNotaOzunaConEmbarque(guardada, nueva, origen) {
   const abonosManuales = (guardada.abonos || []).filter((a) => !ABONO_AUTOMATICO.test(a.descripcion || ''));

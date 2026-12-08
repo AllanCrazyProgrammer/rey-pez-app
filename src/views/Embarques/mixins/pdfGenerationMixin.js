@@ -88,7 +88,9 @@ export default {
           aviso = r.aviso || '';
         } catch (error) {
           console.error('No se pudo crear la cuenta de Ozuna para la nota:', error);
-          aviso = `La nota se generó sin la cuenta del día: ${error.message}`;
+          aviso = error && error.code === 'cuenta-sin-precio'
+            ? `La nota se generó, pero la cuenta de Ozuna NO se creó: falta precio en ${error.medidasSinPrecio.join(', ')}. Ponle precio en el embarque y vuelve a imprimir.`
+            : `La nota se generó sin la cuenta del día: ${error.message}`;
         }
       }
 
