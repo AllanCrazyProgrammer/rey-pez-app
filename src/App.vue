@@ -163,6 +163,7 @@ export default {
 </script>
 <style src="./styles/aplicacion.css"></style>
 <style src="./styles/modulos.css"></style>
+<style src="./styles/cuentas.css"></style>
 <style>
 /* Los controles flotantes de captura evitan repintar desenfoques al desplazarse. */
 .app--embarques .nuevo-embarque-container *,

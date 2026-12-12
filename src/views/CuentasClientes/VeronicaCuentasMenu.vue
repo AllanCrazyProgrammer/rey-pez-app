@@ -1,5 +1,5 @@
 <template>
-  <div v-color-cliente="'veronica'" class="rp-cuenta veronica-cuentas-menu-container">
+  <div v-color-cliente="'veronica'" class="rp-cuenta registros-cuenta veronica-cuentas-menu-container">
     <router-link to="/cuentas-mexico" class="action-button menu-regresar">
       <span aria-hidden="true">←</span> Cuentas México
     </router-link>
@@ -115,11 +115,18 @@
             </span>
             <div v-if="cuenta.tieneObservacion || (cuenta.observacion && cuenta.observacion.trim().length)" class="observacion-container">
               <p class="observacion-texto">{{ cuenta.observacion }}</p>
-              <button class="delete-observacion-btn" @click="borrarObservacion(cuenta.id)" title="Borrar observación">×</button>
+              <button class="delete-observacion-btn" @click="borrarObservacion(cuenta.id)" aria-label="Borrar observación" title="Borrar observación">×</button>
+            </div>
+            <div v-if="cuenta.cobros && cuenta.cobros.length" class="fletes-info">
+              <p v-for="(flete, index) in cuenta.cobros" :key="index" class="flete-detail">
+                <span>Flete</span>
+                <strong>${{ formatNumber(flete.monto) }}</strong>
+                <span v-if="flete.descripcion && !/^\s*flete\s*$/i.test(flete.descripcion)" class="flete-descripcion">{{ flete.descripcion }}</span>
+              </p>
             </div>
             <div v-if="cuenta.abonos && cuenta.abonos.length > 0" class="abonos-info">
               <p v-for="(abono, index) in cuenta.abonos" :key="index" class="abono-detail">
-                <span class="abono-label">Abono:</span>
+                <span class="abono-label">Abono</span>
                 <span class="abono-monto">${{ formatNumber(abono.monto) }}</span>
                 <span class="abono-descripcion">{{ abono.descripcion || 'Sin descripción' }}</span>
               </p>
@@ -182,7 +189,7 @@
         <h2>Reporte Semanal</h2>
         
         <div style="text-align: center; margin-bottom: 15px;">
-          <label style="display: block; margin-bottom: 5px; color: #666;">Seleccionar Semana (por fecha):</label>
+          <label class="semana-label">Seleccionar Semana (por fecha):</label>
           <DatePicker 
             v-model="selectedReportDate" 
             value-type="date" 
@@ -193,26 +200,24 @@
           />
         </div>
 
-        <p style="text-align: center; color: #ff8c00; font-weight: bold; margin-bottom: 20px;">
+        <p class="semana-periodo">
           {{ reporteSemanalData.startDate }} - {{ reporteSemanalData.endDate }}
         </p>
         
-        <div class="reporte-details" style="margin: 20px 0;">
-          <div style="display: flex; justify-content: space-between; margin-bottom: 10px; padding-bottom: 5px; border-bottom: 1px solid #eee;">
-            <span style="font-weight: bold;">Enviado en Venta:</span>
-            <span style="color: #2c3e50;">${{ formatNumber(reporteSemanalData.totalVenta) }}</span>
+        <dl class="reporte-details">
+          <div>
+            <dt>Enviado en venta</dt>
+            <dd>${{ formatNumber(reporteSemanalData.totalVenta) }}</dd>
           </div>
-          
-          <div style="display: flex; justify-content: space-between; margin-bottom: 10px; padding-bottom: 5px; border-bottom: 1px solid #eee;">
-            <span style="font-weight: bold;">Total Abonado:</span>
-            <span style="color: #4CAF50;">${{ formatNumber(reporteSemanalData.totalAbonado) }}</span>
+          <div>
+            <dt>Total abonado</dt>
+            <dd class="semana-abonos">${{ formatNumber(reporteSemanalData.totalAbonado) }}</dd>
           </div>
-          
-          <div style="display: flex; justify-content: space-between; margin-top: 15px; font-size: 1.1em;">
-            <span style="font-weight: bold;">Faltante (Deuda):</span>
-            <span style="color: #f44336; font-weight: bold;">${{ formatNumber(reporteSemanalData.faltante) }}</span>
+          <div>
+            <dt>Faltante (deuda)</dt>
+            <dd class="semana-deuda">${{ formatNumber(reporteSemanalData.faltante) }}</dd>
           </div>
-        </div>
+        </dl>
 
         <div class="modal-buttons" style="justify-content: center; flex-direction: column; gap: 10px;">
           <ReporteSemanalPDFButton
@@ -571,6 +576,7 @@ export default {
               estadoPagado: saldoPersistido !== null ? saldoPersistido <= 0.01 : totalDiaActual <= 0.01,
               nuevoSaldoAcumulado: data.nuevoSaldoAcumulado || 0,
               saldoAcumuladoAnterior: data.saldoAcumuladoAnterior || 0,
+              cobros: data.cobros || [],
               abonos: data.abonos || [],
               notaBloqueada: data.notaBloqueada !== undefined ? data.notaBloqueada : true,
               tieneObservacion: data.tieneObservacion || false,
@@ -1122,8 +1128,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .modal-overlay { position: fixed; inset: 0; display: flex; justify-content: center; align-items: center; padding: 16px; background: #0f172a99; z-index: 1000; }
 .modal-content { width: 100%; max-width: 500px; max-height: calc(100dvh - 32px); overflow-y: auto; padding: 24px; border-radius: 12px; background: #fff; }
 .modal-content h2 { margin-bottom: 20px; }
-.ajuste-modal-fecha { color: #92400e; font-weight: 700; }
-.ajuste-modal-hint { color: #5d6879; font-size: 14px; line-height: 1.6; }
+.semana-label { display: block; margin-bottom: 6px; color: var(--rp-suave); }
+.semana-periodo { text-align: center; color: var(--rp-oro); font-weight: 700; }
+.reporte-details { margin: 20px 0; }
+.reporte-details > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--rp-borde); }
+.reporte-details dd { margin: 0 0 0 auto; font-weight: 800; }
+.semana-abonos { color: var(--rp-menta); }
+.semana-deuda { color: var(--rp-rojo); }
+.ajuste-modal-fecha { color: var(--rp-lila); font-weight: 700; }
+.ajuste-modal-hint { color: var(--rp-suave); font-size: 14px; line-height: 1.6; }
 .ajuste-form-row { display: grid; gap: 6px; margin-bottom: 16px; }
 .ajuste-form-row label { font-size: 13px; font-weight: 650; }
 .modal-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }

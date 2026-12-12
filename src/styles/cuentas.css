@@ -1,0 +1,203 @@
+/* Listas de cuentas y captura de Lorena y Catarro. Las impresiones usan
+   sus propios estilos. El color del cliente identifica la cuenta, el de
+   cada movimiento acompaña una etiqueta de texto. */
+@media screen {
+  #app .rp-cuenta .cuenta-summary,
+  #app .rp-cuenta .cuenta-summary > span {
+    color: var(--rp-suave);
+  }
+  #app .rp-cuenta .cuenta-summary strong { color: var(--rp-texto); }
+  #app .rp-hoja.registros-cuenta .cuenta-item { border-left: 4px solid var(--cliente-color); }
+  #app .registros-cuenta .cuenta-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  #app .registros-cuenta .cuenta-date { margin: 0; }
+  #app .registros-cuenta .cuenta-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 12px;
+    font-size: .94rem;
+    font-weight: 550;
+    margin: 0 0 12px;
+  }
+  #app .registros-cuenta .cuenta-summary > span { display: grid; gap: 2px; }
+  #app .registros-cuenta .cuenta-summary strong {
+    font-size: 1.25rem;
+    font-weight: 800;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  #app .registros-cuenta .cuenta-summary > span:nth-child(2) strong { color: #a6d6ff; }
+  #app .rp-cuenta .estado-cuenta:is(.pagado,.no-pagado,.estado-sin-nota) {
+    padding: 5px 10px;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    font-size: .88rem;
+    font-weight: 700;
+    box-shadow: none;
+  }
+  #app .rp-cuenta .estado-cuenta.pagado { background: #0c3936; color: #81f5ce; }
+  #app .rp-cuenta .estado-cuenta.no-pagado { background: #461f35; color: #ffb9c6; }
+  #app .rp-cuenta .estado-cuenta.estado-sin-nota { background: var(--rp-panel); color: var(--rp-suave); }
+  #app .registros-cuenta :is(.fletes-info,.abonos-info,.ajuste-info,.observacion-container) {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border: 0;
+    border-left: 4px solid currentColor;
+    border-radius: 6px;
+    font-size: .94rem;
+    overflow-wrap: anywhere;
+  }
+  #app .registros-cuenta .fletes-info { background: #402c1d; color: #ffcf86; }
+  #app .registros-cuenta .abonos-info { background: #0d3538; color: #82f4cb; }
+  #app .registros-cuenta .ajuste-info { background: #342952; color: #deccff; }
+  #app .registros-cuenta .observacion-container { background: #16213f; color: #b7d5ff; }
+  #app .registros-cuenta :is(.flete-detail,.abono-detail) {
+    display: grid;
+    grid-template-columns: 4rem minmax(0,1fr) auto;
+    align-items: baseline;
+    gap: 4px 10px;
+    margin: 0;
+    font-size: inherit;
+    font-weight: 700;
+    color: inherit;
+  }
+  #app .registros-cuenta .abono-detail + .abono-detail,
+  #app .registros-cuenta .flete-detail + .flete-detail { margin-top: 8px; }
+  #app .registros-cuenta :is(.abono-descripcion,.flete-descripcion,.observacion-texto) {
+    color: var(--rp-texto);
+    font-size: .92rem;
+    font-weight: 450;
+    font-style: normal;
+    overflow-wrap: anywhere;
+  }
+  #app .registros-cuenta :is(.abono-monto,.flete-detail strong) {
+    grid-area: 1 / 3;
+    color: inherit;
+    font-weight: 800;
+  }
+  #app .registros-cuenta .abono-total {
+    text-align: right;
+    color: inherit;
+    border-color: #437677;
+    font-size: 1rem;
+  }
+  #app .registros-cuenta .cuenta-actions {
+    border-top: 1px solid var(--rp-linea);
+    margin-top: 14px;
+    padding-top: 12px;
+    flex-wrap: wrap;
+  }
+  #app .registros-cuenta .cuenta-actions button {
+    padding: 8px 14px;
+    min-height: 42px;
+    border-radius: 6px;
+    font-weight: 700;
+    background: var(--rp-control);
+    border: 1px solid var(--rp-linea);
+    color: var(--rp-texto);
+  }
+  #app .registros-cuenta .cuenta-actions .edit-btn {
+    background: var(--cliente-color);
+    color: var(--cliente-tinta);
+    border-color: var(--cliente-color);
+  }
+  #app .registros-cuenta :is(.cuenta-actions .delete-btn,.delete-observacion-btn) {
+    background: #411d31;
+    color: #ffbfcb;
+    border: 1px solid #bb6784;
+  }
+  #app .registros-cuenta .delete-observacion-btn {
+    min-width: 34px;
+    min-height: 34px;
+    border-radius: 5px;
+    font-size: 1.25rem;
+  }
+  #app .registros-cuenta :is(.cuenta-actions button,.delete-observacion-btn):is(:hover,:focus-visible) {
+    outline: 2px solid white;
+    outline-offset: 2px;
+  }
+
+  /* El resumen conserva el fondo y la tinta de la fila, incluso al pasar el puntero. */
+  #app .rp-hoja.cuenta-moderna-ui .resumen-cuenta .tabla-saldo tr > td {
+    background: inherit;
+    color: inherit;
+    border-color: #cbd5e1;
+    line-height: 1.4;
+    font-style: normal;
+    font-size: 1rem;
+  }
+  #app .cuenta-moderna-ui .resumen-cuenta .tabla-saldo td:first-child { overflow-wrap: anywhere; }
+  #app .cuenta-moderna-ui .resumen-cuenta .tabla-saldo td:last-child {
+    text-align: right;
+    white-space: nowrap;
+    font-weight: 700;
+  }
+  #app .rp-hoja.cuenta-moderna-ui .resumen-cuenta .tabla-saldo :is(.total,.total-catarro-principal) > td {
+    border-block: 2px solid currentColor;
+    font-weight: 800;
+    font-size: 1.1rem;
+  }
+  #app .cuenta-moderna-ui .abonos-etiquetas {
+    color: var(--rp-suave);
+    font-size: .88rem;
+  }
+  #app .cuenta-moderna-ui .movimientos-cuenta > h2 { border-left-color: #ffcf86; }
+  #app .cuenta-moderna-ui .movimientos-cuenta > h2.titulo-abonos { border-left-color: #82f4cb; }
+  #app .cuenta-moderna-ui .movimientos-cuenta .saldo-pendiente { border-top: 3px solid #ffcf86; }
+  #app .cuenta-moderna-ui .movimientos-cuenta .abonos { border-top: 3px solid #82f4cb; }
+  #app .cuenta-moderna-ui .movimientos-cuenta .saldo-a-favor {
+    color: var(--rp-menta);
+    background: transparent;
+  }
+  #app .cuenta-moderna-ui :is(input,button):disabled {
+    opacity: 1;
+    color: var(--rp-suave);
+    -webkit-text-fill-color: currentColor;
+    background: var(--rp-panel);
+    border-style: dashed;
+  }
+  /* Ventanas con fondos propios y títulos dentro de tarjetas. */
+  #app .rp-hoja.rp-cuenta :is(.encabezado-abonos,.ganancias-dia-encabezado) h2 { color: #202b3c; }
+  #app .rp-hoja.rp-cuenta .ganancias-links a { color: #154b91; }
+  #app .rp-hoja.rp-cuenta .resumen-ventas-card .rp-cliente { color: var(--cliente-tinta); }
+  #app .rp-hoja.rp-cuenta .resumen-ventas-card .total-value { color: var(--rp-menta); }
+  #app .registros-cuenta .btn-reporte-semanal { background: #a0193e; color: #fff; }
+  #app .registros-cuenta .btn-reporte-semanal:hover { background: #83102d; }
+  #app .registros-cuenta .mx-icon-calendar { color: var(--rp-suave); }
+  #app .registros-cuenta .reporte-cuentas-veronica .detalle-registros { color: var(--rp-suave); }
+  #app .registros-cuenta .reporte-cuentas-veronica .mensaje-error { color: var(--rp-rojo); }
+  #app .registros-cuenta .reporte-cuentas-veronica .mensaje-warning { color: var(--rp-oro); }
+
+  /* Abonos en pestañas de deuda y altas de productos. */
+  #app .deudas-catarro .resumen .monto-inicial { color: #203054; }
+  #app .deudas-catarro .resumen .total-abonado { background: #ecfdf5; color: #166534; }
+  #app .deudas-catarro .detalle-abono strong { color: var(--rp-menta); }
+  #app .deudas-catarro .historial .anulado { opacity: 1; }
+  #app .deudas-catarro :is(.anulado strong,.detalle-abono span,.etiqueta-anulado) { color: var(--rp-suave); }
+  #app .cuenta-moderna-ui .modal-content .button-row button {
+    background: var(--rp-control);
+    border: 1px solid var(--rp-linea);
+    color: var(--rp-texto);
+    min-height: 42px;
+    font-weight: 700;
+  }
+  #app .cuenta-moderna-ui .modal-content .button-row button:first-child {
+    background: var(--cliente-color);
+    color: var(--cliente-tinta);
+  }
+  @media (max-width: 600px) {
+    #app .registros-cuenta :is(.flete-detail,.abono-detail) { grid-template-columns: auto 1fr; }
+    #app .registros-cuenta :is(.abono-monto,.flete-detail strong) { grid-column: 2; text-align: right; }
+    #app .registros-cuenta :is(.abono-descripcion,.flete-descripcion) { grid-column: 1 / -1; }
+    #app .rp-hoja.cuenta-moderna-ui .resumen-cuenta .tabla-saldo tr > td {
+      font-size: .9rem;
+      padding: 10px 7px;
+    }
+  }
+}

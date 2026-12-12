@@ -74,7 +74,7 @@
           <div class="monto-inicial"><span>Monto inicial</span><strong>{{ moneda(deudaActiva.montoInicialCentavos) }}</strong>
             <button type="button" class="editar-monto" :disabled="guardando || !!errorCarga" @click="editarMonto">Modificar monto inicial</button>
           </div>
-          <div><span>Total abonado</span><strong>{{ moneda(deudaActiva.totalAbonadoCentavos) }}</strong></div>
+          <div class="total-abonado"><span>Total abonado</span><strong>{{ moneda(deudaActiva.totalAbonadoCentavos) }}</strong></div>
           <div class="saldo"><span>Saldo pendiente</span><strong>{{ moneda(saldo(deudaActiva)) }}</strong></div>
         </div>
 

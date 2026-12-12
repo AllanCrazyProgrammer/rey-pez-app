@@ -8,7 +8,7 @@
       <div class="modal-content">
         <div class="modal-header">
           <h2>Resumen de Ventas a <span v-color-cliente="'veronica'" class="rp-cliente rp-etiqueta">Verónica</span></h2>
-          <button @click="cerrarModal" class="btn-cerrar-modal">×</button>
+          <button @click="cerrarModal" class="btn-cerrar-modal" aria-label="Cerrar resumen de ventas">×</button>
         </div>
 
         <div v-if="isLoading" class="loading">
@@ -424,7 +424,7 @@ export default {
 
 <style scoped>
 .btn-resumen-ventas {
-  background-color: #2196F3;
+  background-color: #194f9c;
   color: white;
   border: none;
   padding: 10px 20px;
@@ -486,7 +486,7 @@ export default {
   background: none;
   border: none;
   font-size: 32px;
-  color: #666;
+  color: var(--rp-texto);
   cursor: pointer;
   padding: 0;
   width: 32px;
@@ -499,7 +499,7 @@ export default {
 }
 
 .btn-cerrar-modal:hover {
-  background-color: #f44336;
+  background-color: #991d3a;
   color: white;
 }
 
@@ -559,6 +559,7 @@ export default {
 }
 
 .seccion-resumen {
+  overflow-x: auto;
   margin-bottom: 30px;
 }
 
@@ -570,17 +571,17 @@ export default {
 }
 
 .titulo-seccion.limpio {
-  background-color: #4CAF50;
+  background-color: #12644e;
 }
 
 .titulo-seccion.crudo {
-  background-color: #FF9800;
+  background-color: #90440d;
 }
 
 .no-data {
   text-align: center;
   padding: 20px;
-  color: #999;
+  color: var(--rp-suave);
   font-style: italic;
 }
 
@@ -616,17 +617,18 @@ export default {
 }
 
 .kilos-cell {
-  color: #2196F3;
+  color: #194f9c;
   font-weight: 500;
 }
 
 .monto-cell {
-  color: #4CAF50;
+  color: #106342;
   font-weight: 500;
 }
 
 .total-row {
   background-color: #fff8f0;
+  color: #78350f;
   font-weight: bold;
 }
 
@@ -636,7 +638,7 @@ export default {
 }
 
 .total-general {
-  background: linear-gradient(135deg, #ff8c00, #ff6f00);
+  background: #24355f;
   color: white;
   padding: 20px;
   border-radius: 8px;
@@ -690,7 +692,7 @@ export default {
 }
 
 .btn-imprimir {
-  background-color: #2196F3;
+  background-color: #194f9c;
   color: white;
 }
 
@@ -737,8 +739,10 @@ export default {
 
   .tabla-resumen th,
   .tabla-resumen td {
-    padding: 8px 10px;
+    padding: 8px 5px;
   }
+
+  .resumen-container { padding: 12px; }
 
   .total-item {
     flex-direction: column;

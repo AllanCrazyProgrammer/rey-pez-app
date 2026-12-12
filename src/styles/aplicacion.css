@@ -154,10 +154,10 @@
   }
   #app .rp-hoja :is(th,td) { border-color: var(--rp-borde); font-variant-numeric: tabular-nums; }
   #app .rp-hoja th:not([style*="background"],[class*="cliente-"],.rp-cliente,.preview-table th) { background: var(--rp-alto); color: var(--rp-texto); font-family: var(--rp-fuente); text-shadow: none; }
-  #app .rp-hoja :is(.table,.tabla,.tabla-venta,.tabla-principal,.tabla-saldo,.tabla-taras,.table-container,.tabla-container,.medidas-summary,.maria-page table,.resumen-table,.historial-table) td:not([style*="background"]) {
+  #app .rp-hoja :is(.table,.tabla,.tabla-venta,.tabla-principal,.tabla-saldo,.tabla-taras,.table-container,.tabla-container,.medidas-summary,.maria-page table,.resumen-table,.historial-table) td:not([style*="background"], :where(.cuenta-moderna-ui .tabla-saldo td)) {
     background-color: var(--rp-panel); color: var(--rp-texto);
   }
-  #app .rp-hoja :is(.table,.tabla,.tabla-venta,.tabla-principal,.tabla-saldo,.tabla-taras,.table-container,.tabla-container,.medidas-summary,.maria-page table,.resumen-table,.historial-table) tr:hover td:not([style*="background"]) { background-color: #222e50; }
+  #app .rp-hoja :is(.table,.tabla,.tabla-venta,.tabla-principal,.tabla-saldo,.tabla-taras,.table-container,.tabla-container,.medidas-summary,.maria-page table,.resumen-table,.historial-table) tr:hover td:not([style*="background"], :where(.cuenta-moderna-ui .tabla-saldo td)) { background-color: #222e50; }
   #app .rp-hoja :is(.campo,.form-group,.filtros,.panel,.filters,.form-card,.fecha-container,.filtros-container,.header-container,.filter-container,.reporte-cuentas-card,.input-section,.filter-group,.date-range-selector,.fecha-selector,.add-client,.controls,.fecha-card) label {
     color: var(--rp-suave); font-family: var(--rp-fuente); text-shadow: none;
   }

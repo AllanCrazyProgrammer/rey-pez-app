@@ -20,7 +20,7 @@
     .relacion-anual-card, .costo-extra-section, .costo-display, .debug-suggestions,
     .terminal-header-panel, .terminal-card, .terminal-page-header, .terminal-panel,
     .proveedor-grupo, .quick-suppliers, .quick-supplier-card, .action-card, .terminal-window,
-    .terminal-frame, .maria-page article, .cuenta-cliente-container .total,
+    .terminal-frame, .maria-page article, .cuenta-cliente-container .total:where(:not(.tabla-saldo .total)),
     .veronica-cuentas-menu-container .actions-container
   ) {
     background: var(--rp-panel);
@@ -151,9 +151,6 @@
   #app .cuenta-cliente-container .pestanas-cuenta button:not(.activa) { background: var(--rp-alto); }
   #app .cuenta-cliente-container .nota-lock-status.bloqueada { color: var(--rp-rojo); }
   #app .cuenta-cliente-container .nota-lock-status.desbloqueada { color: var(--rp-menta); }
-  #app .rp-hoja .tabla-saldo .total-catarro-principal td { color: var(--rp-oro); background: var(--rp-alto); }
-  #app .rp-hoja .tabla-saldo .pendiente td { color: var(--rp-rojo); }
-  #app .rp-hoja .tabla-saldo .saldo-a-favor td { color: var(--rp-menta); }
   #app .rp-hoja:is(.cuentas-ozuna-container,.cuenta-cliente-container) :is(.abonos,.saldo-pendiente,.correcciones,.input-section) { padding: 14px; }
   #app .rp-hoja:is(.ventas-ganancias-container,.ventas-ganancias-catarro,.ventas-ganancias-veronica) { width: 100%; }
   #app .rp-hoja .graficas { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 395px),1fr)); gap: 16px; margin-block: 20px; }

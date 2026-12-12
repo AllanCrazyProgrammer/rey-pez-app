@@ -265,8 +265,8 @@
         </div>
       </div>
       <div class="input-row" v-for="(cobro, index) in cobros" :key="index">
-        <input v-model="cobro.descripcion" type="text" placeholder="Flete" class="responsive-input" :disabled="isNotaLocked">
-        <input v-model="cobro.monto" type="number" placeholder="Monto" class="responsive-input" :disabled="isNotaLocked">
+        <input v-model="cobro.descripcion" type="text" placeholder="Flete" aria-label="Descripción del flete" class="responsive-input" :disabled="isNotaLocked">
+        <input v-model="cobro.monto" type="number" placeholder="Monto" aria-label="Monto del flete" class="responsive-input" :disabled="isNotaLocked">
         <button @click="removeCobro(index)" class="delete-btn" :disabled="isNotaLocked">Eliminar</button>
       </div>
       <button @click="addCobro" class="add-btn" :disabled="isNotaLocked">Agregar Flete</button>
@@ -284,7 +284,7 @@
       </div>
     </template>
 
-    <h2>Abonos</h2>
+    <h2 class="titulo-abonos">Abonos</h2>
     <div class="abonos card">
       <div v-if="clienteId === 'catarro' && abonos.length" class="abonos-etiquetas" aria-hidden="true">
         <span>Descripción del abono</span><span>Monto ($)</span><span></span>
@@ -320,7 +320,7 @@
         <td>${{ formatNumber(totalGeneralVenta) }}</td>
       </tr>
       <tr v-for="(cobro, index) in cobros" :key="index" class="flete">
-        <td>{{ cobro.descripcion }}</td>
+        <td>{{ descripcionFlete(cobro.descripcion) }}</td>
         <td>-${{ formatNumber(cobro.monto) }}</td>
       </tr>
       <tr v-if="cobros.length > 0 || sinSaldoAnteriorCatarro" class="subtotal-neto-row subtotal" :class="{ 'total-catarro-principal': sinSaldoAnteriorCatarro }">
@@ -374,7 +374,7 @@
     <div v-if="showEditModal" class="edit-modal">
       <h3>Editar Item</h3>
       <div class="input-row">
-        <input v-model.number="editingItem.kilos" type="number" placeholder="Kilos" inputmode="decimal" pattern="[0-9]*" class="responsive-input">
+        <input v-model.number="editingItem.kilos" type="number" placeholder="Kilos" aria-label="Kilos" inputmode="decimal" pattern="[0-9]*" class="responsive-input">
         <input v-model="editingItem.medida" type="text" placeholder="Medida" class="responsive-input">
         <input v-model.number="editingItem.costo" type="number" placeholder="Costo" inputmode="decimal" pattern="[0-9]*" class="responsive-input">
       </div>
@@ -389,9 +389,9 @@
       <div class="modal-content">
         <h3>Agregar Nuevo Producto</h3>
         <div class="input-row">
-          <input v-model.number="newProduct.kilosVenta" type="number" placeholder="Kilos" inputmode="decimal" pattern="[0-9]*" class="responsive-input">
-          <input v-model="newProduct.medida" type="text" placeholder="Medida" class="responsive-input">
-          <input v-model.number="newProduct.precioVenta" type="number" placeholder="Precio de Venta" inputmode="decimal" pattern="[0-9]*" class="responsive-input">
+          <input v-model.number="newProduct.kilosVenta" type="number" placeholder="Kilos" aria-label="Kilos" inputmode="decimal" pattern="[0-9]*" class="responsive-input">
+          <input v-model="newProduct.medida" type="text" aria-label="Medida" placeholder="Medida" class="responsive-input">
+          <input v-model.number="newProduct.precioVenta" type="number" placeholder="Precio de Venta" aria-label="Precio de Venta" inputmode="decimal" pattern="[0-9]*" class="responsive-input">
         </div>
         <div class="button-row">
           <button @click="addNewProduct">Agregar</button>
@@ -1728,6 +1728,13 @@ export default {
       return kilosOriginales;
     },
 
+    descripcionFlete(descripcion) {
+      if (!['veronica', 'catarro'].includes(this.clienteId)) return descripcion;
+      const texto = String(descripcion || '').trim();
+      if (!texto) return 'Flete';
+      return /\bfletes?\b/i.test(texto) ? texto : texto + ' (Flete)';
+    },
+
     crearHtmlImpresion({ ganancias = null } = {}) {
       const fondo = colorCliente(this.clienteId);
       const esCatarro = this.clienteId === 'catarro';
@@ -1736,7 +1743,7 @@ export default {
       const seccionGanancias = this.clienteId === 'veronica' ? this.htmlGananciasDia(ganancias, escapar) : '';
       const resumenCatarro = `
         ${!this.sinSaldoAnteriorCatarro || this.cobros.length ? `<tr class="saldo-hoy"><td>Saldo Hoy</td><td>$${this.formatNumber(this.totalGeneralVenta)}</td></tr>` : ''}
-        ${this.cobros.map(c => `<tr class="flete"><td>${escapar(c.descripcion)}</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
+        ${this.cobros.map(c => `<tr class="flete"><td>${escapar(this.descripcionFlete(c.descripcion))}</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
         ${this.cobros.length || this.sinSaldoAnteriorCatarro ? `<tr class="subtotal${this.sinSaldoAnteriorCatarro ? ' total-sin-abono total-hoy' : ''}"><td>${this.sinSaldoAnteriorCatarro ? 'Total de hoy' : 'Subtotal'}</td><td>$${this.formatNumber(this.subtotalSinFlete)}</td></tr>` : ''}
         ${!this.sinSaldoAnteriorCatarro ? `<tr class="saldo-anterior${this.saldoAnteriorAFavor ? ' saldo-a-favor' : ''}"><td>${this.saldoAnteriorAFavor ? 'Saldo a favor' : 'Saldo Acumulado Anterior'}</td><td>$${this.formatNumber(this.saldoAnteriorAFavor ? -this.saldoAcumuladoAnterior : this.saldoAcumuladoAnterior)}</td></tr>
         <tr class="total-sin-abono"><td>${this.etiquetaTotalHoy}</td><td>$${this.formatNumber(this.totalSinAbono)}</td></tr>` : ''}
@@ -1755,13 +1762,17 @@ export default {
         .cuenta-catarro th,.cuenta-catarro td{padding:9px 12px;border-color:#ead3d5;overflow-wrap:anywhere}
         .cuenta-catarro td:last-child,.cuenta-catarro th:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
         .cuenta-catarro .tabla-resumen td:last-child{width:28%}
-        .cuenta-catarro .flete{background:#fff7e6;color:#92400e}
+        .cuenta-lorena .tabla-resumen{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+        .cuenta-lorena .tabla-resumen td:last-child{text-align:right;font-weight:bold}
+        .cuenta-lorena .tabla-resumen .highlight{background:#fff7ed;color:#78350f}
+        .cuenta-lorena .tabla-resumen .total{background:#dbeafe;color:#1e40af}
+        .cuenta-lorena .flete,.cuenta-catarro .flete{background:#fff7e6;color:#92400e}
         .cuenta-catarro .subtotal{background:#eff6ff;color:#1d4ed8;font-weight:bold}
-        .cuenta-catarro .saldo-anterior{background:#fff1f2;color:#a91f27;font-weight:bold}
+        .cuenta-lorena .saldo-anterior,.cuenta-catarro .saldo-anterior{background:#fff1f2;color:#a91f27;font-weight:bold}
         .cuenta-catarro .total-sin-abono{background:#dbeafe;color:#1e40af;font-weight:bold;font-size:14pt;border-top:2px solid #2563eb;border-bottom:2px solid #2563eb}
         .cuenta-catarro .total-sin-abono td{padding:14px 12px}
-        .cuenta-catarro .correccion{background:#f5f3ff;color:#6d28d9}
-        .cuenta-catarro .abono{background:#ecfdf5;color:#166534}
+        .cuenta-lorena .correccion,.cuenta-catarro .correccion{background:#f5f3ff;color:#6d28d9}
+        .cuenta-lorena .abono,.cuenta-catarro .abono{background:#ecfdf5;color:#166534}
         .cuenta-catarro .total{background:#eef2f6}
         .cuenta-catarro .highlight{background:#dcfce7;color:#166534;font-size:12pt;border-top:2px solid #86efac}
         .cuenta-catarro .highlight.pendiente{background:#fff1f2;color:#9f2020;border-top-color:#fda4af}
@@ -1777,17 +1788,17 @@ export default {
         .nota-ganancias{font-size:11pt;color:#92400e}
         @media print{.cuenta-catarro{max-width:none;padding:6mm}.marco-catarro{inset:0;border-radius:3mm}}
         </style></head>
-        <body class="${esCatarro ? 'cuenta-catarro' : ''}">${esCatarro ? '<div class="marco-catarro" aria-hidden="true"></div>' : ''}<h1>${escapar(this.config.titulo)} - ${escapar(this.fechaFormateada)}</h1>
+        <body class="${esCatarro ? 'cuenta-catarro' : this.clienteId === 'veronica' ? 'cuenta-lorena' : ''}">${esCatarro ? '<div class="marco-catarro" aria-hidden="true"></div>' : ''}<h1>${escapar(this.config.titulo)} - ${escapar(this.fechaFormateada)}</h1>
         <h2>Precios de Venta</h2><table><thead><tr><th>Kilos</th><th>Medida</th><th>Precio</th><th>Total</th></tr></thead>
         <tbody>${this.itemsVenta.map(i => `<tr><td>${this.formatNumber(i.kilosVenta)}</td><td>${escapar(i.medida)}</td><td>$${this.formatNumber(i.precioVenta)}</td><td>$${this.formatNumber(i.totalVenta)}</td></tr>`).join('')}</tbody>
         <tfoot><tr class="total"><td colspan="3">Total Venta</td><td>$${this.formatNumber(this.totalGeneralVenta)}</td></tr></tfoot></table>
         <h2>Resumen de saldo</h2><table class="tabla-resumen">
         ${esCatarro ? resumenCatarro : `
-        <tr><td>Saldo Acumulado Anterior</td><td>$${this.formatNumber(this.saldoAcumuladoAnterior)}</td></tr>
+        <tr class="saldo-anterior"><td>Saldo Acumulado Anterior</td><td>$${this.formatNumber(this.saldoAcumuladoAnterior)}</td></tr>
         <tr><td>Saldo Hoy</td><td>$${this.formatNumber(this.totalGeneralVenta)}</td></tr>
-        ${this.cobros.map(c => `<tr><td>${escapar(c.descripcion)}</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
-        ${this.correcciones.map(c => `<tr><td>${escapar(c.descripcion)} (Corrección)</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
-        ${this.abonos.map(a => `<tr><td>${escapar(a.descripcion)} (Abono)</td><td>-$${this.formatNumber(a.monto)}</td></tr>`).join('')}
+        ${this.cobros.map(c => `<tr class="flete"><td>${escapar(this.descripcionFlete(c.descripcion))}</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
+        ${this.correcciones.map(c => `<tr class="correccion"><td>${escapar(c.descripcion)} (Corrección)</td><td>-$${this.formatNumber(c.monto)}</td></tr>`).join('')}
+        ${this.abonos.map(a => `<tr class="abono"><td>${escapar(a.descripcion)} (Abono)</td><td>-$${this.formatNumber(a.monto)}</td></tr>`).join('')}
         <tr class="total"><td>Total</td><td>$${this.formatNumber(this.totalDiaActual)}</td></tr>`}
         ${this.mostrarSaldoFinal ? `<tr class="highlight${esCatarro && this.nuevoSaldoAcumulado > 0 ? ' pendiente' : ''}${esCatarro && this.nuevoSaldoAcumulado < 0 ? ' saldo-a-favor' : ''}"><td>${this.etiquetaSaldoFinal}</td><td>$${this.formatNumber(esCatarro && this.nuevoSaldoAcumulado < 0 ? -this.nuevoSaldoAcumulado : this.nuevoSaldoAcumulado)}</td></tr>` : ''}
         </table>${seccionGanancias}</body></html>`;
@@ -2114,18 +2125,19 @@ th { background-color: #4CAF50; color: white; position: sticky; top: 0; z-index:
 .subtotal-neto-row td { border-top: 1px solid #ddd; padding-top: 8px; color: #1565c0; }
 .tabla-saldo .total-catarro-principal td { background: #dbeafe; color: #1e40af; font-size: 1.2em; font-weight: 800; padding: 16px 12px; border-top: 2px solid #2563eb; border-bottom: 2px solid #2563eb; }
 .saldo-a-favor, .tabla-saldo .saldo-a-favor td { color: #c2410c; background: #fff7ed; font-weight: 700; }
-.tabla-saldo.cuenta-catarro { color: #243047; }
-.tabla-saldo.cuenta-catarro tr > td { color: inherit; background: inherit; }
-.cuenta-catarro .saldo-hoy { background: #fff; color: #243047; }
-.cuenta-catarro .flete { background: #fff7e6; color: #92400e; }
-.cuenta-catarro .subtotal { background: #eff6ff; color: #1d4ed8; font-weight: bold; }
-.cuenta-catarro .saldo-anterior { background: #fff1f2; color: #a91f27; font-weight: bold; }
-.cuenta-catarro .total-catarro-principal { background: #dbeafe; color: #1e40af; }
-.cuenta-catarro .correccion { background: #f5f3ff; color: #6d28d9; }
-.cuenta-catarro .abono { background: #ecfdf5; color: #166534; }
-.cuenta-catarro .highlight { background: #dcfce7; color: #166534; border-top: 2px solid #86efac; }
-.cuenta-catarro .highlight.pendiente { background: #fff1f2; color: #9f2020; border-top-color: #fda4af; }
-.cuenta-catarro .saldo-a-favor { background: #fff7ed; color: #c2410c; border-color: #fdba74; }
+.cuenta-moderna-ui .tabla-saldo { color: #243047; }
+.cuenta-moderna-ui .tabla-saldo tr > td { color: inherit; background: inherit; }
+.cuenta-moderna-ui .tabla-saldo .saldo-hoy { background: #fff; color: #243047; }
+.cuenta-moderna-ui .tabla-saldo .flete { background: #fff7e6; color: #92400e; }
+.cuenta-moderna-ui .tabla-saldo .subtotal { background: #eff6ff; color: #1d4ed8; font-weight: bold; }
+.cuenta-moderna-ui .tabla-saldo .saldo-anterior { background: #fff1f2; color: #a91f27; font-weight: bold; }
+.cuenta-moderna-ui .tabla-saldo .subtotal-neto-row:not(.subtotal),
+.cuenta-moderna-ui .tabla-saldo .total-catarro-principal { background: #dbeafe; color: #1e40af; }
+.cuenta-moderna-ui .tabla-saldo .correccion { background: #f5f3ff; color: #6d28d9; }
+.cuenta-moderna-ui .tabla-saldo .abono { background: #ecfdf5; color: #166534; }
+.cuenta-moderna-ui .tabla-saldo .highlight { background: #dcfce7; color: #166534; border-top: 2px solid #86efac; }
+.cuenta-moderna-ui .tabla-saldo .highlight.pendiente { background: #fff1f2; color: #9f2020; border-top-color: #fda4af; }
+.cuenta-moderna-ui .tabla-saldo .saldo-a-favor { background: #fff7ed; color: #c2410c; border-color: #fdba74; }
 .abonos-tools { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 
 .button-container { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
@@ -2351,7 +2363,7 @@ th { background-color: #4CAF50; color: white; position: sticky; top: 0; z-index:
 .cuenta-lorena-ui .correcciones { background: #fff; border: 1px solid #bdc6d2; border-top: 3px solid #b45309; border-radius: 8px; padding: 16px; margin-bottom: 0; }
 .cuenta-lorena-ui .tabla-saldo { box-shadow: none; font-variant-numeric: tabular-nums; }
 .cuenta-lorena-ui .tabla-saldo td:last-child { text-align: right; white-space: nowrap; }
-.cuenta-lorena-ui .tabla-saldo .total td { background: #fff7ed; color: #78350f; border-top: 2px solid #b45309; }
+.cuenta-lorena-ui .tabla-saldo .total { background: #fff7ed; color: #78350f; border-top: 2px solid #b45309; }
 .cuenta-lorena-ui .fecha-actual.bloque-sin-nota { background: #fff1f2; border-radius: 6px; padding: 12px; }
 .cuenta-lorena-ui .bloque-sin-nota .fecha-label, .cuenta-lorena-ui .bloque-sin-nota .fecha-display, .cuenta-lorena-ui .alerta-sin-nota { color: #9f1239; }
 .cuenta-lorena-ui button:disabled, .cuenta-lorena-ui input:disabled { opacity: .6; cursor: not-allowed; }

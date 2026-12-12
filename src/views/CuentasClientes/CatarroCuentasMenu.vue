@@ -1,5 +1,5 @@
 <template>
-  <div v-color-cliente="'catarro'" class="rp-cuenta catarro-cuentas-menu-container">
+  <div v-color-cliente="'catarro'" class="rp-cuenta registros-cuenta catarro-cuentas-menu-container">
     <router-link to="/cuentas-mexico" class="action-button menu-regresar">
       <span aria-hidden="true">←</span> Cuentas México
     </router-link>
@@ -46,19 +46,31 @@
       <ul v-else>
         <li v-for="cuenta in cuentasPaginadas" :key="cuenta.id" class="cuenta-item" :class="{ 'cuenta-sin-nota': cuenta.missingNota, 'tiene-observacion': cuenta.tieneObservacion || (cuenta.observacion && cuenta.observacion.trim().length) }">
           <div class="cuenta-content">
-            <span class="cuenta-date">{{ formatDate(cuenta.fecha) }}</span>
+            <div class="cuenta-cabecera">
+              <span class="cuenta-date">{{ formatDate(cuenta.fecha) }}</span>
+              <span v-if="!cuenta.missingNota" class="estado-cuenta" :class="cuenta.estadoPagado ? 'pagado' : 'no-pagado'">
+                {{ cuenta.estadoPagado ? 'Pagado' : 'No pagado' }}
+              </span>
+            </div>
             <p v-if="cuenta.missingNota" class="texto-sin-nota">Sin cuenta registrada</p>
             <p v-else class="cuenta-summary">
-              <span>Saldo Hoy: ${{ formatNumber(cuenta.saldoHoy) }}</span>
-              <span v-if="cuenta.totalNota > 0">Saldo pendiente: ${{ formatNumber(cuenta.totalNota) }}</span>
+              <span>Saldo hoy <strong>${{ formatNumber(cuenta.saldoHoy) }}</strong></span>
+              <span v-if="cuenta.totalNota > 0">Saldo pendiente <strong>${{ formatNumber(cuenta.totalNota) }}</strong></span>
             </p>
             <div v-if="cuenta.tieneObservacion || (cuenta.observacion && cuenta.observacion.trim().length)" class="observacion-container">
               <p class="observacion-texto">{{ cuenta.observacion }}</p>
-              <button class="delete-observacion-btn" @click="borrarObservacion(cuenta.id)" title="Borrar observación">×</button>
+              <button class="delete-observacion-btn" @click="borrarObservacion(cuenta.id)" aria-label="Borrar observación" title="Borrar observación">×</button>
+            </div>
+            <div v-if="cuenta.cobros && cuenta.cobros.length" class="fletes-info">
+              <p v-for="(flete, index) in cuenta.cobros" :key="index" class="flete-detail">
+                <span>Flete</span>
+                <strong>${{ formatNumber(flete.monto) }}</strong>
+                <span v-if="flete.descripcion && !/^\s*flete\s*$/i.test(flete.descripcion)" class="flete-descripcion">{{ flete.descripcion }}</span>
+              </p>
             </div>
             <div v-if="cuenta.abonos && cuenta.abonos.length > 0" class="abonos-info">
               <p v-for="(abono, index) in cuenta.abonos" :key="index" class="abono-detail">
-                <span class="abono-label">Abono:</span>
+                <span class="abono-label">Abono</span>
                 <span class="abono-monto">${{ formatNumber(abono.monto) }}</span>
                 <span class="abono-descripcion">{{ abono.descripcion || 'Sin descripción' }}</span>
               </p>
@@ -227,6 +239,7 @@ export default {
             estadoPagado: cuenta.estadoPagado,
             nuevoSaldoAcumulado: cuenta.nuevoSaldoAcumulado,
             saldoAcumuladoAnterior: cuenta.saldoAcumuladoAnterior,
+            cobros: cuenta.cobros || [],
             abonos: cuenta.abonos || [],
             tieneObservacion: cuenta.tieneObservacion || false,
             observacion: cuenta.observacion || '',
@@ -553,10 +566,6 @@ h2 { color: #243047; }
     align-items: flex-start;
     gap: 5px;
   }
-}
-
-.tiene-observacion {
-  border: 2px solid #ff0000 !important;
 }
 
 .observacion-container {
