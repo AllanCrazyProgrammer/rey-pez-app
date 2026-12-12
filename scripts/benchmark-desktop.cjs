@@ -49,7 +49,7 @@ const assert = require('assert/strict');
     const idleCpuPercent=Math.round(100000*(cpuAfter-cpuBefore)/(performance.now()-sampleStarted));
     const editStarted=performance.now();
     await page.getByTitle('Editar embarque',{exact:true}).first().click();
-    await page.locator('#cargaCon').waitFor();
+    await page.locator('.header-embarque .panel-toggle').waitFor();
     await page.waitForFunction(()=>document.querySelector('#cargaCon')?.value==='Porro');
     const editMs=Math.round(performance.now()-editStarted);
     assert.equal(await page.locator('#cargaCon').inputValue(),'Porro');

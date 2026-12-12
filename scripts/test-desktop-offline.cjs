@@ -1,4 +1,5 @@
 // Exercises the real packaged desktop app with an isolated profile and all network blocked.
+const expandirEmbarque = require('./helpers/panel-embarque.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -56,7 +57,7 @@ async function closeWindow(page) {
     await page.locator('button[type=submit]').click();
     await page.waitForURL(/#\/embarques$/);
     await page.evaluate(() => {location.hash='/nuevo-embarque';});
-    await page.locator('#cargaCon').waitFor();
+    await expandirEmbarque(page);
     await page.locator('#cargaCon').selectOption('Porro');
     // Close through the native window immediately after editing: IPC must flush the local save.
     await closeWindow(page);
@@ -69,7 +70,7 @@ async function closeWindow(page) {
     assert.equal(saved[0].pendingSync, true);
     const id = saved[0].id;
     await page.evaluate(id => {location.hash='/embarques/'+id;}, id);
-    await page.locator('#cargaCon').waitFor();
+    await expandirEmbarque(page);
     assert.equal(await page.locator('#cargaCon').inputValue(), 'Porro');
     await page.locator('#cargaCon').selectOption('Caminante');
     await closeWindow(page);
@@ -79,7 +80,7 @@ async function closeWindow(page) {
     assert.equal(edited.cargaCon, 'Caminante');
     assert.equal(edited.pendingSync, true);
     await page.evaluate(id => {location.hash='/embarques/'+id;}, id);
-    await page.locator('#cargaCon').waitFor();
+    await expandirEmbarque(page);
     await page.screenshot({path:'/tmp/reypez-desktop-offline.png',fullPage:true});
     console.log('PASS complete app shutdown/relaunch, reopen shipment, edit offline, shutdown/relaunch again');
     console.log('Screenshot: /tmp/reypez-desktop-offline.png');

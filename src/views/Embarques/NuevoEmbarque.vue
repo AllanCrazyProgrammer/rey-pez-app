@@ -16,6 +16,8 @@
     <div class="nuevo-embarque" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
       <!-- Header Component -->
       <header-embarque
+        :expandido="panelAbierto"
+        @alternar-panel="panelAbierto = !panelAbierto"
         :editores-colaboracion="editoresEmbarque"
         @open-offline-options="$emit('open-offline-options')"
         :modo-edicion="modoEdicion" 
@@ -51,6 +53,7 @@
       <!-- Barra de progreso: kilos pesados en el embarque frente al pedido
            del día (limpios + crudos), de 0 a 100 %. -->
       <progreso-embarque
+        v-show="panelAbierto" id="embarque-avance"
         :pesado="resumenEmbarqueTotal"
         :pedido-limpio="pedidoReferenciaPorCliente"
         :pedido-crudo="pedidoReferenciaCrudosPorCliente"
@@ -83,7 +86,7 @@
       </div>
 
       <!-- Resumen del embarque completo (todos los clientes) -->
-      <div class="resumen-embarque-total" role="status" aria-live="polite" aria-label="Resumen del embarque">
+      <div v-show="panelAbierto" id="embarque-totales" class="resumen-embarque-total" role="status" aria-live="polite" aria-label="Resumen del embarque">
         <span class="resumen-embarque-etiqueta">Total embarque</span>
         <span class="resumen-embarque-dato">
           Limpio <strong>{{ resumenEmbarqueTotal.limpio.taras }}T / {{ formatearKilosResumen(resumenEmbarqueTotal.limpio.kilos) }} kg</strong>
@@ -94,11 +97,11 @@
       </div>
 
       <p v-if="mensajeHistorial" role="status" class="alert alert-info">{{ mensajeHistorial }}</p>
-      <div class="barra-edicion">
+      <div v-show="panelAbierto || mostrarAvisosCaptura" class="barra-edicion">
         <ColaboracionEmbarque v-if="embarqueId && embarqueId !== 'nuevo'" :editores="colaboradoresVisibles" :user-id="authStore.userId || ''"
           :pendientes="hasPendingChanges" :subiendo="subiendoEnVivo" :online="redDisponible"
           :error="errorSincronizacion" :presencia="estadoPresencia" />
-        <div class="botones-undo-redo" role="group" aria-label="Historial de cambios">
+        <div v-show="panelAbierto" id="embarque-historial" class="botones-undo-redo" role="group" aria-label="Historial de cambios">
           <button
             type="button"
             @click="undo"
@@ -401,6 +404,7 @@ export default {
   
   data() {
     return {
+      panelAbierto: false,
       clientesJuntarMedidas: {},
       clientesReglaOtilio: {},
       clientesIncluirPrecios: {},
@@ -487,6 +491,12 @@ export default {
   },
   
   computed: {
+    mostrarAvisosCaptura() {
+      return this.embarqueId && this.embarqueId !== 'nuevo' && (
+        this.hasPendingChanges || this.subiendoEnVivo || !this.redDisponible ||
+        this.errorSincronizacion || this.estadoPresencia !== 'conectado' || this.colaboradoresVisibles.length > 0
+      );
+    },
     clientesDisponibles() {
       const clienteSet = new Set();
       const clientesPredefinidosUnicos = this.clientesPredefinidos.filter(cliente => {
@@ -1529,6 +1539,7 @@ export default {
 
   watch: {
     embarqueId(nuevoId) {
+      this.panelAbierto = false;
       EmbarquesSync.editorId = nuevoId;
       // Presencia colaborativa: registrar/retirar a este usuario como editor
       if (nuevoId) {

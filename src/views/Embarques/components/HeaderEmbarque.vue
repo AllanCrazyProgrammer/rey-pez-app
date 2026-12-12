@@ -1,5 +1,5 @@
 <template>
-  <header class="header-embarque" :class="{ 'menu-movil-abierto': menuMovilAbierto }">
+  <header class="header-embarque" :class="{ compacto: !expandido }">
     <div class="header-hero">
       <div class="titulo-embarque">
         <h1>
@@ -10,18 +10,22 @@
           <i class="fas" :class="embarqueBloqueado ? 'fa-lock' : 'fa-pen'" aria-hidden="true"></i>
           {{ embarqueBloqueado ? 'Protegido' : 'Editable' }}
         </div>
-        <div class="resumen-embarque" aria-label="Fecha y responsable del embarque">
+        <div v-show="!expandido" class="resumen-embarque" aria-label="Fecha y responsable del embarque">
           <time :datetime="embarque.fecha || null">{{ fechaResumen }}</time>
-          <span>Carga con {{ embarque.cargaCon || 'responsable sin asignar' }}</span>
+          <span><i class="fas fa-truck-loading" aria-hidden="true"></i> {{ embarque.cargaCon || 'Sin responsable' }}</span>
+          <span v-if="bascula.conectada || bascula.conectando || bascula.puedeReconectar" class="estado-bascula">
+            <i class="fas fa-weight-scale" aria-hidden="true"></i> {{ textoBascula }}
+          </span>
         </div>
       </div>
 
-      <button type="button" class="menu-movil-toggle" :aria-expanded="menuMovilAbierto ? 'true' : 'false'"
-        aria-controls="embarque-herramientas embarque-datos embarque-acciones" @click="menuMovilAbierto = !menuMovilAbierto">
-        <i class="fas" :class="menuMovilAbierto ? 'fa-times' : 'fa-sliders-h'" aria-hidden="true"></i>
-        {{ menuMovilAbierto ? 'Cerrar menú' : 'Menú del embarque' }}
+      <button type="button" class="panel-toggle" :aria-expanded="expandido ? 'true' : 'false'"
+        aria-controls="embarque-herramientas embarque-datos embarque-acciones embarque-avance embarque-totales embarque-historial"
+        @click="$emit('alternar-panel')">
+        <i class="fas" :class="expandido ? 'fa-chevron-up' : 'fa-chevron-down'" aria-hidden="true"></i>
+        {{ expandido ? 'Compactar' : 'Expandir' }}
       </button>
-      <div id="embarque-herramientas" class="botones" role="group" aria-label="Herramientas del embarque">
+      <div v-show="expandido" id="embarque-herramientas" class="botones" role="group" aria-label="Herramientas del embarque">
         <button type="button" @click="volverAEmbarquesMenu" class="btn-volver" aria-label="Volver al menú de embarques">
           <i class="fas fa-arrow-left" aria-hidden="true"></i> Menú
         </button>
@@ -62,7 +66,7 @@
       </div>
     </div>
 
-    <div id="embarque-datos" class="datos-operacion" role="group" aria-label="Datos y captura del embarque">
+    <div v-show="expandido" id="embarque-datos" class="datos-operacion" role="group" aria-label="Datos y captura del embarque">
       <div class="fecha-selector">
         <time v-if="embarque.fecha" class="selector-icono" :datetime="embarque.fecha" :title="fechaResumen" :aria-label="fechaResumen">{{ fechaResumen.slice(0, 3) }}</time>
         <span v-else class="selector-icono" aria-hidden="true"><i class="far fa-calendar-alt"></i></span>
@@ -111,7 +115,7 @@
       </button>
     </div>
 
-    <div id="embarque-acciones" class="botones-accion" role="group" aria-label="Pedidos, documentos y precios">
+    <div v-show="expandido" id="embarque-acciones" class="botones-accion" role="group" aria-label="Pedidos, documentos y precios">
       <button type="button" @click="$emit('ver-pedido-dia')" class="btn btn-success" title="Ver pedido del día de hoy">
         <i class="fas fa-clipboard-list" aria-hidden="true"></i> Pedido del Día
       </button>
@@ -175,7 +179,8 @@ export default {
     ConfiguracionTemaEmbarque
   },
   props: {
-        editoresColaboracion: { type: Array, default: () => [] },
+    expandido: Boolean,
+    editoresColaboracion: { type: Array, default: () => [] },
     sonidosActivados: {
       type: Boolean,
       default: true
@@ -222,7 +227,6 @@ export default {
   },
   data() {
     return {
-      menuMovilAbierto: false,
       fechaLocal: this.embarque.fecha,
       cargaConLocal: this.embarque.cargaCon
     };
@@ -256,7 +260,6 @@ export default {
     }
   },
   watch: {
-    embarqueId() { this.menuMovilAbierto = false; },
     'embarque.fecha'(newVal) {
       this.fechaLocal = newVal;
     },
@@ -340,6 +343,8 @@ export default {
   border-radius: 9px 9px 0 0;
 }
 .titulo-embarque {
+  flex: 1 1 0;
+  min-width: 0;
   flex-wrap: wrap;
   margin-right: auto;
   gap: 5px 12px;
@@ -368,15 +373,25 @@ export default {
 }
 .estado-operacion i { font-size: .72rem; }
 .estado-operacion--protegido { color: var(--coral); background: #2b1c34; }
-.resumen-embarque,
-.menu-movil-toggle { display: none; }
+.compacto .header-hero { border-radius: 9px; border-bottom: 0; padding-block: 6px; }
+.resumen-embarque {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: .92rem;
+  font-weight: 600;
+  color: var(--embarque-etiquetas, #b8c6db);
+}
+.resumen-embarque time { font-variant-numeric: tabular-nums; }
+.resumen-embarque span { overflow-wrap: anywhere; }
+.resumen-embarque .estado-bascula { color: #8af5de; }
 .botones,
 .botones-accion {
   gap: 7px;
   flex-wrap: wrap;
   align-items: stretch;
 }
-.botones { flex: 1 1 auto; justify-content: flex-end; }
+.botones { flex: 1 1 100%; }
+.botones > * { flex: 1 1 auto; }
 .botones .tema-embarque { width: auto; }
 .botones-accion { padding: 0 12px 14px; }
 .botones-accion > * { flex: 1 1 auto; }
@@ -522,16 +537,24 @@ time.selector-icono { text-transform: uppercase; font-size: .75rem; font-weight:
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+.header-embarque .panel-toggle {
+  display: inline-flex;
+  color: #081932;
+  background: #71efda;
+  font-weight: 800;
+}
+.header-embarque .panel-toggle i { color: inherit; }
+.header-embarque .panel-toggle:hover:not(:disabled) {
+  background: #a3ffeb;
+  color: var(--bg-profundo);
+}
+
 @media (min-width: 769px) and (max-width: 1459px) {
   .botones .texto-secundario { display: none; }
   .botones .btn-navbar-principal,
   .botones .btn-sonidos,
   .botones .btn-respaldos { min-width: 40px; }
   .header-embarque ::v-deep button { padding-inline: 7px; gap: 5px; }
-}
-@media (max-width: 1159px) {
-  .botones { flex-basis: 100%; }
-  .botones > * { flex: 1 1 auto; }
 }
 @media (max-width: 1249px) {
   .botones-accion > * { flex-basis: 22%; }
@@ -541,7 +564,10 @@ time.selector-icono { text-transform: uppercase; font-size: .75rem; font-weight:
 }
 @media (max-width: 768px) {
   .header-hero { padding: 10px; }
-  .titulo-embarque { width: 100%; justify-content: space-between; gap: 6px 4px; }
+  .header-hero { gap: 6px; }
+  .titulo-embarque { display: contents; }
+  .header-embarque .panel-toggle { margin-left: auto; }
+  .botones { order: 2; }
   .titulo-embarque h1 { font-size: clamp(1rem, 4.7vw, 1.3rem); gap: 6px; }
   .titulo-icono { width: 34px; height: 34px; }
   .estado-operacion { padding: 4px 5px; gap: 4px; font-size: .8rem; }
@@ -549,29 +575,11 @@ time.selector-icono { text-transform: uppercase; font-size: .75rem; font-weight:
     display: flex;
     flex-wrap: wrap;
     width: 100%;
-    justify-content: space-between;
-    gap: 2px 8px;
-    color: var(--embarque-etiquetas, #b8c6db);
+    order: 1;
+    gap: 3px 14px;
     font-size: .88rem;
   }
   .header-embarque ::v-deep button { min-height: 44px; }
-  .header-embarque .menu-movil-toggle {
-    display: inline-flex;
-    flex: 1;
-    color: var(--embarque-acento-texto, #06101c);
-    background: var(--cian);
-    font-weight: 800;
-  }
-  .header-embarque .menu-movil-toggle i { color: inherit; }
-  .header-embarque .menu-movil-toggle:hover:not(:disabled) {
-    background: #a3ffeb;
-    color: var(--bg-profundo);
-  }
-  .header-embarque:not(.menu-movil-abierto) .botones-accion,
-  .header-embarque:not(.menu-movil-abierto) .datos-operacion,
-  .header-embarque:not(.menu-movil-abierto) .botones > :not(.tema-embarque) { display: none; }
-  .header-embarque:not(.menu-movil-abierto) .botones { flex: 0 0 auto; }
-  .header-embarque:not(.menu-movil-abierto) .header-hero { border-radius: 9px; border-bottom: 0; }
   .botones > *,
   .botones-accion > * { flex: 1 1 45%; }
   .datos-operacion { padding: 10px; }
@@ -583,8 +591,14 @@ time.selector-icono { text-transform: uppercase; font-size: .75rem; font-weight:
   .header-embarque ::v-deep button { padding-inline: 7px; }
   .selector-campo .form-control { min-height: 36px; }
 }
+@media (max-width: 479px) {
+  .header-hero { display: grid; grid-template-columns: auto 1fr auto; }
+  .titulo-embarque h1 { grid-column: 1 / 3; }
+  .estado-operacion { grid-area: 2 / 1; justify-self: start; }
+  .resumen-embarque { grid-area: 2 / 2 / 3 / -1; gap: 3px 9px; }
+  .botones { grid-column: 1 / -1; }
+}
 @media (max-width: 359px) {
-  .titulo-embarque h1 { flex: 1; }
   .titulo-embarque h1 span { max-width: 8em; }
 }
 @media (prefers-reduced-motion: reduce) {

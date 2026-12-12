@@ -1,4 +1,5 @@
 // Production shell + real IndexedDB + isolated cloud double. Never writes to Firebase.
+const expandirEmbarque = require('./helpers/panel-embarque.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -160,7 +161,7 @@ const server = http.createServer((req, res) => {
     await page.evaluate(() => localStorage.setItem('user', JSON.stringify({username:'allan',userId:'offline-qa'})));
     await page.goto(base + '/embarques/qa-history');
 
-    await page.locator('#cargaCon').waitFor();
+    await expandirEmbarque(page);
     assert.equal(await page.locator('#cargaCon').inputValue(), 'Porro');
     await page.locator('#cargaCon').selectOption('Caminante');
     await page.locator('.kilo-input').first().fill('25');
@@ -172,12 +173,12 @@ const server = http.createServer((req, res) => {
       };
     }));
     await page.reload();
-    await page.locator('#cargaCon').waitFor();
+    await expandirEmbarque(page);
     assert.equal(await page.locator('#cargaCon').inputValue(), 'Caminante');
     assert.equal(await page.locator('.kilo-input').first().inputValue(), '25');
     console.log('PASS offline direct URL, edit historical shipment, reload with durable changes');
     await page.goto(base + '/nuevo-embarque');
-    await page.locator('#cargaCon').waitFor();
+    await expandirEmbarque(page);
     // Un embarque nuevo trae el responsable de carga que dicta el día de la
     // semana (src/utils/cargaEmbarque.js; domingo queda vacío). Se cambia al
     // otro responsable para comprobar que la edición a mano también se guarda.
@@ -224,7 +225,7 @@ const server = http.createServer((req, res) => {
     }
     await historico.locator('.btn-edit').click();
     await page.waitForURL(base + '/embarques/qa-history');
-    await page.locator('#cargaCon').waitFor();
+    await expandirEmbarque(page);
     assert.equal(await page.locator('.kilo-input').first().inputValue(), '25');
     console.log('PASS offline menu, keyboard dialogs, responsive list and historical edit');
     await context.close();

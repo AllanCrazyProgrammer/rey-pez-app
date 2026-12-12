@@ -21,7 +21,7 @@ const assert = require('node:assert/strict');
     await page.locator('button[type=submit]').click();
     await page.waitForURL(/#\/embarques$/);
     await page.evaluate(() => { location.hash = '/nuevo-embarque'; });
-    await page.locator('#cargaCon').waitFor();
+    await page.locator('.header-embarque .panel-toggle').waitFor();
     await page.waitForFunction(() => { const vm = document.querySelector('.nuevo-embarque-container')?.__vue__; return vm && !vm._inicializandoEmbarque; });
     await page.evaluate(async () => {
       const editor = document.querySelector('.nuevo-embarque-container').__vue__;

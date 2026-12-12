@@ -1,4 +1,5 @@
 // Real IndexedDB and separate browser profiles; all external services blocked.
+const expandirEmbarque = require('./helpers/panel-embarque.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -80,6 +81,7 @@ let browser, desktop;
   await context.setOffline(true);
   await page.evaluate(()=>localStorage.setItem('user',JSON.stringify({username:'allan',userId:'transfer-test'})));
   await page.goto(base+'/embarques/web-to-desktop');
+  await expandirEmbarque(page);
   await page.locator('#cargaCon').selectOption('Caminante');
   await page.locator('.kilo-input').first().fill('37');
   assert.equal(await page.locator('.offline-status').isVisible(),false);
@@ -115,7 +117,7 @@ let browser, desktop;
     await win.getByRole('button',{name:'Confirmar importación',exact:true}).click();
     await win.getByRole('status').filter({hasText:'0 importados; 1 ya estaban'}).waitFor();
     await win.evaluate(()=>{location.hash='/embarques/web-to-desktop';});
-    await win.locator('#cargaCon').waitFor();
+    await win.locator('#cargaCon').waitFor({ state: 'attached' });
     assert.equal(await win.locator('#cargaCon').inputValue(),'Caminante');
     assert.equal(await win.locator('.kilo-input').first().inputValue(),'37');
     await win.screenshot({path:'/tmp/reypez-transfer-desktop.png',fullPage:true});

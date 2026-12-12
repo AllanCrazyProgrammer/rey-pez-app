@@ -1,4 +1,5 @@
 // Runs real bundled Vue generators and native PDF delivery in an isolated offline profile.
+const expandirEmbarque = require('./helpers/panel-embarque.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -91,7 +92,7 @@ let desktop;
     console.log('PASS folder failure reaches the visible modal error');
     await desktop.evaluate(({ app }, folder) => app.setPath('documents', folder), profile);
     await page.evaluate(() => { location.hash = '/embarques/pdf-qa'; });
-    await page.locator('#cargaCon').waitFor();
+    await expandirEmbarque(page);
     assert.equal(await page.evaluate(() => navigator.onLine), false);
     await page.waitForFunction(() => document.querySelector('.nuevo-embarque-container').__vue__.embarque.fecha === '2026-09-25');
     await page.locator('.header-embarque button').filter({ hasText: 'Resumen Embarque' }).click();

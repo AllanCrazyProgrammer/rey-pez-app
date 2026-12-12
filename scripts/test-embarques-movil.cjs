@@ -19,8 +19,8 @@ function cliente(productos = [], crudos = []) {
 }
 
 test('los menús empiezan cerrados y las opciones de cada cliente son independientes', () => {
-  const h = vueOptions(base + 'HeaderEmbarque.vue', ['data']);
-  assert.equal(h.data.call({ embarque: { fecha: '', cargaCon: '' } }).menuMovilAbierto, false);
+  const editor = vueOptions('src/views/Embarques/NuevoEmbarque.vue', ['data'], { CLIENTES_PREDEFINIDOS: [] });
+  assert.equal(editor.data().panelAbierto, false);
   const a = cliente(), b = cliente();
   try {
     assert.equal(a.menuClienteAbierto, false);
