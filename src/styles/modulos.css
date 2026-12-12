@@ -1,0 +1,244 @@
+/* Ajustes por módulo. Solo se aplican a las hojas de Rey Pez, sin llegar a
+   Despique, las hojas impresas ni los documentos exportados. */
+@media screen {
+  #app .rp-hoja {
+    min-width: 0;
+    box-sizing: border-box;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Superficies que aparecen en más de un flujo. */
+  #app .rp-hoja :is(
+    .pesadas-card, .pesadas-sheet-footer, .pesadas-row-menu, .pesadas-rapida-sugerencias,
+    .no-dia-seleccionado, .clientes-content, .totales-generales, .tab-totales,
+    .kilos-info, .room-card, .saldo-card, .cuenta-card, .header-section, .barco-info-card,
+    .tripulantes-section, .resumen-prestamos-card, .proveedor-card, .resumen-general-card, .navegacion-mes-card,
+    .metrica-card, .no-datos-container, .notes-container, .add-client, .journal-book,
+    .cuentas-list, .pestanas, .resumen-cuenta, .nota-lock, .pestanas-cuenta, .ventas-table, .total-deuda, .resumen-cuentas-pendientes, .reporte-cuentas-card,
+    .resumen-ventas-card, .ganancia-del-dia, .saldo-pendiente, .correcciones, .abonos,
+    .estado-cuenta, .modo-opcion, .resultado-card, .sin-ventas-card, .tile, .medida-card,
+    .relacion-anual-card, .costo-extra-section, .costo-display, .debug-suggestions,
+    .terminal-header-panel, .terminal-card, .terminal-page-header, .terminal-panel,
+    .proveedor-grupo, .quick-suppliers, .quick-supplier-card, .action-card, .terminal-window,
+    .terminal-frame, .maria-page article, .cuenta-cliente-container .total,
+    .veronica-cuentas-menu-container .actions-container
+  ) {
+    background: var(--rp-panel);
+    color: var(--rp-texto);
+    border: 1px solid var(--rp-borde);
+    border-radius: 9px;
+    box-shadow: var(--rp-sombra);
+    text-shadow: none;
+    font-family: var(--rp-fuente);
+  }
+  #app .rp-hoja :is(
+    .cuenta-item, .pesadas-history li, .medidas-checklist label,
+    .gestionar-productos-container li, .gestionar-proveedores-container li,
+    .gestionar-medidas-container li, .room-card:hover, .action-card:hover,
+    .card-heading, .summary-heading, .panel-heading, .workflow-steps li, .header-stats > div,
+    .quick-suppliers-header, .terminal-header, .conclusion-acuerdo, .medida-checkbox
+  ) {
+    background: var(--rp-alto);
+    border-color: var(--rp-borde);
+    color: var(--rp-texto);
+    box-shadow: none;
+  }
+  #app .rp-hoja :is(.action-card:hover, .quick-supplier-card:hover, .room-card:hover, .cuenta-item:hover) {
+    border-color: var(--rp-oro);
+  }
+  #app .rp-hoja :is(.no-dia-seleccionado p, .header-section p, .room-empty, .room-meta,
+    .saldo-label, .saldo-detalle, .stat-label, .button-text p, .total-label, .nota-pendiente-hint,
+    .debug-suggestions li, .no-datos-container p, .tripulantes-section p, .input-help, .sin-costo,
+    .locked-message, .locked-message p, .action-content small, .quick-suppliers-header p, .quick-total span,
+    .workflow-steps small, .card-heading span, .field-group small, .save-checklist, .save-hint, .summary-list dt,
+    .journal-book p, .maria-page small, .prestamos-container p, .proveedor-fecha, .debug-status-bar) {
+    color: var(--rp-suave);
+    text-shadow: none;
+  }
+  #app .rp-hoja :is(.room-name, .total-value, .fecha-display, .stat-value, .proveedor-nombre,
+    .action-content strong, .workflow-steps strong, .locked-message strong, .prestamos-container label,
+    .tab-btn, .maria-page strong, .resumen-card strong, .kilos-info strong, .checkbox-container) {
+    color: var(--rp-texto);
+    text-shadow: none;
+  }
+  #app .rp-hoja :is(.room-cta, .saldo-valor, .summary-heading, .cuenta-date, .action-link,
+    .action-icon, .quick-total strong, .brand-sub, .session-time, .header-command) {
+    color: var(--rp-menta);
+    text-shadow: none;
+  }
+
+  /* Pesadas y preparación de pedidos */
+  #app .pesadas-page:has(> .rp-portada) { width: min(93%, 1280px); }
+  #app .pesadas-page > .rp-portada { margin-bottom: 20px; }
+  #app .rp-hoja .pesadas-card :is(small, .pesadas-list-heading span, .row-number, .remove-column, .name-input button) { color: var(--rp-suave); }
+  #app .rp-hoja :is(.pesadas-history a:not(.pesadas-button), .pesadas-row-menu button, .pesadas-rapida-sugerencias button) { color: var(--rp-texto); }
+  #app .rp-hoja :is(.pesadas-history a:not(.pesadas-button), .pesadas-row-menu button, .pesadas-rapida-sugerencias button):hover {
+    background: var(--rp-control);
+  }
+  #app .rp-hoja :is(.pesadas-status, .pesadas-grid .pay-header, .pesadas-grid .total-cell, .pesadas-grid .column-totals-row td) {
+    color: var(--rp-menta);
+    background: #163847;
+  }
+  #app .rp-hoja .pesadas-grid td:not(.total-cell,.column-totals-row td) { background: var(--rp-panel); color: var(--rp-texto); }
+  #app .rp-hoja .pesadas-grid :is(th.active-column, .add-column-cell button) { color: var(--rp-oro); background: var(--rp-control); }
+  #app .rp-hoja .pesadas-grid input:focus { outline: 2px solid var(--rp-menta); outline-offset: -2px; }
+  #app .rp-hoja .pesadas-button.pesadas-button-peligro { background: #922a47; color: white; }
+  #app .rp-hoja .fila-totales td { background: var(--rp-alto); color: var(--rp-menta); }
+  #app .rp-hoja .kilos-info { padding: 12px; }
+  #app .rp-hoja .category-cta { color: var(--rp-menta); background: none; border: 0; box-shadow: none; }
+  #app .rp-hoja .button-content > i { color: var(--rp-lila); }
+
+  /* Saldos, créditos y registros de clientes */
+  #app .cuentas-mexico-container .saldos-cuentas {
+    background: var(--rp-panel); border: 1px solid var(--rp-borde); border-radius: 9px; box-shadow: var(--rp-sombra);
+    color: var(--rp-texto); font-family: var(--rp-fuente);
+  }
+  #app .cuentas-mexico-container .saldos-cabecera h2 {
+    font: italic 850 1.18rem var(--rp-fuente); color: var(--rp-texto); text-transform: uppercase; text-shadow: none;
+  }
+  #app .cuentas-mexico-container .saldos-tabla :is(th,td) {
+    background: var(--rp-panel); color: var(--rp-texto); border-color: var(--rp-borde);
+  }
+  #app .cuentas-mexico-container .saldos-tabla :is(th, .fila-total td) { background: var(--rp-alto); }
+  #app .cuentas-mexico-container :is(.saldos-tabla, .modal-input-wrap, .saldos-aviso) {
+    background: var(--rp-tinta); color: var(--rp-suave); border-color: var(--rp-borde);
+  }
+  #app .cuentas-mexico-container :is(.precio-historial-btn,.btn-editar,.btn-secundario) {
+    border: 1px solid var(--rp-linea); border-radius: 6px; background: var(--rp-control); color: var(--rp-texto);
+    font-family: var(--rp-fuente); text-shadow: none; transform: none; box-shadow: var(--rp-sombra); min-height: 42px;
+  }
+  #app .cuentas-mexico-container .precio-historial-btn {
+    width: 100%; min-height: 64px; font-size: 1rem; font-weight: 750; text-transform: none; letter-spacing: normal;
+    background: var(--rp-alto); border-color: var(--rp-borde); border-radius: 8px;
+  }
+  #app .cuentas-mexico-container :is(.btn-editar,.precio-historial-btn):hover { border-color: var(--rp-oro); }
+  #app .cuentas-mexico-container :is(.btn-whatsapp, .btn-guardar) {
+    background: var(--rp-menta); color: var(--rp-tinta); min-height: 44px; font-weight: 750; border-radius: 6px;
+  }
+  #app .rp-hoja :is(.cuenta-item, .resumen-cuentas-pendientes, .total-deuda, .estado-cuenta) { border-left: 3px solid var(--rp-lila); }
+  #app .rp-hoja.cuenta-cliente-container .back-button-container {
+    background: var(--rp-fondo); border: 0; box-shadow: none;
+  }
+  #app .rp-hoja :is(.cuenta-item .cuenta-date, .total-deuda strong, .ganancia-del-dia strong, .saldo-pendiente strong) { color: var(--rp-oro); }
+  #app .rp-hoja :is(.total-deuda, .resumen-cuentas-pendientes, .estado-cuenta, .reporte-cuentas-card, .resumen-ventas-card) :is(span, small, strong) {
+    color: inherit;
+  }
+
+  #app .cuenta-cliente-container :is(.input-row span,.nota-lock-label,.nota-lock-help,.pestanas-cuenta button:not(.activa)) {
+    color: var(--rp-suave);
+  }
+  #app .cuenta-cliente-container .pestanas-cuenta button:not(.activa) { background: var(--rp-alto); }
+  #app .cuenta-cliente-container .nota-lock-status.bloqueada { color: var(--rp-rojo); }
+  #app .cuenta-cliente-container .nota-lock-status.desbloqueada { color: var(--rp-menta); }
+  #app .rp-hoja .tabla-saldo .total-catarro-principal td { color: var(--rp-oro); background: var(--rp-alto); }
+  #app .rp-hoja .tabla-saldo .pendiente td { color: var(--rp-rojo); }
+  #app .rp-hoja .tabla-saldo .saldo-a-favor td { color: var(--rp-menta); }
+  #app .rp-hoja:is(.cuentas-ozuna-container,.cuenta-cliente-container) :is(.abonos,.saldo-pendiente,.correcciones,.input-section) { padding: 14px; }
+  #app .rp-hoja:is(.ventas-ganancias-container,.ventas-ganancias-catarro,.ventas-ganancias-veronica) { width: 100%; }
+  #app .rp-hoja .graficas { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 395px),1fr)); gap: 16px; margin-block: 20px; }
+  #app .rp-hoja .grafica { min-width: 0; padding: 14px; }
+  #app .rp-hoja .grafica canvas { max-width: 100%; }
+  #app .rp-hoja .graficas + .resumen, #app .rp-hoja .ventas-table { padding: 16px; color: var(--rp-suave); background: var(--rp-panel); border-radius: 9px; overflow-x: auto; }
+  #app .rp-hoja .graficas + .resumen p { color: var(--rp-texto); }
+  #app .rp-hoja .ventas-table tr td { color: var(--rp-texto); background: var(--rp-panel); }
+  #app .rp-hoja .ventas-table tr td.positive { color: var(--rp-menta); }
+  #app .rp-hoja .ventas-table tr td.negative { color: var(--rp-rojo); }
+
+  /* Análisis, histórico de consumo e inventario */
+  #app .rp-hoja :is(.analisis-stock-container, .reporte-consumo .seccion) {
+    background: none; box-shadow: none; border: 0; color: var(--rp-texto);
+  }
+  #app .rp-hoja :is(.modo-selector-label, .modo-opcion strong, .medidas-selector-header, .medida-nombre,
+    .medida-totales strong, .filtro-medidas-header, .filtro-medidas-header strong, .selector-proveedor-resumen,
+    .medida-totales, .metrica-valor, .resultado-info, .relacion-anual-card p) { color: var(--rp-texto); }
+  #app .rp-hoja :is(.modo-opcion small, .modo-opcion span, .medidas-mensaje, .medida-stock-hint,
+    .tile-label, .tile-sub, .filtro-medidas-ayuda, .relacion-introduccion, .relacion-nota,
+    .sin-datos, .seccion-nota, .metrica-label, .relacion-anual-card small, .filtro-medidas-header span) { color: var(--rp-suave); }
+  #app .rp-hoja :is(.modo-opcion:has(:checked), .medida-checkbox:has(:checked), .conclusion-completa) {
+    background: #143942; border-color: #48dabe;
+  }
+  #app .rp-hoja .tile { border-top: 3px solid var(--rp-lila); }
+  #app .rp-hoja .tile-maquila { border-top-color: var(--rp-oro); }
+  #app .rp-hoja :is(.tile-total,.tile-granja) { border-top-color: var(--rp-menta); }
+  #app .rp-hoja :is(.tile-valor, .medida-totales strong, .costo-amount, .medida-card-header h3) { color: var(--rp-menta); }
+  #app .rp-hoja :is(.medidas-checklist label small, .tab-count) { color: var(--rp-menta); background: #153640; }
+  #app .rp-hoja :is(.calcular-btn,.resultado-tab-btn,.filtro-rapidos button,.filtro-medidas-acciones button,.medidas-selector-acciones button,.tab-btn):not(.activo,.active) {
+    background: var(--rp-control); border-color: var(--rp-linea); color: var(--rp-texto);
+  }
+  #app .rp-hoja .calcular-btn:enabled { background: var(--rp-oro); color: var(--rp-tinta); }
+
+  /* Proveedores, deudas y herramientas internas */
+  #app .rp-hoja :is(.workflow-steps, .locked-message, .action-icon, .terminal, .header-command, .quick-total, .summary-list, .terminal-body) {
+    background: var(--rp-tinta); border-color: var(--rp-borde); box-shadow: none; font-family: var(--rp-fuente);
+  }
+  #app .rp-hoja .workflow-steps li[aria-current], #app .rp-hoja .action-card-primary { border-color: var(--rp-menta); }
+  #app .rp-hoja .actions-section { padding-top: 0; }
+  #app .rp-hoja .action-card { min-height: 200px; text-decoration: none; }
+  #app .rp-hoja :is(.action-content small, .action-link, .quick-suppliers-header p, .field-group small, .summary-list, .save-hint, .workflow-steps small) {
+    font-size: .9rem; line-height: 1.45;
+  }
+  #app .rp-hoja :is(.brand-logo,.terminal-title) {
+    color: var(--rp-oro); text-shadow: none; font: italic 900 1.4rem var(--rp-fuente);
+  }
+  #app .rp-hoja :is(.terminal-frame,.terminal-window) { margin-top: 18px; }
+  #app .rp-hoja :is(.boot-lines p, .dm-debug-ok, .debug-status-bar) { color: var(--rp-suave); font-family: var(--rp-fuente); }
+  #app .rp-hoja.reporte-consumo { width: 100%; }
+  #app .reporte-consumo :is(.medida-card, .relacion-anual-card, .seccion) { overflow-x: auto; }
+  #app .reporte-consumo .filtro-fechas { flex-wrap: wrap; }
+  #app .reporte-consumo :is(.filtro-medidas, .filtro-extra, .busqueda-input) { min-width: 0; max-width: 100%; }
+  #app .rp-hoja .back-row { margin-bottom: 12px; }
+  #app .rp-hoja :is(.asesor-container, .notes-wrapper) > .rp-portada { margin-top: 16px; }
+  #app .rp-hoja :is(.pesadas-summary-cards strong, .pesadas-rapida-total strong, .dm-title, .dm-date, .dm-num, .costo-display strong) { color: var(--rp-oro); }
+  #app .rp-hoja :is(.pesadas-rapida-label, .pesadas-rapida-total-hoy, .card-heading small, .save-checklist p,
+    .section-heading > span, .maria-page h1 > span, .allan-page small, .allan-page p, .filter-tabs button,
+    .hero-costos p, .gestion-costos-container .resumen-card > span, .costo-extra-section label,
+    .gestion-costos-container p, .dm-empty, .dm-meta, .cf-check, .cf-etq, .cf-nota, .cf-etiqueta-fija, .cf-etiqueta) { color: var(--rp-suave); }
+  #app .rp-hoja :is(.pesadas-rapida-chip, .pesadas-rapida-chip-agregar, .pesadas-rapida-total,
+    .days-menu, .dm-row, .captura-fila, .nota-pendiente-hint) {
+    background: var(--rp-panel); border-color: var(--rp-borde); color: var(--rp-texto);
+  }
+  #app .rp-hoja :is(.dm-title, .dm-row, .dm-empty, .dm-meta, .debug-status-bar) {
+    font: 500 1rem/1.5 var(--rp-fuente); text-shadow: none;
+  }
+  #app .rp-hoja .days-menu { border: 1px solid var(--rp-borde); border-radius: 8px; padding: 16px; margin-top: 16px; }
+  #app .rp-hoja .dm-header { border-color: var(--rp-borde); }
+  #app .rp-hoja :is(.pesadas-rapida-chip-mitad, .maria-page .router-link-active, .bascula-diag code, .cf-link, .cf-alto) { color: var(--rp-menta); }
+  #app .rp-hoja :is(.pesadas-rapida-chip.activo, .costo-display.costo-especifico) { background: #133c47; border-color: var(--rp-menta); }
+  #app .rp-hoja :is(.cf-dato, .cf-pdf:not(.cf-pdf-oculta)) { color: var(--rp-texto); background: var(--rp-alto); border-color: var(--rp-linea); }
+  #app .rp-hoja .rendimientos-eyebrow { color: var(--rp-suave); font-size: .78rem; }
+  #app .rp-hoja .ganancia-total-sticky-costos { background: #ad2745; }
+  #app .rp-hoja .ganancia-total-sticky .ganancia-positiva { color: var(--rp-menta) !important; }
+  #app .rp-hoja .ganancia-total-sticky .ganancia-negativa { color: var(--rp-rojo) !important; }
+  #app .rp-hoja .captura-fila-pendiente, #app .rp-hoja .cf-campo input.cf-alerta { border-color: var(--rp-rojo); }
+  #app .rp-hoja :is(.cf-alerta-texto, .cf-pendiente, .saldo-card.negativo, .tabla-taras td.negativo) { color: var(--rp-rojo); }
+  #app .rp-hoja .tabla-taras td.positivo { color: var(--rp-menta); }
+  #app .rp-hoja :is(.btn-accion,.btn-crear,.btn-reload,.medidas-btn,.ghost-btn,.dm-reload-btn,.dbg-reload,
+    .btn-agregar-columna,.btn-resumen-ventas,.btn-sincronizar,.btn-crear-medidas,.btn-nuevo-costo,
+    .ventas-ganancias-container .print-btn,.date-range-selector .search-btn,.add-product-button button,.add-btn,.input-row button,.button-container .save-button,.button-container .print-button) {
+    color: var(--rp-texto); background: var(--rp-control); box-shadow: var(--rp-sombra);
+    border: 1px solid var(--rp-linea); border-radius: 6px; min-height: 42px; font-weight: 700;
+  }
+  #app .rp-hoja :is(.btn-accion.btn-nuevo,.btn-nuevo-costo,.button-container .save-button,.ghost-btn) {
+    color: var(--rp-tinta); background: var(--rp-oro);
+  }
+  #app .rp-hoja .btn-accion span { color: inherit; }
+  #app .rp-hoja :is(.cliente-seccion .btn-agregar, .tabla-pedidos td[class^="cliente-"]) { color: #060b19; }
+  #app .rp-hoja .tabla-pedidos td.cliente-catarro { background-color: #ff877f; }
+  #app .rp-hoja.taras-page .panel { min-width: 0; }
+  #app .rp-hoja .tabla-wrapper { max-width: 100%; overflow-x: auto; }
+  #app .rp-hoja .tabs-bar { flex-wrap: wrap; gap: 8px; border: none; }
+  #app .rp-hoja .tabs-bar .tab-btn { border-radius: 6px; }
+  #app .rp-hoja .pedidos-limpio-container .header-container { flex-wrap: wrap; gap: 12px; }
+  @media (max-width: 650px) {
+    #app .rp-hoja.reporte-consumo { padding-inline: 12px; }
+    #app .reporte-consumo .filtro-fechas { width: 100%; }
+    #app .reporte-consumo .filtro-fechas label { flex: 1 1 136px; min-width: 0; }
+    #app .reporte-consumo .filtro-fechas input { min-width: 0; width: 100%; }
+    #app .reporte-consumo .filtro-medidas-acciones { flex-wrap: wrap; }
+    #app .reporte-consumo .filtro-rapidos button { padding-inline: 7px; }
+    #app .rp-hoja .pedidos-limpio-container .header-container { flex-direction: column; align-items: stretch; }
+    #app .rp-hoja .pedidos-limpio-container :is(.totales-generales,.fecha-container) { justify-content: space-between; gap: 6px; padding: 8px; }
+    #app .rp-hoja .pedidos-limpio-container .medidas-btn { width: 100%; }
+    #app .rp-hoja .tabs-bar .tab-btn { flex: 1 1 auto; justify-content: center; padding: 10px; }
+  }
+}

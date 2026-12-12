@@ -602,22 +602,9 @@ export default {
   font-size: 2.5em;
 }
 
-/* Temas específicos por barco */
-.barco-theme-galileo.btn-nuevo {
-  background: linear-gradient(135deg, #3498db 0%, #5dade2 100%) !important;
-}
-
-.barco-theme-galileo.btn-resumen {
-  background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%) !important;
-}
-
-.barco-theme-maria-guadalupe.btn-nuevo {
-  background: linear-gradient(135deg, #27ae60 0%, #58d68d 100%) !important;
-}
-
-.barco-theme-maria-guadalupe.btn-resumen {
-  background: linear-gradient(135deg, #1e8449 0%, #239b56 100%) !important;
-}
+/* El color de la embarcación acompaña las acciones y no altera su contraste. */
+.barco-theme-galileo.btn-accion { border-left: 4px solid #66caff; }
+.barco-theme-maria-guadalupe.btn-accion { border-left: 4px solid #66ffb5; }
 
 /* Resumen de Préstamos */
 .resumen-prestamos-card {

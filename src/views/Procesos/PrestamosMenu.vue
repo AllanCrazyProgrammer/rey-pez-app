@@ -4,13 +4,7 @@
       <BackButton to="/procesos" />
     </div>
     
-    <span class="eyebrow">ADMINISTRACIÓN · REY PEZ</span>
-    <h1 class="menu-title">Gestión de préstamos</h1>
-    
-    <div class="menu-description">
-      <p>Todos los préstamos, cada abono y los saldos por cobrar en un solo lugar.</p>
-    </div>
-    
+    <PortadaPuerto titulo="Préstamos" detalle="Saldos por cobrar" compacta />
     <div class="actions-container">
       <router-link to="/procesos/prestamos/despicadoras" class="action-button despicadoras">
         <div class="button-content">
@@ -68,6 +62,7 @@
 </template>
 
 <script>
+import PortadaPuerto from '@/components/layout/PortadaPuerto.vue';
 import { cargarCuentasPrestamos } from '@/services/prestamosService';
 import { resumirSaldos } from '@/utils/prestamos';
 import BackButton from '@/components/layout/BackButton.vue';
@@ -76,6 +71,7 @@ import { formatNumber } from '@/utils/formatters';
 export default {
   name: 'PrestamosMenu',
   components: {
+    PortadaPuerto,
     BackButton
   },
   data() {

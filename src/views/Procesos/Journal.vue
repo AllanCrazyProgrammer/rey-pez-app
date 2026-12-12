@@ -4,8 +4,8 @@
       <header class="journal-header">
         <div>
           <router-link to="/procesos" class="journal-back">← PROCESOS</router-link>
-          <p class="journal-kicker">REY PEZ / KNOWLEDGE BASE</p>
-          <h1>JOURNAL<span class="blink">_</span></h1>
+          <p class="journal-kicker">Rey Pez · Conocimiento</p>
+          <h1>Journal</h1>
           <p class="journal-subtitle">Descubrimientos, aprendizajes y procesos del negocio</p>
         </div>
         <button class="terminal-button primary" @click="openEntryForm()">＋ Nueva entrada</button>

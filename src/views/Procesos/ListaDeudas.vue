@@ -3,14 +3,10 @@
     <main class="debts-shell">
       <nav class="terminal-nav" aria-label="Navegación del módulo">
         <BackButton to="/procesos/deudas" />
-        <span>~/procesos/deudas/consulta</span>
       </nav>
-
       <header class="terminal-page-header">
-        <div class="terminal-window-bar"><span class="terminal-dots"><i></i><i></i><i></i></span><span>DEUDAS_DB — monitor</span><span class="online-status">● SINCRONIZADO</span></div>
         <div class="header-command">
-          <span class="prompt">&gt;</span>
-          <div><p>CONSULTAR_SALDOS</p><h1>Deudas y abonos<span class="cursor">_</span></h1><small>Consulta notas pendientes, registra pagos específicos o distribuye un abono general.</small></div>
+          <div><h1>Deudas y abonos</h1><small>Consulta notas pendientes, registra pagos específicos o distribuye un abono general.</small></div>
         </div>
         <div class="header-stats">
           <div><span>SALDO PENDIENTE</span><strong class="amber">${{ formatNumber(totalPendiente) }}</strong></div>

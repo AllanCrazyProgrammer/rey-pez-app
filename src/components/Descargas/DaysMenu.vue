@@ -1,21 +1,21 @@
 <template>
   <div class="days-menu">
     <div class="dm-header">
-      <span class="dm-title">&gt; SESIONES_POR_DIA</span>
-      <button class="ghost-btn" @click="$emit('new-day')">⊕ Nuevo Día</button>
+      <span class="dm-title">Sesiones por día</span>
+      <button class="ghost-btn" @click="$emit('new-day')">+ Nuevo día</button>
     </div>
 
     <div v-if="days.length === 0" class="dm-empty">
-      <div>// Sin días registrados — crea uno nuevo</div>
+      <div>Aún no hay días registrados.</div>
       <div class="dm-debug">
         <span v-if="storageCount > 0" class="dm-debug-warn">
-          ⚠ localStorage tiene {{ storageCount }} día(s) sin cargar
+          Hay {{ storageCount }} día(s) sin cargar en este equipo.
         </span>
         <span v-else-if="storageCount === 0" class="dm-debug-ok">
-          // storage vacío — aún no hay datos guardados
+          Crea un día para comenzar.
         </span>
         <span v-else class="dm-debug-err">
-          // error al leer storage
+          No se pudo leer el almacenamiento del equipo.
         </span>
         <button class="dm-reload-btn" @click="$emit('reload')">↺ Recargar</button>
       </div>
@@ -26,6 +26,9 @@
         v-for="day in sortedDays"
         :key="day.id"
         class="dm-row"
+        @keydown.enter.self.prevent="$emit('select', day.id)"
+        @keydown.space.self.prevent="$emit('select', day.id)"
+        tabindex="0"
         @click="$emit('select', day.id)"
       >
         <div class="dm-row-left">

@@ -35,6 +35,7 @@ import {
 import "bootstrap/dist/css/bootstrap.css";
 import "bootstrap-vue/dist/bootstrap-vue.css";
 import "./styles/bootstrap-vue-bs5.css";
+import "./styles/puerto.css";
 
 // Import Font Awesome
 import '@fortawesome/fontawesome-free/css/all.css';

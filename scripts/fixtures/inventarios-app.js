@@ -1,3 +1,4 @@
+import '../../src/styles/puerto.css';
 import Vue from 'vue';
 import { createPinia, PiniaVuePlugin } from 'pinia';
 import App from '../../src/mobile/InventariosApp.vue';

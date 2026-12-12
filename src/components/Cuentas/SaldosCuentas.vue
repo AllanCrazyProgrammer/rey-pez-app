@@ -34,7 +34,7 @@
           </tr>
           <tr v-for="cuenta in cuentas" :key="cuenta.id">
             <th scope="row" class="nombre-cuenta">
-              <span :style="{ color: cuenta.color }">{{ cuenta.nombre }}</span>
+              <span :style="{ '--banco': cuenta.color }">{{ cuenta.nombre }}</span>
               <span v-if="cuenta.editadoEn" class="editado-en">{{ fechaCorta(cuenta.editadoEn) }}</span>
             </th>
             <td class="monto">
@@ -79,7 +79,7 @@
         aria-labelledby="titulo-edicion-saldo"
       >
         <header class="modal-cabecera">
-          <h3 id="titulo-edicion-saldo" :style="{ color: edicion.color }">{{ edicion.nombre }}</h3>
+          <h3 id="titulo-edicion-saldo" :style="{ '--banco': edicion.color }">{{ edicion.nombre }}</h3>
           <p class="modal-fecha" :title="'Fecha y hora de esta edición'">🕒 {{ fechaCorta(ahora) }}</p>
         </header>
 
@@ -371,6 +371,10 @@ export default {
 </script>
 
 <style scoped>
+.nombre-cuenta span, #titulo-edicion-saldo {
+  color: var(--banco);
+  color: color-mix(in srgb, var(--banco), white 50%);
+}
 .saldos-cuentas {
   width: 100%;
   box-sizing: border-box;

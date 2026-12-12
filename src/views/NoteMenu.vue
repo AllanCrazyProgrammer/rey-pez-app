@@ -1,13 +1,10 @@
 <template>
   <div class="notes-wrapper">
+    <PortadaPuerto titulo="Notas" detalle="Ventas por cliente" compacta />
     <header class="notes-header">
-      <div>
-        <h1>Notas por Cliente</h1>
-        <p class="notes-description">Administra adeudos, abonos e historial con un flujo más rápido.</p>
-      </div>
       <div class="header-actions">
-        <button type="button" class="btn btn-primary" @click="goToSaleNote">Nueva nota</button>
-        <button type="button" class="btn btn-secondary" @click="goToAddClient">Agregar cliente</button>
+        <button type="button" class="rp-boton rp-principal" @click="goToSaleNote">Nueva nota</button>
+        <button type="button" class="rp-boton" @click="goToAddClient">Agregar cliente</button>
       </div>
     </header>
 
@@ -190,6 +187,7 @@
 </template>
 
 <script>
+import PortadaPuerto from '@/components/layout/PortadaPuerto.vue';
 import { db } from '@/firebase';
 import { collection, onSnapshot, doc, updateDoc, getDoc, setDoc } from 'firebase/firestore';
 import {
@@ -199,6 +197,7 @@ import {
 import { formatearFecha as formatDate } from '@/utils/formatters';
 
 export default {
+  components: { PortadaPuerto },
   name: 'NoteMenu',
   data() {
     return {

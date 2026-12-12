@@ -1,8 +1,7 @@
 <template>
   <div class="cuentas-container">
     <div class="terminal-header">
-      <span class="header-icon">◈</span>
-      <span class="header-text">BILL_CALCULATOR</span>
+      <span class="header-text">Desglose de efectivo</span>
     </div>
     
     <b-row>
@@ -14,22 +13,17 @@
       </b-col>
       <b-col cols="12" class="mb-3">
         <button @click="imprimirCuentas" class="btn-imprimir" :disabled="!tieneDatos || imprimiendo">
-          <span class="btn-bracket">[</span>
-          <span class="btn-icon">⎙</span>
-          <span class="btn-text">PRINT_REPORT</span>
-          <span class="btn-bracket">]</span>
+          <i class="fas fa-print" aria-hidden="true"></i> <span class="btn-text">Imprimir reporte</span>
         </button>
         <p v-if="errorImpresion" role="alert">{{ errorImpresion }}</p>
       </b-col>
       <b-col cols="12" class="mb-3">
         <div ref="seccionImpresion" class="seccion-impresion">
           <div class="seccion-title">
-            <span class="title-bracket">╔═</span>
-            <span class="title-text">CUENTAS</span>
-            <span class="title-bracket">═╗</span>
+            <span class="title-text">Cuentas</span>
           </div>
           <p class="fecha-impresion">
-            <span class="fecha-label">DATE:</span> {{ fechaFormateada }}
+            <span class="fecha-label">Fecha</span> {{ fechaFormateada }}
           </p>
           <p v-if="pagoBanos > 0" class="fecha-impresion">Incluye pago de baños: ${{ pagoBanos.toLocaleString() }}</p>
           <div class="lista-cuentas">
@@ -41,11 +35,11 @@
             </div>
           </div>
           <div class="total-general">
-            <span class="total-label">TOTAL:</span>
+            <span class="total-label">Total</span>
             <span class="total-value">${{ totalGeneral.toLocaleString() }}</span>
           </div>
           <div v-if="totalGeneral > 0" class="promedio-general">
-            <span class="promedio-label">AVG:</span>
+            <span class="promedio-label">Promedio</span>
             <span class="promedio-value">${{ (admitirDecimales ? Math.round(promedioPorLinea * 10) / 10 : Math.round(promedioPorLinea)).toLocaleString() }}</span>
           </div>
         </div>
@@ -301,280 +295,20 @@ export default {
 
 <style scoped>
 
-/* Variables */
-.cuentas-container {
-  --matrix-green: #00ff41;
-  --matrix-green-glow: #00ff4180;
-  --thermal-orange: #ff6b00;
-  --thermal-yellow: #ffcc00;
-  --cyan: #00d4ff;
-  --bg-dark: #0a0808;
-}
 
 .cuentas-container {
-  background: rgba(0, 20, 0, 0.8);
-  border: 1px solid var(--matrix-green);
-  padding: 20px;
-  box-shadow: 0 0 20px var(--matrix-green-glow);
+  padding: clamp(14px, 2vw, 24px); background: #171f3c; color: #f5f7ff;
+  border: 1px solid #3b4b76; border-radius: 10px; box-shadow: inset 0 1px #ffffff18,0 3px #050819;
 }
-
-.terminal-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 20px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--matrix-green);
-}
-
-.header-icon {
-  color: var(--matrix-green);
-  font-size: 1.2rem;
-  text-shadow: 0 0 10px var(--matrix-green);
-}
-
-.header-text {
-  font-family: 'Orbitron', sans-serif;
-  color: var(--matrix-green);
-  font-size: 1.1rem;
-  letter-spacing: 3px;
-  text-shadow: 0 0 10px var(--matrix-green-glow);
-}
-
-/* Botón imprimir */
-.btn-imprimir {
-  width: 100%;
-  background: transparent;
-  border: 2px solid var(--cyan);
-  color: var(--cyan);
-  font-family: 'VT323', monospace;
-  font-size: 1.2rem;
-  padding: 12px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.btn-imprimir:hover:not(:disabled) {
-  background: var(--cyan);
-  color: var(--bg-dark);
-  box-shadow: 0 0 20px rgba(0, 212, 255, 0.5);
-}
-
-.btn-imprimir:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-  border-color: #444;
-  color: #444;
-}
-
-.btn-bracket {
-  color: var(--thermal-yellow);
-}
-
-/* Sección de impresión */
-.seccion-impresion {
-  background: rgba(0, 30, 0, 0.6);
-  padding: 20px;
-  border: 1px dashed var(--matrix-green);
-  margin-top: 15px;
-}
-
-.seccion-title {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 15px;
-  margin-bottom: 15px;
-}
-
-.title-bracket {
-  color: var(--thermal-orange);
-  font-family: 'VT323', monospace;
-  font-size: 1.5rem;
-}
-
-.title-text {
-  font-family: 'Orbitron', sans-serif;
-  font-size: 1.8rem;
-  color: var(--matrix-green);
-  text-shadow: 0 0 15px var(--matrix-green);
-  letter-spacing: 5px;
-}
-
-.fecha-impresion {
-  text-align: center;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.95rem;
-  margin-bottom: 20px;
-  color: var(--thermal-yellow);
-}
-
-.fecha-label {
-  color: var(--thermal-orange);
-  margin-right: 5px;
-}
-
-/* Lista de cuentas */
-.lista-cuentas {
-  background: rgba(0, 40, 0, 0.4);
-  border: 1px solid var(--matrix-green);
-  padding: 15px;
-  margin-bottom: 15px;
-}
-
-.cuenta-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 5px;
-  border-bottom: 1px solid rgba(0, 255, 65, 0.2);
-}
-
-.cuenta-item:last-child {
-  border-bottom: none;
-}
-
-.denominacion {
-  font-family: 'VT323', monospace;
-  font-size: 1.6rem;
-  color: var(--thermal-orange);
-  text-shadow: 0 0 8px rgba(255, 107, 0, 0.5);
-}
-
-.separador {
-  flex: 1;
-  text-align: center;
-  color: var(--matrix-green);
-  opacity: 0.3;
-  font-size: 0.8rem;
-  margin: 0 10px;
-}
-
-.cantidad {
-  font-family: 'VT323', monospace;
-  font-size: 1.6rem;
-  color: var(--matrix-green);
-  text-shadow: 0 0 10px var(--matrix-green);
-  text-align: right;
-  min-width: 60px;
-}
-
-/* Total */
-.total-general {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 15px;
-  background: rgba(0, 255, 65, 0.1);
-  border: 2px solid var(--matrix-green);
-}
-
-.total-label {
-  font-family: 'Orbitron', sans-serif;
-  font-size: 1rem;
-  color: var(--thermal-orange);
-  letter-spacing: 2px;
-}
-
-.total-value {
-  font-family: 'VT323', monospace;
-  font-size: 2rem;
-  color: var(--matrix-green);
-  text-shadow: 
-    0 0 10px var(--matrix-green),
-    0 0 20px var(--matrix-green-glow);
-}
-
-.promedio-general {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 10px;
-  padding: 10px;
-  margin-top: 10px;
-}
-
-.promedio-label {
-  font-family: 'Share Tech Mono', monospace;
-  color: var(--thermal-yellow);
-  opacity: 0.8;
-}
-
-.promedio-value {
-  font-family: 'VT323', monospace;
-  font-size: 1.2rem;
-  color: var(--thermal-yellow);
-  text-shadow: 0 0 8px var(--thermal-yellow);
-}
-
-/* Responsive */
-@media (max-width: 768px) {
-  .cuentas-container {
-    padding: 15px;
-  }
-
-  .title-text {
-    font-size: 1.4rem;
-    letter-spacing: 3px;
-  }
-
-  .denominacion,
-  .cantidad {
-    font-size: 1.4rem;
-  }
-
-  .total-general {
-    flex-direction: column;
-    text-align: center;
-    gap: 10px;
-  }
-
-  .total-value {
-    font-size: 1.8rem;
-  }
-
-  .promedio-general {
-    justify-content: center;
-  }
-}
-
-@media (max-width: 576px) {
-  .cuentas-container {
-    padding: 10px;
-  }
-
-  .header-text {
-    font-size: 0.9rem;
-    letter-spacing: 1px;
-  }
-
-  .title-text {
-    font-size: 1.2rem;
-  }
-
-  .denominacion,
-  .cantidad {
-    font-size: 1.2rem;
-  }
-
-  .separador {
-    display: none;
-  }
-
-  .cuenta-item {
-    padding: 8px 5px;
-  }
-
-  .btn-imprimir {
-    font-size: 1rem;
-    padding: 10px 15px;
-  }
-}
-
+.terminal-header { font-size: 1.15rem; font-weight: 800; margin-bottom: 16px; }
+.btn-imprimir { width: 100%; min-height: 44px; border-radius: 6px; border: 1px solid #8c742c; color: #101632; background: #ffcf49; font-weight: 800; }
+.btn-imprimir:disabled { opacity: .65; }
+.seccion-impresion { padding: 14px; border: 1px solid #40527e; border-radius: 7px; background: #101830; }
+.seccion-title { font-size: 1.1rem; font-weight: 750; }
+.fecha-impresion { color: #c1cce6; font-size: .91rem; margin: 4px 0; }
+.cuenta-item, .total-general, .promedio-general { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 7px 0; border-top: 1px solid #40527e; }
+.total-general { color: #5bf0ce; font-weight: 800; font-size: 1.25rem; margin-top: 12px; padding-top: 14px; overflow-wrap: anywhere; }
+.separador { color: #899dc9; }
 /* Print styles */
 @media print {
   .cuentas-container {

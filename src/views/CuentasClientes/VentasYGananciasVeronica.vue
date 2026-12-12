@@ -151,7 +151,7 @@ export default {
     },
     crearGraficas() {
       this.crearGrafica('ventasChart', 'Ventas', this.ventas, '#ff8c00');
-      this.crearGrafica('gananciasChart', 'Ganancias', this.ganancias, '#2196F3');
+      this.crearGrafica('gananciasChart', 'Ganancias', this.ganancias, '#b29dff');
     },
     crearGrafica(refName, label, datos, color) {
       // Si se salió de la pantalla antes de que llegaran los datos, ya no hay canvas.
@@ -177,10 +177,14 @@ export default {
         },
         options: {
           responsive: true,
+          color: '#c1cce6',
           scales: {
+            x: { ticks: { color: '#c1cce6' }, grid: { color: '#3b4b76' } },
             y: {
+              grid: { color: '#3b4b76' },
               beginAtZero: true,
               ticks: {
+                color: '#c1cce6',
                 callback: function(value) {
                   return '$' + value.toLocaleString();
                 }

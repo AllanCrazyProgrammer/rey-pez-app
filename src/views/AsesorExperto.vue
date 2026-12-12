@@ -1,51 +1,13 @@
 <template>
   <div class="asesor-page">
-    <FondoMatrix class="matrix-bg" :opacity="0.5" />
-    <div class="crt-overlay" aria-hidden="true"></div>
-
     <div class="asesor-container">
-      <div class="header">
-        <div class="header-left">
-          <BackButton to="/existencias" />
-          <h1 class="titulo" aria-label="Asesor Experto">
-            <span class="titulo-icono" aria-hidden="true">🦐</span>
-            <span class="glitch" aria-hidden="true" data-text="ASESOR_EXPERTO">ASESOR_EXPERTO</span>
-            <span class="cursor-blink" aria-hidden="true">▊</span>
-          </h1>
-        </div>
-        <span class="titulo-sub">// inteligencia de inventario · rey-pez</span>
-      </div>
-
+      <BackButton to="/existencias" />
+      <PortadaPuerto titulo="Asesor" detalle="Consulta de inventario" fondo="almacen" compacta />
       <div class="terminal-frame">
         <div class="terminal">
-          <div class="terminal-bar">
-            <span class="terminal-dots" aria-hidden="true">
-              <span class="dot dot-rojo"></span>
-              <span class="dot dot-ambar"></span>
-              <span class="dot dot-verde"></span>
-            </span>
-            <span class="terminal-title">asesor@rey-pez:~/inventario/camaron</span>
-            <span class="terminal-net">
-              <span class="led" aria-hidden="true"></span> EN LÍNEA
-            </span>
-          </div>
-
           <div class="terminal-body">
             <div v-if="mensajes.length === 0" class="boot-lines">
-              <p class="boot-line">
-                <span class="prompt-char">$</span> ./camaron_ia --contexto {{ diasContexto }}d
-                <span class="boot-ok">[OK]</span>
-              </p>
-              <p class="boot-line">
-                &gt; resumen de existencias y salidas reales cargado
-                <span class="boot-ok">[OK]</span>
-              </p>
-              <p class="boot-line boot-hint">
-                # Pregúntale al asesor sobre tu inventario de camarón: qué resurtir,
-              </p>
-              <p class="boot-line boot-hint">
-                # qué medidas se mueven más, cobertura, compras.
-              </p>
+              <p>Consulta los últimos {{ diasContexto }} días de inventario. Puedes preguntar qué medidas se venden más o cuánto producto necesitas comprar.</p>
             </div>
 
             <div
@@ -53,10 +15,10 @@
               class="historial"
             >
               <h3 class="seccion-titulo">
-                <span class="prompt-char">$</span> ls ~/conversaciones
+                Conversaciones recientes
               </h3>
               <p v-if="conversacionesCargando" class="historial-cargando">
-                escaneando registros<span class="dots-anim"></span>
+                Cargando conversaciones<span class="dots-anim"></span>
               </p>
               <div v-else class="historial-lista">
                 <div
@@ -87,7 +49,7 @@
 
             <div v-if="mensajes.length === 0" class="sugerencias">
               <h3 class="seccion-titulo">
-                <span class="prompt-char">$</span> comandos_sugeridos
+                Preguntas sugeridas
               </h3>
               <button
                 v-for="sugerencia in sugerencias"
@@ -142,7 +104,7 @@
                 class="preguntar-btn"
                 :disabled="cargando || !preguntaActual.trim()"
               >
-                {{ cargando ? 'PROCESANDO…' : 'EJECUTAR ▸' }}
+                {{ cargando ? 'PROCESANDO…' : 'Enviar ▸' }}
               </button>
             </form>
 
@@ -169,7 +131,7 @@
 
           <div class="terminal-status">
             <span class="status-item status-online">
-              <span class="led" aria-hidden="true"></span> SISTEMA ACTIVO
+              <span class="led" aria-hidden="true"></span> Asesor
             </span>
             <span class="status-item">CTX: {{ diasContexto }}D</span>
             <span class="status-item">MSGS: {{ mensajes.length }}</span>
@@ -200,13 +162,13 @@ import { db } from '@/firebase';
 import { functions } from '@/firebaseFunctions';
 import { construirContextoInventario } from '@/utils/contextoInventario';
 import BackButton from '@/components/layout/BackButton.vue';
-import FondoMatrix from '@/components/layout/FondoMatrix.vue';
+import PortadaPuerto from '@/components/layout/PortadaPuerto.vue';
 
 export default {
   name: 'AsesorExperto',
   components: {
     BackButton,
-    FondoMatrix
+    PortadaPuerto
   },
   data() {
     return {

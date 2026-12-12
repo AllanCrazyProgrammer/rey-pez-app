@@ -1,7 +1,8 @@
 <template>
   <main class="pesadas-page">
+    <PortadaPuerto v-if="!esDespique" titulo="Pesadas" detalle="Registro diario" fondo="almacen" compacta />
     <header class="pesadas-heading">
-      <div><p class="pesadas-eyebrow">REGISTRO DIARIO</p><h1>Pesadas</h1><p>Las pesadas y los pagos de cada jornada, en su propia hoja.</p></div>
+      <div v-if="esDespique"><p class="pesadas-eyebrow">REGISTRO DIARIO</p><h1>Pesadas</h1><p>Las pesadas y los pagos de cada jornada, en su propia hoja.</p></div>
       <div class="pesadas-heading-acciones">
         <button class="pesadas-button primary" :disabled="!!creando" @click="crearDia">Crear día de hoy <span aria-hidden="true">→</span></button>
         <router-link v-if="!esDespique" class="pesadas-button" to="/despicadoras">Despicadoras</router-link>
@@ -44,6 +45,7 @@
 </template>
 
 <script>
+import PortadaPuerto from '@/components/layout/PortadaPuerto.vue';
 import { observarHistorialPesadas, eliminarDiaPesadas, crearDiaPesadas } from '@/services/pesadas.service';
 import { PESADAS_PENDING_PREFIX, leerOperacionesPesadas, camposOperacionesPesadas } from '@/services/pesadasOutbox';
 import { aplicarCamposPesadas, fechaPesadasHoy, fechaPesadasValida, formatoFechaPesadas, formatoPagoPesada, formatoPesada, resumenPesadas } from '@/utils/pesadas';
@@ -53,7 +55,7 @@ import { ES_DESPIQUE } from '@/config/variante';
 
 export default {
   name: 'PesadasHistorial',
-  components: { PesadasMedidas },
+  components: { PortadaPuerto, PesadasMedidas },
   // En la app de despique no se eliminan días ni se entra al catálogo de despicadoras.
   data: () => ({ esDespique: ES_DESPIQUE, hoy: fechaPesadasHoy(), fecha: fechaPesadasHoy(), creando: '', eliminando: '', registros: [], locales: {}, cargando: true, desdeCache: false, error: '', limite: 20, fechaMedidas: '' }),
   computed: {

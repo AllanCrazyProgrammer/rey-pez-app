@@ -1,14 +1,10 @@
 <template>
   <div id="app" :class="{ 'app--pesadas': !mostrarFooter, 'app--embarques': esEmbarques }">
-    <Navbar v-if="!esArcade" :en-embarques="usaMarcoEmbarques" @open-offline-options="abrirOpcionesOffline" />
-    <div class="content-wrapper" :class="{ 'content-wrapper--pesadas': !mostrarFooter, 'content-wrapper--prestamos': esPrestamos, 'content-wrapper--bitacoras': esBitacoras, 'content-wrapper--arcade': esArcade }">
-      <div v-if="!esPrestamos && !esBitacoras && !esArcade && !esEmbarques && !usaMarcoEmbarques" class="content-horizon-grid" aria-hidden="true">
-        <div class="content-horizon-grid__sun"></div>
-        <div class="content-horizon-grid__plane"></div>
-      </div>
-      <router-view ref="activeView" @open-offline-options="abrirOpcionesOffline" />
+    <Navbar v-if="!esArcade" @open-offline-options="abrirOpcionesOffline" />
+    <div class="content-wrapper" :class="{ 'content-wrapper--pesadas': !mostrarFooter, 'content-wrapper--arcade': esArcade, 'rey-puerto': !esArcade && !usaMarcoEmbarques }">
+      <router-view ref="activeView" :class="{ 'rp-hoja': usaHojaPuerto }" @open-offline-options="abrirOpcionesOffline" />
     </div>
-    <Footer v-if="mostrarFooter && !esArcade" :class="{ 'pie-embarques': usaMarcoEmbarques }" />
+    <Footer v-if="mostrarFooter && !esArcade" />
 
     <DriveBackupNotice @open-settings="abrirOpcionesOffline" />
     <PdfPreview />
@@ -87,15 +83,17 @@ export default {
     usaMarcoEmbarques() {
       return this.esEditorEmbarques || ['EmbarquesMenu', 'ListaEmbarques', 'CuentaFletes', 'RecuperacionEmergencia'].includes(this.$route.name);
     },
+    // Las portadas nuevas y las hojas de impresión tienen su propia composición.
+    usaHojaPuerto() {
+      return !this.usaMarcoEmbarques && !this.esArcade && ![
+        'home', 'Login', 'MenuRapido', 'ProcesosMenu', 'PedidosMenu', 'SacadasMenu',
+        'Existencias', 'ExistenciasCrudos', 'CuentasMexico', 'BarcosMenu',
+        'PedidoCrudosImpresion', 'PedidoLimpioImpresion'
+      ].includes(this.$route.name);
+    },
     esEmbarques() { return /embarque/i.test(this.$route.path); },
     esArcade() {
       return this.$route.name === 'MareaArcade';
-    },
-    esBitacoras() {
-      return this.$route.path === '/procesos/bitacoras';
-    },
-    esPrestamos() {
-      return this.$route.path === '/procesos/prestamos' || this.$route.path.startsWith('/procesos/prestamos/');
     },
     notifications() {
       return useUIStore().notifications;
@@ -163,35 +161,15 @@ export default {
   }
 };
 </script>
+<style src="./styles/aplicacion.css"></style>
+<style src="./styles/modulos.css"></style>
 <style>
-/* Embarques: avoid repainting blurred layers while the document scrolls.
-   Keep sticky headers, input focus and all product rows in the normal DOM. */
-.app--embarques .content-wrapper::before,
-.app--embarques .content-wrapper::after,
-.app--embarques .header-embarque::before,
-.app--embarques .header-embarque::after { display: none; }
-
+/* Los controles flotantes de captura evitan repintar desenfoques al desplazarse. */
 .app--embarques .nuevo-embarque-container *,
 .app--embarques .lista-embarques * {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-/* Keep decorative effects static on desktop so the app stays idle between edits. */
-html.desktop-app .content-wrapper::before,
-html.desktop-app .content-wrapper::after { display: none; }
-html.desktop-app .content-horizon-grid__plane,
-html.desktop-app .content-horizon-grid__sun,
-html.desktop-app .reticle-ring,
-html.desktop-app .reticle-dot,
-html.desktop-app .system-status { animation: none !important; }
-
-/* Rendimiento web: las animaciones decorativas del fondo van apagadas también
-   en la web, igual que ya estaban en escritorio y en embarques. El fondo queda
-   estático; no cambia nada más. */
-.content-wrapper::before,
-.content-wrapper::after { display: none; }
-.content-horizon-grid__plane,
-.content-horizon-grid__sun { animation: none !important; }
 
 .offline-dialog { width: min(760px, calc(100vw - 32px)); max-height: 85vh; padding: 20px; border: 1px solid #c5d5dc; border-radius: 14px; color: #123e50; background: #f8fbfc; box-shadow: 0 20px 70px #0005; }
 .offline-dialog::backdrop { background: #07132188; }
@@ -260,223 +238,13 @@ html.platform-windows [aria-disabled="true"] {
   flex-direction: column;
   position: relative;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 20% 15%, rgba(255, 95, 217, 0.18), transparent 35%),
-    radial-gradient(circle at 80% 25%, rgba(62, 248, 255, 0.14), transparent 40%),
-    linear-gradient(160deg, #100625 0%, #1a0d3a 45%, #102e63 100%);
+  background: #0b1024 radial-gradient(#2d396b66 .85px, transparent 1px) 0 0 / 16px 16px;
 }
-
-/* La hoja diaria crece con sus filas y se desplaza junto con la navegación. */
-.content-wrapper.content-wrapper--prestamos,
-.content-wrapper.content-wrapper--bitacoras {
-  background: #edf3ef;
-}
-.content-wrapper.content-wrapper--prestamos::before,
-.content-wrapper.content-wrapper--prestamos::after,
-.content-wrapper.content-wrapper--bitacoras::before,
-.content-wrapper.content-wrapper--bitacoras::after,
-.content-wrapper.content-wrapper--arcade::before,
-.content-wrapper.content-wrapper--arcade::after {
-  display: none;
-  animation: none;
-}
-.content-wrapper.content-wrapper--arcade { background: #fbf8ef; }
+.content-wrapper--arcade { background: #fbf8ef; }
 .content-wrapper--arcade > .marea { flex: 1; }
-
-.content-wrapper--pesadas {
-  flex: 1 0 auto;
-  overflow: visible;
-}
-
-.content-wrapper::before,
-.content-wrapper::after {
-  content: "";
-  position: absolute;
-  inset: -20%;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.content-wrapper::before {
-  background:
-    repeating-linear-gradient(
-      180deg,
-      rgba(255, 111, 212, 0.08) 0,
-      rgba(255, 111, 212, 0.08) 1px,
-      transparent 1px,
-      transparent 10px
-    );
-  animation: scanlineShift 14s linear infinite;
-}
-
-.content-wrapper::after {
-  background:
-    radial-gradient(circle at 30% 40%, rgba(255, 95, 217, 0.18), transparent 35%),
-    radial-gradient(circle at 70% 60%, rgba(62, 248, 255, 0.16), transparent 35%);
-  filter: blur(24px);
-  animation: auroraDrift 18s ease-in-out infinite alternate;
-}
-
-/* Grilla retro en perspectiva (horizonte vaporwave) */
-.content-horizon-grid {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: min(52vh, 440px);
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-  perspective: 520px;
-  perspective-origin: 50% 100%;
-  mask-image: linear-gradient(
-    to top,
-    black 0%,
-    black 38%,
-    rgba(0, 0, 0, 0.65) 62%,
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to top,
-    black 0%,
-    black 38%,
-    rgba(0, 0, 0, 0.65) 62%,
-    transparent 100%
-  );
-}
-
-.content-horizon-grid__sun {
-  position: absolute;
-  left: 50%;
-  bottom: min(38%, 200px);
-  width: min(28vmin, 220px);
-  height: min(28vmin, 220px);
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 50% 45%,
-    rgba(255, 240, 180, 0.95) 0%,
-    rgba(255, 120, 200, 0.55) 38%,
-    rgba(255, 79, 216, 0.15) 58%,
-    transparent 72%
-  );
-  box-shadow:
-    0 0 60px rgba(255, 95, 217, 0.55),
-    0 0 120px rgba(62, 248, 255, 0.25);
-  animation: sunPulse 10s ease-in-out infinite alternate;
-  z-index: 0;
-}
-
-.content-horizon-grid__plane {
-  position: absolute;
-  left: 50%;
-  bottom: -18%;
-  width: 260%;
-  height: 85%;
-  margin-left: -130%;
-  transform-origin: 50% 100%;
-  transform: rotateX(72deg);
-  background:
-    linear-gradient(
-      to top,
-      rgba(16, 8, 40, 0.95) 0%,
-      rgba(16, 8, 40, 0.2) 28%,
-      transparent 55%
-    ),
-    repeating-linear-gradient(
-      90deg,
-      transparent 0,
-      transparent calc(52px - 1px),
-      rgba(62, 248, 255, 0.5) calc(52px - 1px),
-      rgba(62, 248, 255, 0.5) 52px
-    ),
-    repeating-linear-gradient(
-      0deg,
-      transparent 0,
-      transparent calc(28px - 1px),
-      rgba(255, 95, 217, 0.32) calc(28px - 1px),
-      rgba(255, 95, 217, 0.32) 28px
-    );
-  background-size: 100% 100%, 52px 100%, 100% 28px;
-  animation: horizonGridScroll 22s linear infinite;
-  opacity: 0.9;
-  z-index: 1;
-}
-
-.content-wrapper > *:not(.content-horizon-grid) {
-  position: relative;
-  z-index: 1;
-}
-
-@keyframes horizonGridScroll {
-  0% {
-    background-position: 0 0, 0 0, 0 0;
-  }
-  100% {
-    background-position: 0 0, 52px 0, 0 28px;
-  }
-}
-
-@keyframes sunPulse {
-  0% {
-    opacity: 0.88;
-    filter: brightness(1);
-  }
-  100% {
-    opacity: 1;
-    filter: brightness(1.12);
-  }
-}
-
-@keyframes scanlineShift {
-  0% {
-    transform: translateY(0);
-    opacity: 0.5;
-  }
-  50% {
-    transform: translateY(24px);
-    opacity: 0.75;
-  }
-  100% {
-    transform: translateY(0);
-    opacity: 0.5;
-  }
-}
-
-@keyframes auroraDrift {
-  0% {
-    transform: translate3d(-3%, -2%, 0) scale(1);
-  }
-  100% {
-    transform: translate3d(3%, 2%, 0) scale(1.06);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .content-wrapper::before,
-  .content-wrapper::after,
-  .content-horizon-grid__plane,
-  .content-horizon-grid__sun {
-    animation: none;
-  }
-}
-
-@media (max-width: 768px) {
-  .content-horizon-grid {
-    height: min(42vh, 320px);
-  }
-
-  .content-horizon-grid__plane {
-    width: 300%;
-    margin-left: -150%;
-  }
-}
-
-h1 {
-  color: rgb(40, 40, 216);
-  text-align: center;
-  font-weight: normal;
-}
+.content-wrapper--pesadas { overflow: visible; }
+.content-wrapper > * { position: relative; min-width: 0; }
+@media print { .content-wrapper { background: white; overflow: visible; } }
 
 .toast-container {
   position: fixed;

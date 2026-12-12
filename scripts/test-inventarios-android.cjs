@@ -31,7 +31,7 @@ async function run() {
       { test: /\.vue$/, loader: '@vue/vue-loader-v15' },
       { test: /\.js$/, exclude: /node_modules/, loader: 'babel-loader', options: { configFile: false, babelrc: false, plugins: ['@babel/plugin-transform-optional-chaining', '@babel/plugin-transform-nullish-coalescing-operator'] } },
       { test: /\.css$/, use: ['vue-style-loader', { loader: 'css-loader', options: { esModule: false } }] },
-      { test: /\.(png|svg|woff2?|ttf)$/, type: 'asset/resource' }
+      { test: /\.(png|webp|svg|woff2?|ttf)$/, type: 'asset/resource' }
     ] }, plugins: [new VueLoaderPlugin(),
       // Como Vue CLI: process.env.* se resuelve al compilar (en el navegador no existe process).
       new webpack.DefinePlugin({ 'process.env': JSON.stringify({ NODE_ENV: 'development', BASE_URL: '/' }) })], devtool: false
@@ -40,7 +40,7 @@ async function run() {
   const server = http.createServer((req, res) => {
     const requested = path.join(output, decodeURIComponent(req.url.split('?')[0]));
     const file = fs.existsSync(requested) && fs.statSync(requested).isFile() ? requested : path.join(output, 'index.html');
-    const types = { '.js': 'application/javascript', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.html': 'text/html' };
+    const types = { '.js': 'application/javascript', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.html': 'text/html' };
     res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
     res.end(fs.readFileSync(file));
   });
