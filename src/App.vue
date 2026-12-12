@@ -1,14 +1,14 @@
 <template>
   <div id="app" :class="{ 'app--pesadas': !mostrarFooter, 'app--embarques': esEmbarques }">
-    <Navbar v-if="!esArcade" @open-offline-options="abrirOpcionesOffline" />
+    <Navbar v-if="!esArcade" :en-embarques="usaMarcoEmbarques" @open-offline-options="abrirOpcionesOffline" />
     <div class="content-wrapper" :class="{ 'content-wrapper--pesadas': !mostrarFooter, 'content-wrapper--prestamos': esPrestamos, 'content-wrapper--bitacoras': esBitacoras, 'content-wrapper--arcade': esArcade }">
-      <div v-if="!esPrestamos && !esBitacoras && !esArcade && !esEmbarques" class="content-horizon-grid" aria-hidden="true">
+      <div v-if="!esPrestamos && !esBitacoras && !esArcade && !esEmbarques && !usaMarcoEmbarques" class="content-horizon-grid" aria-hidden="true">
         <div class="content-horizon-grid__sun"></div>
         <div class="content-horizon-grid__plane"></div>
       </div>
       <router-view ref="activeView" @open-offline-options="abrirOpcionesOffline" />
     </div>
-    <Footer v-if="mostrarFooter && !esArcade" />
+    <Footer v-if="mostrarFooter && !esArcade" :class="{ 'pie-embarques': usaMarcoEmbarques }" />
 
     <DriveBackupNotice @open-settings="abrirOpcionesOffline" />
     <PdfPreview />
@@ -84,6 +84,9 @@ export default {
     // la de Electron; en web no hay fuente instalada y se usa el aviso de WebUpdateNotice.
     fuenteActiva() { return this.fuenteAndroid || this.fuenteActualizacion; },
     esEditorEmbarques() { return ['NuevoEmbarque', 'EditarEmbarque'].includes(this.$route.name); },
+    usaMarcoEmbarques() {
+      return this.esEditorEmbarques || ['EmbarquesMenu', 'ListaEmbarques', 'CuentaFletes', 'RecuperacionEmergencia'].includes(this.$route.name);
+    },
     esEmbarques() { return /embarque/i.test(this.$route.path); },
     esArcade() {
       return this.$route.name === 'MareaArcade';
@@ -166,29 +169,13 @@ export default {
 .app--embarques .content-wrapper::before,
 .app--embarques .content-wrapper::after,
 .app--embarques .header-embarque::before,
-.app--embarques .header-embarque::after,
-.app--embarques .embarque-card-shell::before,
-.app--embarques .embarque-card-shell::after { display: none; }
+.app--embarques .header-embarque::after { display: none; }
 
 .app--embarques .nuevo-embarque-container *,
 .app--embarques .lista-embarques * {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-.app--embarques .cliente-grupo {
-  background: #0d1728 !important;
-  box-shadow: 0 4px 12px #0003 !important;
-}
-.app--embarques .cliente-grupo::before { filter: none; }
-.app--embarques .cliente-header {
-  box-shadow: 0 3px 8px #0003 !important;
-}
-.app--embarques .sidebar-clientes::after,
-.app--embarques .estado-punto,
-.app--embarques .lista-embarques .fecha-value,
-.app--embarques .lista-embarques .status-icon { animation: none !important; }
-
-
 /* Keep decorative effects static on desktop so the app stays idle between edits. */
 html.desktop-app .content-wrapper::before,
 html.desktop-app .content-wrapper::after { display: none; }
@@ -196,11 +183,7 @@ html.desktop-app .content-horizon-grid__plane,
 html.desktop-app .content-horizon-grid__sun,
 html.desktop-app .reticle-ring,
 html.desktop-app .reticle-dot,
-html.desktop-app .system-status,
-html.desktop-app .lista-embarques .fecha-value,
-html.desktop-app .lista-embarques .status-icon { animation: none !important; }
-html.desktop-app .embarque-card-shell::before,
-html.desktop-app .embarque-card-shell::after { display: none; }
+html.desktop-app .system-status { animation: none !important; }
 
 /* Rendimiento web: las animaciones decorativas del fondo van apagadas también
    en la web, igual que ya estaban en escritorio y en embarques. El fondo queda
@@ -209,8 +192,6 @@ html.desktop-app .embarque-card-shell::after { display: none; }
 .content-wrapper::after { display: none; }
 .content-horizon-grid__plane,
 .content-horizon-grid__sun { animation: none !important; }
-.embarque-card-shell::before,
-.embarque-card-shell::after { display: none; }
 
 .offline-dialog { width: min(760px, calc(100vw - 32px)); max-height: 85vh; padding: 20px; border: 1px solid #c5d5dc; border-radius: 14px; color: #123e50; background: #f8fbfc; box-shadow: 0 20px 70px #0005; }
 .offline-dialog::backdrop { background: #07132188; }

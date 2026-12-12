@@ -1,78 +1,90 @@
 <template>
-  <div v-if="mostrar" class="salidas-modal-backdrop" @click.self="cerrar">
-    <div class="salidas-modal">
-      <div class="modal-header">
-        <h2 class="modal-title">Salidas Rendimientos</h2>
-        <button class="btn-cerrar" type="button" @click="cerrar">x</button>
-      </div>
-
-      <p class="modal-subtitle">
-        Kilos en crudo por medida en el periodo seleccionado.
-      </p>
-
-      <div class="rango-form">
-        <label class="rango-field">
-          <span>Fecha inicio</span>
-          <input type="date" v-model="fechaInicio" />
-        </label>
-        <label class="rango-field">
-          <span>Fecha fin</span>
-          <input type="date" v-model="fechaFin" />
-        </label>
-        <button
-          class="btn-calcular"
-          type="button"
-          :disabled="cargando || !rangoValido"
-          @click="calcular"
-        >
-          {{ cargando ? 'Calculando...' : 'Calcular' }}
+  <dialog
+    ref="dialogo"
+    class="salidas-modal-backdrop"
+    aria-labelledby="titulo-rendimientos-salidas"
+    aria-describedby="descripcion-rendimientos-salidas"
+    @cancel.prevent="cerrar"
+    @click.self="cerrar"
+  >
+    <section v-if="mostrar" class="salidas-modal">
+      <header class="salidas-cabecera">
+        <img src="@/assets/embarques/rendimientos.svg" alt="" width="40" height="40" />
+        <h2 id="titulo-rendimientos-salidas">Salidas de rendimientos</h2>
+        <button class="btn-cerrar" type="button" autofocus @click="cerrar" aria-label="Cerrar">
+          <i class="fas fa-xmark" aria-hidden="true"></i>
         </button>
-      </div>
+      </header>
 
-      <div v-if="error" class="error-text">{{ error }}</div>
-      <div v-else-if="!cargando && resumenMedidasFull.length === 0 && rangoValido" class="empty-state">
-        Sin datos de kilos en crudo en este periodo.
-      </div>
-
-      <div v-if="medidasDisponibles.length > 0" class="medidas-selector">
-        <p class="selector-title">Selecciona medidas</p>
-        <div class="selector-grid">
-          <label v-for="medida in medidasDisponibles" :key="medida" class="selector-item">
-            <input type="checkbox" :value="medida" v-model="medidasSeleccionadas" />
-            <span>{{ medida }}</span>
+      <div class="salidas-contenido" tabindex="0" role="region" aria-label="Filtros y resultados">
+        <p id="descripcion-rendimientos-salidas" class="salidas-descripcion">Kilos en crudo por medida en el periodo seleccionado.</p>
+        <form class="rango-form" @submit.prevent="calcular">
+          <label class="rango-field">
+            <span>Desde</span>
+            <input type="date" v-model="fechaInicio" required />
           </label>
-        </div>
-      </div>
+          <label class="rango-field">
+            <span>Hasta</span>
+            <input type="date" v-model="fechaFin" required />
+          </label>
+          <button class="btn-calcular" type="submit" :disabled="cargando || !rangoValido">
+            <i class="fas fa-calculator" aria-hidden="true"></i>
+            {{ cargando ? 'Calculando…' : 'Calcular' }}
+          </button>
+        </form>
 
-      <div v-if="medidasDisponibles.length > 0 && medidasSeleccionadas.length === 0" class="empty-state">
-        Selecciona al menos una medida para ver resultados.
-      </div>
+        <p v-if="!rangoValido" class="error-text" role="alert">
+          {{ fechaInicio && fechaFin ? 'La fecha final debe ser igual o posterior a la inicial.' : 'Indica ambas fechas.' }}
+        </p>
+        <p v-else-if="error" class="error-text" role="alert">{{ error }}</p>
 
-      <div v-if="resumenFiltrado.length > 0" class="total-seleccion">
-        <span>Total seleccionado:</span>
-        <strong>{{ formatearNumero(totalSeleccionado) }} kg</strong>
-      </div>
-
-      <div v-if="resumenFiltrado.length > 0" class="resultados">
-        <div v-for="item in resumenFiltrado" :key="item.medida" class="resultado-card">
-          <div class="resultado-header">
-            <span class="resultado-medida">{{ item.medida }}</span>
-            <span class="resultado-total">{{ formatearNumero(item.total) }} kg</span>
+        <fieldset v-if="medidasDisponibles.length" class="medidas-selector">
+          <legend>Selecciona las medidas</legend>
+          <div class="selector-grid">
+            <label v-for="medida in medidasDisponibles" :key="medida" class="selector-item">
+              <input type="checkbox" :value="medida" v-model="medidasSeleccionadas" />
+              <span>{{ medida }}</span>
+            </label>
           </div>
-          <div v-if="item.partes.length" class="resultado-partes">
-            <div v-for="parte in item.partes" :key="parte.label" class="resultado-parte">
-              <span class="parte-label">{{ parte.label }}</span>
-              <span class="parte-valor">{{ formatearNumero(parte.kilos) }} kg</span>
+        </fieldset>
+
+        <p v-if="!cargando && !error && rangoValido && !resumenMedidasFull.length" class="empty-state" role="status">
+          No hay kilos en crudo registrados en este periodo.
+        </p>
+        <p v-else-if="medidasDisponibles.length && !medidasSeleccionadas.length" class="empty-state" role="status">
+          Selecciona al menos una medida para ver los resultados.
+        </p>
+
+        <div v-if="resumenFiltrado.length" class="total-seleccion" role="status">
+          <div class="total-row">
+            <span>Total en crudo seleccionado</span>
+            <strong>{{ formatearNumero(totalSeleccionado) }} kg</strong>
+          </div>
+        </div>
+
+        <div v-if="resumenFiltrado.length" class="resultados">
+          <article v-for="item in resumenFiltrado" :key="item.medida" class="resultado-card">
+            <div class="resultado-header">
+              <h3 class="resultado-medida">{{ item.medida }}</h3>
+              <strong class="resultado-total">{{ formatearNumero(item.total) }} kg</strong>
             </div>
-          </div>
+            <div v-for="parte in item.partes" :key="parte.label" class="resultado-parte">
+              <span>{{ parte.label }}</span>
+              <span>{{ formatearNumero(parte.kilos) }} kg</span>
+            </div>
+          </article>
         </div>
       </div>
 
-      <div class="modal-footer">
-        <span class="info-text">Embarques analizados: {{ embarquesAnalizados }}</span>
-      </div>
-    </div>
-  </div>
+      <footer class="salidas-pie" role="status">
+        <span v-if="cargando">Calculando…</span>
+        <template v-else>
+          <span>Embarques analizados <b>{{ embarquesAnalizados }}</b></span>
+          <span v-if="medidasDisponibles.length">Medidas <b>{{ medidasSeleccionadas.length }} / {{ medidasDisponibles.length }}</b></span>
+        </template>
+      </footer>
+    </section>
+  </dialog>
 </template>
 
 <script>
@@ -115,10 +127,18 @@ export default {
     }
   },
   watch: {
-    mostrar(nuevoValor) {
-      if (nuevoValor) {
+    mostrar: {
+      immediate: true,
+      handler(visible) {
+        if (!visible) {
+          this.$refs.dialogo?.close();
+          return;
+        }
         this.inicializarRango();
         this.calcular();
+        this.$nextTick(() => {
+          if (this.mostrar) this.$refs.dialogo?.showModal();
+        });
       }
     }
   },
@@ -137,7 +157,7 @@ export default {
     },
     async calcular() {
       if (!this.rangoValido) {
-        this.error = 'Selecciona un rango de fechas valido.';
+        this.error = 'Selecciona un rango de fechas válido.';
         return;
       }
 
@@ -389,229 +409,4 @@ export default {
 };
 </script>
 
-<style scoped>
-.salidas-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.75);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  z-index: 2000;
-}
-
-.salidas-modal {
-  width: 100%;
-  max-width: 760px;
-  background: #0b120b;
-  border: 2px solid #00ff41;
-  box-shadow: 0 0 18px rgba(0, 255, 65, 0.4);
-  color: #00ff41;
-  font-family: 'VT323', 'Share Tech Mono', monospace;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.modal-title {
-  font-size: 1.8rem;
-  margin: 0;
-}
-
-.btn-cerrar {
-  background: transparent;
-  border: 1px solid #ffb000;
-  color: #ffb000;
-  font-size: 1.1rem;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-
-.modal-subtitle {
-  margin: 0;
-  color: rgba(0, 255, 65, 0.8);
-}
-
-.rango-form {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
-  align-items: flex-end;
-}
-
-.rango-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 1.1rem;
-}
-
-.rango-field input {
-  background: #0f1a0f;
-  border: 1px solid #00ff41;
-  color: #00ff41;
-  padding: 8px 10px;
-}
-
-.btn-calcular {
-  background: transparent;
-  border: 1px solid #00ff41;
-  color: #00ff41;
-  padding: 10px 12px;
-  font-size: 1.1rem;
-  cursor: pointer;
-}
-
-.btn-calcular:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.error-text {
-  color: #ff4d4f;
-}
-
-.medidas-selector {
-  display: grid;
-  gap: 10px;
-  border: 1px solid rgba(0, 255, 65, 0.4);
-  padding: 12px;
-  background: rgba(0, 20, 0, 0.4);
-}
-
-.selector-title {
-  margin: 0;
-  color: rgba(0, 255, 65, 0.85);
-  font-size: 1.2rem;
-}
-
-.selector-grid {
-  column-count: 3;
-  column-gap: 16px;
-  max-height: 200px;
-  overflow-y: auto;
-  padding-right: 8px;
-}
-
-.selector-grid::-webkit-scrollbar {
-  width: 8px;
-}
-
-.selector-grid::-webkit-scrollbar-track {
-  background: rgba(0, 20, 0, 0.6);
-}
-
-.selector-grid::-webkit-scrollbar-thumb {
-  background: rgba(0, 255, 65, 0.5);
-  border-radius: 4px;
-}
-
-.selector-grid::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 255, 65, 0.7);
-}
-
-.selector-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 1.1rem;
-  width: 100%;
-  break-inside: avoid;
-}
-
-.selector-item input {
-  accent-color: #00ff41;
-}
-
-.total-seleccion {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid rgba(0, 255, 65, 0.5);
-  background: rgba(0, 20, 0, 0.6);
-  font-size: 1.2rem;
-}
-
-.resultados {
-  display: grid;
-  gap: 12px;
-  max-height: 250px;
-  overflow-y: auto;
-  padding-right: 8px;
-}
-
-.resultados::-webkit-scrollbar {
-  width: 8px;
-}
-
-.resultados::-webkit-scrollbar-track {
-  background: rgba(0, 20, 0, 0.6);
-}
-
-.resultados::-webkit-scrollbar-thumb {
-  background: rgba(0, 255, 65, 0.5);
-  border-radius: 4px;
-}
-
-.resultados::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 255, 65, 0.7);
-}
-
-.resultado-card {
-  border: 1px solid rgba(0, 255, 65, 0.5);
-  padding: 12px;
-  background: rgba(0, 20, 0, 0.6);
-}
-
-.resultado-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 1.3rem;
-}
-
-.resultado-partes {
-  margin-top: 8px;
-  display: grid;
-  gap: 6px;
-  font-size: 1.1rem;
-}
-
-.resultado-parte {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  font-size: 1rem;
-  opacity: 0.8;
-}
-
-@media (max-width: 600px) {
-  .salidas-modal {
-    padding: 16px;
-  }
-
-  .modal-title {
-    font-size: 1.5rem;
-  }
-
-  .resultado-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-</style>
+<style src="./salidasModal.css"></style>

@@ -2,7 +2,7 @@
   <section class="colaboracion-embarque" aria-label="Colaboración del embarque">
     <div class="colaboracion-estado" :class="{ 'colaboracion-atencion': pendientes || subiendo || !online || error }" role="status">
       <span class="colaboracion-punto" :class="{ pendiente: pendientes, offline: !online }" aria-hidden="true"></span>
-      {{ estadoGuardado }}
+      <span>{{ estadoGuardado }}</span>
       <span v-if="online && presencia !== 'conectado'" class="colaboracion-aviso">{{ estadoPresencia }}</span>
     </div>
     <div v-if="editores.length" class="colaboracion-personas" aria-label="Personas en este embarque">
@@ -35,18 +35,58 @@ export default {
   },
 };
 </script>
+<style scoped>
+.colaboracion-embarque {
+  flex: 1 1 18rem;
+  min-width: 0;
+  color: var(--texto);
+  font-size: .86rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.colaboracion-estado,
+.colaboracion-personas,
+.colaborador {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.colaboracion-estado,
+.colaboracion-personas { flex-wrap: wrap; }
+.colaboracion-estado > span:nth-child(2) { flex: 0 1 auto; max-width: calc(100% - 24px); }
+.colaboracion-estado,
+.colaborador small { color: var(--texto-suave); }
+.colaboracion-atencion,
+.colaboracion-aviso { color: var(--oro); }
+.colaboracion-punto {
+  flex: 0 0 8px;
+  height: 8px;
+  margin: 0 4px;
+  background: #43edce;
+  box-shadow: 0 0 0 3px #43edce22;
+}
+.colaboracion-atencion .colaboracion-punto {
+  background: var(--oro);
+  box-shadow: 0 0 0 3px #ffcf4922;
+}
+.colaboracion-personas { gap: 8px 14px; margin-top: 5px; }
+.colaborador { min-width: 0; }
+.colaborador-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  background: var(--panel);
+  border: 3px solid var(--persona-color);
+  border-radius: 5px;
+  font-weight: 800;
+}
+.colaborador small { display: block; font-size: .82rem; }
+@media print { .colaboracion-embarque { display: none; } }
+</style>
+
 <style>
-.colaboracion-embarque { margin: 4px 0 8px; padding: 2px 4px; color: #475569; }
-.colaboracion-estado { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; line-height: 1.5; color: #64748b; }
-.colaboracion-estado.colaboracion-atencion { color: #92400e; }
-.colaboracion-punto { flex-shrink: 0; width: 5px; height: 5px; border-radius: 50%; background: #94a3b8; }
-.colaboracion-punto.pendiente { background: #b45309; }
-.colaboracion-punto.offline { background: #64748b; }
-.colaboracion-aviso { color: #92400e; }
-.colaboracion-personas { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 6px; }
-.colaborador { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.colaborador-avatar { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; background: var(--persona-color); color: white; border-radius: 50%; font-weight: bold; }
-.colaborador small { display: block; color: #475569; }
+/* La directiva marca también los campos de los diálogos montados en body. */
 .campo-con-colaboradores { outline: 2px solid var(--color-colaborador) !important; outline-offset: 2px; }
-@media print { .colaboracion-embarque { display: none; } .campo-con-colaboradores { outline: none !important; } }
+@media print { .campo-con-colaboradores { outline: none !important; } }
 </style>

@@ -1,40 +1,40 @@
-<!-- HeaderEmbarque.vue -->
 <template>
-  <div class="header-embarque" :class="{ 'menu-movil-abierto': menuMovilAbierto }">
+  <header class="header-embarque" :class="{ 'menu-movil-abierto': menuMovilAbierto }">
     <div class="header-hero">
       <div class="titulo-embarque">
         <h1>
-          <span class="titulo-icono"><i class="fas fa-ship"></i></span>
-          {{ modoEdicion ? 'Embarque' : 'Nuevo embarque' }}
+          <img class="titulo-icono" src="@/assets/embarques/barco.svg" alt="" width="44" height="44">
+          <span>{{ modoEdicion ? 'Embarque' : 'Nuevo embarque' }}</span>
         </h1>
+        <div class="estado-operacion" :class="{ 'estado-operacion--protegido': embarqueBloqueado }" role="status">
+          <i class="fas" :class="embarqueBloqueado ? 'fa-lock' : 'fa-pen'" aria-hidden="true"></i>
+          {{ embarqueBloqueado ? 'Protegido' : 'Editable' }}
+        </div>
         <div class="resumen-embarque" aria-label="Fecha y responsable del embarque">
           <time :datetime="embarque.fecha || null">{{ fechaResumen }}</time>
-          <span>Carga: {{ embarque.cargaCon || 'Sin asignar' }}</span>
+          <span>Carga con {{ embarque.cargaCon || 'responsable sin asignar' }}</span>
         </div>
       </div>
-      <div class="estado-operacion">
-        <span class="estado-punto" :class="{ 'estado-punto--alerta': embarqueBloqueado }"></span>
-        <strong>{{ embarqueBloqueado ? 'Protegido' : 'Editable' }}</strong>
-      </div>
+
       <button type="button" class="menu-movil-toggle" :aria-expanded="menuMovilAbierto ? 'true' : 'false'"
-        aria-controls="embarque-herramientas embarque-acciones embarque-datos" @click="menuMovilAbierto = !menuMovilAbierto">
+        aria-controls="embarque-herramientas embarque-datos embarque-acciones" @click="menuMovilAbierto = !menuMovilAbierto">
         <i class="fas" :class="menuMovilAbierto ? 'fa-times' : 'fa-sliders-h'" aria-hidden="true"></i>
         {{ menuMovilAbierto ? 'Cerrar menú' : 'Menú del embarque' }}
       </button>
-      <div id="embarque-herramientas" class="botones">
-        <!-- Báscula Bluetooth: conecta/reconecta; el peso se ve al enfocar un campo de kilos. -->
+      <div id="embarque-herramientas" class="botones" role="group" aria-label="Herramientas del embarque">
+        <button type="button" @click="volverAEmbarquesMenu" class="btn-volver" aria-label="Volver al menú de embarques">
+          <i class="fas fa-arrow-left" aria-hidden="true"></i> Menú
+        </button>
         <button
           type="button"
-          class="btn-bascula"
-          :class="{ 'btn-bascula--conectada': bascula.conectada, 'btn-bascula--conectando': bascula.conectando }"
-          :disabled="!bascula.soportada || bascula.conectando"
-          :title="tituloBascula"
-          :aria-pressed="bascula.conectada ? 'true' : 'false'"
-          data-bascula-conectar
-          @click="alternarBascula"
+          @click="toggleNavbarPrincipal"
+          class="btn-navbar-principal"
+          aria-label="Barra principal"
+          :aria-pressed="navbarPrincipalVisible ? 'true' : 'false'"
+          :title="navbarPrincipalVisible ? 'Ocultar la barra principal' : 'Mostrar la barra principal'"
         >
-          <i :class="['fas', bascula.conectando ? 'fa-spinner fa-spin' : 'fa-weight-scale']" aria-hidden="true"></i>
-          {{ textoBascula }}
+          <i :class="['fas', navbarPrincipalVisible ? 'fa-eye-slash' : 'fa-bars']" aria-hidden="true"></i>
+          <span class="texto-secundario">{{ navbarPrincipalVisible ? 'Ocultar barra' : 'Mostrar barra' }}</span>
         </button>
         <button
           type="button"
@@ -46,93 +46,35 @@
           @click="$emit('toggle-sonidos')"
         >
           <i :class="['fas', sonidosActivados ? 'fa-volume-up' : 'fa-volume-mute']" aria-hidden="true"></i>
-          {{ sonidosActivados ? 'Sonido activo' : 'Sin sonido' }}
+          <span class="texto-secundario">{{ sonidosActivados ? 'Sonido activo' : 'Sin sonido' }}</span>
         </button>
-        <button type="button" class="btn-sonidos" title="Conexión y respaldos" aria-label="Conexión y respaldos" aria-haspopup="dialog" @click="$emit('open-offline-options')">
-          <i class="fas fa-cloud" aria-hidden="true"></i>
-        </button>
-        <button type="button" @click="volverAEmbarquesMenu" class="btn-volver">
-          <i class="fas fa-arrow-left"></i> Menú
-        </button>
-        <button
-          type="button"
-          @click="toggleNavbarPrincipal"
-          class="btn-navbar-principal"
-          :title="navbarPrincipalVisible ? 'Ocultar la barra principal' : 'Mostrar la barra principal'"
-        >
-          <i :class="['fas', navbarPrincipalVisible ? 'fa-eye-slash' : 'fa-bars']"></i>
-          {{ navbarPrincipalVisible ? 'Ocultar barra' : 'Mostrar barra' }}
+        <button type="button" class="btn-respaldos" title="Conexión y respaldos" aria-label="Conexión y respaldos" aria-haspopup="dialog" @click="$emit('open-offline-options')">
+          <i class="fas fa-cloud" aria-hidden="true"></i> <span class="texto-secundario">Respaldos</span>
         </button>
         <button type="button" @click="toggleBloqueo" :class="['btn-bloqueo', { 'bloqueado': embarqueBloqueado }]">
-          <i :class="['fas', embarqueBloqueado ? 'fa-lock' : 'fa-lock-open']"></i>
+          <i :class="['fas', embarqueBloqueado ? 'fa-lock' : 'fa-lock-open']" aria-hidden="true"></i>
           {{ embarqueBloqueado ? 'Desbloquear' : 'Proteger' }}
         </button>
         <button type="button" @click="abrirConfiguracionMedidas" class="btn-configuracion-medidas">
-          <i class="fas fa-sliders-h"></i> Medidas
+          <i class="fas fa-sliders-h" aria-hidden="true"></i> Medidas
         </button>
         <configuracion-tema-embarque />
       </div>
     </div>
 
-    <div id="embarque-acciones" class="botones-accion">
-      <!-- Siempre renderizado: evita que el encabezado salte durante cada
-           ciclo de guardado automático. Solo cambia su estado visual. -->
-      <button
-        @click="$emit('sync-manual')"
-        class="btn btn-sync"
-        :class="isSyncing ? 'btn-secondary' : (hasPendingChanges ? 'btn-primary' : 'btn-sincronizado')"
-        :disabled="isSyncing || !hasPendingChanges"
-        :title="hasPendingChanges || isSyncing ? 'Guardar cambios en la nube' : 'Todos los cambios están guardados'"
-      >
-        <i class="fas" :class="isSyncing ? 'fa-spinner fa-spin' : (hasPendingChanges ? 'fa-cloud-upload-alt' : 'fa-check-circle')"></i>
-        {{ isSyncing ? 'Subiendo...' : (hasPendingChanges ? 'Subir Cambios' : 'Guardado') }}
-      </button>
-      <button @click="$emit('ver-pedido-dia')" class="btn btn-success" title="Ver pedido del día de hoy">
-        <i class="fas fa-clipboard-list"></i> Pedido del Día
-      </button>
-      <GenerarEsqueletoEmbarqueButton
-        :fecha-embarque="fechaLocal"
-        :embarque-bloqueado="embarqueBloqueado"
-        @esqueleto-generado="onEsqueletoGenerado"
-        @error="onEsqueletoError"
-      />
-      <button @click="$emit('generar-taras')" class="btn btn-info" :disabled="isGeneratingPdf">
-        <span v-if="isGeneratingPdf && pdfType === 'taras'" class="loader-inline"></span>
-        <i v-else class="fas fa-file-pdf"></i> PDF Taras
-      </button>
-      <button @click="$emit('generar-resumen')" class="btn btn-info" :disabled="isGeneratingPdf">
-        <span v-if="isGeneratingPdf && pdfType === 'resumen'" class="loader-inline"></span>
-        <i v-else class="fas fa-file-pdf"></i> Resumen Embarque
-      </button>
-      <button 
-        v-if="embarqueId && embarqueId !== ''" 
-        class="btn btn-warning"
-        :class="{ 'disabled': isGeneratingPdf }"
-        :disabled="isGeneratingPdf"
-        @click="$emit('abrir-rendimientos')"
-      >
-        <i class="fas fa-chart-line"></i> Rendimientos
-      </button>
-      <precios-historial-modal 
-        compact
-        :clienteActual="clienteEmbarque"
-        @precio-agregado="onPrecioAgregado">
-      </precios-historial-modal>
-    </div>
-
-    <div id="embarque-datos" class="header datos-operacion">
-      <div class="header-row">
-        <div class="fecha-selector">
-          <span class="selector-icono"><i class="far fa-calendar-alt"></i></span>
-          <div class="selector-campo">
+    <div id="embarque-datos" class="datos-operacion" role="group" aria-label="Datos y captura del embarque">
+      <div class="fecha-selector">
+        <time v-if="embarque.fecha" class="selector-icono" :datetime="embarque.fecha" :title="fechaResumen" :aria-label="fechaResumen">{{ fechaResumen.slice(0, 3) }}</time>
+        <span v-else class="selector-icono" aria-hidden="true"><i class="far fa-calendar-alt"></i></span>
+        <div class="selector-campo">
           <label for="fecha">Fecha de embarque</label>
           <input type="date" id="fecha" v-model="fechaLocal" v-campo-colaborativo="presenciaCampo('fecha')" class="form-control" required :disabled="embarqueBloqueado"
             @change="actualizarFecha">
-          </div>
         </div>
-        <div class="carga-selector">
-          <span class="selector-icono"><i class="fas fa-truck-loading"></i></span>
-          <div class="selector-campo">
+      </div>
+      <div class="carga-selector">
+        <span class="selector-icono" aria-hidden="true"><i class="fas fa-truck-loading"></i></span>
+        <div class="selector-campo">
           <label for="cargaCon">Responsable de carga</label>
           <select id="cargaCon" v-model="cargaConLocal" v-campo-colaborativo="presenciaCampo('cargaCon')" class="form-control" required :disabled="embarqueBloqueado"
             @change="actualizarCargaCon">
@@ -140,23 +82,80 @@
             <option value="Porro">Porro</option>
             <option value="Caminante">Caminante</option>
           </select>
-          </div>
-        </div>
-        <div class="acciones-multi-nota">
-          <button
-            class="btn btn-multi-notas"
-            type="button"
-            :disabled="isSyncing"
-            @click="$emit('abrir-multi-notas')"
-            title="Generar varias notas PDF a la vez"
-          >
-            <i class="fas fa-clone"></i>
-            Notas PDF múltiples
-          </button>
         </div>
       </div>
+      <button
+        type="button"
+        class="btn-bascula"
+        :class="{ 'btn-bascula--conectada': bascula.conectada, 'btn-bascula--conectando': bascula.conectando }"
+        :disabled="!bascula.soportada || bascula.conectando"
+        :title="tituloBascula"
+        :aria-pressed="bascula.conectada ? 'true' : 'false'"
+        data-bascula-conectar
+        @click="alternarBascula"
+      >
+        <i :class="['fas', bascula.conectando ? 'fa-spinner fa-spin' : 'fa-weight-scale']" aria-hidden="true"></i>
+        {{ textoBascula }}
+      </button>
+      <!-- Espacio reservado para que la sincronización no mueva la captura. -->
+      <button
+        type="button"
+        @click="$emit('sync-manual')"
+        class="btn btn-sync"
+        :class="isSyncing ? 'btn-secondary' : (hasPendingChanges ? 'btn-primary' : 'btn-sincronizado')"
+        :disabled="isSyncing || !hasPendingChanges"
+        :title="hasPendingChanges || isSyncing ? 'Guardar cambios en la nube' : 'Todos los cambios están guardados'"
+      >
+        <i class="fas" :class="isSyncing ? 'fa-spinner fa-spin' : (hasPendingChanges ? 'fa-cloud-upload-alt' : 'fa-check-circle')" aria-hidden="true"></i>
+        {{ isSyncing ? 'Subiendo...' : (hasPendingChanges ? 'Subir cambios' : 'Guardado') }}
+      </button>
     </div>
-  </div>
+
+    <div id="embarque-acciones" class="botones-accion" role="group" aria-label="Pedidos, documentos y precios">
+      <button type="button" @click="$emit('ver-pedido-dia')" class="btn btn-success" title="Ver pedido del día de hoy">
+        <i class="fas fa-clipboard-list" aria-hidden="true"></i> Pedido del Día
+      </button>
+      <GenerarEsqueletoEmbarqueButton
+        :fecha-embarque="fechaLocal"
+        :embarque-bloqueado="embarqueBloqueado"
+        @esqueleto-generado="onEsqueletoGenerado"
+        @error="onEsqueletoError"
+      />
+      <button type="button" @click="$emit('generar-taras')" class="btn btn-info" :disabled="isGeneratingPdf">
+        <span v-if="isGeneratingPdf && pdfType === 'taras'" class="loader-inline" aria-hidden="true"></span>
+        <i v-else class="fas fa-file-pdf" aria-hidden="true"></i> PDF Taras
+      </button>
+      <button type="button" @click="$emit('generar-resumen')" class="btn btn-info" :disabled="isGeneratingPdf">
+        <span v-if="isGeneratingPdf && pdfType === 'resumen'" class="loader-inline" aria-hidden="true"></span>
+        <i v-else class="fas fa-file-pdf" aria-hidden="true"></i> Resumen Embarque
+      </button>
+      <button
+        class="btn btn-multi-notas"
+        type="button"
+        :disabled="isSyncing"
+        @click="$emit('abrir-multi-notas')"
+        title="Generar varias notas PDF a la vez"
+      >
+        <i class="fas fa-clone" aria-hidden="true"></i>
+        Notas PDF múltiples
+      </button>
+      <button
+        v-if="embarqueId && embarqueId !== ''"
+        type="button"
+        class="btn btn-warning"
+        :class="{ 'disabled': isGeneratingPdf }"
+        :disabled="isGeneratingPdf"
+        @click="$emit('abrir-rendimientos')"
+      >
+        <i class="fas fa-chart-line" aria-hidden="true"></i> Rendimientos
+      </button>
+      <precios-historial-modal
+        compact
+        :clienteActual="clienteEmbarque"
+        @precio-agregado="onPrecioAgregado">
+      </precios-historial-modal>
+    </div>
+  </header>
 </template>
 
 <script>
@@ -312,605 +311,284 @@ export default {
 
 <style scoped>
 .header-embarque {
-  margin-bottom: 20px;
-  text-align: center;
-  width: 100%;
+  margin-bottom: 12px;
+  color: var(--texto);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 4px 0 #050819;
 }
-
-h1 {
-  margin-bottom: 15px;
-}
-
-.botones {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 15px;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-.btn-volver {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 8px 15px;
-  background-color: #f8f9fa;
-  border: 1px solid #dee2e6;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.btn-bloqueo {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 8px 15px;
-  background-color: #28a745;
-  color: white;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.btn-bloqueo.bloqueado {
-  background-color: #dc3545;
-}
-
-.btn-configuracion-medidas {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 8px 15px;
-  background-color: #007bff;
-  color: white;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.btn-configuracion-medidas:hover {
-  background-color: #0056b3;
-}
-
-.header {
-  margin-top: 15px;
-  width: 100%;
-}
-
-.header-row {
-  display: flex;
-  gap: 20px;
-  margin-bottom: 15px;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.fecha-selector,
-.carga-selector {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  min-width: auto;
-}
-
-label {
-  margin-bottom: 0;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.form-control {
-  padding: 8px;
-  border: 1px solid #ced4da;
-  border-radius: 4px;
-  font-size: 16px;
-  min-width: 200px;
-}
-
-.form-control:disabled {
-  background-color: #e9ecef;
-  cursor: not-allowed;
-}
-
-.botones-accion {
-  display: flex;
-  gap: 10px;
-  justify-content: center;
-  margin: 15px 0;
-  flex-wrap: wrap;
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 8px 15px;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  text-decoration: none;
-  font-size: 14px;
-}
-
-.btn-info {
-  background-color: #17a2b8;
-  color: white;
-}
-
-.btn-warning {
-  background-color: #ffc107;
-  color: #212529;
-}
-
-.btn-multi-notas {
-  background-color: #563d7c;
-  color: #fff;
-  border: none;
-  padding: 10px 14px;
-  border-radius: 6px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  box-shadow: 0 4px 10px rgba(86, 61, 124, 0.25);
-}
-
-.btn-multi-notas:hover {
-  background-color: #452c65;
-}
-
-.btn-multi-notas:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-
-.acciones-multi-nota {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.btn-success {
-  background-color: #28a745;
-  color: white;
-}
-
-.btn:disabled,
-.btn.disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-
-.loader-inline {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  border-radius: 50%;
-  border-top-color: #fff;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-
-
-
-
-@media (max-width: 768px) {
-  .header-row {
-    flex-direction: column;
-    gap: 15px;
-  }
-
-  .fecha-selector,
-  .carga-selector {
-    flex-direction: column;
-    width: 100%;
-  }
-
-  .acciones-multi-nota,
-  .btn-multi-notas {
-    width: 100%;
-  }
-
-  .form-control {
-    width: 100%;
-    min-width: auto;
-  }
-
-  .botones-accion {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .btn {
-    width: 100%;
-    justify-content: center;
-    padding: 12px 20px;
-    font-size: 0.9rem;
-  }
-
-
-}
-
-/* Cabina principal */
-.header-embarque {
-  position: relative;
-  overflow: hidden;
-  margin: 0 0 12px;
-  padding: 9px 11px;
-  text-align: left;
-  color: #e8eef9;
-  border: 1px solid rgba(148, 163, 184, .17);
-  border-radius: 14px;
-  background: linear-gradient(125deg, rgba(18, 30, 52, .95), rgba(8, 15, 29, .9));
-  box-shadow: 0 28px 70px rgba(0, 0, 0, .35), inset 0 1px rgba(255, 255, 255, .08);
-  backdrop-filter: blur(24px);
-}
-
-.header-embarque::before {
-  content: '';
-  position: absolute;
-  top: -140px;
-  right: -80px;
-  width: 360px;
-  height: 360px;
-  border: 1px solid rgba(56, 217, 255, .15);
-  border-radius: 50%;
-  box-shadow: 0 0 80px rgba(56, 217, 255, .08), inset 0 0 80px rgba(139, 92, 246, .06);
-  pointer-events: none;
-  animation: radar-drift 12s ease-in-out infinite alternate;
-}
-
-.header-embarque::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, .045) 48%, transparent 58%);
-  transform: translateX(-120%);
-  animation: panel-scan 8s ease-in-out infinite;
-}
-
 .header-hero,
 .botones,
 .botones-accion,
-.datos-operacion {
-  position: relative;
-  z-index: 1;
-}
-
-.header-hero {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 7px;
-  margin-bottom: 5px;
-  flex-wrap: wrap;
-}
-
-.titulo-embarque { margin-right: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.resumen-embarque { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 11px; line-height: 1.4; color: var(--embarque-etiquetas, #b8c6db); }
-
-.titulo-embarque h1 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-  color: var(--embarque-etiquetas, #f8fbff);
-  font-size: clamp(1.05rem, 1.8vw, 1.35rem);
-  font-weight: 780;
-  letter-spacing: -.045em;
-  line-height: 1;
-}
-
-.titulo-icono {
-  display: inline-grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  color: var(--embarque-acento-texto, #06101c);
-  font-size: .72rem;
-  border-radius: 8px;
-  background: var(--embarque-icono-fondo, linear-gradient(135deg, #b8f4ff, #38d9ff 55%, #8b5cf6));
-  box-shadow: 0 0 32px rgba(56, 217, 255, .32);
-}
-
+.titulo-embarque,
+.titulo-embarque h1,
+.resumen-embarque,
 .estado-operacion {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: auto;
-  padding: 5px 8px;
-  border: 1px solid rgba(148, 163, 184, .15);
-  border-radius: 999px;
-  background: rgba(3, 8, 18, .42);
-  box-shadow: inset 0 1px rgba(255,255,255,.04);
+  gap: 8px;
 }
-
-.estado-punto {
-  width: 6px;
-  height: 6px;
-  flex: 0 0 6px;
-  border-radius: 50%;
-  background: #4ade80;
-  box-shadow: 0 0 0 5px rgba(74, 222, 128, .1), 0 0 18px #4ade80;
-  animation: status-pulse 2.2s ease-out infinite;
+.header-hero {
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  background:
+    linear-gradient(115deg, #273963 0 18%, #324778 18% 19%, #26375f 19% 19.5%, #324778 19.5% 20.5%, transparent 20.5%),
+    linear-gradient(105deg, #20325b, var(--panel-claro));
+  box-shadow: inset 0 2px #ffffff12;
+  border-bottom: 1px solid var(--borde);
+  border-radius: 9px 9px 0 0;
 }
-
-.estado-punto--alerta {
-  background: #fb7185;
-  box-shadow: 0 0 0 5px rgba(251, 113, 133, .1), 0 0 18px #fb7185;
+.titulo-embarque {
+  flex-wrap: wrap;
+  margin-right: auto;
+  gap: 5px 12px;
 }
-
-.estado-operacion strong {
-  color: #e8eef9;
-  font-size: .66rem;
-  letter-spacing: .02em;
-}
-
-.botones {
-  justify-content: flex-start;
-  gap: 5px;
+.titulo-embarque h1 {
   margin: 0;
+  color: var(--embarque-etiquetas, #f8fbff);
+  font: italic 900 clamp(1.15rem, 1.7vw, 1.65rem)/1.05 system-ui, sans-serif;
+  letter-spacing: -.035em;
+  text-transform: uppercase;
+  text-shadow: 0 2px #304570, 1px 4px #0a1024;
 }
+.titulo-icono {
+  image-rendering: pixelated;
+  filter: drop-shadow(0 3px #0b1024);
+}
+.estado-operacion {
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font: .88rem/1.2 'Share Tech Mono', monospace;
+  text-transform: uppercase;
+  color: var(--cian);
+  background: #0f2038;
+}
+.estado-operacion i { font-size: .72rem; }
+.estado-operacion--protegido { color: var(--coral); background: #2b1c34; }
+.resumen-embarque,
+.menu-movil-toggle { display: none; }
+.botones,
+.botones-accion {
+  gap: 7px;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.botones { flex: 1 1 auto; justify-content: flex-end; }
+.botones .tema-embarque { width: auto; }
+.botones-accion { padding: 0 12px 14px; }
+.botones-accion > * { flex: 1 1 auto; }
 
-.btn-volver,
-.btn-bloqueo,
-.btn-navbar-principal,
-.btn-sonidos,
-.btn-bascula,
-.btn-configuracion-medidas,
-.btn {
-  display: inline-flex;
+/* Un único estilo para los mandos, incluidos los botones de los dos diálogos. */
+.header-embarque ::v-deep button {
   align-items: center;
   justify-content: center;
-  min-height: 38px;
-  padding: 8px 10px;
   gap: 7px;
-  font-size: .84rem;
-  font-weight: 700;
-  line-height: 1;
-  color: #dbe7f8;
+  min-height: 40px;
+  min-width: 0;
+  padding: 8px 10px;
+  color: #f3f6ff;
+  font: 650 .86rem/1.25 system-ui, sans-serif;
+  text-align: center;
   border: 1px solid var(--embarque-acento, rgba(148, 163, 184, .17));
-  border-radius: 8px;
-  background: rgba(20, 33, 55, .78);
-  box-shadow: inset 0 1px rgba(255,255,255,.06);
+  border-radius: 6px;
+  background: #26365d;
+  box-shadow: 0 2px 0 #080e21, inset 0 1px #ffffff14;
   cursor: pointer;
-  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease, background .2s ease;
+  transition: background-color .15s, border-color .15s;
 }
-
-.btn-volver:hover,
-.btn-bloqueo:hover,
-.btn-navbar-principal:hover,
-.btn-sonidos:hover,
-.btn-configuracion-medidas:hover,
-.btn-bascula:hover:not(:disabled),
-.btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  color: #fff;
-  border-color: var(--embarque-acento, rgba(56, 217, 255, .5));
-  background: rgba(28, 48, 78, .95);
-  box-shadow: 0 8px 24px rgba(0,0,0,.22), 0 0 18px rgba(56,217,255,.08);
+.botones > button,
+.datos-operacion > button,
+.botones-accion > button { display: inline-flex; }
+.header-embarque ::v-deep .precio-historial-btn--compact,
+.header-embarque ::v-deep .btn-tema { width: 100%; height: 100%; }
+.header-embarque ::v-deep i { color: var(--cian); }
+.header-embarque .estado-operacion i,
+.header-embarque .datos-operacion button i { color: inherit; }
+.header-embarque .btn-navbar-principal i,
+.header-embarque .btn-sonidos i,
+.header-embarque .btn-multi-notas i,
+.header-embarque .btn-info i { color: var(--violeta); }
+.header-embarque .btn-warning i { color: var(--oro); }
+.header-embarque .bloqueado i { color: var(--coral); }
+.header-embarque ::v-deep button:hover:not(:disabled) {
+  background-color: #344a7f;
+  border-color: var(--cian);
+  transform: none;
 }
-
-.btn-bloqueo,
-.btn-bloqueo.bloqueado,
-.btn-navbar-principal,
-.btn-configuracion-medidas { background: rgba(20, 33, 55, .78); }
-
-.btn-navbar-principal i { color: #fbbf24; }
-.btn-sonidos i { color: #a5b4fc; }
-.btn-sonidos:focus-visible { outline: 2px solid var(--embarque-acento, #38d9ff); outline-offset: 3px; }
-.btn-bloqueo:not(.bloqueado) i { color: #4ade80; }
-.btn-bloqueo.bloqueado i { color: #fb7185; }
-.btn-configuracion-medidas i { color: var(--embarque-acento, #38d9ff); }
-
-/* Conectar báscula: el botón que más se usa al pesar. Resalta con color propio (ámbar mientras
-   está desconectada, verde al conectar) para que se distinga del resto de la barra. */
-.btn-bascula {
-  color: #1a0f00;
-  border-color: #fbbf24;
-  background: linear-gradient(135deg, #fbbf24, #f97316);
-  box-shadow: 0 0 0 1px rgba(251, 191, 36, .35), 0 6px 18px rgba(249, 115, 22, .4);
-  font-weight: 800;
-  animation: bascula-latido 2.4s ease-in-out infinite;
+.header-embarque ::v-deep button:focus-visible,
+.selector-campo .form-control:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
-.btn-bascula i { color: #1a0f00; font-size: 1rem; }
-.btn-bascula:hover:not(:disabled) {
-  color: #1a0f00;
-  border-color: #fde68a;
-  background: linear-gradient(135deg, #fcd34d, #fb923c);
+.header-embarque ::v-deep button:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 2px #0004;
 }
-.btn-bascula:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.btn-bascula:disabled { animation: none; opacity: .55; cursor: not-allowed; filter: grayscale(.45); }
-.btn-bascula--conectando { animation: none; }
-.btn-bascula--conectada,
-.btn-bascula--conectada:hover:not(:disabled) {
-  color: #02170b;
-  border-color: #4ade80;
-  background: linear-gradient(135deg, #4ade80, #22c55e);
-  box-shadow: 0 0 0 1px rgba(74, 222, 128, .35), 0 6px 18px rgba(34, 197, 94, .4);
-  animation: none;
+.header-embarque ::v-deep button:disabled {
+  opacity: .65;
+  transition: none;
+  cursor: not-allowed;
 }
-.btn-bascula--conectada i { color: #02170b; }
-@keyframes bascula-latido {
-  0%, 100% { box-shadow: 0 0 0 1px rgba(251, 191, 36, .35), 0 6px 18px rgba(249, 115, 22, .3); }
-  50% { box-shadow: 0 0 0 4px rgba(251, 191, 36, .22), 0 6px 24px rgba(249, 115, 22, .6); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .btn-bascula { animation: none; }
-}
-
-.btn-volver i,
-.btn-bloqueo i,
-.btn-navbar-principal i,
-.btn-configuracion-medidas i,
-.btn i {
-  font-size: .95rem;
-}
-
-.botones-accion {
-  justify-content: flex-start;
-  gap: 5px;
-  margin: 4px 0 5px;
-  padding: 5px;
-  border: 1px solid rgba(148, 163, 184, .12);
-  border-radius: 10px;
-  background: rgba(3, 8, 18, .32);
-}
-
-.btn-info,
-.btn-success,
-.btn-warning,
-.btn-multi-notas {
-  color: #dbe7f8;
-  background: rgba(20, 33, 55, .78);
-}
-
-.btn-info i { color: var(--embarque-acento, #38d9ff); }
-.btn-success i { color: #4ade80; }
-.btn-warning i { color: #fbbf24; }
-.btn-multi-notas i { color: #c4b5fd; }
-
-/* El ancho permanece estable en Guardado / Subir cambios / Subiendo para
-   que los botones vecinos y las secciones inferiores no se desplacen. */
-.btn-sync {
-  min-width: 146px;
-  justify-content: center;
-}
-
-.btn-sincronizado {
-  color: #a7f3d0;
-  background: rgba(16, 185, 129, .1);
-  box-shadow: inset 0 0 0 1px rgba(74, 222, 128, .28), inset 0 1px rgba(255,255,255,.06);
-}
-
-.btn-sincronizado i { color: #4ade80; }
-
-.btn-sincronizado:disabled {
-  opacity: 1;
-  cursor: default;
-}
-
 .datos-operacion {
-  margin: 0;
-  padding: 5px;
-  border: 1px solid rgba(148, 163, 184, .13);
-  border-radius: 10px;
-  background: linear-gradient(90deg, rgba(17, 29, 49, .72), rgba(9, 18, 34, .58));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(12rem, .7fr) minmax(9.5rem, .5fr);
+  gap: 10px;
+  padding: 12px;
 }
-
-.header-row {
-  justify-content: flex-start;
-  align-items: stretch;
-  gap: 6px;
-  margin: 0;
-}
-
 .fecha-selector,
 .carga-selector {
-  flex: 1 1 260px;
+  display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 7px;
-  border: 1px solid rgba(148, 163, 184, .13);
-  border-radius: 8px;
-  background: rgba(2, 8, 18, .42);
+  gap: 10px;
+  padding: 5px 10px;
+  border: 1px solid #6579a6;
+  border-radius: 6px;
+  background: var(--bg-profundo);
+  box-shadow: inset 0 2px 0 #040719;
 }
-
 .selector-icono {
   display: grid;
-  width: 25px;
-  height: 25px;
-  flex: 0 0 25px;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
   place-items: center;
-  color: var(--embarque-acento, #38d9ff);
   border: 1px solid var(--embarque-acento, rgba(56,217,255,.2));
-  border-radius: 7px;
-  background: rgba(56,217,255,.08);
+  border-radius: 5px;
+  background: var(--embarque-icono-fondo, linear-gradient(135deg, #b8f4ff, #38d9ff 55%, #8b5cf6));
+  box-shadow: 0 2px #050819;
 }
-
-.selector-campo { width: 100%; }
-
+.header-embarque .selector-icono i,
+.header-embarque time.selector-icono { color: var(--embarque-acento-texto, #06101c); }
+time.selector-icono { text-transform: uppercase; font-size: .75rem; font-weight: 900; }
+.selector-campo { flex: 1; min-width: 0; }
 .selector-campo label {
   display: block;
-  margin: 0 0 2px;
+  margin: 0;
   color: var(--embarque-etiquetas, #71839f);
-  font-size: .53rem;
-  font-weight: 800;
-  letter-spacing: .08em;
+  font: .86rem/1.25 'Share Tech Mono', monospace;
+  letter-spacing: .045em;
   text-transform: uppercase;
 }
-
-.form-control {
-  width: 100%;
+.selector-campo .form-control {
   min-width: 0;
+  width: 100%;
+  min-height: 28px;
   padding: 0;
-  color: #eef5ff;
-  border: 0;
-  outline: 0;
+  border-radius: 2px;
   background: transparent;
-  font-size: .78rem;
-  font-weight: 650;
+  border: 0;
+  box-shadow: none;
+  color: #fff;
+  color-scheme: dark;
+  font: 700 1rem/1.3 system-ui, sans-serif;
+  appearance: auto;
 }
-
-.form-control option { color: #111827; }
-
-@keyframes radar-drift {
-  to { transform: translate(-28px, 20px) scale(1.08); }
+.selector-campo .form-control:disabled { color: var(--texto-suave); cursor: not-allowed; }
+.selector-campo option { color: #fff; background: var(--bg-profundo); }
+.header-embarque .btn-bascula,
+.header-embarque .btn-sync.btn-primary {
+  color: #171121;
+  border-color: #ffe68d;
+  background-color: var(--oro);
+  box-shadow: inset 0 -3px #e69729, inset 0 2px #ffeeb1, 0 2px #070b1c;
+  font-weight: 800;
 }
-
-@keyframes panel-scan {
-  0%, 55% { transform: translateX(-120%); }
-  80%, 100% { transform: translateX(120%); }
+.header-embarque .btn-bascula:hover:not(:disabled),
+.header-embarque .btn-sync.btn-primary:hover:not(:disabled) {
+  background-color: #ffdf7b;
+  border-color: #fff;
 }
-
-@keyframes status-pulse {
-  70% { box-shadow: 0 0 0 11px transparent, 0 0 18px currentColor; }
-  100% { box-shadow: 0 0 0 0 transparent, 0 0 18px currentColor; }
+.header-embarque .btn-bascula i { font-size: 1.1rem; }
+.header-embarque .btn-bascula--conectada,
+.header-embarque .btn-sincronizado:disabled {
+  opacity: 1;
+  color: #73f3d6;
+  background-color: #0e3b43;
+  border-color: #317e81;
+  box-shadow: inset 0 2px #ffffff08;
 }
+.header-embarque .btn-sincronizado:disabled { cursor: default; }
+.header-embarque .btn-bascula--conectada:hover:not(:disabled) { background-color: #155566; }
+.loader-inline {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff5;
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
 
+@media (min-width: 769px) and (max-width: 1459px) {
+  .botones .texto-secundario { display: none; }
+  .botones .btn-navbar-principal,
+  .botones .btn-sonidos,
+  .botones .btn-respaldos { min-width: 40px; }
+  .header-embarque ::v-deep button { padding-inline: 7px; gap: 5px; }
+}
+@media (max-width: 1159px) {
+  .botones { flex-basis: 100%; }
+  .botones > * { flex: 1 1 auto; }
+}
+@media (max-width: 1249px) {
+  .botones-accion > * { flex-basis: 22%; }
+}
+@media (max-width: 1099px) {
+  .datos-operacion { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 768px) {
-  .header-hero {
-    align-items: center;
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-  .estado-operacion { width: auto; }
-  .botones-accion { flex-direction: row; align-items: stretch; }
-  .botones-accion .btn { width: auto; flex: 1 1 160px; }
-  .fecha-selector,
-  .carga-selector {
-    width: 100%;
-    min-height: 42px;
-    flex: 0 0 auto;
-    flex-direction: row;
-  }
-}
-
-.menu-movil-toggle { display: none; }
-@media (max-width: 768px) {
-  .header-embarque { padding: 12px; margin-bottom: 10px; }
-  .header-hero { margin-bottom: 0; }
-  .header-embarque:not(.menu-movil-abierto) .botones-accion,
-  .header-embarque:not(.menu-movil-abierto) .datos-operacion { display: none; }
-  .header-embarque:not(.menu-movil-abierto) .botones {
+  .header-hero { padding: 10px; }
+  .titulo-embarque { width: 100%; justify-content: space-between; gap: 6px 4px; }
+  .titulo-embarque h1 { font-size: clamp(1rem, 4.7vw, 1.3rem); gap: 6px; }
+  .titulo-icono { width: 34px; height: 34px; }
+  .estado-operacion { padding: 4px 5px; gap: 4px; font-size: .8rem; }
+  .resumen-embarque {
     display: flex;
-    flex: 1 0 100%;
-    margin-top: 8px;
+    flex-wrap: wrap;
+    width: 100%;
+    justify-content: space-between;
+    gap: 2px 8px;
+    color: var(--embarque-etiquetas, #b8c6db);
+    font-size: .88rem;
   }
+  .header-embarque ::v-deep button { min-height: 44px; }
+  .header-embarque .menu-movil-toggle {
+    display: inline-flex;
+    flex: 1;
+    color: var(--embarque-acento-texto, #06101c);
+    background: var(--cian);
+    font-weight: 800;
+  }
+  .header-embarque .menu-movil-toggle i { color: inherit; }
+  .header-embarque .menu-movil-toggle:hover:not(:disabled) {
+    background: #a3ffeb;
+    color: var(--bg-profundo);
+  }
+  .header-embarque:not(.menu-movil-abierto) .botones-accion,
+  .header-embarque:not(.menu-movil-abierto) .datos-operacion,
   .header-embarque:not(.menu-movil-abierto) .botones > :not(.tema-embarque) { display: none; }
-  .menu-movil-toggle { display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1 0 100%; min-height: 44px; padding: 8px 12px; margin-top: 4px; color: #dbeafe; background: rgba(148,163,184,.08); border: 1px solid rgba(148,163,184,.22); border-radius: 10px; font-size: 13px; font-weight: 650; }
-  .menu-movil-toggle:focus-visible { outline: 2px solid var(--embarque-acento, #38d9ff); outline-offset: 2px; }
-  .menu-movil-abierto .botones { margin-top: 8px; }
+  .header-embarque:not(.menu-movil-abierto) .botones { flex: 0 0 auto; }
+  .header-embarque:not(.menu-movil-abierto) .header-hero { border-radius: 9px; border-bottom: 0; }
+  .botones > *,
+  .botones-accion > * { flex: 1 1 45%; }
+  .datos-operacion { padding: 10px; }
+  .botones-accion { padding: 0 10px 12px; }
+}
+@media (max-width: 519px) {
+  .fecha-selector,
+  .carga-selector { grid-column: 1 / -1; }
+  .header-embarque ::v-deep button { padding-inline: 7px; }
+  .selector-campo .form-control { min-height: 36px; }
+}
+@media (max-width: 359px) {
+  .titulo-embarque h1 { flex: 1; }
+  .titulo-embarque h1 span { max-width: 8em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .header-embarque ::v-deep button { transition: none; }
+  .loader-inline { animation: none; }
 }
 </style>

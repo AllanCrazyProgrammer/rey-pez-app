@@ -98,4 +98,11 @@ export default {
     margin: 10px 0;
   }
 }
+.pie-embarques {
+  background: #10162e;
+  border-top: 1px solid #35416b;
+  box-shadow: none;
+}
+.pie-embarques::before { display: none; }
+.pie-embarques p { color: #bdc9e5; text-shadow: none; }
 </style>

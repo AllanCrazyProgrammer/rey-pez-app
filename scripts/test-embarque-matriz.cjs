@@ -152,7 +152,10 @@ function partirHost(valor) {
       if (dep === './pesadas') return compilar('src/utils/pesadas.js', require);
       throw new Error(dep);
     });
-    if (id === './components/PesadasDelDiaModal.vue') return {};
+    // Rendimientos separa la presentación en componentes. La matriz ejercita los métodos reales.
+    if (id === './components/PesadasDelDiaModal.vue' || (id.startsWith('./components/rendimientos/') && id.endsWith('.vue'))) return {};
+    if (id === './components/rendimientos/formatoRendimientos') return loadSource('src/views/Embarques/components/rendimientos/formatoRendimientos.js');
+    if (id === '@/utils/costoCrudoInventario' || id === '@/utils/resumenGanancias') return loadSource('src/' + id.slice(2) + '.js');
     if (id === '@/utils/gananciasRendimientos') return compilar('src/utils/gananciasRendimientos.js', require);
     if (id === '@/utils/preciosAliasCatalogo') return { obtenerGrupoPreciosPorNombre: () => null, obtenerGrupoPreciosTolerante: () => null, claveTolerante: valor => String(valor || '').toLowerCase() };
     throw new Error('Rendimientos: ' + id);

@@ -1,107 +1,120 @@
 <template>
-  <div v-if="mostrar" class="salidas-modal-backdrop" @click.self="cerrar">
-    <div class="salidas-modal">
-      <div class="modal-header">
-        <h2 class="modal-title">BUSCAR_SALIDAS_EMBARQUES</h2>
-        <button class="btn-cerrar" type="button" @click="cerrar">x</button>
-      </div>
-
-      <p class="modal-subtitle">
-        Salidas de productos por medida basadas en los rendimientos de cada embarque.
-      </p>
-
-      <div class="rango-form">
-        <label class="rango-field">
-          <span>Fecha inicio</span>
-          <input type="date" v-model="fechaInicio" />
-        </label>
-        <label class="rango-field">
-          <span>Fecha fin</span>
-          <input type="date" v-model="fechaFin" />
-        </label>
-        <button
-          class="btn-calcular"
-          type="button"
-          :disabled="cargando || !rangoValido"
-          @click="buscar"
-        >
-          {{ cargando ? 'Buscando...' : 'Buscar' }}
+  <dialog
+    ref="dialogo"
+    class="salidas-modal-backdrop"
+    aria-labelledby="titulo-buscar-salidas"
+    aria-describedby="descripcion-buscar-salidas"
+    @cancel.prevent="cerrar"
+    @click.self="cerrar"
+  >
+    <section v-if="mostrar" class="salidas-modal">
+      <header class="salidas-cabecera">
+        <img src="@/assets/embarques/buscar.svg" alt="" width="40" height="40" />
+        <h2 id="titulo-buscar-salidas">Buscar salidas</h2>
+        <button class="btn-cerrar" type="button" autofocus @click="cerrar" aria-label="Cerrar">
+          <i class="fas fa-xmark" aria-hidden="true"></i>
         </button>
-      </div>
+      </header>
 
-      <div v-if="error" class="error-text">{{ error }}</div>
-
-      <div v-if="medidasDisponibles.length > 0" class="filtro-medida">
-        <label class="filtro-field">
-          <span>Filtrar por medida</span>
-          <input
-            type="text"
-            v-model="filtroMedida"
-            placeholder="Ej: macuil, 51/60..."
-            class="input-filtro"
-          />
-        </label>
-        <div class="medidas-chips">
-          <button
-            v-for="medida in medidasFiltradas"
-            :key="medida"
-            class="chip"
-            :class="{ 'chip-activo': medidasSeleccionadas.includes(medida) }"
-            @click="toggleMedida(medida)"
-          >
-            {{ medida }}
+      <div class="salidas-contenido" tabindex="0" role="region" aria-label="Filtros y resultados">
+        <p id="descripcion-buscar-salidas" class="salidas-descripcion">Kilos embarcados y en crudo por medida, fecha y cliente.</p>
+        <form class="rango-form" @submit.prevent="buscar">
+          <label class="rango-field">
+            <span>Desde</span>
+            <input type="date" v-model="fechaInicio" required />
+          </label>
+          <label class="rango-field">
+            <span>Hasta</span>
+            <input type="date" v-model="fechaFin" required />
+          </label>
+          <button class="btn-calcular" type="submit" :disabled="cargando || !rangoValido">
+            <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+            {{ cargando ? 'Buscando…' : 'Buscar' }}
           </button>
-        </div>
-        <div class="chips-actions">
-          <button class="btn-chip-action" @click="seleccionarTodas">Todas</button>
-          <button class="btn-chip-action" @click="deseleccionarTodas">Ninguna</button>
-        </div>
-      </div>
+        </form>
 
-      <div v-if="!cargando && buscado && resultadosFiltrados.length === 0" class="empty-state">
-        Sin salidas encontradas para los filtros seleccionados.
-      </div>
+        <p v-if="!rangoValido" class="error-text" role="alert">
+          {{ fechaInicio && fechaFin ? 'La fecha final debe ser igual o posterior a la inicial.' : 'Indica ambas fechas.' }}
+        </p>
+        <p v-else-if="error" class="error-text" role="alert">{{ error }}</p>
 
-      <div v-if="resultadosFiltrados.length > 0" class="total-seleccion">
-        <div class="total-row">
-          <span>Total embarcado (selección):</span>
-          <strong>{{ formatearNumero(totalEmbarcadoFiltrado) }} kg</strong>
-        </div>
-        <div class="total-row total-crudo">
-          <span>Total kilos en crudo (selección):</span>
-          <strong>{{ formatearNumero(totalCrudoFiltrado) }} kg</strong>
-        </div>
-      </div>
-
-      <div v-if="resultadosFiltrados.length > 0" class="resultados">
-        <div v-for="item in resultadosFiltrados" :key="item.medida" class="resultado-card">
-          <div class="resultado-header">
-            <span class="resultado-medida">{{ item.medida }}</span>
-            <div class="resultado-totales">
-              <span class="resultado-embarcado">Embarcado: {{ formatearNumero(item.totalEmbarcado) }} kg</span>
-              <span class="resultado-crudo" v-if="item.totalCrudo > 0">Crudo: {{ formatearNumero(item.totalCrudo) }} kg</span>
+        <div v-if="medidasDisponibles.length" class="filtro-medida">
+          <div class="filtro-controles">
+            <label class="filtro-field">
+              <span>Filtrar por medida</span>
+              <input
+                type="search"
+                v-model="filtroMedida"
+                placeholder="Macuil, 51/60…"
+                class="input-filtro"
+              />
+            </label>
+            <div class="chips-actions">
+              <button type="button" class="btn-chip-action" @click="seleccionarTodas">
+                {{ filtroMedida.trim() ? 'Solo filtradas' : 'Todas' }}
+              </button>
+              <button type="button" class="btn-chip-action" @click="deseleccionarTodas">Ninguna</button>
             </div>
           </div>
-          <div class="resultado-detalles">
-            <div v-for="(det, idx) in item.detalles" :key="det.embarqueId + '-' + idx" class="detalle-row">
-              <span class="detalle-fecha">{{ det.fechaTexto }}</span>
-              <div class="detalle-info">
-                <span class="detalle-clientes">{{ det.clientesTexto }}</span>
-                <div class="detalle-kilos-group">
-                  <span class="detalle-kilos">{{ formatearNumero(det.kilosEmbarcados) }} kg</span>
-                  <span class="detalle-crudo-tag" v-if="det.kilosCrudo > 0">(crudo: {{ formatearNumero(det.kilosCrudo) }})</span>
-                </div>
+          <div v-if="medidasFiltradas.length" class="medidas-chips" role="group" aria-label="Medidas">
+            <button
+              v-for="medida in medidasFiltradas"
+              :key="medida"
+              type="button"
+              class="chip"
+              :aria-pressed="medidasSeleccionadas.includes(medida) ? 'true' : 'false'"
+              @click="toggleMedida(medida)"
+            >
+              <i class="fas fa-fw" :class="medidasSeleccionadas.includes(medida) ? 'fa-check' : 'fa-plus'" aria-hidden="true"></i>
+              {{ medida }}
+            </button>
+          </div>
+          <p v-else class="empty-state" role="status">Ninguna medida coincide con el filtro.</p>
+        </div>
+
+        <p v-if="!cargando && buscado && !resultadosFiltrados.length" class="empty-state" role="status">
+          {{ medidasDisponibles.length ? 'Selecciona al menos una medida para ver los resultados.' : 'No hay salidas registradas en este periodo.' }}
+        </p>
+
+        <div v-if="resultadosFiltrados.length" class="total-seleccion" role="status">
+          <div class="total-row">
+            <span>Total embarcado</span>
+            <strong>{{ formatearNumero(totalEmbarcadoFiltrado) }} kg</strong>
+          </div>
+          <div class="total-row total-crudo">
+            <span>Total en crudo</span>
+            <strong>{{ formatearNumero(totalCrudoFiltrado) }} kg</strong>
+          </div>
+        </div>
+
+        <div v-if="resultadosFiltrados.length" class="resultados">
+          <article v-for="item in resultadosFiltrados" :key="item.medida" class="resultado-card">
+            <div class="resultado-header">
+              <h3 class="resultado-medida">{{ item.medida }}</h3>
+              <div class="resultado-totales">
+                <strong class="resultado-total">Embarcado {{ formatearNumero(item.totalEmbarcado) }} kg</strong>
+                <strong class="resultado-crudo" v-if="item.totalCrudo > 0">Crudo {{ formatearNumero(item.totalCrudo) }} kg</strong>
               </div>
             </div>
-          </div>
+            <div v-for="(det, idx) in item.detalles" :key="det.embarqueId + '-' + idx" class="detalle-row">
+              <time :datetime="det.fechaYMD || null" class="detalle-fecha">{{ det.fechaTexto }}</time>
+              <span class="detalle-clientes">{{ det.clientesTexto }}</span>
+              <span class="detalle-kilos">{{ formatearNumero(det.kilosEmbarcados) }} kg</span>
+              <span v-if="det.kilosCrudo > 0" class="detalle-crudo-tag">Crudo {{ formatearNumero(det.kilosCrudo) }} kg</span>
+            </div>
+          </article>
         </div>
       </div>
 
-      <div class="modal-footer">
-        <span class="info-text">Embarques analizados: {{ embarquesAnalizados }}</span>
-      </div>
-    </div>
-  </div>
+      <footer class="salidas-pie" role="status">
+        <span v-if="cargando">Buscando…</span>
+        <template v-else>
+          <span>Embarques analizados <b>{{ embarquesAnalizados }}</b></span>
+          <span v-if="medidasDisponibles.length">Medidas <b>{{ medidasSeleccionadas.length }} / {{ medidasDisponibles.length }}</b></span>
+        </template>
+      </footer>
+    </section>
+  </dialog>
 </template>
 
 <script>
@@ -156,10 +169,18 @@ export default {
     }
   },
   watch: {
-    mostrar(val) {
-      if (val) {
+    mostrar: {
+      immediate: true,
+      handler(visible) {
+        if (!visible) {
+          this.$refs.dialogo?.close();
+          return;
+        }
         this.inicializarRango();
         this.buscar();
+        this.$nextTick(() => {
+          if (this.mostrar) this.$refs.dialogo?.showModal();
+        });
       }
     }
   },
@@ -508,308 +529,4 @@ export default {
 };
 </script>
 
-<style scoped>
-.salidas-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.8);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  z-index: 2000;
-}
-
-.salidas-modal {
-  width: 100%;
-  max-width: 800px;
-  max-height: 90vh;
-  overflow-y: auto;
-  background: #0b120b;
-  border: 2px solid #c084fc;
-  box-shadow: 0 0 18px rgba(192, 132, 252, 0.4);
-  color: #00ff41;
-  font-family: 'VT323', 'Share Tech Mono', monospace;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.salidas-modal::-webkit-scrollbar { width: 8px; }
-.salidas-modal::-webkit-scrollbar-track { background: rgba(0, 20, 0, 0.6); }
-.salidas-modal::-webkit-scrollbar-thumb { background: rgba(192, 132, 252, 0.5); border-radius: 4px; }
-
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.modal-title {
-  font-size: 1.6rem;
-  margin: 0;
-  color: #c084fc;
-  text-shadow: 0 0 10px rgba(192, 132, 252, 0.4);
-  letter-spacing: 2px;
-}
-
-.btn-cerrar {
-  background: transparent;
-  border: 1px solid #ffb000;
-  color: #ffb000;
-  font-size: 1.1rem;
-  font-family: 'VT323', monospace;
-  padding: 4px 10px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.btn-cerrar:hover { background: #ffb000; color: #0b120b; }
-
-.modal-subtitle {
-  margin: 0;
-  color: rgba(0, 255, 65, 0.75);
-  font-size: 1.1rem;
-}
-
-.rango-form {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 12px;
-  align-items: flex-end;
-}
-
-.rango-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 1.1rem;
-}
-
-.rango-field input {
-  background: #0f1a0f;
-  border: 1px solid #c084fc;
-  color: #00ff41;
-  font-family: 'VT323', monospace;
-  padding: 8px 10px;
-  font-size: 1rem;
-}
-
-.btn-calcular {
-  background: transparent;
-  border: 1px solid #c084fc;
-  color: #c084fc;
-  font-family: 'VT323', monospace;
-  padding: 10px 16px;
-  font-size: 1.1rem;
-  cursor: pointer;
-  transition: all 0.2s;
-  white-space: nowrap;
-}
-.btn-calcular:hover:not(:disabled) { background: #c084fc; color: #0b120b; }
-.btn-calcular:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.error-text { color: #ff4d4f; font-size: 1.1rem; }
-
-.empty-state {
-  color: rgba(0, 255, 65, 0.6);
-  text-align: center;
-  padding: 16px;
-  font-size: 1.1rem;
-}
-
-.filtro-medida {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border: 1px solid rgba(192, 132, 252, 0.4);
-  padding: 12px;
-  background: rgba(0, 20, 0, 0.4);
-}
-
-.filtro-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 1.1rem;
-}
-
-.input-filtro {
-  background: #0f1a0f;
-  border: 1px solid #c084fc;
-  color: #00ff41;
-  font-family: 'VT323', monospace;
-  padding: 8px 10px;
-  font-size: 1.1rem;
-}
-.input-filtro::placeholder { color: rgba(192, 132, 252, 0.4); }
-
-.medidas-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-height: 150px;
-  overflow-y: auto;
-  padding-right: 4px;
-}
-.medidas-chips::-webkit-scrollbar { width: 6px; }
-.medidas-chips::-webkit-scrollbar-thumb { background: rgba(192, 132, 252, 0.5); border-radius: 3px; }
-
-.chip {
-  background: transparent;
-  border: 1px solid rgba(192, 132, 252, 0.5);
-  color: #c084fc;
-  font-family: 'VT323', monospace;
-  font-size: 1rem;
-  padding: 4px 12px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.chip:hover { border-color: #c084fc; box-shadow: 0 0 8px rgba(192, 132, 252, 0.3); }
-.chip-activo { background: #c084fc; color: #0b120b; border-color: #c084fc; font-weight: bold; }
-
-.chips-actions { display: flex; gap: 8px; }
-
-.btn-chip-action {
-  background: transparent;
-  border: 1px solid rgba(255, 176, 0, 0.6);
-  color: #ffb000;
-  font-family: 'VT323', monospace;
-  font-size: 0.95rem;
-  padding: 3px 10px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.btn-chip-action:hover { background: #ffb000; color: #0b120b; }
-
-.total-seleccion {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid rgba(192, 132, 252, 0.5);
-  background: rgba(0, 20, 0, 0.6);
-  font-size: 1.2rem;
-}
-
-.total-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.total-crudo {
-  color: #ffb000;
-  font-size: 1.1rem;
-}
-
-.resultados {
-  display: grid;
-  gap: 14px;
-  max-height: 350px;
-  overflow-y: auto;
-  padding-right: 8px;
-}
-.resultados::-webkit-scrollbar { width: 8px; }
-.resultados::-webkit-scrollbar-track { background: rgba(0, 20, 0, 0.6); }
-.resultados::-webkit-scrollbar-thumb { background: rgba(192, 132, 252, 0.5); border-radius: 4px; }
-
-.resultado-card {
-  border: 1px solid rgba(192, 132, 252, 0.5);
-  padding: 12px;
-  background: rgba(0, 20, 0, 0.6);
-}
-
-.resultado-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  font-size: 1.3rem;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(192, 132, 252, 0.2);
-  margin-bottom: 8px;
-}
-
-.resultado-medida {
-  font-weight: bold;
-  color: #c084fc;
-  text-shadow: 0 0 6px rgba(192, 132, 252, 0.3);
-}
-
-.resultado-totales {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-}
-
-.resultado-embarcado { color: #00ff41; font-size: 1.1rem; }
-.resultado-crudo { color: #ffb000; font-size: 1rem; }
-
-.resultado-detalles {
-  display: grid;
-  gap: 4px;
-  font-size: 1.05rem;
-  max-height: 200px;
-  overflow-y: auto;
-}
-.resultado-detalles::-webkit-scrollbar { width: 4px; }
-.resultado-detalles::-webkit-scrollbar-thumb { background: rgba(192, 132, 252, 0.4); border-radius: 2px; }
-
-.detalle-row {
-  display: grid;
-  grid-template-columns: 90px 1fr;
-  gap: 8px;
-  padding: 4px 0;
-  border-bottom: 1px solid rgba(192, 132, 252, 0.08);
-}
-
-.detalle-fecha { color: rgba(0, 255, 65, 0.65); }
-
-.detalle-info {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.detalle-clientes {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: rgba(0, 255, 65, 0.8);
-}
-
-.detalle-kilos-group {
-  display: flex;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.detalle-kilos { text-align: right; }
-.detalle-crudo-tag { color: #ffb000; font-size: 0.95rem; }
-
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  font-size: 1rem;
-  opacity: 0.8;
-}
-
-@media (max-width: 600px) {
-  .salidas-modal { padding: 14px; max-height: 95vh; }
-  .modal-title { font-size: 1.2rem; letter-spacing: 1px; }
-  .rango-form { grid-template-columns: 1fr 1fr; }
-  .btn-calcular { grid-column: 1 / -1; }
-  .resultado-header { flex-direction: column; align-items: flex-start; gap: 4px; }
-  .resultado-totales { align-items: flex-start; }
-  .detalle-row { grid-template-columns: 80px 1fr; font-size: 0.95rem; }
-  .detalle-info { flex-direction: column; gap: 2px; }
-}
-
-@media (max-width: 400px) {
-  .detalle-row { grid-template-columns: 1fr; }
-  .detalle-fecha { font-size: 0.9rem; }
-}
-</style>
+<style src="./salidasModal.css"></style>

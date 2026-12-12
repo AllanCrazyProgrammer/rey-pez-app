@@ -1,5 +1,10 @@
 <template>
-  <CuentaFletesShell :chofer="choferSeleccionado">
+  <CuentaFletesShell
+    :chofer="choferSeleccionado"
+    :choferes="choferes"
+    :mostrar-choferes="!cargando && !errorCarga"
+    @seleccionar-chofer="cambiarChofer"
+  >
     <template #toolbar>
       <CuentaFletesToolbar
         :cargando="cargando"
@@ -11,18 +16,29 @@
     </template>
 
     <template #status>
-      <div class="status-line">
-        <span>[CHOFER] {{ choferSeleccionado }}</span>
-        <span>[PENDIENTES] {{ fletesPendientes.length }}</span>
-        <span>[ABONOS] {{ abonosFiltrados.length }}</span>
-        <span>[PAGINA] {{ paginaActual }}/{{ totalPaginas }}</span>
-        <span>[ULTIMO_SYNC] {{ ultimoGuardado || 'SIN_CAMBIOS' }}</span>
+      <div class="status-line" role="status">
+        <span>Pendientes <b>{{ fletesPendientes.length }}</b></span>
+        <span>Abonos <b>{{ abonosFiltrados.length }}</b></span>
+        <span v-if="ultimoGuardado" class="actualizado">
+          <i class="fas fa-cloud-arrow-up" aria-hidden="true"></i>
+          {{ ultimoGuardado }}
+        </span>
       </div>
+      <button
+        type="button"
+        class="fletes-btn resumen-toggle-btn"
+        :aria-expanded="mostrarResumen ? 'true' : 'false'"
+        @click="mostrarResumen = !mostrarResumen"
+      >
+        <i class="fas fa-chart-simple" aria-hidden="true"></i>
+        {{ mostrarResumen ? 'Ocultar resumen' : 'Ver resumen' }}
+        <i class="fas" :class="mostrarResumen ? 'fa-chevron-up' : 'fa-chevron-down'" aria-hidden="true"></i>
+      </button>
     </template>
 
     <CuentaFletesEstado
       :visible="cargando"
-      mensaje="Cargando cuenta de fletes desde Firestore..."
+      mensaje="Cargando cuenta de fletes…"
     />
 
     <CuentaFletesEstado
@@ -38,17 +54,6 @@
     />
 
     <template v-if="!cargando && !errorCarga">
-      <div class="resumen-toggle-row">
-        <button
-          type="button"
-          class="resumen-toggle-btn"
-          :aria-expanded="mostrarResumen ? 'true' : 'false'"
-          @click="mostrarResumen = !mostrarResumen"
-        >
-          {{ mostrarResumen ? 'OCULTAR_RESUMEN' : 'MOSTRAR_RESUMEN' }}
-        </button>
-      </div>
-
       <CuentaFletesResumen
         v-if="mostrarResumen"
         :resumen="resumenCuenta"
@@ -63,31 +68,9 @@
         @agregar-abono="agregarAbono"
       />
 
-      <div v-if="itemsOrdenados.length > 0" class="paginacion-dias">
-        <button
-          type="button"
-          class="paginacion-btn"
-          :disabled="paginaActual <= 1"
-          @click="irPagina(paginaActual - 1)"
-        >
-          &lt; 10_DIAS
-        </button>
-        <span>{{ etiquetaPaginacion }}</span>
-        <button
-          type="button"
-          class="paginacion-btn"
-          :disabled="paginaActual >= totalPaginas"
-          @click="irPagina(paginaActual + 1)"
-        >
-          10_DIAS &gt;
-        </button>
-      </div>
-
       <CuentaFletesMovimientos
         v-if="itemsOrdenados.length > 0"
         :items="itemsPaginados"
-        :chofer-seleccionado="choferSeleccionado"
-        :choferes="choferes"
         :deuda-acumulada-por-id="deudaAcumuladaPorId"
         :procesando-pago-por-id="procesandoPagoPorId"
         :eliminando-abono-por-id="eliminandoAbonoPorId"
@@ -95,10 +78,34 @@
         :formatear-monto="formatearMonto"
         :calcular-monto-dia="calcularMontoDiaLocal"
         :obtener-total-taras="obtenerTotalTaras"
-        @seleccionar-chofer="cambiarChofer"
         @toggle-pago="togglePago"
         @eliminar-abono="eliminarAbono"
-      />
+      >
+        <nav class="paginacion-dias" aria-label="Páginas de movimientos">
+          <button
+            type="button"
+            class="fletes-btn paginacion-btn"
+            :disabled="paginaActual <= 1"
+            aria-label="Página anterior"
+            @click="irPagina(paginaActual - 1)"
+          >
+            <i class="fas fa-chevron-left" aria-hidden="true"></i>
+          </button>
+          <span role="status">
+            {{ etiquetaPaginacion }}
+            <small>Página {{ paginaActual }} de {{ totalPaginas }}</small>
+          </span>
+          <button
+            type="button"
+            class="fletes-btn paginacion-btn"
+            :disabled="paginaActual >= totalPaginas"
+            aria-label="Página siguiente"
+            @click="irPagina(paginaActual + 1)"
+          >
+            <i class="fas fa-chevron-right" aria-hidden="true"></i>
+          </button>
+        </nav>
+      </CuentaFletesMovimientos>
     </template>
   </CuentaFletesShell>
 </template>
@@ -207,10 +214,10 @@ export default {
       return this.itemsOrdenados.filter(item => fechasPermitidas.has(this.obtenerClaveFechaMovimiento(item.fecha)));
     },
     etiquetaPaginacion() {
-      if (this.fechasPaginadas.length === 0) return 'SIN_DIAS';
+      if (this.fechasPaginadas.length === 0) return 'Sin días';
       const inicio = ((this.paginaActual - 1) * this.diasPorPagina) + 1;
       const fin = Math.min(this.paginaActual * this.diasPorPagina, this.fechasPaginadas.length);
-      return `DIAS ${inicio}-${fin} DE ${this.fechasPaginadas.length}`;
+      return `Días ${inicio}–${fin} de ${this.fechasPaginadas.length}`;
     },
     deudaAcumuladaPorId() {
       return calcularDeudaAcumuladaPorId(this.itemsOrdenados);
@@ -410,7 +417,7 @@ export default {
             }
           };
         });
-        this.marcarSync(nuevoEstado ? 'PAGO_OK' : 'PENDIENTE_OK');
+        this.marcarSync(nuevoEstado ? 'Pago registrado' : 'Marcado pendiente');
       } catch (error) {
         console.error('Error al actualizar el estado de pago:', error);
         if (esErrorConflictoEmbarque(error)) {
@@ -445,7 +452,7 @@ export default {
           ...nuevoAbono
         });
         this.nuevoAbono = this.obtenerAbonoVacio();
-        this.marcarSync('ABONO_OK');
+        this.marcarSync('Abono registrado');
       } catch (error) {
         console.error('Error al agregar el abono:', error);
         alert('Error al registrar el abono.');
@@ -462,7 +469,7 @@ export default {
         const db = getFirestore();
         await deleteDoc(doc(db, 'abonos', abono.id));
         this.abonos = this.abonos.filter(item => item.id !== abono.id);
-        this.marcarSync('ABONO_DEL');
+        this.marcarSync('Abono eliminado');
       } catch (error) {
         console.error('Error al eliminar el abono:', error);
         alert('Error al eliminar el abono.');
@@ -625,92 +632,33 @@ export default {
 </script>
 
 <style scoped>
-.status-line {
+.status-line, .paginacion-dias {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--terminal-border);
-  background: rgba(0, 0, 0, 0.34);
-  color: #9ef8b5;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.9rem;
-}
-
-.status-line span {
-  border: 1px solid rgba(0, 255, 65, 0.22);
-  padding: 6px 9px;
-  background: rgba(0, 0, 0, 0.28);
-}
-
-.resumen-toggle-row {
-  padding: 16px clamp(16px, 2.5vw, 28px) 0;
-}
-
-.resumen-toggle-btn {
-  width: 100%;
-  min-height: 46px;
-  border: 1px solid var(--amber);
-  background: rgba(0, 0, 0, 0.32);
-  color: var(--amber);
-  font-family: 'Share Tech Mono', monospace;
-  letter-spacing: 0.8px;
-  cursor: pointer;
-}
-
-.resumen-toggle-btn:hover {
-  background: var(--amber);
-  color: #070707;
-  box-shadow: 0 0 14px rgba(255, 176, 0, 0.45);
-}
-
-.paginacion-dias {
-  display: flex;
+  gap: 12px 18px;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px clamp(16px, 2.5vw, 28px) 0;
-  color: #9ef8b5;
-  font-family: 'Share Tech Mono', monospace;
-}
-
-.paginacion-dias span {
-  flex: 1;
+  justify-content: center;
+  color: var(--suave);
   text-align: center;
-  border: 1px solid rgba(0, 255, 65, 0.22);
-  padding: 10px;
-  background: rgba(0, 0, 0, 0.28);
+  font-size: .925rem;
+  font-weight: 600;
 }
-
-.paginacion-btn {
-  min-height: 42px;
-  border: 1px solid var(--matrix-green);
-  background: rgba(0, 0, 0, 0.32);
-  color: var(--matrix-green);
-  padding: 8px 14px;
-  font-family: 'Share Tech Mono', monospace;
-  cursor: pointer;
+.status-line { flex-wrap: wrap; }
+.status-line b {
+  margin-left: 4px;
+  color: #f6f8ff;
+  font: 1.25rem/1 'Share Tech Mono', monospace;
 }
-
-.paginacion-btn:hover:not(:disabled) {
-  background: var(--matrix-green);
-  color: var(--terminal-bg);
-  box-shadow: 0 0 14px var(--matrix-green-glow);
+.status-line .actualizado { color: var(--menta); }
+.status-line i { margin-right: 4px; }
+.paginacion-dias span { color: #f6f8ff; }
+.paginacion-dias small { display: block; color: var(--suave); font-weight: 500; }
+.paginacion-dias .paginacion-btn { width: 44px; }
+@media (max-width: 810px) {
+  .status-line { gap: 6px 12px; }
+  .status-line .actualizado { flex-basis: 100%; }
 }
-
-.paginacion-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-@media (max-width: 620px) {
-  .paginacion-dias {
-    flex-direction: column;
-  }
-
-  .paginacion-dias span,
-  .paginacion-btn {
-    width: 100%;
-  }
+@media (max-width: 640px) {
+  .status-line { width: 100%; }
+  .resumen-toggle-btn { width: 100%; }
 }
 </style>

@@ -1,7 +1,7 @@
 <template>
   <BaseModal
     :mostrar="mostrar"
-    titulo="Generar Nota PDF"
+    titulo="Generar nota PDF"
     textoBotonConfirmar="Generar PDF"
     :deshabilitarConfirmar="botonDeshabilitado"
     @cerrar="$emit('cerrar')"
@@ -39,7 +39,7 @@
             {{ formatearEtiquetaEmbarque(embarque) }}
           </option>
         </select>
-        <small v-if="!embarques?.length && fechaNormalizada" class="ayuda ayuda-alerta">
+        <small v-if="!cargando && !error && !embarques?.length && fechaNormalizada" class="ayuda ayuda-alerta">
           No se encontraron embarques para la fecha seleccionada.
         </small>
       </div>
@@ -68,12 +68,12 @@
       </div>
     </div>
 
-    <div class="estado" v-if="cargando">
+    <div class="estado" v-if="cargando" role="status">
       <span class="loader-inline"></span>
       <span>Buscando embarques...</span>
     </div>
 
-    <div v-if="error" class="alerta-error">
+    <div v-if="error" class="alerta-error" role="alert">
       {{ error }}
     </div>
   </BaseModal>
@@ -180,104 +180,24 @@ export default {
 <style scoped>
 .campos-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 20px;
+  gap: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.form-control {
-  width: 100%;
-  padding: 14px;
-  border: 1px solid rgba(0, 255, 65, 0.35);
-  border-radius: 10px;
-  font-size: 1.12rem;
-  background: rgba(0, 40, 15, 0.75);
-  color: #e8ffe6;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
-}
-
-.form-control:focus {
-  border-color: #00ff41;
-  box-shadow: 0 0 0 3px rgba(0, 255, 65, 0.25);
-  outline: none;
-  background: rgba(0, 60, 25, 0.9);
-}
-
-.form-control:disabled {
-  background: rgba(30, 30, 30, 0.35);
-  color: #96b09f;
-}
-
-.ayuda {
-  color: #9ad6b5;
-  font-size: 20px;
-}
-
-.ayuda-alerta {
-  color: #ff6b6b;
-}
-
-.estado {
-  margin-top: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: #0d6efd;
-  font-weight: 600;
-  font-size: 1rem;
-}
-
-.loader-inline {
-  width: 16px;
-  height: 16px;
-  border: 2px solid #dfe6e9;
-  border-top-color: #0d6efd;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
+.form-group { display: flex; flex-direction: column; gap: 7px; }
+.form-group:first-child { grid-column: 1 / -1; }
+label { font-size: .95rem; font-weight: 680; }
+.ayuda { color: #c2cfea; font-size: .9rem; }
+.ayuda-alerta { color: #ffdc76; }
+.estado { color: #73f4dc; margin-top: 12px; }
 .alerta-error {
-  margin-top: 12px;
-  padding: 10px 0;
-  background: rgba(255, 107, 107, 0.08);
-  color: #ff8a8a;
-  border: 1px solid rgba(255, 107, 107, 0.35);
-  border-radius: 10px;
-  font-size: 20px;
+  margin-top: 15px;
+  padding: 12px;
+  background: #412339;
+  color: #ffafbb;
+  border: 1px solid #92445d;
+  border-radius: 6px;
 }
-
 @media (max-width: 600px) {
-  .campos-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-label {
-  font-size: 25px;
-}
-
-#fecha-embarque {
-  font-size: 20px;
-}
-
-#embarque-select,
-#cliente-select {
-  border-radius: 20px;
-}
-
-#cliente-select {
-  font-size: 20px;
+  .campos-grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
-

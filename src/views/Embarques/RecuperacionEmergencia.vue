@@ -1,245 +1,186 @@
 <template>
-  <div class="recuperacion-emergencia">
-    <div class="header-section">
-      <div class="header-content">
-        <h1 class="main-title">
-          <i class="icon-emergency">🆘</i>
-          Recuperación de Emergencia
-        </h1>
-        <p class="subtitle">Herramienta para buscar y recuperar embarques perdidos</p>
-      </div>
-      <div class="back-button">
-        <button @click="$router.back()" class="btn-back">
-          <i class="icon">⬅️</i>
-          Volver
+  <main class="recuperacion-emergencia">
+    <div class="recuperacion-interior">
+      <header class="header-section">
+        <img src="@/assets/embarques/recuperar.svg" width="64" height="64" alt="">
+        <div class="header-content">
+          <h1>Recuperar datos</h1>
+          <p>Busca un embarque perdido o recupera una copia de un embarque borrado.</p>
+        </div>
+        <button type="button" @click="$router.back()" class="btn-back">
+          <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver
         </button>
-      </div>
-    </div>
+      </header>
 
-    <!-- Respaldo completo diario de toda la base -->
-    <div class="respaldo-completo-section">
-      <div class="respaldo-completo-card" :class="'estado-' + estadoRespaldoClase">
-        <h3>🗄️ Respaldo completo de la base</h3>
-        <p v-if="cargandoEstadoRespaldo">Consultando el último respaldo…</p>
-        <template v-else-if="estadoRespaldo && estadoRespaldo.estado === 'completo'">
-          <p class="estado-principal">✅ Último respaldo completo: <strong>{{ fechaHora(estadoRespaldo.ultimoRespaldo) }}</strong></p>
-          <p>Se copia toda la base (embarques, cuentas, pedidos, todo) cada noche a las 3:15 a. m. y se conservan los últimos {{ estadoRespaldo.diasConservados || 30 }} días.</p>
-          <p v-if="estadoRespaldo.aviso" class="estado-aviso">⚠️ {{ estadoRespaldo.aviso }}</p>
-        </template>
-        <template v-else-if="estadoRespaldo && estadoRespaldo.estado === 'error'">
-          <p class="estado-principal">⚠️ El último respaldo falló ({{ fechaHora(estadoRespaldo.fechaError) }}).</p>
-          <p class="estado-error">{{ estadoRespaldo.error }}</p>
-          <p v-if="estadoRespaldo.ultimoRespaldo">El último que sí se completó fue el {{ fechaHora(estadoRespaldo.ultimoRespaldo) }}.</p>
-        </template>
-        <template v-else-if="errorEstadoRespaldo">
-          <p class="estado-error">No se pudo consultar el estado del respaldo: {{ errorEstadoRespaldo }}</p>
-        </template>
-        <template v-else>
-          <p class="estado-principal">Todavía no hay respaldos completos de la base.</p>
-          <p>Se activan al publicar la función <code>respaldoDiarioFirestore</code> (pasos en <code>docs/SEGURIDAD_Y_RESPALDOS.md</code>).</p>
-        </template>
-        <p class="nota-restaurar">Restaurar la base completa desde uno de estos respaldos se hace en la consola de Google, no desde aquí.</p>
-      </div>
-    </div>
-
-    <!-- Búsqueda por fecha específica -->
-    <div class="search-section">
-      <div class="search-card">
-        <h3>🔍 Buscar embarque perdido</h3>
-        <div class="search-input-group">
-          <label>Fecha del embarque perdido:</label>
-          <input 
-            type="date" 
-            v-model="fechaBusqueda" 
-            class="fecha-input"
-          />
-          <button @click="buscarEmbarque" class="btn-search" :disabled="buscando">
-            <i class="icon">🔍</i>
-            {{ buscando ? 'Buscando...' : 'Buscar' }}
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Resultados de búsqueda -->
-    <div v-if="resultadosBusqueda.length > 0" class="resultados-section">
-      <h3>📋 Embarques encontrados para {{ fechaBusqueda }}</h3>
-      <div class="embarques-encontrados">
-        <div 
-          v-for="embarque in resultadosBusqueda" 
-          :key="embarque.id"
-          class="embarque-resultado"
-          :class="{ 'embarque-vacio': esEmbarqueVacio(embarque) }"
-        >
-          <div class="embarque-header">
-            <h4>{{ formatearFecha(embarque.fecha) }}</h4>
-            <div class="embarque-status">
-              <span v-if="esEmbarqueVacio(embarque)" class="status-vacio">⚠️ Vacío/Incompleto</span>
-              <span v-else class="status-completo">✅ Con datos</span>
-            </div>
-          </div>
-          
-          <div class="embarque-details">
-            <p><strong>ID:</strong> {{ embarque.id }}</p>
-            <p><strong>Carga con:</strong> {{ embarque.cargaCon || 'No especificado' }}</p>
-            <p><strong>Clientes:</strong> {{ embarque.clientes ? embarque.clientes.length : 0 }}</p>
-            <p><strong>Total productos:</strong> {{ contarProductos(embarque) }}</p>
-            <p><strong>Kilos limpios:</strong> {{ calcularKilosLimpios(embarque) }} kg</p>
-            <p><strong>Kilos crudos:</strong> {{ calcularKilosCrudos(embarque) }} kg</p>
-          </div>
-
-          <div class="embarque-actions">
-            <button @click="verEmbarque(embarque.id)" class="btn-ver">
-              <i class="icon">👁️</i>
-              Ver/Editar
+      <div class="herramientas">
+        <section class="search-card panel">
+          <h2>Buscar por fecha</h2>
+          <div class="search-input-group">
+            <label for="fecha-busqueda">Fecha del embarque</label>
+            <input id="fecha-busqueda" type="date" v-model="fechaBusqueda" class="fecha-input">
+            <button type="button" @click="buscarEmbarque" class="btn-search" :disabled="buscando">
+              <i class="fas fa-search" aria-hidden="true"></i>
+              {{ buscando ? 'Buscando…' : 'Buscar embarque' }}
             </button>
-            <button 
-              v-if="!esEmbarqueVacio(embarque)" 
-              @click="usarComoRecuperacion(embarque)" 
-              class="btn-recuperar"
-            >
-              <i class="icon">💾</i>
-              Usar este
+            <button type="button" @click="buscarEnRespaldos" class="btn-search-respaldos" :disabled="buscandoRespaldos">
+              <i class="fas fa-box-archive" aria-hidden="true"></i> Buscar en borrados
             </button>
           </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Buscar en respaldos de emergencia -->
-    <div class="respaldos-section">
-      <div class="respaldos-card">
-        <h3>💾 Embarques borrados</h3>
-        <p>Cada vez que alguien borra un embarque, la app guarda una copia aquí. Abajo aparecen los últimos borrados; también puedes buscarlos por la fecha de arriba.</p>
-        <div class="respaldos-botones">
-          <button @click="cargarRespaldosRecientes" class="btn-search-respaldos" :disabled="buscandoRespaldos">
-            <i class="icon">🕒</i>
-            {{ buscandoRespaldos ? 'Buscando…' : 'Ver los últimos borrados' }}
-          </button>
-          <button @click="buscarEnRespaldos" class="btn-search-respaldos" :disabled="buscandoRespaldos">
-            <i class="icon">💾</i>
-            Buscar por la fecha de arriba
-          </button>
-        </div>
-        <p v-if="!buscandoRespaldos && respaldosConsultados && respaldosEncontrados.length === 0" class="sin-respaldos">
-          No hay embarques borrados{{ tituloRespaldos ? ' ' + tituloRespaldos : '' }}. Si nunca se ha borrado un embarque, aquí no aparece nada.
-        </p>
-      </div>
-    </div>
-
-    <!-- Resultados de respaldos -->
-    <div v-if="respaldosEncontrados.length > 0" class="respaldos-resultados">
-      <h3>💾 {{ tituloRespaldos ? 'Embarques borrados ' + tituloRespaldos : 'Embarques borrados' }}</h3>
-      <div class="respaldos-grid">
-        <div v-for="respaldo in respaldosEncontrados" :key="respaldo.id" class="respaldo-card">
-          <div class="respaldo-header">
-            <h4>Embarque del {{ formatearFecha(respaldo.fechaEmbarqueOriginal || (respaldo.datosOriginales && respaldo.datosOriginales.fecha)) }}</h4>
-            <span class="respaldo-tipo">{{ razonLegible(respaldo.razonRespaldo) }}</span>
-          </div>
-          <div class="respaldo-details">
-            <p><strong>ID original:</strong> {{ respaldo.embarqueOriginalId }}</p>
-            <p><strong>Clientes:</strong> {{ respaldo.cantidadClientes }}</p>
-            <p><strong>Productos:</strong> {{ respaldo.totalProductos }}</p>
-            <p><strong>Kilos limpios:</strong> {{ respaldo.kilosLimpiosAprox }} kg</p>
-            <p><strong>Kilos crudos:</strong> {{ respaldo.kilosCrudosAprox }} kg</p>
-            <p><strong>Carga con:</strong> {{ respaldo.cargaConOriginal || (respaldo.datosOriginales && respaldo.datosOriginales.cargaCon) || 'No especificado' }}</p>
-            <p><strong>Borrado el:</strong> {{ fechaHora(respaldo.fechaRespaldo) }}</p>
-          </div>
-          <div class="respaldo-actions">
-            <button @click="recuperarDesdeRespaldo(respaldo.id)" class="btn-recuperar-respaldo">
-              <i class="icon">🔄</i>
-              Recuperar embarque
+          <div class="duplicados-card">
+            <p>Detecta posibles duplicados entre los embarques de todas las fechas.</p>
+            <button type="button" @click="buscarDuplicados" class="btn-search-duplicados" :disabled="buscandoDuplicados">
+              <i class="fas fa-copy" aria-hidden="true"></i>
+              {{ buscandoDuplicados ? 'Analizando…' : 'Analizar duplicados' }}
             </button>
           </div>
-        </div>
-      </div>
-    </div>
+        </section>
 
-    <!-- Buscar todos los embarques duplicados -->
-    <div class="duplicados-section">
-      <div class="duplicados-card">
-        <h3>🔍 Buscar todos los duplicados</h3>
-        <p>Encuentra embarques que podrían haberse considerado duplicados</p>
-        <button @click="buscarDuplicados" class="btn-search-duplicados" :disabled="buscandoDuplicados">
-          <i class="icon">📊</i>
-          {{ buscandoDuplicados ? 'Analizando...' : 'Analizar duplicados' }}
-        </button>
+        <section class="respaldo-completo-card panel" :class="'estado-' + estadoRespaldoClase" role="status">
+          <h2><i class="fas fa-database" aria-hidden="true"></i> Respaldo completo de la base</h2>
+          <p v-if="cargandoEstadoRespaldo">Consultando el último respaldo…</p>
+          <template v-else-if="estadoRespaldo && estadoRespaldo.estado === 'completo'">
+            <p class="estado-principal">
+              <i class="fas fa-check-circle" aria-hidden="true"></i>
+              Último respaldo completo el <strong>{{ fechaHora(estadoRespaldo.ultimoRespaldo) }}</strong>
+            </p>
+            <p>La base completa se copia cada noche a las 3:15 a. m. Se conservan los últimos {{ estadoRespaldo.diasConservados || 30 }} días de embarques, cuentas, pedidos y demás datos.</p>
+            <p v-if="estadoRespaldo.aviso" class="estado-aviso">
+              <i class="fas fa-exclamation-triangle" aria-hidden="true"></i> {{ estadoRespaldo.aviso }}
+            </p>
+          </template>
+          <template v-else-if="estadoRespaldo && estadoRespaldo.estado === 'error'">
+            <p class="estado-principal">
+              <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+              El último respaldo falló el {{ fechaHora(estadoRespaldo.fechaError) }}.
+            </p>
+            <p class="estado-error">{{ estadoRespaldo.error }}</p>
+            <p v-if="estadoRespaldo.ultimoRespaldo">El último que se completó fue el {{ fechaHora(estadoRespaldo.ultimoRespaldo) }}.</p>
+          </template>
+          <p v-else-if="errorEstadoRespaldo" class="estado-error">No se pudo consultar el estado del respaldo. {{ errorEstadoRespaldo }}</p>
+          <template v-else>
+            <p class="estado-principal">Todavía no hay respaldos completos de la base.</p>
+            <p>Se activan al publicar la función <code>respaldoDiarioFirestore</code> según los pasos en <code>docs/SEGURIDAD_Y_RESPALDOS.md</code>.</p>
+          </template>
+          <p class="nota-restaurar">Solo se puede restaurar la base completa desde la consola de Google.</p>
+        </section>
       </div>
-    </div>
 
-    <!-- Resultados de duplicados -->
-    <div v-if="duplicadosEncontrados.length > 0" class="duplicados-resultados">
-      <h3>⚠️ Embarques duplicados encontrados</h3>
-      <div v-for="(grupo, fecha) in embarquesPorFecha" :key="fecha" class="grupo-duplicados">
-        <h4>{{ fecha }} ({{ grupo.length }} embarques)</h4>
-        <div class="embarques-grupo">
-          <div 
-            v-for="embarque in grupo" 
+      <p v-if="buscando || buscandoDuplicados" class="loading-state" role="status">
+        <i class="fas fa-hourglass-half" aria-hidden="true"></i>
+        {{ buscando ? 'Buscando embarques…' : 'Analizando duplicados…' }}
+      </p>
+
+      <section v-if="resultadosBusqueda.length > 0" class="resultados-section">
+        <h2 role="status">Embarques encontrados para {{ fechaBusqueda }}</h2>
+        <div class="embarques-encontrados">
+          <article
+            v-for="embarque in resultadosBusqueda"
             :key="embarque.id"
-            class="embarque-mini"
+            class="embarque-resultado panel"
             :class="{ 'embarque-vacio': esEmbarqueVacio(embarque) }"
           >
-            <p><strong>ID:</strong> {{ embarque.id.substring(0, 8) }}...</p>
-            <p><strong>Productos:</strong> {{ contarProductos(embarque) }}</p>
-            <button @click="verEmbarque(embarque.id)" class="btn-mini">Ver</button>
+            <div class="embarque-header">
+              <h3>{{ formatearFecha(embarque.fecha) }}</h3>
+              <span v-if="esEmbarqueVacio(embarque)" class="status-vacio">
+                <i class="fas fa-exclamation-triangle" aria-hidden="true"></i> Vacío o incompleto
+              </span>
+              <span v-else class="status-completo">
+                <i class="fas fa-check-circle" aria-hidden="true"></i> Con datos
+              </span>
+            </div>
+            <dl class="embarque-details">
+              <div class="dato-largo"><dt>ID</dt><dd>{{ embarque.id }}</dd></div>
+              <div class="dato-largo"><dt>Carga con</dt><dd>{{ embarque.cargaCon || 'No especificado' }}</dd></div>
+              <div><dt>Clientes</dt><dd>{{ embarque.clientes ? embarque.clientes.length : 0 }}</dd></div>
+              <div><dt>Productos</dt><dd>{{ contarProductos(embarque) }}</dd></div>
+              <div><dt>Limpios</dt><dd>{{ calcularKilosLimpios(embarque) }} kg</dd></div>
+              <div><dt>Crudos</dt><dd>{{ calcularKilosCrudos(embarque) }} kg</dd></div>
+            </dl>
+            <div class="embarque-actions">
+              <button type="button" @click="verEmbarque(embarque.id)" class="btn-ver">
+                <i class="fas fa-pen" aria-hidden="true"></i> Ver / Editar
+              </button>
+              <button v-if="!esEmbarqueVacio(embarque)" type="button"
+                @click="usarComoRecuperacion(embarque)" class="btn-recuperar">
+                <i class="fas fa-check" aria-hidden="true"></i> Usar este
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section v-if="duplicadosEncontrados.length > 0" class="duplicados-resultados">
+        <h2 role="status">Posibles duplicados</h2>
+        <div v-for="(grupo, fecha) in embarquesPorFecha" :key="fecha" class="grupo-duplicados panel">
+          <h3>{{ fecha }} · {{ grupo.length }} embarques</h3>
+          <div class="embarques-grupo">
+            <div v-for="embarque in grupo" :key="embarque.id" class="embarque-mini" :class="{ 'embarque-vacio': esEmbarqueVacio(embarque) }">
+              <p>ID {{ embarque.id.substring(0, 8) }}…</p>
+              <p>{{ contarProductos(embarque) }} productos</p>
+              <span v-if="esEmbarqueVacio(embarque)" class="status-vacio">Vacío o incompleto</span>
+              <button type="button" @click="verEmbarque(embarque.id)" class="btn-mini" :aria-label="'Ver embarque ' + embarque.id">Ver</button>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
+      </section>
 
-    <!-- Estado de carga -->
-    <div v-if="buscando || buscandoDuplicados" class="loading-state">
-      <div class="loading-spinner"></div>
-      <p>{{ buscando ? 'Buscando embarques...' : 'Analizando duplicados...' }}</p>
-    </div>
-
-    <!-- Estado del sistema de respaldos -->
-    <div class="sistema-respaldos">
-      <div class="sistema-card">
-        <h3>🛡️ Sistema de respaldos automáticos</h3>
-        <div class="estado-respaldos">
-          <div class="estado-item activo">
-            <span class="estado-icon">✅</span>
-            <span class="estado-text">Respaldos automáticos ACTIVADOS</span>
+      <section class="respaldos-section">
+        <div class="respaldos-card">
+          <div>
+            <h2 role="status">Embarques borrados{{ tituloRespaldos ? ' ' + tituloRespaldos : '' }}</h2>
+            <p>La app guarda una copia de cada embarque borrado. Al recuperarlo se crea un nuevo embarque.</p>
           </div>
-          <div class="estado-item">
-            <span class="estado-icon">🔄</span>
-            <span class="estado-text">Se crean respaldos antes de eliminar duplicados</span>
-          </div>
-          <div class="estado-item">
-            <span class="estado-icon">💾</span>
-            <span class="estado-text">Los respaldos se guardan en Firebase permanentemente</span>
-          </div>
+          <button type="button" @click="cargarRespaldosRecientes" class="btn-search-respaldos" :disabled="buscandoRespaldos">
+            <i class="fas fa-clock-rotate-left" aria-hidden="true"></i>
+            {{ buscandoRespaldos ? 'Buscando…' : 'Ver los últimos borrados' }}
+          </button>
         </div>
-        <div class="algoritmo-info">
-          <h4>🧠 Algoritmo inteligente activado:</h4>
+        <p v-if="!buscandoRespaldos && respaldosConsultados && respaldosEncontrados.length === 0" class="sin-respaldos panel" role="status">
+          No hay embarques borrados{{ tituloRespaldos ? ' ' + tituloRespaldos : '' }}.
+        </p>
+        <div v-if="respaldosEncontrados.length > 0" class="respaldos-grid">
+          <article v-for="respaldo in respaldosEncontrados" :key="respaldo.id" class="respaldo-card panel">
+            <div class="respaldo-header">
+              <h3>Embarque del {{ formatearFecha(respaldo.fechaEmbarqueOriginal || (respaldo.datosOriginales && respaldo.datosOriginales.fecha)) }}</h3>
+              <span class="respaldo-tipo">{{ razonLegible(respaldo.razonRespaldo) }}</span>
+            </div>
+            <dl class="respaldo-details">
+              <div class="dato-largo"><dt>ID original</dt><dd>{{ respaldo.embarqueOriginalId }}</dd></div>
+              <div><dt>Clientes</dt><dd>{{ respaldo.cantidadClientes }}</dd></div>
+              <div><dt>Productos</dt><dd>{{ respaldo.totalProductos }}</dd></div>
+              <div><dt>Limpios</dt><dd>{{ respaldo.kilosLimpiosAprox }} kg</dd></div>
+              <div><dt>Crudos</dt><dd>{{ respaldo.kilosCrudosAprox }} kg</dd></div>
+              <div class="dato-largo"><dt>Carga con</dt><dd>{{ respaldo.cargaConOriginal || (respaldo.datosOriginales && respaldo.datosOriginales.cargaCon) || 'No especificado' }}</dd></div>
+              <div class="dato-largo"><dt>Borrado el</dt><dd>{{ fechaHora(respaldo.fechaRespaldo) }}</dd></div>
+            </dl>
+            <button type="button" @click="recuperarDesdeRespaldo(respaldo.id)" class="btn-recuperar-respaldo">
+              <i class="fas fa-rotate-left" aria-hidden="true"></i> Recuperar embarque
+            </button>
+          </article>
+        </div>
+      </section>
+
+      <div class="informacion">
+        <section class="sistema-card panel">
+          <h2><i class="fas fa-shield-alt" aria-hidden="true"></i> Respaldos automáticos</h2>
+          <p>Los respaldos automáticos están activados. Se conservan en Firebase permanentemente.</p>
+          <h3>Detección de duplicados</h3>
           <ul>
-            <li>Evalúa la "completitud" de cada embarque</li>
-            <li>Solo elimina embarques claramente inferiores</li>
-            <li>Siempre crea respaldo antes de eliminar</li>
-            <li>Si no puede crear respaldo, NO elimina</li>
+            <li>El sistema compara qué tan completos están los embarques y solo elimina los que tienen claramente menos datos.</li>
+            <li>Antes de eliminarlos, siempre crea una copia. Si el respaldo falla, conserva el embarque.</li>
           </ul>
-        </div>
+        </section>
+        <section class="help-card panel">
+          <h2><i class="fas fa-circle-info" aria-hidden="true"></i> ¿Cómo recupero un embarque?</h2>
+          <ol>
+            <li>Si hay varios, elige el que tenga más datos y abre <strong>Ver / Editar</strong> para revisarlo.</li>
+            <li>Si está vacío, quizá se eliminó el registro correcto. Si no aparece, busca en los respaldos automáticos con <strong>Buscar en borrados</strong>.</li>
+          </ol>
+          <p class="emergency-contact">Si necesitas ayuda urgente, contacta de inmediato al administrador del sistema.</p>
+        </section>
       </div>
     </div>
-
-    <!-- Mensaje de ayuda -->
-    <div class="help-section">
-      <div class="help-card">
-        <h3>ℹ️ ¿Qué hacer si encuentro mi embarque?</h3>
-        <ol>
-          <li><strong>Si hay múltiples embarques:</strong> Elige el que tenga más datos</li>
-          <li><strong>Si está vacío:</strong> Es posible que el algoritmo haya eliminado el embarque correcto</li>
-          <li><strong>Para recuperar:</strong> Usa el botón "Ver/Editar" para revisar el embarque</li>
-          <li><strong>Si no aparece nada:</strong> Busca en respaldos automáticos</li>
-        </ol>
-        <div class="emergency-contact">
-          <p><strong>🆘 Si necesitas ayuda urgente:</strong></p>
-          <p>Contacta al administrador del sistema inmediatamente</p>
-        </div>
-      </div>
-    </div>
-  </div>
+  </main>
 </template>
 
 <script>
@@ -589,492 +530,244 @@ export default {
 
 <style scoped>
 .recuperacion-emergencia {
+  --oro: #ffcf49;
+  --menta: #43edce;
+  --coral: #ff8d9b;
+  --suave: #bdc9e5;
+  --borde: #3b4971;
   min-height: 100vh;
-  background: linear-gradient(135deg, #ff6b6b 0%, #ee5a52 100%);
-  padding: 30px;
-  color: white;
+  padding: clamp(14px, 2vw, 26px) clamp(12px, 3.5vw, 58px) 40px;
+  color: #f5f7ff;
+  font: 1rem/1.5 system-ui, sans-serif;
+  background: #0b1024 radial-gradient(#829dfa12 1px, transparent 1px) 0 0 / 16px 16px;
+  overflow-wrap: anywhere;
 }
-
-.header-section {
+.recuperacion-interior {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1280px;
+  margin: auto;
+  gap: 28px;
+}
+.header-section,
+.embarque-header,
+.respaldo-header,
+.embarque-actions,
+.respaldos-card,
+.duplicados-card {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 40px;
-  background: rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(10px);
-  border-radius: 20px;
-  padding: 30px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-}
-
-.main-title {
-  font-size: 2.5rem;
-  font-weight: 700;
-  margin: 0 0 15px 0;
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.subtitle {
-  font-size: 1.2rem;
-  margin: 0;
-  opacity: 0.9;
-}
-
-.btn-back {
-  background: rgba(255, 255, 255, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  color: white;
-  padding: 12px 20px;
-  border-radius: 12px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  transition: all 0.3s ease;
-}
-
-.btn-back:hover {
-  background: rgba(255, 255, 255, 0.3);
-  transform: translateY(-2px);
-}
-
-.search-section, .duplicados-section {
-  margin-bottom: 40px;
-}
-
-.search-card, .duplicados-card, .help-card {
-  background: rgba(255, 255, 255, 0.95);
-  color: #333;
-  border-radius: 20px;
-  padding: 30px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-}
-
-.search-input-group {
-  display: flex;
-  gap: 15px;
-  align-items: flex-end;
+  gap: 12px;
   flex-wrap: wrap;
 }
-
-.fecha-input {
-  padding: 12px;
-  border: 2px solid #ddd;
-  border-radius: 8px;
-  font-size: 1rem;
-  flex: 1;
-  min-width: 200px;
+.header-section {
+  padding-bottom: 18px;
+  border-bottom: 2px solid var(--borde);
 }
-
-.btn-search, .btn-search-duplicados {
-  background: linear-gradient(45deg, #667eea, #764ba2);
-  color: white;
-  border: none;
-  padding: 12px 24px;
-  border-radius: 8px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  transition: all 0.3s ease;
+.header-section img { image-rendering: pixelated; filter: drop-shadow(0 4px #060819); }
+.header-content,
+.respaldos-card > div { flex: 1 1 475px; }
+h1, h2, h3, p, ol, ul, dd { margin: 0; }
+h1, h2 {
+  text-transform: uppercase;
+  font-style: italic;
+  line-height: 1.15;
+  font-weight: 900;
+  letter-spacing: -.035em;
 }
-
-.btn-search:hover, .btn-search-duplicados:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(102, 126, 234, 0.3);
+h1 {
+  margin-bottom: 6px;
+  text-shadow: 0 2px #395379, 1px 4px #030615;
+  font-size: clamp(1.65rem, 3vw, 2.5rem);
 }
-
-.btn-search:disabled, .btn-search-duplicados:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.resultados-section, .duplicados-resultados {
-  margin-bottom: 40px;
-}
-
-.embarques-encontrados {
-  display: grid;
-  gap: 20px;
-  margin-top: 20px;
-}
-
-.embarque-resultado {
-  background: rgba(255, 255, 255, 0.95);
-  color: #333;
-  border-radius: 15px;
-  padding: 25px;
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
-  border-left: 5px solid #4CAF50;
-}
-
-.embarque-vacio {
-  border-left-color: #ff6b6b;
-  background: rgba(255, 235, 235, 0.95);
-}
-
-.embarque-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 15px;
-  padding-bottom: 10px;
-  border-bottom: 2px solid rgba(0, 0, 0, 0.1);
-}
-
-.status-vacio {
-  background: #ff6b6b;
-  color: white;
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 0.9rem;
-}
-
-.status-completo {
-  background: #4CAF50;
-  color: white;
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 0.9rem;
-}
-
-.embarque-details {
-  margin: 15px 0;
-}
-
-.embarque-details p {
-  margin: 8px 0;
-  font-size: 0.95rem;
-}
-
-.embarque-actions {
-  display: flex;
-  gap: 12px;
-  margin-top: 20px;
-}
-
-.btn-ver, .btn-recuperar {
-  padding: 10px 20px;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  transition: all 0.3s ease;
-}
-
-.btn-ver {
-  background: linear-gradient(45deg, #2196F3, #1976D2);
-  color: white;
-}
-
-.btn-recuperar {
-  background: linear-gradient(45deg, #4CAF50, #388E3C);
-  color: white;
-}
-
-.btn-ver:hover, .btn-recuperar:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
-}
-
-.grupo-duplicados {
-  margin-bottom: 30px;
-  background: rgba(255, 255, 255, 0.95);
-  color: #333;
-  border-radius: 15px;
-  padding: 20px;
-}
-
+h2 { font-size: clamp(1.06rem, 1.7vw, 1.35rem); }
+h2 i { color: var(--menta); margin-right: 4px; }
+h3 { font-size: 1.04rem; font-weight: 750; }
+p, li { color: var(--suave); }
+code { color: #dfcbff; }
+ul, ol { padding-left: 20px; }
+li + li { margin-top: 6px; }
+li::marker { color: var(--menta); font-weight: 800; }
+.herramientas,
+.informacion,
+.embarques-encontrados,
+.respaldos-grid,
 .embarques-grupo {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 15px;
-  margin-top: 15px;
+  gap: 16px;
 }
-
-.embarque-mini {
-  background: #f8f9fa;
-  border: 2px solid #ddd;
-  border-radius: 10px;
-  padding: 15px;
-  text-align: center;
+.herramientas { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.informacion { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.embarques-encontrados,
+.respaldos-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 335px), 1fr)); }
+.embarques-grupo { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+  padding: clamp(14px, 1.65vw, 22px);
+  background: #171f3c;
+  border: 1px solid var(--borde);
+  border-radius: 9px;
+  box-shadow: inset 0 2px #c9dcff12, 0 4px #05081a;
 }
-
-.embarque-mini.embarque-vacio {
-  border-color: #ff6b6b;
-  background: #ffebee;
+.search-card,
+.respaldo-card { border-top: 3px solid var(--menta); }
+.search-card h2::before,
+.respaldos-card h2::before,
+.resultados-section h2::before,
+.duplicados-resultados h2::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: .83em;
+  margin: 0 10px 0 3px;
+  transform: skew(-19deg);
+  background: linear-gradient(90deg, #ff805b 0 24%, transparent 24% 38%, #ffab3b 38% 62%, transparent 62% 76%, var(--oro) 76%);
 }
-
-.btn-mini {
-  background: #667eea;
-  color: white;
-  border: none;
-  padding: 6px 12px;
+.search-input-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 9px;
+}
+.search-input-group label,
+dt {
+  color: var(--suave);
+  font: .96rem/1.25 'Share Tech Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: .025em;
+}
+.search-input-group label { flex-basis: 100%; }
+.fecha-input {
+  min-width: 0;
+  min-height: 46px;
+  flex: 1 1 165px;
+  padding: 8px 12px;
+  color-scheme: dark;
+  color: #fff;
+  background: #0b1024;
+  border: 1px solid #7282ae;
   border-radius: 6px;
-  cursor: pointer;
-  margin-top: 10px;
+  font-weight: 700;
 }
-
-.loading-state {
-  text-align: center;
-  padding: 40px;
-}
-
-.loading-spinner {
-  border: 4px solid rgba(255, 255, 255, 0.3);
-  border-radius: 50%;
-  border-top: 4px solid white;
-  width: 40px;
-  height: 40px;
-  animation: spin 1s linear infinite;
-  margin: 0 auto 20px;
-}
-
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-.sistema-respaldos {
-  margin-bottom: 40px;
-}
-
-.sistema-card {
-  background: rgba(255, 255, 255, 0.95);
-  color: #333;
-  border-radius: 20px;
-  padding: 30px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-  border-left: 5px solid #4CAF50;
-}
-
-.estado-respaldos {
-  margin: 20px 0;
-}
-
-.estado-item {
-  display: flex;
+button {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  margin: 12px 0;
-  padding: 12px;
-  background: #f8f9fa;
-  border-radius: 10px;
-  border: 1px solid #e9ecef;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid #526796;
+  border-radius: 7px;
+  background: #222d50;
+  box-shadow: inset 0 2px #ffffff14, 0 3px #05081a;
+  color: #f5f7ff;
+  font-weight: 700;
+  font-size: .93rem;
+  line-height: 1.3;
 }
-
-.estado-item.activo {
-  background: #e8f5e8;
-  border-color: #4CAF50;
+button i { color: var(--menta); }
+button:hover:not(:disabled) { border-color: var(--menta); background: #324679; }
+button:focus-visible,
+.fecha-input:focus-visible { outline: 3px solid #fff4a9; outline-offset: 3px; }
+button:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+button:disabled { opacity: .68; cursor: progress; }
+.btn-search {
+  color: #161025;
+  border-color: #ffdf86;
+  background: var(--oro);
+  box-shadow: inset 0 -3px #e69729, inset 0 2px #fff3a1, 0 2px #090b1b;
 }
-
-.estado-icon {
-  font-size: 1.2rem;
-  min-width: 24px;
+.btn-search i { color: inherit; }
+.btn-search:hover:not(:disabled) { background: #ffe497; border-color: #fff; }
+.duplicados-card {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--borde);
 }
-
-.estado-text {
-  font-weight: 500;
+.duplicados-card p { flex: 1 1 220px; font-size: .94rem; }
+.respaldo-completo-card,
+.informacion .panel { font-size: .94rem; }
+.respaldo-completo-card { gap: 8px; }
+.estado-ok .estado-principal,
+.status-completo { color: var(--menta); }
+.estado-aviso,
+.loading-state { color: var(--oro); }
+.estado-error .estado-principal,
+p.estado-error,
+.estado-error h2 i,
+.status-vacio,
+.emergency-contact { color: var(--coral); }
+.nota-restaurar {
+  padding-top: 10px;
+  border-top: 1px solid var(--borde);
+  color: #f6f7ff;
+  font-weight: 600;
 }
-
-.algoritmo-info {
-  margin-top: 25px;
-  padding: 20px;
-  background: #f0f7ff;
-  border-radius: 12px;
-  border-left: 4px solid #2196F3;
+.respaldos-card,
+.resultados-section > h2,
+.duplicados-resultados > h2 { margin-bottom: 16px; }
+.respaldos-card p { margin-top: 6px; }
+.respaldo-tipo,
+.status-vacio,
+.status-completo {
+  font-size: .85rem;
+  font-weight: 650;
+  padding: 4px 8px;
+  background: #0b1024;
+  border-radius: 5px;
 }
-
-.algoritmo-info h4 {
-  margin: 0 0 15px 0;
-  color: #1976D2;
-}
-
-.algoritmo-info ul {
+.respaldo-tipo { color: #d4bfff; }
+dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
-  padding-left: 20px;
+  gap: 10px;
+  padding-block: 12px;
+  border-block: 1px solid var(--borde);
 }
-
-.algoritmo-info li {
-  margin: 8px 0;
-  color: #333;
-}
-
-.help-section {
-  margin-top: 40px;
-}
-
-.emergency-contact {
-  background: #ffebee;
-  border: 1px solid #ff6b6b;
-  border-radius: 10px;
-  padding: 15px;
-  margin-top: 20px;
-  color: #d32f2f;
-}
-
-/* Respaldo completo diario */
-.respaldo-completo-section { margin-bottom: 30px; }
-.respaldo-completo-card {
-  background: rgba(255, 255, 255, 0.95);
-  color: #333;
-  border-radius: 20px;
-  padding: 24px 30px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-  border-left: 5px solid #9e9e9e;
-  display: grid;
+.dato-largo { grid-column: 1 / -1; }
+.dato-largo dd { font-size: .94rem; font-weight: 500; }
+dd { font-weight: 750; font-variant-numeric: tabular-nums; }
+.btn-recuperar-respaldo,
+.embarque-actions,
+.btn-mini { margin-top: auto; }
+.embarque-actions > * { flex-grow: 1; }
+.btn-recuperar-respaldo,
+.btn-recuperar { color: var(--menta); }
+.grupo-duplicados + .grupo-duplicados { margin-top: 16px; }
+.embarque-mini {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+  background: #0b1024;
+  border: 1px solid var(--borde);
+  border-radius: 7px;
+  padding: 12px;
 }
-.respaldo-completo-card h3, .respaldo-completo-card p { margin: 0; }
-.respaldo-completo-card.estado-ok { border-left-color: #2e7d32; }
-.respaldo-completo-card.estado-error { border-left-color: #d32f2f; }
-.respaldo-completo-card .estado-principal { font-size: 1.05rem; }
-.respaldo-completo-card .estado-error { color: #b71c1c; overflow-wrap: anywhere; }
-.respaldo-completo-card .estado-aviso { color: #8d5800; }
-.respaldo-completo-card .nota-restaurar { color: #666; font-size: 0.9rem; }
-.respaldo-completo-card code { background: #f1f1f1; padding: 1px 5px; border-radius: 4px; font-size: 0.9em; overflow-wrap: anywhere; }
-.respaldos-botones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-.sin-respaldos { color: #555; margin-top: 12px; }
-
-/* Estilos para respaldos */
-.respaldos-section {
-  margin-bottom: 40px;
+.embarque-vacio { border-color: var(--coral); }
+@media (max-width: 1079px) {
+  .herramientas { grid-template-columns: 1fr; }
 }
-
-.respaldos-card {
-  background: rgba(255, 255, 255, 0.95);
-  color: #333;
-  border-radius: 20px;
-  padding: 30px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-  border-left: 5px solid #2196F3;
-}
-
-.btn-search-respaldos {
-  background: linear-gradient(45deg, #2196F3, #1976D2);
-  color: white;
-  border: none;
-  padding: 12px 24px;
-  border-radius: 8px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  transition: all 0.3s ease;
-}
-
-.btn-search-respaldos:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(33, 150, 243, 0.3);
-}
-
-.btn-search-respaldos:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.respaldos-resultados {
-  margin-bottom: 40px;
-}
-
-.respaldos-grid {
-  display: grid;
-  gap: 20px;
-  margin-top: 20px;
-}
-
-.respaldo-card {
-  background: rgba(255, 255, 255, 0.95);
-  color: #333;
-  border-radius: 15px;
-  padding: 25px;
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
-  border-left: 5px solid #2196F3;
-}
-
-.respaldo-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 15px;
-  padding-bottom: 10px;
-  border-bottom: 2px solid rgba(0, 0, 0, 0.1);
-}
-
-.respaldo-tipo {
-  background: #2196F3;
-  color: white;
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 0.9rem;
-}
-
-.respaldo-details {
-  margin: 15px 0;
-}
-
-.respaldo-details p {
-  margin: 8px 0;
-  font-size: 0.95rem;
-}
-
-.respaldo-actions {
-  display: flex;
-  gap: 12px;
-  margin-top: 20px;
-}
-
-.btn-recuperar-respaldo {
-  background: linear-gradient(45deg, #4CAF50, #388E3C);
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 8px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  transition: all 0.3s ease;
-}
-
-.btn-recuperar-respaldo:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(76, 175, 80, 0.3);
-}
-
-/* Responsive */
 @media (max-width: 768px) {
-  .recuperacion-emergencia {
-    padding: 15px;
-  }
-  
-  .header-section {
-    flex-direction: column;
-    gap: 20px;
-    text-align: center;
-  }
-  
-  .search-input-group {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  
-  .embarque-actions {
-    flex-direction: column;
-  }
-  
-  .embarques-grupo {
-    grid-template-columns: 1fr;
-  }
+  .recuperacion-interior { gap: 20px; }
+  .informacion { grid-template-columns: 1fr; }
+  .header-section { gap: 10px; }
+  .header-section img { width: 46px; height: 46px; }
+  .header-content { flex-basis: 180px; }
+  .header-content p { display: none; }
 }
-</style> 
+@media (max-width: 619px) {
+  .header-section img { width: 38px; height: 38px; }
+  .header-content { flex-basis: 135px; }
+  .header-content h1 { font-size: 1.25rem; margin: 0; }
+  .search-input-group > *,
+  .duplicados-card > *,
+  .respaldos-card > * { flex-basis: 100%; }
+  .header-section .btn-back { padding-inline: 9px; }
+}
+</style>

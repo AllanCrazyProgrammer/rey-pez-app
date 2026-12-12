@@ -57,22 +57,19 @@
         :cargando="pedidoReferenciaCargando"
       />
 
-      <ColaboracionEmbarque v-if="embarqueId && embarqueId !== 'nuevo'" :editores="colaboradoresVisibles" :user-id="authStore.userId || ''"
-        :pendientes="hasPendingChanges" :subiendo="subiendoEnVivo" :online="redDisponible"
-        :error="errorSincronizacion" :presencia="estadoPresencia" />
-
       <!-- Slider de escala para el resumen PDF -->
       <div v-if="mostrarEscalaResumen" class="scale-control scale-control-resumen">
-        <label>Escala del resumen PDF:</label>
+        <label for="escala-resumen">Escala del resumen PDF</label>
         <input 
-          type="range" 
+          id="escala-resumen"
+          type="range"
           v-model="escalaResumen" 
           min="30" 
           max="100" 
           step="1"
           class="scale-slider"
         >
-        <span class="scale-value">{{ escalaResumen }}%</span>
+        <output class="scale-value" for="escala-resumen">{{ escalaResumen }}%</output>
         <button
           class="btn btn-primary"
           data-sonido="mision-cumplida"
@@ -88,30 +85,37 @@
       <!-- Resumen del embarque completo (todos los clientes) -->
       <div class="resumen-embarque-total" role="status" aria-live="polite" aria-label="Resumen del embarque">
         <span class="resumen-embarque-etiqueta">Total embarque</span>
-        <span class="resumen-embarque-dato">Limpio {{ resumenEmbarqueTotal.limpio.taras }}T / {{ formatearKilosResumen(resumenEmbarqueTotal.limpio.kilos) }} kg</span>
-        <span class="resumen-embarque-sep" aria-hidden="true">·</span>
-        <span class="resumen-embarque-dato">Crudo {{ resumenEmbarqueTotal.crudo.taras }}T / {{ formatearKilosResumen(resumenEmbarqueTotal.crudo.kilos) }} kg</span>
+        <span class="resumen-embarque-dato">
+          Limpio <strong>{{ resumenEmbarqueTotal.limpio.taras }}T / {{ formatearKilosResumen(resumenEmbarqueTotal.limpio.kilos) }} kg</strong>
+        </span>
+        <span class="resumen-embarque-dato">
+          Crudo <strong>{{ resumenEmbarqueTotal.crudo.taras }}T / {{ formatearKilosResumen(resumenEmbarqueTotal.crudo.kilos) }} kg</strong>
+        </span>
       </div>
 
-      <!-- Botones Undo/Redo -->
       <p v-if="mensajeHistorial" role="status" class="alert alert-info">{{ mensajeHistorial }}</p>
-      <div class="botones-undo-redo">
-        <button 
-          type="button" 
-          @click="undo" 
-          :disabled="undoStack.length === 0 || embarqueBloqueado"
-          class="btn btn-secondary btn-sm"
-        >
-          Deshacer
-        </button>
-        <button 
-          type="button" 
-          @click="redo" 
-          :disabled="redoStack.length === 0 || embarqueBloqueado"
-          class="btn btn-secondary btn-sm"
-        >
-          Rehacer
-        </button>
+      <div class="barra-edicion">
+        <ColaboracionEmbarque v-if="embarqueId && embarqueId !== 'nuevo'" :editores="colaboradoresVisibles" :user-id="authStore.userId || ''"
+          :pendientes="hasPendingChanges" :subiendo="subiendoEnVivo" :online="redDisponible"
+          :error="errorSincronizacion" :presencia="estadoPresencia" />
+        <div class="botones-undo-redo" role="group" aria-label="Historial de cambios">
+          <button
+            type="button"
+            @click="undo"
+            :disabled="undoStack.length === 0 || embarqueBloqueado"
+            class="btn btn-secondary btn-sm"
+          >
+            <i class="fas fa-undo" aria-hidden="true"></i> Deshacer
+          </button>
+          <button
+            type="button"
+            @click="redo"
+            :disabled="redoStack.length === 0 || embarqueBloqueado"
+            class="btn btn-secondary btn-sm"
+          >
+            <i class="fas fa-redo" aria-hidden="true"></i> Rehacer
+          </button>
+        </div>
       </div>
 
       <!-- Formulario Principal -->
@@ -1771,461 +1775,35 @@ export default {
 </script>
 
 <style scoped>
-.resumen-embarque-total {
-  /* Solo móvil: en escritorio ya existe el resumen de la barra lateral. */
-  display: none; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px;
-  max-width: 100%; margin: 12px auto 4px; padding: 8px 14px; border-radius: 12px;
-  border: 1px solid rgba(148,163,184,.25); background: rgba(16,27,45,.85); color: #e2e8f0;
-  font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; width: fit-content;
-}
-.resumen-embarque-etiqueta { color: var(--embarque-etiquetas, #94a3b8); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
-@media (max-width: 768px) {
-  .resumen-embarque-total { display: flex; margin: 10px 0 2px; width: auto; font-size: 13px; padding: 8px 10px; }
-  .resumen-embarque-etiqueta { flex-basis: 100%; text-align: center; }
-}
-/* Aviso de edición colaborativa */
-/* Estilos base */
 .nuevo-embarque-container {
+  --bg-profundo: #0b1024;
+  --panel: #171f3c;
+  --panel-claro: #222d50;
+  --borde: #3b4971;
+  --texto: #f8fbff;
+  --texto-suave: #bccae6;
+  --cian: #43edce;
+  --violeta: #b79cff;
+  --oro: #ffcf49;
+  --coral: #ff7889;
+  --ancho-clientes: 184px;
+  --ancho-clientes-compacto: 76px;
   position: relative;
+  display: flex;
+  width: 100%;
   min-height: 100vh;
-  display: flex;
-  width: 100%;
-}
-
-.nuevo-embarque {
-  padding: 20px;
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  background-color: #f9f9f9;
-  min-height: 100vh;
-  flex: 1;
-  margin-left: 100px;
-  width: calc(100% - 100px);
-  transition: margin-left 0.3s ease, width 0.3s ease;
-}
-
-/* Headers y secciones */
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-  margin-bottom: 20px;
-}
-
-.header-row {
-  display: flex;
-  gap: 20px;
-  align-items: flex-start;
-  flex-wrap: wrap;
-}
-
-.fecha-selector,
-.carga-selector {
-  flex: 1;
-  min-width: 200px;
-}
-
-/* Grupos de clientes */
-.cliente-grupo {
-  background-color: #ffffff;
-  border: 1px solid #ddd;
-  padding: 20px;
-  border-radius: 8px;
-  margin-bottom: 20px;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-}
-
-/* Headers de clientes */
-.cliente-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 15px;
-  padding: 10px 15px;
-  border-radius: 10px;
-}
-
-.cliente-header h3 {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: bold;
-  color: #ffffff;
-}
-
-/* Colores por cliente */
-.cliente-header[data-cliente="Joselito"] {
-  background-color: #3498db;
-}
-
-.cliente-header[data-cliente="Catarro"] {
-  background-color: #e74c3c;
-}
-
-.cliente-header[data-cliente="Otilio"] {
-  background-color: #f1c40f;
-}
-
-.cliente-header[data-cliente="Ozuna"] {
-  background-color: #2ecc71;
-}
-
-.cliente-header[data-cliente="Canelo"] {
-  background-color: rgba(230, 126, 34, 0.1);
-  border-left: 4px solid #e67e22;
-}
-
-.cliente-header[data-cliente="Otro"] {
-  background-color: #95a5a6;
-}
-
-/* Contenedores de productos */
-.productos-container {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-}
-
-/* Botones principales */
-.btn {
-  cursor: pointer;
-  transition: background-color 0.3s;
-  border: none;
-  padding: 8px 16px;
-  border-radius: 5px;
-}
-
-.btn-primary {
-  background-color: #007bff;
-  color: #fff;
-}
-
-.btn-secondary {
-  background-color: #6c757d;
-  color: #fff;
-}
-
-.btn-danger {
-  background-color: #dc3545;
-  color: #fff;
-}
-
-.btn-success {
-  background-color: #28a745;
-  color: #fff;
-}
-
-/* Formularios e inputs */
-.form-control {
-  width: 100%;
-  padding: 10px;
-  font-size: 1rem;
-  border-radius: 5px;
-  border: 1px solid #ccc;
-}
-
-input[type="number"] {
-  text-align: right;
-  appearance: textfield;
-}
-
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-/* Sidebar de clientes */
-.sidebar-clientes {
-  width: 100px;
-  position: fixed;
-  left: 0;
-  top: 0;
-  height: 100vh;
-  background-color: rgba(0, 0, 0, 0.7);
-  z-index: 1000;
-  padding: 15px 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  transition: width 0.3s ease;
-}
-
-.sidebar-collapsed {
-  width: 40px;
-}
-
-.sidebar-collapsed+.nuevo-embarque {
-  margin-left: 40px;
-  width: calc(100% - 40px);
-}
-
-.sidebar-header {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 10px;
-  margin-bottom: 20px;
-}
-
-.sidebar-clientes-contenido {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-  width: 100%;
-  align-items: center;
-}
-
-/* Botones de cliente en sidebar */
-.sidebar-clientes .btn-nota-cliente {
-  width: 80px;
-  padding: 12px 0;
-  margin: 0;
-  border-radius: 6px;
-  font-size: 14px;
-  text-align: center;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
-  transition: all 0.3s ease;
-  position: relative;
-  overflow: hidden;
-  color: white;
-  border: none;
-  cursor: pointer;
-}
-
-.sidebar-clientes .btn-nota-cliente:hover {
-  transform: translateX(5px);
-}
-
-.sidebar-clientes .btn-nota-cliente.activo {
-  transform: translateX(5px);
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
-}
-
-/* Botones de navegación y acción */
-.botones-undo-redo {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 20px;
-  justify-content: center;
-}
-
-.botones-finales {
-  display: flex;
-  flex-direction: row;
-  gap: 15px;
-  margin-top: 20px;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-}
-
-.crear-embarque {
-  background-color: #28a745;
-  color: #fff;
-  padding: 15px;
-  font-size: 1.2rem;
-}
-
-.generar-pdf {
-  background-color: #17a2b8;
-  color: #fff;
-  padding: 15px;
-  font-size: 1.2rem;
-  margin-top: 20px;
-  margin-bottom: 20px;
-}
-
-.btn-bloqueo {
-  padding: 8px 16px;
-  border-radius: 4px;
-  border: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  transition: all 0.3s ease;
-}
-
-.btn-bloqueo:not(.bloqueado) {
-  background-color: #2ecc71;
-  color: white;
-}
-
-.btn-bloqueo.bloqueado {
-  background-color: #e74c3c;
-  color: white;
-}
-
-/* Clases adicionales para interacciones */
-.cliente-seleccionado {
-  animation: highlight 2s ease;
-}
-
-@keyframes highlight {
-  0%, 100% {
-    box-shadow: none;
-  }
-  50% {
-    box-shadow: 0 0 15px rgba(255, 255, 255, 0.7);
-  }
-}
-
-/* Media Queries */
-@media (max-width: 1024px) {
-  .productos-container {
-    gap: 10px;
-  }
-}
-
-@media (max-width: 768px) {
-  .header {
-    flex-direction: column;
-  }
-
-  .sidebar-clientes {
-    width: 70px;
-  }
-
-  .nuevo-embarque {
-    margin-left: 70px;
-    width: calc(100% - 70px);
-  }
-
-  .sidebar-collapsed {
-    width: 30px;
-  }
-
-  .sidebar-collapsed+.nuevo-embarque {
-    margin-left: 30px;
-    width: calc(100% - 30px);
-  }
-
-  .sidebar-clientes .btn-nota-cliente {
-    width: 60px;
-    font-size: 12px;
-    padding: 10px 0;
-  }
-
-  .botones-finales {
-    flex-direction: column;
-    align-items: center;
-    width: 100%;
-  }
-
-  .botones-finales button,
-  .botones-finales a {
-    width: 100%;
-    min-width: unset;
-  }
-
-  .cliente-header {
-    flex-direction: row;
-    padding: 8px 12px;
-  }
-
-  .cliente-info h3 {
-    font-size: 1.2rem;
-  }
-}
-
-@media (max-width: 480px) {
-  .sidebar-clientes {
-    width: 50px;
-  }
-
-  .nuevo-embarque {
-    margin-left: 50px;
-    width: calc(100% - 50px);
-  }
-
-  .sidebar-collapsed {
-    width: 0;
-    padding: 0;
-    overflow: hidden;
-  }
-
-  .sidebar-collapsed+.nuevo-embarque {
-    margin-left: 0;
-    width: 100%;
-  }
-
-  .cliente-header {
-    padding: 6px 8px;
-  }
-
-  .cliente-info h3 {
-    font-size: 1.1rem;
-  }
-
-  .productos-container {
-    flex-direction: column;
-  }
-}
-
-.cliente-header[data-cliente="Canelo"] h3 {
-  color: #000000;
-}
-
-.scale-control-resumen {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 20px;
-  background-color: #f5f5f5;
-  padding: 10px;
-  border-radius: 8px;
-  justify-content: center;
-}
-
-/* Rediseño 2026: cabina logística */
-.nuevo-embarque-container {
-  --bg-profundo: #050914;
-  --panel: rgba(12, 20, 36, 0.82);
-  --borde: rgba(148, 163, 184, 0.16);
-  --texto: #e8eef9;
-  --texto-suave: #8da0bd;
-  --cian: #38d9ff;
-  --violeta: #8b5cf6;
   isolation: isolate;
-  overflow-x: hidden;
-  background:
-    radial-gradient(circle at 76% 4%, rgba(56, 217, 255, 0.12), transparent 30rem),
-    radial-gradient(circle at 38% 28%, rgba(139, 92, 246, 0.1), transparent 36rem),
-    var(--bg-profundo);
-}
-
-.nuevo-embarque-container::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.22;
-  background-image:
-    linear-gradient(rgba(82, 104, 138, 0.16) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(82, 104, 138, 0.16) 1px, transparent 1px);
-  background-size: 42px 42px;
-  -webkit-mask-image: linear-gradient(to bottom, black, transparent 85%);
-  mask-image: linear-gradient(to bottom, black, transparent 85%);
+  background: var(--bg-profundo);
+  font-family: system-ui, 'Segoe UI', sans-serif;
 }
 
 .nuevo-embarque {
   position: relative;
   z-index: 1;
-  margin-left: 176px;
-  width: calc(100% - 176px);
+  flex: 1;
   min-width: 0;
-  padding: clamp(18px, 2.5vw, 36px);
+  padding: clamp(12px, 1.4vw, 24px);
   color: var(--texto);
-  background: transparent;
-  font-family: Inter, Roboto, 'Segoe UI', sans-serif;
-  transition: margin-left 0.45s cubic-bezier(.22, 1, .36, 1), width 0.45s cubic-bezier(.22, 1, .36, 1);
-}
-
-.nuevo-embarque.sidebar-collapsed {
-  width: calc(100% - 76px);
-  margin-left: 76px;
 }
 
 .nuevo-embarque form {
@@ -2233,86 +1811,101 @@ input[type="number"]::-webkit-outer-spin-button {
   z-index: 1;
 }
 
-.botones-undo-redo {
-  justify-content: flex-end;
+.barra-edicion,
+.botones-undo-redo,
+.scale-control-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  margin: 0 0 16px;
 }
-
+.barra-edicion {
+  margin: 10px 0 14px;
+  justify-content: space-between;
+}
+.botones-undo-redo { margin-left: auto; }
 .botones-undo-redo .btn,
 .scale-control-resumen .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 6px 14px;
+  gap: 8px;
   border: 1px solid var(--borde);
-  border-radius: 999px;
-  color: #dbe7f8;
-  background: rgba(16, 27, 47, 0.76);
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.06);
-  transition: transform .2s ease, border-color .2s ease, background .2s ease;
-}
-
-.botones-undo-redo .btn:hover:not(:disabled),
-.scale-control-resumen .btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  border-color: var(--embarque-acento, rgba(56, 217, 255, 0.48));
-  background: rgba(27, 45, 74, 0.92);
-}
-
-.botones-undo-redo .btn:disabled { opacity: .35; }
-
-.scale-control-resumen {
-  margin: 0 0 18px;
-  padding: 16px 20px;
+  border-radius: 6px;
   color: var(--texto);
+  background: var(--panel-claro);
+  box-shadow: 0 2px 0 #050819, inset 0 1px #ffffff12;
+  font-size: .875rem;
+  font-weight: 650;
+}
+.botones-undo-redo .btn:disabled { opacity: .62; }
+.botones-undo-redo .btn:hover:not(:disabled),
+.scale-control-resumen .btn-secondary:hover {
+  border-color: var(--embarque-acento, rgba(56, 217, 255, 0.48));
+  background: #344a7f;
+}
+.botones-undo-redo .btn:focus-visible,
+.scale-control-resumen .btn:focus-visible,
+.scale-slider:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.scale-control-resumen {
+  margin: 12px 0;
+  padding: 12px;
+  gap: 10px;
+  border-radius: 8px;
   background: var(--panel);
   border: 1px solid var(--borde);
-  border-radius: 18px;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, .24);
-  backdrop-filter: blur(18px);
 }
-
-.scale-slider { accent-color: var(--cian); }
-
-.scale-value {
-  min-width: 52px;
-  color: var(--cian);
-  font-weight: 800;
+.scale-control-resumen .btn-primary {
+  background: var(--oro);
+  color: var(--bg-profundo);
+  box-shadow: inset 0 -3px #e69729, 0 2px #070b1c;
 }
+.scale-control-resumen .btn-primary:hover:not(:disabled) { background: #ffe585; }
+.scale-slider { accent-color: var(--cian); flex: 1 1 120px; }
+.scale-value { color: var(--cian); font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* La barra lateral ya muestra el resumen de clientes predefinidos en escritorio. */
+.resumen-embarque-total {
+  display: none;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: .85rem;
+  font-variant-numeric: tabular-nums;
+}
+.resumen-embarque-etiqueta {
+  color: var(--embarque-etiquetas, #94a3b8);
+  font: .9rem/1.2 'Share Tech Mono', monospace;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+.resumen-embarque-dato { display: flex; flex-wrap: wrap; flex: 1 1 35%; gap: 3px 6px; }
+.resumen-embarque-dato strong { color: var(--cian); }
+.resumen-embarque-dato:last-child strong { color: var(--violeta); }
 
 @media (max-width: 768px) {
-  .nuevo-embarque {
-    width: calc(100% - 150px);
-    margin-left: 150px;
-    padding: 18px;
-  }
-
-  .nuevo-embarque.sidebar-collapsed {
-    width: calc(100% - 64px);
-    margin-left: 64px;
-  }
-
-  .scale-control-resumen {
-    align-items: stretch;
-    flex-direction: column;
-  }
+  .resumen-embarque-total { display: flex; }
+  .nuevo-embarque { padding: max(10px, env(safe-area-inset-top)) 10px calc(92px + env(safe-area-inset-bottom)); }
+  .nuevo-embarque ::v-deep :focus { scroll-margin-block: 12px calc(85px + env(safe-area-inset-bottom)); }
+  .botones-undo-redo,
+  .scale-control-resumen label { width: 100%; }
+  .botones-undo-redo .btn,
+  .scale-control-resumen .btn { min-height: 44px; flex: 1 1 auto; }
 }
-
-@media (max-width: 576px) {
-  .nuevo-embarque,
-  .nuevo-embarque.sidebar-collapsed {
-    width: 100%;
-    margin-left: 0;
-    padding: 14px 14px 96px;
-  }
-
-  .botones-undo-redo { justify-content: center; }
+@media (max-width: 560px) {
+  .resumen-embarque-etiqueta { width: 100%; }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .nuevo-embarque,
-  .nuevo-embarque * {
-    scroll-behavior: auto !important;
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
-  }
+@media (max-width: 420px) {
+  .scale-control-resumen .btn { width: 100%; }
 }
 </style>

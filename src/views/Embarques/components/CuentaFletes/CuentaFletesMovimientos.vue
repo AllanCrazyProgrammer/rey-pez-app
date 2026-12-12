@@ -1,142 +1,96 @@
 <template>
   <section class="movimientos-panel" aria-labelledby="movimientos-title">
-    <div class="chofer-selector-local" role="tablist" aria-label="Seleccionar chofer de fletes">
-      <button
-        v-for="chofer in choferes"
-        :key="chofer"
-        type="button"
-        class="chofer-btn"
-        :class="{ active: choferSeleccionado === chofer }"
-        :aria-selected="choferSeleccionado === chofer ? 'true' : 'false'"
-        role="tab"
-        @click="$emit('seleccionar-chofer', chofer)"
-      >
-        {{ chofer.toUpperCase() }}
-      </button>
-    </div>
-
-    <div class="chofer-ascii" :class="choferClase">
-      <span class="chofer-status">[CHOFER_ACTIVO]</span>
-      <pre>{{ arteChofer }}</pre>
-    </div>
-
     <div class="panel-heading">
-      <div>
-        <p class="eyebrow">[MOVIMIENTOS]</p>
-        <h2 id="movimientos-title">Registro de fletes y abonos</h2>
+      <div class="movimientos-contador">
+        <h2 id="movimientos-title">Movimientos</h2>
+        <span>{{ items.length }} {{ items.length === 1 ? 'registro' : 'registros' }}</span>
       </div>
-      <p class="hint">{{ items.length }} registros</p>
+      <slot></slot>
     </div>
 
-    <div class="desktop-table" role="region" aria-label="Tabla de movimientos" tabindex="0">
-      <table>
-        <thead>
-          <tr>
-            <th>Fecha</th>
-            <th>Tipo</th>
-            <th>Jos L</th>
-            <th>Jos C</th>
-            <th>Lor L</th>
-            <th>Lor C</th>
-            <th>Total</th>
-            <th>Monto</th>
-            <th>Saldo</th>
-            <th>Estado</th>
-            <th>Accion</th>
+    <!-- La tabla y las tarjetas comparten una sola fila de datos y controles. -->
+    <div class="tabla-contenedor">
+      <table role="table" aria-labelledby="movimientos-title">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Fecha</th>
+            <th scope="col" role="columnheader">Tipo</th>
+            <th scope="col" role="columnheader">Joselito <small>Limpio / Crudo</small></th>
+            <th scope="col" role="columnheader">Lorena <small>Limpio / Crudo</small></th>
+            <th scope="col" role="columnheader">Taras</th>
+            <th scope="col" role="columnheader" class="importe">Monto</th>
+            <th scope="col" role="columnheader" class="importe">Saldo</th>
+            <th scope="col" role="columnheader">Estado</th>
+            <th scope="col" role="columnheader">Acción</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           <tr
             v-for="item in items"
             :key="item.id"
+            role="row"
             :class="{ abono: item.tipo === 'abono', pagado: item.pagado }"
           >
-            <td>{{ formatearFecha(item.fecha) }}</td>
-            <td>{{ etiquetaTipo(item) }}</td>
-            <td>{{ item.tipo === 'abono' ? '-' : item.tarasLimpioJoselito }}</td>
-            <td>{{ item.tipo === 'abono' ? '-' : item.tarasCrudoJoselito }}</td>
-            <td>{{ item.tipo === 'abono' ? '-' : (item.tarasLimpioVeronica || 0) }}</td>
-            <td>{{ item.tipo === 'abono' ? '-' : (item.tarasCrudoVeronica || 0) }}</td>
-            <td>{{ item.tipo === 'abono' ? '-' : obtenerTotalTaras(item) }}</td>
-            <td>{{ formatearMonto(montoMovimiento(item)) }}</td>
-            <td>{{ formatearMonto(deudaAcumuladaPorId[item.id] || 0) }}</td>
-            <td>
-              <span :class="['badge', estadoClase(item)]">{{ etiquetaEstado(item) }}</span>
+            <th scope="row" role="rowheader" class="fecha">{{ formatearFecha(item.fecha) }}</th>
+            <td role="cell" class="tipo">{{ etiquetaTipo(item) }}</td>
+            <td v-if="item.tipo === 'abono'" role="cell" colspan="3" class="descripcion">
+              <span class="nombre-campo">Descripción</span>
+              {{ item.descripcion || 'Abono realizado' }}
             </td>
-            <td>
+            <template v-else>
+              <td role="cell" class="cliente">
+                <span class="nombre-campo" aria-hidden="true">Joselito · Limpio / Crudo</span>
+                {{ item.tarasLimpioJoselito }} / {{ item.tarasCrudoJoselito }}
+              </td>
+              <td role="cell" class="cliente">
+                <span class="nombre-campo" aria-hidden="true">Lorena · Limpio / Crudo</span>
+                {{ item.tarasLimpioVeronica || 0 }} / {{ item.tarasCrudoVeronica || 0 }}
+              </td>
+              <td role="cell" class="taras">
+                <span class="nombre-campo" aria-hidden="true">Total de taras</span>
+                {{ obtenerTotalTaras(item) }}
+              </td>
+            </template>
+            <td role="cell" class="importe monto">
+              <span class="nombre-campo" aria-hidden="true">Monto</span>
+              {{ formatearMonto(montoMovimiento(item)) }}
+            </td>
+            <td role="cell" class="importe saldo">
+              <span class="nombre-campo" aria-hidden="true">Saldo</span>
+              {{ formatearMonto(deudaAcumuladaPorId[item.id] || 0) }}
+            </td>
+            <td role="cell" class="estado">
+              <span :class="['estado-flete', estadoClase(item)]">{{ etiquetaEstado(item) }}</span>
+            </td>
+            <td role="cell" class="accion">
               <button
                 v-if="item.tipo === 'flete'"
                 type="button"
-                class="action-btn"
-                :class="{ danger: item.pagado }"
+                class="fletes-btn action-btn"
                 :disabled="procesandoPagoPorId[item.id]"
                 :aria-busy="procesandoPagoPorId[item.id] ? 'true' : 'false'"
+                :aria-label="(item.pagado ? 'Marcar pendiente' : 'Marcar pagado') + ' el flete del ' + formatearFecha(item.fecha)"
                 @click="$emit('toggle-pago', item)"
               >
-                {{ procesandoPagoPorId[item.id] ? 'SYNC...' : (item.pagado ? 'PENDIENTE' : 'PAGADO') }}
+                <i class="fas" :class="item.pagado ? 'fa-rotate-left' : 'fa-check'" aria-hidden="true"></i>
+                {{ procesandoPagoPorId[item.id] ? 'Guardando…' : (item.pagado ? 'Marcar pendiente' : 'Marcar pagado') }}
               </button>
               <button
                 v-else
                 type="button"
-                class="action-btn danger"
+                class="fletes-btn action-btn danger"
                 :disabled="eliminandoAbonoPorId[item.id]"
                 :aria-busy="eliminandoAbonoPorId[item.id] ? 'true' : 'false'"
+                :aria-label="'Eliminar abono de ' + formatearMonto(item.monto) + ' del ' + formatearFecha(item.fecha)"
                 @click="$emit('eliminar-abono', item)"
               >
-                {{ eliminandoAbonoPorId[item.id] ? 'DEL...' : 'ELIMINAR' }}
+                <i class="fas fa-trash-can" aria-hidden="true"></i>
+                {{ eliminandoAbonoPorId[item.id] ? 'Eliminando…' : 'Eliminar abono' }}
               </button>
             </td>
           </tr>
         </tbody>
       </table>
-    </div>
-
-    <div class="mobile-list">
-      <article
-        v-for="item in items"
-        :key="`card-${item.id}`"
-        class="movement-card"
-        :class="{ abono: item.tipo === 'abono', pagado: item.pagado }"
-      >
-        <header>
-          <div>
-            <span class="date">{{ formatearFecha(item.fecha) }}</span>
-            <strong>{{ etiquetaTipo(item) }}</strong>
-          </div>
-          <span :class="['badge', estadoClase(item)]">{{ etiquetaEstado(item) }}</span>
-        </header>
-
-        <div class="card-grid">
-          <p><span>Monto</span><strong>{{ formatearMonto(montoMovimiento(item)) }}</strong></p>
-          <p><span>Saldo</span><strong>{{ formatearMonto(deudaAcumuladaPorId[item.id] || 0) }}</strong></p>
-          <p v-if="item.tipo === 'flete'"><span>Total taras</span><strong>{{ obtenerTotalTaras(item) }}</strong></p>
-          <p v-if="item.tipo === 'flete'"><span>Joselito</span><strong>{{ item.tarasLimpioJoselito }}/{{ item.tarasCrudoJoselito }}</strong></p>
-          <p v-if="item.tipo === 'flete'"><span>Lorena</span><strong>{{ item.tarasLimpioVeronica || 0 }}/{{ item.tarasCrudoVeronica || 0 }}</strong></p>
-          <p v-if="item.tipo === 'abono'"><span>Descripcion</span><strong>{{ item.descripcion || 'Abono realizado' }}</strong></p>
-        </div>
-
-        <button
-          v-if="item.tipo === 'flete'"
-          type="button"
-          class="action-btn full"
-          :class="{ danger: item.pagado }"
-          :disabled="procesandoPagoPorId[item.id]"
-          :aria-busy="procesandoPagoPorId[item.id] ? 'true' : 'false'"
-          @click="$emit('toggle-pago', item)"
-        >
-          {{ procesandoPagoPorId[item.id] ? 'SINCRONIZANDO...' : (item.pagado ? 'MARCAR_PENDIENTE' : 'MARCAR_PAGADO') }}
-        </button>
-        <button
-          v-else
-          type="button"
-          class="action-btn danger full"
-          :disabled="eliminandoAbonoPorId[item.id]"
-          :aria-busy="eliminandoAbonoPorId[item.id] ? 'true' : 'false'"
-          @click="$emit('eliminar-abono', item)"
-        >
-          {{ eliminandoAbonoPorId[item.id] ? 'ELIMINANDO...' : 'ELIMINAR_ABONO' }}
-        </button>
-      </article>
     </div>
   </section>
 </template>
@@ -148,14 +102,6 @@ export default {
     items: {
       type: Array,
       required: true
-    },
-    choferSeleccionado: {
-      type: String,
-      required: true
-    },
-    choferes: {
-      type: Array,
-      default: () => ['Caminante', 'Porro']
     },
     deudaAcumuladaPorId: {
       type: Object,
@@ -186,37 +132,13 @@ export default {
       required: true
     }
   },
-  computed: {
-    choferClase() {
-      return this.choferSeleccionado.toLowerCase().includes('porro') ? 'porro' : 'caminante';
-    },
-    arteChofer() {
-      if (this.choferClase === 'porro') {
-        return [
-          ' ____   ___  ____  ____   ___  ',
-          '|  _ \\ / _ \\|  _ \\|  _ \\ / _ \\ ',
-          '| |_) | | | | |_) | |_) | | | |',
-          '|  __/| |_| |  _ <|  _ <| |_| |',
-          '|_|    \\___/|_| \\_\\_| \\_\\\\___/ '
-        ].join('\n');
-      }
-
-      return [
-        '  ____    _    __  __ ___ _   _    _    _   _ _____ _____ ',
-        ' / ___|  / \\  |  \\/  |_ _| \\ | |  / \\  | \\ | |_   _| ____|',
-        '| |     / _ \\ | |\\/| || ||  \\| | / _ \\ |  \\| | | | |  _|  ',
-        '| |___ / ___ \\| |  | || || |\\  |/ ___ \\| |\\  | | | | |___ ',
-        ' \\____/_/   \\_\\_|  |_|___|_| \\_/_/   \\_\\_| \\_| |_| |_____|'
-      ].join('\n');
-    }
-  },
   methods: {
     etiquetaTipo(item) {
-      return item.tipo === 'abono' ? 'ABONO' : 'FLETE';
+      return item.tipo === 'abono' ? 'Abono' : 'Flete';
     },
     etiquetaEstado(item) {
-      if (item.tipo === 'abono') return '[ABONO]';
-      return item.pagado ? '[PAGADO]' : '[PENDIENTE]';
+      if (item.tipo === 'abono') return 'Aplicado';
+      return item.pagado ? 'Pagado' : 'Pendiente';
     },
     estadoClase(item) {
       if (item.tipo === 'abono') return 'info';
@@ -232,272 +154,118 @@ export default {
 </script>
 
 <style scoped>
-.movimientos-panel {
-  padding: clamp(16px, 2.5vw, 28px);
-}
-
-.panel-heading {
+.panel-heading, .movimientos-contador {
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: flex-end;
-  margin-bottom: 16px;
-}
-
-.chofer-selector-local {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 14px;
 }
-
-.chofer-btn {
-  min-height: 48px;
-  border: 1px solid var(--matrix-green);
-  background: rgba(0, 0, 0, 0.32);
-  color: var(--matrix-green);
-  font-family: 'Share Tech Mono', monospace;
-  letter-spacing: 1px;
-  cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+.panel-heading { justify-content: space-between; margin: 4px 0 16px; }
+.movimientos-contador span { color: var(--suave); font: 1rem 'Share Tech Mono', monospace; }
+.tabla-contenedor {
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  box-shadow: 0 4px #060918;
 }
-
-.chofer-btn:hover,
-.chofer-btn.active {
-  background: var(--matrix-green);
-  color: var(--terminal-bg);
-  box-shadow: 0 0 14px var(--matrix-green-glow);
-}
-
-.chofer-btn.active:nth-child(2) {
-  border-color: var(--amber);
-  background: var(--amber);
-  color: #070707;
-  box-shadow: 0 0 14px rgba(255, 176, 0, 0.45);
-}
-
-.chofer-ascii {
-  margin-bottom: 18px;
-  border: 1px solid var(--matrix-green);
-  background:
-    linear-gradient(135deg, rgba(0, 255, 65, 0.11), rgba(0, 0, 0, 0.36)),
-    rgba(0, 0, 0, 0.42);
-  box-shadow: 0 0 18px rgba(0, 255, 65, 0.18), inset 0 0 30px rgba(0, 255, 65, 0.05);
-  padding: 14px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.chofer-ascii::-webkit-scrollbar {
-  display: none;
-}
-
-.chofer-ascii.porro {
-  border-color: var(--amber);
-  box-shadow: 0 0 18px rgba(255, 176, 0, 0.2), inset 0 0 30px rgba(255, 176, 0, 0.05);
-}
-
-.chofer-status {
-  display: inline-block;
-  margin-bottom: 8px;
-  color: var(--amber);
-  font-family: 'Share Tech Mono', monospace;
-  letter-spacing: 1px;
-}
-
-.chofer-ascii pre {
-  margin: 0;
-  color: var(--matrix-green);
-  font-family: 'Share Tech Mono', monospace;
-  font-size: clamp(0.68rem, 1.5vw, 1rem);
-  line-height: 1.05;
-  text-shadow: 0 0 12px var(--matrix-green-glow);
-}
-
-.chofer-ascii.porro pre {
-  color: var(--amber);
-  text-shadow: 0 0 12px rgba(255, 176, 0, 0.45);
-}
-
-.eyebrow,
-h2,
-.hint {
-  margin: 0;
-}
-
-.eyebrow,
-.hint {
-  color: var(--amber);
-  font-family: 'Share Tech Mono', monospace;
-}
-
-h2 {
-  font-size: clamp(1.8rem, 3vw, 3rem);
-  text-shadow: 0 0 12px var(--matrix-green-glow);
-}
-
-.desktop-table {
-  overflow-x: auto;
-  border: 1px solid var(--terminal-border);
-  scrollbar-width: none;
-}
-
-.desktop-table::-webkit-scrollbar {
-  display: none;
-}
-
 table {
   width: 100%;
-  min-width: 1060px;
   border-collapse: collapse;
-  background: rgba(0, 0, 0, 0.34);
+  text-align: center;
+  font-size: .93rem;
 }
-
-th,
-td {
-  padding: 12px 10px;
-  border-bottom: 1px solid rgba(0, 255, 65, 0.16);
-  text-align: left;
-  font-family: 'Share Tech Mono', monospace;
+th, td { padding: 10px clamp(6px, .7vw, 12px); }
+thead th {
+  background: #222d50;
+  font-size: .9rem;
+  color: #dee7ff;
+  font-weight: 700;
 }
-
-th {
-  position: sticky;
-  top: 0;
-  background: rgba(0, 0, 0, 0.86);
-  color: var(--amber);
-  z-index: 1;
-}
-
-tr:hover {
-  background: rgba(0, 255, 65, 0.07);
-}
-
-tr.abono {
-  background: rgba(75, 211, 255, 0.07);
-}
-
-.badge {
-  display: inline-flex;
-  border: 1px solid currentColor;
+thead small { display: block; color: var(--suave); font-weight: 500; white-space: nowrap; font-size: .82rem; }
+tbody tr { border-top: 1px solid var(--borde); }
+tbody tr:hover, tbody tr:focus-within { background: #202d50; }
+tbody .abono { background: #132c3d; }
+.fecha { font-weight: 650; overflow-wrap: normal; }
+.fecha, thead th:first-child { text-align: left; padding-left: 16px; }
+.nombre-campo { display: none; }
+.descripcion { text-align: left; max-width: 220px; color: var(--suave); }
+.importe { text-align: right; }
+td.importe { font-weight: 700; }
+.saldo { color: #ffdf80; }
+.abono .monto { color: var(--menta); }
+.estado-flete {
+  display: inline-block;
+  font-size: .85rem;
+  line-height: 1.3;
+  font-weight: 700;
   padding: 4px 8px;
-  white-space: nowrap;
+  border-radius: 5px;
+}
+.estado-flete.success { color: var(--menta); background: #0b383a; }
+.estado-flete.info { color: #b1d5ff; background: #1c3b64; }
+.estado-flete.danger { color: #ffdc7c; background: #45351f; }
+.accion { width: 190px; padding-right: 16px; }
+.accion .action-btn { width: 100%; font-size: .875rem; padding: 6px; color: var(--menta); }
+.pagado .action-btn { color: #e2ebff; }
+.abono .action-btn { color: #ffa4af; background: #381e35; border-color: #b75a74; }
+.abono .action-btn:hover:enabled { background: #57283d; border-color: var(--coral); }
+
+@media (min-width: 1041px) {
+  table { overflow-wrap: normal; }
+  .estado-flete, .importe { white-space: nowrap; }
+  .descripcion { overflow-wrap: anywhere; }
 }
 
-.badge.success { color: var(--matrix-green); }
-.badge.danger { color: #ff8da2; }
-.badge.info { color: var(--info); }
-
-.action-btn {
-  border: 1px solid var(--matrix-green);
-  background: transparent;
-  color: var(--matrix-green);
-  min-height: 38px;
-  padding: 8px 10px;
-  font-family: 'Share Tech Mono', monospace;
-  cursor: pointer;
-}
-
-.action-btn:hover:not(:disabled) {
-  background: var(--matrix-green);
-  color: var(--terminal-bg);
-  box-shadow: 0 0 12px var(--matrix-green-glow);
-}
-
-.action-btn.danger {
-  border-color: var(--danger);
-  color: #ff8da2;
-}
-
-.action-btn.danger:hover:not(:disabled) {
-  background: var(--danger);
-  color: #070707;
-  box-shadow: 0 0 12px rgba(255, 77, 109, 0.45);
-}
-
-.action-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.mobile-list {
-  display: none;
-}
-
-.movement-card {
-  border: 1px solid var(--terminal-border);
-  background: var(--terminal-panel);
-  padding: 16px;
-  box-shadow: inset 0 0 30px rgba(0, 255, 65, 0.04);
-}
-
-.movement-card + .movement-card {
-  margin-top: 12px;
-}
-
-.movement-card header {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: flex-start;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(0, 255, 65, 0.16);
-}
-
-.date,
-.card-grid span {
-  display: block;
-  color: #9ef8b5;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.84rem;
-}
-
-.movement-card strong {
-  color: var(--matrix-green);
-}
-
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 14px 0;
-}
-
-.card-grid p {
-  margin: 0;
-  border: 1px solid rgba(0, 255, 65, 0.16);
-  padding: 10px;
-}
-
-.full {
-  width: 100%;
-}
-
-@media (max-width: 860px) {
-  .desktop-table {
-    display: none;
+@media (max-width: 1040px) {
+  .tabla-contenedor {
+    border: 0;
+    overflow: visible;
+    background: none;
+    box-shadow: none;
   }
-
-  .mobile-list {
-    display: block;
+  table { display: block; text-align: left; }
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    overflow: hidden;
   }
-
-  .panel-heading {
-    display: block;
+  tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
   }
-
-  .chofer-selector-local {
-    grid-template-columns: 1fr;
+  tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto auto auto 1fr auto;
+    gap: 10px;
+    padding: 14px;
+    background: var(--panel);
+    border: 1px solid var(--borde);
+    border-radius: 10px;
+    box-shadow: inset 0 2px #c9dcff12, 0 4px #060918;
   }
-
-  .chofer-ascii pre {
-    font-size: 0.62rem;
-  }
+  tbody :is(th, td) { display: block; padding: 0; }
+  .fecha { grid-area: 1 / 1 / 2 / -1; font-size: 1.1rem; font-weight: 800; padding: 0; }
+  .tipo { grid-area: 2 / 1; font-weight: 700; font-style: italic; }
+  .estado { grid-area: 2 / 2; text-align: right; }
+  .taras { grid-area: 4 / 1 / 5 / -1; }
+  .taras .nombre-campo { display: inline; margin-right: 6px; }
+  .descripcion { grid-area: 3 / 1 / 5 / -1; max-width: none; }
+  .nombre-campo { display: block; color: var(--suave); font-size: .84rem; font-weight: 500; }
+  .cliente { grid-row: 3; }
+  td.importe { grid-row: 5; border-top: 1px solid var(--borde); padding-top: 8px; text-align: left; font-size: 1.12rem; }
+  .accion { grid-area: 7 / 1 / 8 / -1; width: auto; }
 }
-
-@media (max-width: 520px) {
-  .card-grid {
-    grid-template-columns: 1fr;
-  }
+@media (max-width: 660px) {
+  tbody { grid-template-columns: minmax(0, 1fr); }
+  tbody tr { grid-template-rows: repeat(6, auto); }
+  .accion { grid-row: 6; }
+  .panel-heading { justify-content: center; }
+  .movimientos-contador { width: 100%; justify-content: space-between; }
 }
 </style>

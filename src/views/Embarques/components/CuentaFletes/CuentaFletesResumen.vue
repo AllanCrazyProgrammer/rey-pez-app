@@ -1,25 +1,22 @@
 <template>
-  <section class="resumen-panel" aria-labelledby="resumen-cuenta-title">
-    <div class="panel-heading">
-      <p class="eyebrow">[RESUMEN]</p>
-      <h2 id="resumen-cuenta-title">Estado de cuenta</h2>
-    </div>
+  <section class="fletes-panel resumen-panel" aria-labelledby="resumen-cuenta-title">
+    <h2 id="resumen-cuenta-title">Estado de cuenta</h2>
 
     <div class="kpi-grid">
       <article class="kpi-card">
-        <span class="label">DEUDA_TOTAL</span>
+        <span class="label">Deuda total</span>
         <strong>{{ formatearMonto(resumen.deudaTotal) }}</strong>
       </article>
       <article class="kpi-card success">
-        <span class="label">MONTO_PAGADO</span>
+        <span class="label">Monto pagado</span>
         <strong>{{ formatearMonto(resumen.montoPagado) }}</strong>
       </article>
       <article class="kpi-card info">
-        <span class="label">TOTAL_ABONOS</span>
+        <span class="label">Total de abonos</span>
         <strong>{{ formatearMonto(resumen.totalAbonos) }}</strong>
       </article>
       <article class="kpi-card danger">
-        <span class="label">SALDO_PENDIENTE</span>
+        <span class="label">Saldo pendiente</span>
         <strong>{{ formatearMonto(resumen.saldoPendiente) }}</strong>
       </article>
     </div>
@@ -27,15 +24,15 @@
     <div class="clientes-grid">
       <article class="cliente-card">
         <h3>Joselito</h3>
-        <p><span>LIMPIO</span><strong>{{ resumen.totalTarasLimpioJoselito }}</strong></p>
-        <p><span>CRUDO</span><strong>{{ resumen.totalTarasCrudoJoselito }}</strong></p>
-        <p><span>TOTAL</span><strong>{{ resumen.totalTarasLimpioJoselito + resumen.totalTarasCrudoJoselito }}</strong></p>
+        <p><span>Limpio</span><strong>{{ resumen.totalTarasLimpioJoselito }}</strong></p>
+        <p><span>Crudo</span><strong>{{ resumen.totalTarasCrudoJoselito }}</strong></p>
+        <p><span>Total de taras</span><strong>{{ resumen.totalTarasLimpioJoselito + resumen.totalTarasCrudoJoselito }}</strong></p>
       </article>
       <article class="cliente-card">
         <h3>Lorena</h3>
-        <p><span>LIMPIO</span><strong>{{ resumen.totalTarasLimpioVeronica }}</strong></p>
-        <p><span>CRUDO</span><strong>{{ resumen.totalTarasCrudoVeronica }}</strong></p>
-        <p><span>TOTAL</span><strong>{{ resumen.totalTarasLimpioVeronica + resumen.totalTarasCrudoVeronica }}</strong></p>
+        <p><span>Limpio</span><strong>{{ resumen.totalTarasLimpioVeronica }}</strong></p>
+        <p><span>Crudo</span><strong>{{ resumen.totalTarasCrudoVeronica }}</strong></p>
+        <p><span>Total de taras</span><strong>{{ resumen.totalTarasLimpioVeronica + resumen.totalTarasCrudoVeronica }}</strong></p>
       </article>
     </div>
   </section>
@@ -58,115 +55,47 @@ export default {
 </script>
 
 <style scoped>
-.resumen-panel {
-  padding: clamp(16px, 2.5vw, 28px);
-  border-bottom: 1px solid var(--terminal-border);
-}
-
-.panel-heading {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: baseline;
-  margin-bottom: 16px;
-}
-
-.eyebrow,
-h2,
-h3,
-p {
-  margin: 0;
-}
-
-.eyebrow {
-  color: var(--amber);
-  font-family: 'Share Tech Mono', monospace;
-}
-
-h2 {
-  font-size: clamp(1.8rem, 3vw, 3rem);
-  text-shadow: 0 0 12px var(--matrix-green-glow);
-}
-
-.kpi-grid,
-.clientes-grid {
+.kpi-grid, .clientes-grid {
   display: grid;
-  gap: 14px;
-}
-
-.kpi-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.clientes-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
   margin-top: 14px;
 }
-
-.kpi-card,
+.kpi-card {
+  padding: 12px;
+  color: #f6f8ff;
+  background: var(--marino);
+  border-left: 4px solid currentColor;
+  border-radius: 6px;
+}
+.kpi-card.success { color: var(--menta); }
+.kpi-card.info { color: #9bd1ff; }
+.kpi-card.danger { color: var(--oro); }
+.kpi-card strong { display: block; font: clamp(1.2rem, 2.1vw, 1.8rem)/1.3 'Share Tech Mono', monospace; }
+.kpi-card .label, .cliente-card p span { color: var(--suave); font-size: .9rem; font-weight: 600; }
+.clientes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cliente-card {
-  border: 1px solid var(--terminal-border);
-  background: var(--terminal-panel);
-  padding: 16px;
-  box-shadow: inset 0 0 28px rgba(0, 255, 65, 0.04);
-}
-
-.label,
-.cliente-card span {
-  display: block;
-  color: #9ef8b5;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.82rem;
-  letter-spacing: 0.8px;
-}
-
-.kpi-card strong {
-  display: block;
-  margin-top: 8px;
-  font-size: clamp(1.7rem, 3vw, 2.6rem);
-  line-height: 1;
-}
-
-.kpi-card.success strong { color: var(--matrix-green); }
-.kpi-card.info strong { color: var(--info); }
-.kpi-card.danger strong { color: #ff8da2; }
-
-.cliente-card h3 {
-  color: var(--amber);
-  margin-bottom: 12px;
-  font-size: 1.65rem;
-}
-
-.cliente-card p {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0;
-  border-top: 1px solid rgba(0, 255, 65, 0.14);
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px;
+  background: #222d50;
+  border-radius: 6px;
 }
-
-.cliente-card strong {
-  font-size: 1.35rem;
+.cliente-card h3 { font-weight: 800; font-size: 1.05rem; margin: 0; }
+.cliente-card p { margin: 0; display: grid; }
+@media (max-width: 870px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cliente-card h3 { flex-basis: 100%; }
 }
-
-@media (max-width: 1020px) {
-  .kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+@media (max-width: 640px) {
+  .clientes-grid { grid-template-columns: minmax(0, 1fr); }
+  .kpi-grid { gap: 8px; }
+  .kpi-card { padding: 8px; }
 }
-
-@media (max-width: 620px) {
-  .panel-heading,
-  .clientes-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .panel-heading {
-    display: block;
-  }
-
-  .kpi-grid {
-    grid-template-columns: 1fr;
-  }
+@media (max-width: 375px) {
+  .kpi-grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

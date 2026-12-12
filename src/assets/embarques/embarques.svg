@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 111 21">
+  <defs>
+    <linearGradient id="oro" x2="0" y2="1">
+      <stop stop-color="#fffdec"/>
+      <stop offset=".39" stop-color="#fff6af"/>
+      <stop offset=".4" stop-color="#ffdf53"/>
+      <stop offset=".7" stop-color="#ffbd27"/>
+      <stop offset=".71" stop-color="#ff9d22"/>
+      <stop offset="1" stop-color="#ff7842"/>
+    </linearGradient>
+    <path id="letras" fill-rule="evenodd" d="
+      M0 0h10v3H4v2h5v3H4v3h6v3H0Z
+      M11 0h4v2h1v2h1V2h1V0h4v14h-3V6h-1v3h-3V6h-1v8h-3Z
+      M23 0h9v1h1v1h1v4h-1v2h1v4h-1v1h-1v1h-9Z M27 3v2h3V3Z M27 8v3h3V8Z
+      M35 2h1V1h1V0h7v1h1v1h1v12h-4v-4h-3v4h-4Z M39 3v4h3V3Z
+      M47 0h9v1h1v1h1v6h-2v2h1v2h1v2h-4v-2h-1v-2h-1V9h-1v5h-4Z M51 3v3h3V3Z
+      M59 2h1V1h1V0h7v1h1v1h1v9h-1v1h1v1h1v2h-4v-1h-6v-1h-1v-1h-1Z M63 3v8h2v-1h-1V8h2V3Z
+      M71 0h4v11h3V0h4v12h-1v1h-1v1h-7v-1h-1v-1h-1Z
+      M83 0h10v3h-6v2h5v3h-5v3h6v3H83Z
+      M94 2h1V1h1V0h8v3h-6v2h5v1h1v1h1v5h-1v1h-1v1h-9v-3h7V8h-5V7h-1V6h-1Z"/>
+  </defs>
+  <g transform="translate(4.4 1.5) skewX(-11)">
+    <use xlink:href="#letras" y="2.4" stroke="#060d28" stroke-width="2.2"/>
+    <use xlink:href="#letras" stroke="#060d28" stroke-width="2"/>
+    <use xlink:href="#letras" y="1.25" fill="#ad3150"/>
+    <use xlink:href="#letras" fill="url(#oro)" stroke="#fff7b2" stroke-width=".2"/>
+  </g>
+</svg>

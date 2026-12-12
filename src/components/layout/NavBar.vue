@@ -1,11 +1,11 @@
 <template>
-  <div class="predator-nav-wrapper" v-if="!ocultarNavbar">
+  <div class="predator-nav-wrapper" :class="{ 'nav-embarques': enEmbarques }" v-if="!ocultarNavbar">
     <div class="safe-area-top"></div>
     
     <!-- Scanlines overlay -->
     <div class="predator-scanlines"></div>
 
-    <nav class="navbar-predator" role="navigation" aria-label="Navegación principal">
+    <nav class="navbar-predator" @keydown.esc="cerrarMenus" role="navigation" aria-label="Navegación principal">
       <!-- Thermal vision grid effect -->
       <div class="thermal-grid"></div>
       
@@ -17,7 +17,11 @@
       
       <!-- Brand Section -->
       <div class="navbar-brand-section">
-        <router-link to="/" class="brand-link" aria-label="Ir al inicio - Rey Pez">
+        <router-link v-if="enEmbarques" to="/" class="marca-puerto" aria-label="Ir al inicio de Rey Pez">
+          <img src="@/assets/embarques/rey-pez.svg" width="44" height="33" alt="">
+          <span>Rey <b>Pez</b></span>
+        </router-link>
+        <router-link v-else to="/" class="brand-link" aria-label="Ir al inicio - Rey Pez">
           <div class="targeting-reticle">
             <span class="reticle-ring"></span>
             <span class="reticle-dot"></span>
@@ -36,7 +40,7 @@
         @click="toggleMobileMenu"
         :aria-expanded="mobileMenuOpen ? 'true' : 'false'"
         aria-controls="mobile-navigation"
-        aria-label="Abrir menú de navegación"
+        :aria-label="mobileMenuOpen ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'"
       >
         <span class="toggle-bracket">[</span>
         <span class="hamburger-lines" :class="{ 'active': mobileMenuOpen }">
@@ -62,7 +66,7 @@
           >
             <span class="link-bracket">⟨</span>
             <span class="link-index">01</span>
-            <span class="nav-text">HOME</span>
+            <span class="nav-text">{{ enEmbarques ? 'INICIO' : 'HOME' }}</span>
             <span class="link-bracket">⟩</span>
             <span class="thermal-indicator"></span>
           </router-link>
@@ -118,7 +122,7 @@
             <summary class="nav-link nav-link-more" aria-label="Ver existencias">
               <span class="link-bracket">⟨</span>
               <span class="link-index">06</span>
-              <span class="nav-text">EXIST</span>
+              <span class="nav-text">{{ enEmbarques ? 'EXISTENCIAS' : 'EXIST' }}</span>
               <span class="link-bracket">⟩</span>
             </summary>
             <div class="desktop-more-panel">
@@ -149,8 +153,8 @@
 
           <router-link 
             to="/embarques-menu" 
-            class="nav-link"
-            @click="closeMobileMenu"
+            class="nav-link enlace-embarques"
+            @click.native="closeMobileMenu"
             aria-label="Gestionar embarques"
           >
             <span class="link-bracket">⟨</span>
@@ -184,7 +188,7 @@
           >
             <span class="link-bracket">⟨</span>
             <span class="link-index">01</span>
-            <span class="nav-text">HOME</span>
+            <span class="nav-text">{{ enEmbarques ? 'INICIO' : 'HOME' }}</span>
             <span class="link-bracket">⟩</span>
             <span class="thermal-indicator"></span>
           </router-link>
@@ -231,7 +235,7 @@
           >
             <span class="link-bracket">⟨</span>
             <span class="link-index">05</span>
-            <span class="nav-text">EXIST</span>
+            <span class="nav-text">{{ enEmbarques ? 'EXISTENCIAS' : 'EXIST' }}</span>
             <span class="link-bracket">⟩</span>
             <span class="thermal-indicator"></span>
           </router-link>
@@ -264,8 +268,8 @@
           
           <router-link 
             to="/embarques-menu" 
-            class="nav-link"
-            @click="closeMobileMenu"
+            class="nav-link enlace-embarques"
+            @click.native="closeMobileMenu"
             aria-label="Gestionar embarques"
           >
             <span class="link-bracket">⟨</span>
@@ -315,6 +319,7 @@ import { useUIStore } from '../../stores/ui';
 
 export default {
   name: "Navbar",
+  props: { enEmbarques: Boolean },
   data() {
     return {
       mobileMenuOpen: false
@@ -329,7 +334,16 @@ export default {
       return !!uiStore.activeModal || (embarqueOcupaTodaLaPantalla && !uiStore.navbarVisibleEnEmbarque);
     }
   },
+  watch: {
+    $route(to, from) {
+      if (this.mobileMenuOpen && (this.enEmbarques || /embarque|cuenta-fletes/i.test(from.path))) this.closeMobileMenu();
+    }
+  },
   methods: {
+    cerrarMenus() {
+      if (this.mobileMenuOpen) this.closeMobileMenu();
+      this.closeExistMenu();
+    },
     toggleMobileMenu() {
       this.mobileMenuOpen = !this.mobileMenuOpen;
       // Prevent body scroll when menu is open
@@ -1083,5 +1097,98 @@ export default {
     animation: none;
     transition: none;
   }
+}
+/* Variante compacta para las pantallas de embarques. Conserva la navegación compartida. */
+.nav-embarques {
+  --thermal-orange: #ffcf49;
+  --predator-bg: #10162e;
+  --hud-glow: transparent;
+}
+.nav-embarques :is(.hud-corner, .thermal-grid, .thermal-indicator, .link-index, .link-bracket, .toggle-bracket, .hud-data-mobile),
+.nav-embarques .nav-menu::before,
+.nav-embarques .nav-link::after { display: none; }
+.nav-embarques .navbar-predator {
+  padding: 10px max(3.5%, (100% - 1280px) / 2);
+  background: var(--predator-bg);
+  border-bottom: 1px solid #35416b;
+  box-shadow: none;
+  animation: none;
+  font-family: system-ui, sans-serif;
+}
+.marca-puerto {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: italic 900 1.3rem/1 'Orbitron', system-ui, sans-serif;
+  color: #fff;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.marca-puerto b { color: #ffcf49; font-weight: inherit; }
+.nav-embarques .nav-menu { justify-content: space-between; gap: 12px; }
+.nav-embarques .desktop-nav-items { gap: 3px; margin-inline: auto; }
+.nav-embarques .nav-link {
+  min-height: 44px;
+  padding: 8px clamp(6px, .78vw, 12px);
+  color: #c6d0e9;
+  font: 700 clamp(.74rem, .94vw, .86rem)/1.2 system-ui, sans-serif;
+  letter-spacing: .025em;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  text-shadow: none;
+  box-shadow: none;
+  transition: none;
+}
+.nav-embarques .nav-link-more::after {
+  position: static;
+  display: block;
+  transform: rotate(45deg) translateY(-2px);
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  background: transparent;
+  box-shadow: none;
+}
+.nav-embarques .desktop-more-panel {
+  background: #171f3c;
+  border: 1px solid #465988;
+  border-radius: 8px;
+  box-shadow: 0 5px #070a1a;
+}
+.nav-embarques .nav-link:hover { background: #263159; color: white; }
+.nav-embarques .enlace-embarques {
+  background: #ffcf4914;
+  color: #ffda60;
+  box-shadow: inset 0 -3px #ffcf49;
+}
+.nav-embarques :is(a, button, summary):focus-visible { outline: 3px solid #ffcf49; outline-offset: 2px; }
+.nav-embarques .mobile-toggle, .nav-embarques .offline-menu-button {
+  border: 1px solid #475681;
+  background: #1b2546;
+  border-radius: 6px;
+  min-height: 44px;
+  color: #e1e9ff;
+  font: 650 .9rem system-ui, sans-serif;
+}
+.nav-embarques .offline-menu-button i { color: #65edcf; }
+.nav-embarques .offline-menu-button:hover { border-color: #65edcf; }
+.nav-embarques .h-line { background: #f1f5ff; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .nav-embarques .h-line, .nav-embarques .nav-menu { transition: none; }
+}
+@media (max-width: 1024px) {
+  .nav-embarques .nav-menu {
+    display: none;
+    background: #0e142b;
+    padding: calc(76px + env(safe-area-inset-top)) 5% 24px;
+    border: none;
+    justify-content: flex-start;
+  }
+  .nav-embarques .nav-menu.mobile-open { display: flex; }
+  .nav-embarques .nav-link { font-size: 1rem; padding: 10px 16px; background-color: #182140; }
+  .nav-embarques .offline-menu-button { width: 100%; }
 }
 </style>

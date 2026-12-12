@@ -225,16 +225,16 @@ export default {
 <style scoped>
 .intro {
   margin-bottom: 12px;
-  color: #c9f3d9;
+  color: #c7d5f4;
   font-size: 16px;
 }
 
 .estado {
   padding: 12px;
   border-radius: 10px;
-  background: rgba(0, 255, 65, 0.08);
-  border: 1px solid rgba(0, 255, 65, 0.2);
-  color: #d0ffe2;
+  background: #18213e;
+  border: 1px solid #40517c;
+  color: #edf3ff;
 }
 
 .estado.vacio {
@@ -247,8 +247,7 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: 60vh;
-  overflow-y: auto;
+  accent-color: #43edce;
 }
 
 .cliente-item {
@@ -257,8 +256,8 @@ export default {
   gap: 10px;
   padding: 12px;
   border-radius: 10px;
-  background: rgba(0, 40, 15, 0.4);
-  border: 1px solid rgba(0, 255, 65, 0.2);
+  background: #10172f;
+  border: 1px solid #40517c;
 }
 
 .cliente-check {
@@ -268,7 +267,9 @@ export default {
 }
 
 .cliente-check input[type='checkbox'] {
-  transform: scale(1.1);
+  width: 20px;
+  height: 20px;
+  flex: none;
 }
 
 .cliente-detalle {
@@ -279,12 +280,12 @@ export default {
 
 .nombre {
   font-weight: 700;
-  color: #e8ffe6;
+  color: #f5f8ff;
   font-size: 15px;
 }
 
 .medidas {
-  color: #9ad6b5;
+  color: #bdc9e5;
   font-size: 13px;
 }
 
@@ -304,10 +305,10 @@ export default {
   gap: 10px;
   align-items: center;
   flex-wrap: wrap;
-  background: rgba(0, 255, 65, 0.03);
+  background: #1b284c;
   padding: 8px 10px;
   border-radius: 10px;
-  border: 1px solid rgba(0, 255, 65, 0.15);
+  border: 1px solid #3b4971;
 }
 
 .grupo-opcion label {
@@ -315,16 +316,17 @@ export default {
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  color: #dfffe8;
+  min-height: 36px;
+  color: #eaf0ff;
 }
 
 .grupo-opcion input[type='radio'] {
-  accent-color: #00ff41;
+  accent-color: #43edce;
 }
 
 .etiqueta {
   font-weight: 600;
-  color: #8df5aa;
+  color: #8cf3da;
   min-width: 70px;
 }
 
