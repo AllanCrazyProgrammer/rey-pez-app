@@ -2,10 +2,11 @@ const assert = require('node:assert/strict')
 const PdfPrinter = require('pdfmake')
 const vfs = require('pdfmake/build/vfs_fonts')
 const m = require('../src/utils/pedidosCrudoEscalaImpresion')
+const { colorCliente, tintaCliente } = require('./helpers/embarques-source.cjs').loadSource('src/constants/coloresClientes.js')
 const fonts = Object.fromEntries(Object.entries({ normal: 'Regular', bold: 'Medium', italics: 'Italic', bolditalics: 'MediumItalic' }).map(([key, name]) => [key, Buffer.from(vfs[`Roboto-${name}.ttf`], 'base64')]))
 const printer = new PdfPrinter({ Roboto: fonts })
 const encabezados = ['Cliente', 'Med c/c', 'Med-gde c/c', 'Gde c/c', 'Extra c/c', 'Jumbo c/c', 'Med-Esp c/c', 'Cam s/c', 'Lag gde c/c']
-const filas = ['8a', 'Otilio', 'Veronica'].map(cliente => ({ cliente, fillColor: '#f1c40f', color: '#000000', celdas: [5, 3, 10, 4, 1, 12, 7, 2].map(texto => ({ texto: String(texto), marcada: true })) }))
+const filas = ['8a', 'Otilio', 'Veronica'].map(cliente => ({ cliente, fillColor: colorCliente(cliente), color: tintaCliente(colorCliente(cliente)), celdas: [5, 3, 10, 4, 1, 12, 7, 2].map(texto => ({ texto: String(texto), marcada: true })) }))
 const datos = { titulo: 'Pedido de Crudos - Sábado 2026-10-24', encabezados, filas, taras: [15, 9, 30, 12, 3, 36, 21, 6], kilos: [285, 171, 570, 228, 57, 684, 399, 114], barcos: encabezados.slice(1).map(etiqueta => ({ etiqueta, texto: 'Barco de prueba' })) }
 function render(doc) {
   const pdf = printer.createPdfKitDocument(doc)
@@ -36,7 +37,7 @@ let inicio = 40
 const anchos = m.anchosTabla(encabezados, filas, escala, datos.taras, datos.kilos)
 encabezados.forEach((encabezado, columna) => {
   const fin = inicio + anchos[columna] + 2 * m.parametrosTabla(escala, 8).padding + 1
-  const fragmentos = resultado.paginas[0].items.filter(i => i.type === 'line' && i.item.y >= 95 && i.item.y < primerClienteY && i.item.x >= inicio && i.item.x < fin)
+  const fragmentos = resultado.paginas[0].items.filter(i => i.type === 'line' && i.item.inlines[0]?.fontSize === doc.defaultStyle.fontSize && i.item.y < primerClienteY && i.item.x >= inicio && i.item.x < fin)
   const texto = fragmentos.map(i => i.item.inlines.map(t => t.text).join('')).join('').replace(/\s/g, '')
   assert.equal(texto, encabezado.replace(/\s/g, ''), `Encabezado ${columna} dentro de su columna`)
   inicio = fin
@@ -50,7 +51,7 @@ assert(resultado.textos.every(t => t.x >= 39.5 && t.fin <= 802.39))
   assert(enTope.textos.every(t => t.fin <= 802.39), `Texto cortado en tope ${maxima}`)
 })
 const viejo = m.construirDocumentoPedidoCrudos({ ...datos, escala: 1 })
-viejo.content[1].table.widths = encabezados.map(() => '*')
+viejo.content.find(n => n.table).table.widths = encabezados.map(() => '*')
 const desbordado = render(viejo)
 assert(desbordado.maxX > 841.89, `La prueba debe reproducir el recorte: ${desbordado.maxX}`)
 assert.equal(m.normalizarEscala(NaN), null)

@@ -1,76 +1,47 @@
 <template>
   <div class="existencias-page">
-    <FondoMatrix v-if="!soloInventario" class="matrix-bg" :opacity="0.4" />
-    <div class="crt-overlay" aria-hidden="true"></div>
-
-    <div class="existencias-container">
-      <div class="consola-bar">
-        <span class="consola-dots" aria-hidden="true">
-          <span class="dot dot-rojo"></span>
-          <span class="dot dot-ambar"></span>
-          <span class="dot dot-verde"></span>
-        </span>
-        <span class="consola-title">root@rey-pez:~/inventario# ./reporte_existencias --live</span>
-        <span class="consola-net">
-          <span class="led" aria-hidden="true"></span> SINCRONIZADO
-        </span>
-      </div>
-
-      <div class="header">
-        <div class="header-titulo">
-          <span class="sonar" aria-hidden="true">
-            <span class="sonar-anillos"></span>
-            <span class="sonar-haz"></span>
-          </span>
-          <div>
-            <h1 aria-label="Reporte de Existencias">
-              <span class="glitch" aria-hidden="true" data-text="REPORTE_EXISTENCIAS">REPORTE_EXISTENCIAS</span>
-              <span class="cursor-blink" aria-hidden="true">▊</span>
-            </h1>
-            <span class="titulo-sub">// inventario en tiempo real · rey-pez</span>
-          </div>
-        </div>
-        <div class="header-actions">
+    <div class="existencias-container rp-pagina">
+      <PortadaPuerto titulo="Existencias" detalle="Inventario de limpios" fondo="almacen" compacta />
+      <nav class="header-actions rp-acciones" aria-label="Herramientas de inventario">
           <router-link v-if="!soloInventario" to="/reporte-consumo" class="consumo-button">
-            <span class="btn-icono" aria-hidden="true">📈</span> Consumo Histórico
+            <i class="fas fa-chart-line" aria-hidden="true"></i> Consumo histórico
           </router-link>
           <router-link v-if="!soloInventario" to="/analisis-stock" class="analisis-button">
-            <span class="btn-icono" aria-hidden="true">📊</span> Análisis de Stock
+            <i class="fas fa-chart-column" aria-hidden="true"></i> Análisis de stock
           </router-link>
           <router-link v-if="!soloInventario" to="/asesor-experto" class="asesor-button">
-            <span class="btn-icono" aria-hidden="true">🦐</span> Asesor Experto
+            <i class="fas fa-shrimp" aria-hidden="true"></i> Asesor experto
           </router-link>
           <router-link v-if="soloInventario" to="/sacadas" class="mobile-primary">Entradas y salidas</router-link>
           <button type="button" class="granja-button" @click="modalGranjaAbierto = true" :disabled="!inventarioListo">
-            <span class="btn-icono" aria-hidden="true">🌱</span> Marcar granjas
+            <i class="fas fa-seedling" aria-hidden="true"></i> Marcar granjas
           </button>
           <button v-if="!soloInventario" @click="solicitarImpresion" class="print-button" :disabled="!inventarioListo">
-            <span class="btn-icono" aria-hidden="true">⎙</span> Imprimir Reporte
+            <i class="fas fa-print" aria-hidden="true"></i> Imprimir reporte
           </button>
-        </div>
-      </div>
+      </nav>
 
       <div class="hud-strip">
         <div class="hud-tile">
-          <span class="hud-label">KILOS_TOTALES</span>
+          <span class="hud-label">Kilos totales</span>
           <span class="hud-valor">{{ formatNumber(totalGeneral) }} kg</span>
         </div>
         <button type="button" class="hud-tile hud-granja" @click="modalGranjaAbierto = true" :disabled="!inventarioListo" :aria-label="'Kilos de granja: ' + formatNumber(totalGranja.kilos) + ' kg. Toca para marcar granjas'">
-          <span class="hud-label">🌱 KILOS_GRANJA</span>
+          <span class="hud-label">Kilos de granja</span>
           <span class="hud-valor">{{ formatNumber(totalGranja.kilos) }} kg</span>
           <span v-if="tienePrecio && totalGranja.precioPromedio !== null" class="hud-sub hud-sub-precio">Promedio: <strong>${{ formatNumber(totalGranja.precioPromedio) }}</strong></span>
           <span class="hud-sub">{{ totalGranja.renglones.length ? totalGranja.renglones.length + (totalGranja.renglones.length === 1 ? ' producto marcado' : ' productos marcados') : 'Toca para marcar granjas' }}</span>
         </button>
         <div class="hud-tile" v-if="tienePrecio">
-          <span class="hud-label">VALOR_TOTAL</span>
+          <span class="hud-label">Valor total</span>
           <span class="hud-valor">${{ formatNumber(valorTotal) }}</span>
         </div>
         <div class="hud-tile hud-rojo" v-if="tienePrecio">
-          <span class="hud-label">SALDO_DEUDAS</span>
+          <span class="hud-label">Saldo de deudas</span>
           <span class="hud-valor">${{ formatNumber(saldoPendienteDeudas) }}</span>
         </div>
         <div class="hud-tile hud-cian" v-if="tienePrecio">
-          <span class="hud-label">VALOR_LIBRE</span>
+          <span class="hud-label">Valor libre</span>
           <span class="hud-valor">${{ formatNumber(valorLibre) }}</span>
         </div>
       </div>
@@ -101,9 +72,9 @@
 
       <div class="filters">
         <label class="input-wrap">
-          <span class="input-prompt" aria-hidden="true">&gt;_</span>
-          <input v-model="search" placeholder="Buscar por proveedor o medida" class="search-input" />
-          <span v-if="search" class="filtro-tag">FILTRO ACTIVO</span>
+          <span class="fas fa-magnifying-glass" aria-hidden="true"></span>
+          <input v-model="search" type="search" aria-label="Buscar por proveedor o medida" placeholder="Buscar por proveedor o medida" class="search-input" />
+          <span v-if="search" class="filtro-tag">Filtrado</span>
         </label>
         <label class="cuarto-toggle">
           <input type="checkbox" v-model="filtroCuarto" />
@@ -111,7 +82,7 @@
         </label>
       </div>
 
-      <div v-if="!filtroCuarto && Object.keys(filteredExistencias).length === 0" class="existencias-vacio">
+      <div v-if="!filtroCuarto && Object.keys(filteredExistencias).length === 0" class="existencias-vacio rp-vacio">
         <p>Sin existencias disponibles. Las salidas registradas pueden haber consumido todo el inventario.</p>
       </div>
 
@@ -122,9 +93,9 @@
             <h2 @click="alternarMedida(medidaKey)">
               {{ medidaKey }} (Maquila)
               <span v-if="tienePrecio && datos.precioPromedio" class="precio-promedio">
-                - Promedio: ${{ datos.precioPromedio.toFixed(2) }}
+                · Promedio ${{ datos.precioPromedio.toFixed(2) }}
               </span>
-              <span class="expandir-icono">{{ medidaExpandida === medidaKey ? '▾' : '▸' }}</span>
+              <button class="expandir-icono" type="button" :aria-expanded="String(medidaExpandida === medidaKey)" :aria-label="'Ver lotes de ' + medidaKey" @click.stop="alternarMedida(medidaKey)">{{ medidaExpandida === medidaKey ? '−' : '+' }}</button>
             </h2>
             <div class="resumen-medida" @click="alternarMedida(medidaKey)">
               <span>Total: <button type="button" class="kilos-movimientos" @click.stop="abrirMovimientos(medidaKey, null, true)" :aria-label="'Ver entradas y salidas de ' + medidaKey"><strong>{{ formatNumber(Object.values(datos.items).reduce((sum, item) => sum + item.kilos, 0)) }} kg</strong></button> · {{ Object.values(datos.items).filter(item => item.kilos > 0).length }} lotes</span>
@@ -173,10 +144,10 @@
                   Promedio 51,61 y 41 (Selecta): ${{ promedioCombinado516141.toFixed(2) }}
                 </div>
                 <span v-if="tienePrecio && datos.precioPromedioGeneral" class="precio-promedio">
-                  - Promedio General: ${{ datos.precioPromedioGeneral.toFixed(2) }}
+                  Promedio general ${{ datos.precioPromedioGeneral.toFixed(2) }}
                 </span>
                 <label class="precio-facturacion" @click.stop>
-                  <span>Precio de facturación: $</span>
+                  <span>Facturación $</span>
                   <input
                     type="number"
                     step="0.01"
@@ -190,7 +161,7 @@
                   />
                 </label>
               </span>
-              <span class="expandir-icono">{{ medidaExpandida === medidaKey ? '▾' : '▸' }}</span>
+              <button class="expandir-icono" type="button" :aria-expanded="String(medidaExpandida === medidaKey)" :aria-label="'Ver lotes de ' + medidaKey" @click.stop="alternarMedida(medidaKey)">{{ medidaExpandida === medidaKey ? '−' : '+' }}</button>
               <label class="agrupar-toggle" @click.stop>
                 <input type="checkbox" v-model="agruparMedidasIguales" />
                 <span>Agrupar iguales</span>
@@ -204,7 +175,7 @@
             <!-- Mostrar cada proveedor por separado -->
             <div v-for="(proveedorData, proveedor) in datos.proveedores" :key="proveedor" class="proveedor-section">
               <h3 class="proveedor-header">
-                {{ proveedor }}
+                <span v-color-cliente.proveedor="proveedor">{{ proveedor }}</span>
                 <span v-if="tienePrecio && proveedorData.precioPromedio" class="precio-promedio-proveedor">
                   - Promedio: ${{ proveedorData.precioPromedio.toFixed(2) }}
                 </span>
@@ -232,7 +203,7 @@
                     <td class="kilos-cell"><button type="button" class="kilos-movimientos" @click="abrirMovimientos(medidaKey, medida.medida)" :aria-label="'Ver entradas y salidas de ' + medida.medida">{{ formatNumber(medida.kilos) }}</button></td>
                   </tr>
                   <tr class="subtotal-row">
-                    <td><strong>Total {{ proveedor }}</strong></td>
+                    <td><strong>Total <span v-color-cliente.proveedor="proveedor">{{ proveedor }}</span></strong></td>
                     <td v-if="tienePrecio"></td>
                     <td v-if="tieneCuarto(proveedorData.items)"></td>
                     <td class="kilos-cell">
@@ -265,7 +236,7 @@
 
       <div class="existencias-grid cuartos-grid" v-else>
         <div v-for="(items, cuartoKey, cuartoIdx) in filteredExistenciasPorCuarto" :key="cuartoKey" class="medida-card" :class="{ 'medida-expandida': medidaExpandida === cuartoKey }" :style="estiloAcento(cuartoIdx)">
-          <h2 @click="alternarMedida(cuartoKey)">{{ cuartoKey }}<span class="expandir-icono">{{ medidaExpandida === cuartoKey ? '▾' : '▸' }}</span></h2>
+          <h2 @click="alternarMedida(cuartoKey)">{{ cuartoKey }}<button class="expandir-icono" type="button" :aria-expanded="String(medidaExpandida === cuartoKey)" :aria-label="'Ver lotes de ' + cuartoKey" @click.stop="alternarMedida(cuartoKey)">{{ medidaExpandida === cuartoKey ? '−' : '+' }}</button></h2>
           <div class="resumen-medida" @click="alternarMedida(cuartoKey)">
             <span>Total: <strong>{{ formatNumber(items.reduce((sum, item) => sum + item.kilos, 0)) }} kg</strong> · {{ items.filter(item => item.kilos > 0).length }} lotes</span>
             <span class="resumen-hint">{{ medidaExpandida === cuartoKey ? 'Toca para ocultar' : 'Toca para ver los lotes' }}</span>
@@ -282,7 +253,7 @@
             </thead>
             <tbody>
               <tr v-for="(item, idx) in items" :key="`${cuartoKey}-${idx}-${item.medida}-${item.proveedor}`">
-                <td>{{ item.proveedor }}</td>
+                <td><span v-color-cliente.proveedor="item.proveedor">{{ item.proveedor }}</span></td>
                 <td><button type="button" class="medida-alerta-button" @click="abrirAlertaLote(item, item.proveedor)" :aria-label="'Configurar mínimo del lote ' + item.medida + ' del ' + (item.fechaEntrada ? formatearFecha(item.fechaEntrada) : 'sin fecha')">{{ item.medida }}</button><span v-if="esGranja(item.proveedor, item.medida)" class="tag-granja" title="Granja">🌱</span></td>
                 <td v-if="tienePrecio" class="precio-cell">{{ item.precio ? `$${item.precio}` : '-' }}</td>
                 <td class="kilos-cell">{{ formatNumber(item.kilos) }}</td>
@@ -301,7 +272,7 @@
       </div>
 
       <div class="resumen-sistema">
-        <p class="resumen-cmd"><span class="prompt-char">$</span> cat resumen.log</p>
+        <p class="resumen-cmd">Resumen de inventario</p>
 
         <div class="valor-total" v-if="tienePrecio">
           <h2>Valor Total: ${{ formatNumber(valorTotal) }}</h2>
@@ -337,7 +308,7 @@
               </thead>
               <tbody>
                 <tr v-for="(salida, salidaIdx) in salidasProveedoresDiaSiguiente" :key="`${salida.proveedor}-${salida.medida}-${salida.precio || 'sin-precio'}-${salidaIdx}`">
-                  <td>{{ salida.proveedor }}</td>
+                  <td><span v-color-cliente.proveedor="salida.proveedor">{{ salida.proveedor }}</span></td>
                   <td>{{ salida.medida }}</td>
                   <td v-if="tienePrecio" class="precio-cell">{{ salida.precio ? `$${salida.precio}` : '-' }}</td>
                   <td class="kilos-cell">{{ formatNumber(salida.kilos) }}</td>
@@ -359,7 +330,7 @@
               </thead>
               <tbody>
                 <tr v-for="(salida, salidaIdx) in salidasMaquilasDiaSiguiente" :key="`${salida.proveedor}-${salida.medida}-${salida.precio || 'sin-precio'}-${salidaIdx}`">
-                  <td>{{ salida.proveedor }}</td>
+                  <td><span v-color-cliente.proveedor="salida.proveedor">{{ salida.proveedor }}</span></td>
                   <td>{{ salida.medida }}</td>
                   <td v-if="tienePrecio" class="precio-cell">{{ salida.precio ? `$${salida.precio}` : '-' }}</td>
                   <td class="kilos-cell">{{ formatNumber(salida.kilos) }}</td>
@@ -374,9 +345,6 @@
         </div>
       </div>
 
-      <div class="total-general">
-        <h2>Kilos Totales: {{ formatNumber(totalGeneral) }}</h2>
-      </div>
     </div>
   </div>
 </template>
@@ -386,7 +354,7 @@ import { db } from '@/firebase';
 import { collection, doc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import moment from 'moment';
 import { formatearFecha, formatearFechaCorta, formatNumber } from '@/utils/formatters';
-import FondoMatrix from '@/components/layout/FondoMatrix.vue';
+import PortadaPuerto from '@/components/layout/PortadaPuerto.vue';
 import AlertasExistenciasLimpios from '@/components/Existencias/AlertasExistenciasLimpios.vue';
 import MovimientosMedida from '@/components/Existencias/MovimientosMedida.vue';
 import GranjasExistenciasModal from '@/components/Existencias/GranjasExistenciasModal.vue';
@@ -396,7 +364,7 @@ export default {
   name: 'Existencias',
   props: { soloInventario: { type: Boolean, default: false } },
   components: {
-    FondoMatrix,
+    PortadaPuerto,
     AlertasExistenciasLimpios,
     MovimientosMedida,
     GranjasExistenciasModal
@@ -2274,1307 +2242,68 @@ export default {
 .error-inventario { color: #ffbdac; }
 .print-button:disabled { opacity: .5; cursor: wait; }
 
-.existencias-page {
-  --verde: #00ff66;
-  --verde-claro: #a8ffcb;
-  --verde-dim: rgba(0, 255, 102, 0.45);
-  --verde-tenue: rgba(0, 255, 102, 0.12);
-  --cian: #00e5ff;
-  --violeta: #b16cff;
-  --ambar: #ffb347;
-  --rojo: #ff4d4d;
-  --texto: #d7ffe9;
-  --mono: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', 'SF Mono', Menlo, Consolas,
-    'Courier New', monospace;
 
-  position: relative;
-  min-height: 100vh;
-  background: radial-gradient(ellipse at 50% -10%, #07160d 0%, #020805 60%);
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  padding: 20px;
-  font-family: var(--mono);
-  overflow-x: hidden;
-}
-
-.existencias-page ::selection {
-  background: rgba(0, 255, 102, 0.35);
-  color: #eafff2;
-}
-
-.matrix-bg {
-  z-index: 0;
-}
-
-/* Capa CRT: scanlines, viñeta y barrido de luz. */
-.crt-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    0deg,
-    rgba(0, 0, 0, 0.16) 0px,
-    rgba(0, 0, 0, 0.16) 1px,
-    transparent 1px,
-    transparent 3px
-  );
-}
-
-.crt-overlay::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.38) 100%);
-}
-
-.crt-overlay::after {
-  content: '';
-  position: absolute;
-  top: -140px;
-  left: 0;
-  right: 0;
-  height: 140px;
-  background: linear-gradient(180deg, transparent, rgba(0, 255, 102, 0.05), transparent);
-  animation: barrido 9s linear infinite;
-  will-change: transform;
-}
-
-/* Anima transform (compositor) en vez de top para no forzar reflow continuo. */
-@keyframes barrido {
-  0% { transform: translateY(0); }
-  100% { transform: translateY(calc(100vh + 280px)); }
-}
-
-/* Contenedor como ventana de consola con resplandor pulsante. */
-.existencias-container {
-  position: relative;
-  z-index: 1;
-  max-width: 1200px;
-  width: 100%;
-  background: rgba(3, 12, 7, 0.9);
-  border: 1px solid var(--verde-tenue);
-  border-radius: 12px;
-  padding: 20px;
-  backdrop-filter: blur(3px);
-  /* Sombra estática: animar box-shadow repinta todo el contenedor en cada frame. */
-  box-shadow: 0 0 50px rgba(0, 255, 102, 0.14), 0 24px 70px rgba(0, 0, 0, 0.6);
-}
-
-.consola-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: -20px -20px 18px;
-  padding: 10px 14px;
-  background: rgba(0, 0, 0, 0.55);
-  border-bottom: 1px solid var(--verde-tenue);
-  border-radius: 11px 11px 0 0;
-}
-
-.consola-dots {
-  display: flex;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-}
-
-.dot-rojo {
-  background: #ff5f57;
-  box-shadow: 0 0 8px rgba(255, 95, 87, 0.8);
-}
-
-.dot-ambar {
-  background: #febc2e;
-  box-shadow: 0 0 8px rgba(254, 188, 46, 0.8);
-}
-
-.dot-verde {
-  background: #28c840;
-  box-shadow: 0 0 8px rgba(40, 200, 64, 0.8);
-}
-
-.consola-title {
-  flex: 1;
-  color: rgba(168, 255, 203, 0.7);
-  font-size: 13px;
-  letter-spacing: 0.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.consola-net {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--verde);
-  font-size: 11px;
-  letter-spacing: 1.5px;
-  flex-shrink: 0;
-}
-
-.led {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--verde);
-  animation: pulso-led 1.6s ease-in-out infinite;
-}
-
-@keyframes pulso-led {
-  0%, 100% { box-shadow: 0 0 4px var(--verde); opacity: 1; }
-  50% { box-shadow: 0 0 14px var(--verde); opacity: 0.55; }
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
-}
-
-.header-titulo {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-/* Sonar decorativo: anillos con haz giratorio y pulso expansivo. */
-.sonar {
-  position: relative;
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  border: 1px solid var(--verde-dim);
-  background:
-    radial-gradient(circle, transparent 60%, rgba(0, 255, 102, 0.3) 62%, transparent 65%),
-    radial-gradient(circle, transparent 36%, rgba(0, 255, 102, 0.25) 38%, transparent 41%),
-    radial-gradient(circle, rgba(0, 255, 102, 0.5) 0 5%, transparent 7%);
-  box-shadow: 0 0 18px rgba(0, 255, 102, 0.25), inset 0 0 12px rgba(0, 255, 102, 0.12);
-  overflow: hidden;
-}
-
-.sonar-haz {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(from 0deg, rgba(0, 255, 102, 0.55), transparent 80deg, transparent);
-  animation: sonar-giro 3.2s linear infinite;
-}
-
-@keyframes sonar-giro {
-  to { transform: rotate(360deg); }
-}
-
-.sonar-anillos {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 1px solid rgba(0, 255, 102, 0.6);
-  animation: sonar-ping 2.4s ease-out infinite;
-}
-
-@keyframes sonar-ping {
-  0% { transform: scale(0.25); opacity: 0.9; }
-  100% { transform: scale(1.1); opacity: 0; }
-}
-
-h1 {
-  margin: 0;
-  color: var(--verde);
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  text-shadow: 0 0 6px rgba(0, 255, 102, 0.9), 0 0 24px rgba(0, 255, 102, 0.4);
-  white-space: nowrap;
-}
-
-.titulo-sub {
-  display: block;
-  margin-top: 2px;
-  color: rgba(168, 255, 203, 0.55);
-  font-size: 12px;
-  letter-spacing: 1px;
-}
-
-.cursor-blink {
-  animation: parpadeo 1s steps(1) infinite;
-}
-
-@keyframes parpadeo {
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0; }
-}
-
-/* Efecto glitch del título: dos copias desplazadas que se recortan a ráfagas. */
-.glitch {
-  position: relative;
-  display: inline-block;
-}
-
-.glitch::before,
-.glitch::after {
-  content: attr(data-text);
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  opacity: 0.8;
-  /* Estado de reposo oculto: sin esto, con prefers-reduced-motion las dos
-     copias de color quedarían visibles de forma permanente. */
-  clip-path: inset(0 0 100% 0);
-}
-
-.glitch::before {
-  color: var(--cian);
-  animation: glitch-1 3.2s infinite steps(1);
-}
-
-.glitch::after {
-  color: #ff2ea6;
-  animation: glitch-2 2.7s infinite steps(1);
-}
-
-@keyframes glitch-1 {
-  0%, 91%, 100% { clip-path: inset(0 0 100% 0); transform: none; }
-  92% { clip-path: inset(10% 0 55% 0); transform: translate(-3px, -2px); }
-  94% { clip-path: inset(60% 0 8% 0); transform: translate(3px, 1px); }
-  96% { clip-path: inset(30% 0 45% 0); transform: translate(-2px, 2px); }
-}
-
-@keyframes glitch-2 {
-  0%, 88%, 100% { clip-path: inset(0 0 100% 0); transform: none; }
-  89% { clip-path: inset(65% 0 5% 0); transform: translate(3px, 2px); }
-  92% { clip-path: inset(15% 0 70% 0); transform: translate(-3px, -1px); }
-  95% { clip-path: inset(42% 0 30% 0); transform: translate(2px, -2px); }
-}
-
-.header-actions {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-/* Botones de acción: neón por color con destello que cruza al pasar el mouse. */
-.consumo-button,
-.analisis-button,
-.asesor-button,
-.print-button {
-  position: relative;
-  overflow: hidden;
-  background: transparent;
-  border: 1px solid;
-  border-radius: 6px;
-  padding: 9px 16px;
-  font-family: var(--mono);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  cursor: pointer;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: background-color 0.2s, box-shadow 0.2s;
-}
-
-.consumo-button::after,
-.analisis-button::after,
-.asesor-button::after,
-.print-button::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -70%;
-  width: 40%;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.22), transparent);
-  transform: skewX(-20deg);
-  transition: left 0.45s ease;
-}
-
-.consumo-button:hover::after,
-.analisis-button:hover::after,
-.asesor-button:hover::after,
-.print-button:hover::after {
-  left: 130%;
-}
-
-.consumo-button {
-  color: var(--verde);
-  border-color: rgba(0, 255, 102, 0.55);
-  text-shadow: 0 0 10px rgba(0, 255, 102, 0.5);
-}
-
-.consumo-button:hover {
-  background: rgba(0, 255, 102, 0.14);
-  box-shadow: 0 0 20px rgba(0, 255, 102, 0.35);
-}
-
-.btn-icono {
-  filter: drop-shadow(0 0 6px currentColor);
-}
-
-.analisis-button {
-  color: var(--violeta);
-  border-color: rgba(177, 108, 255, 0.55);
-  text-shadow: 0 0 10px rgba(177, 108, 255, 0.5);
-}
-
-.analisis-button:hover {
-  background: rgba(177, 108, 255, 0.14);
-  box-shadow: 0 0 20px rgba(177, 108, 255, 0.35);
-}
-
-.asesor-button {
-  color: var(--ambar);
-  border-color: rgba(255, 179, 71, 0.55);
-  text-shadow: 0 0 10px rgba(255, 179, 71, 0.5);
-}
-
-.asesor-button:hover {
-  background: rgba(255, 179, 71, 0.14);
-  box-shadow: 0 0 20px rgba(255, 179, 71, 0.35);
-}
-
-.print-button {
-  color: var(--cian);
-  border-color: rgba(0, 229, 255, 0.55);
-  text-shadow: 0 0 10px rgba(0, 229, 255, 0.5);
-}
-
-.print-button:hover {
-  background: rgba(0, 229, 255, 0.14);
-  box-shadow: 0 0 20px rgba(0, 229, 255, 0.35);
-}
-
-/* Tira HUD de métricas con brillo que recorre cada tarjeta. */
-.hud-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 18px;
-}
-
-.hud-tile {
-  --acento-hud: var(--verde);
-  position: relative;
-  overflow: hidden;
-  flex: 1 1 170px;
-  padding: 10px 14px 10px 17px;
-  background: rgba(0, 0, 0, 0.45);
-  border: 1px solid var(--verde-tenue);
-  border-radius: 8px;
-}
-
-.hud-tile::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--acento-hud);
-  box-shadow: 0 0 12px var(--acento-hud);
-}
-
-.hud-tile::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -60%;
-  width: 45%;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.08), transparent);
-  transform: skewX(-20deg);
-  animation: hud-brillo 5.5s ease-in-out infinite;
-  will-change: transform;
-}
-
-/* translateX en % del propio ancho (45% del tile): 430% ≈ cruza todo el tile. */
-@keyframes hud-brillo {
-  0%, 60% { transform: skewX(-20deg) translateX(0); }
-  85%, 100% { transform: skewX(-20deg) translateX(430%); }
-}
-
-.hud-label {
-  display: block;
-  font-size: 10px;
-  letter-spacing: 2px;
-  color: rgba(168, 255, 203, 0.7);
-  margin-bottom: 4px;
-}
-
-.hud-valor {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--acento-hud);
-  text-shadow: 0 0 14px var(--acento-hud);
-  white-space: nowrap;
-}
-
-.hud-rojo {
-  --acento-hud: var(--rojo);
-}
-
-.hud-cian {
-  --acento-hud: var(--cian);
-}
-
-/* Tile de granja: es botón (abre el modal para marcar granjas). */
-.hud-granja {
-  --acento-hud: #9dff4a;
-  font: inherit;
-  text-align: left;
-  color: inherit;
-  cursor: pointer;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.hud-granja:hover,
-.hud-granja:focus-visible {
-  border-color: rgba(157, 255, 74, 0.6);
-  box-shadow: 0 0 18px rgba(157, 255, 74, 0.25);
-  outline: none;
-}
-
-.hud-granja:disabled {
-  cursor: wait;
-}
-
-.hud-sub {
-  display: block;
-  margin-top: 3px;
-  font-size: 11px;
-  color: rgba(168, 255, 203, 0.6);
-}
-
-.hud-sub-precio {
-  font-size: 13px;
-  color: #d7ffe9;
-}
-
-.hud-sub-precio strong {
-  color: #9dff4a;
-}
-
-.tag-granja {
-  margin-left: 4px;
-  font-size: 12px;
-}
-
-.granja-button {
-  position: relative;
-  overflow: hidden;
-  background: transparent;
-  border: 1px solid rgba(157, 255, 74, 0.55);
-  border-radius: 6px;
-  padding: 9px 16px;
-  font-family: var(--mono);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #9dff4a;
-  text-shadow: 0 0 10px rgba(157, 255, 74, 0.5);
-  transition: background-color 0.2s, box-shadow 0.2s;
-}
-
-.granja-button:hover {
-  background: rgba(157, 255, 74, 0.14);
-  box-shadow: 0 0 20px rgba(157, 255, 74, 0.35);
-}
-
-.granja-button:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
-
-.filters {
-  margin-bottom: 20px;
-}
-
-.input-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(0, 0, 0, 0.5);
-  border: 1px solid var(--verde-dim);
-  border-radius: 6px;
-  padding: 0 12px;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.input-wrap:focus-within {
-  border-color: var(--verde);
-  box-shadow: 0 0 18px rgba(0, 255, 102, 0.25), inset 0 0 12px rgba(0, 255, 102, 0.06);
-}
-
-.input-prompt {
-  color: var(--verde);
-  font-weight: 700;
-  text-shadow: 0 0 8px rgba(0, 255, 102, 0.7);
-  flex-shrink: 0;
-}
-
-.search-input {
-  flex: 1;
-  width: 100%;
-  padding: 11px 0;
-  background: transparent;
-  border: none;
-  font-family: var(--mono);
-  font-size: 15px;
-  color: var(--verde-claro);
-  caret-color: var(--verde);
-}
-
-.search-input::placeholder {
-  color: rgba(168, 255, 203, 0.6);
-}
-
-.search-input:focus {
-  outline: none;
-}
-
-.filtro-tag {
-  flex-shrink: 0;
-  color: var(--ambar);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  border: 1px solid rgba(255, 179, 71, 0.5);
-  border-radius: 4px;
-  padding: 3px 8px;
-  animation: parpadeo-suave 1.4s ease-in-out infinite;
-}
-
-@keyframes parpadeo-suave {
-  50% { opacity: 0.45; }
-}
-
-.cuarto-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  color: var(--verde-claro);
-  font-size: 14px;
-  cursor: pointer;
-  width: fit-content;
-}
-
-/* Checkboxes como interruptores de terminal. */
-.cuarto-toggle input,
-.agrupar-toggle input {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  border: 1px solid var(--verde-dim);
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.5);
-  cursor: pointer;
-  position: relative;
-  flex-shrink: 0;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.cuarto-toggle input:focus-visible,
-.agrupar-toggle input:focus-visible {
-  outline: 2px solid var(--cian);
-  outline-offset: 2px;
-}
-
-.cuarto-toggle input:checked,
-.agrupar-toggle input:checked {
-  border-color: var(--verde);
-  box-shadow: 0 0 10px rgba(0, 255, 102, 0.4);
-}
-
-.cuarto-toggle input:checked::after,
-.agrupar-toggle input:checked::after {
-  content: '✓';
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--verde);
-  font-size: 12px;
-  font-weight: 700;
-  text-shadow: 0 0 6px rgba(0, 255, 102, 0.8);
-}
-
-.existencias-vacio {
-  padding: 32px;
-  text-align: center;
-  color: var(--ambar);
-  background: rgba(255, 179, 71, 0.06);
-  border: 1px dashed rgba(255, 179, 71, 0.5);
-  border-radius: 8px;
-  margin: 20px 0;
-  font-size: 1rem;
-}
-
-.existencias-vacio p::before {
-  content: '[SIN_DATOS] ';
-  font-weight: 700;
-  text-shadow: 0 0 10px rgba(255, 179, 71, 0.6);
-}
-
-.existencias-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  margin-top: 10px;
-}
-
-/* Tarjetas de medida: paneles HUD con esquinas marcadas, entrada escalonada
-   y barrido de escaneo al pasar el mouse. */
+.existencias-page { --verde: var(--rp-menta); --verde-dim: var(--rp-borde); }
+.hud-strip, .resumen-sistema { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 12px; margin-bottom: 20px; }
+.hud-tile, .medida-card, .salidas-dia-siguiente, .resumen-sistema > div {
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px;
+  background: var(--rp-panel); border: 1px solid var(--rp-borde); border-radius: 9px;
+  color: var(--rp-texto); box-shadow: var(--rp-sombra); padding: 16px;
+  text-align: left; min-width: 0; overflow-wrap: anywhere;
+}
+.hud-tile { border-top: 3px solid var(--rp-menta); font-variant-numeric: tabular-nums; }
+.hud-label, .resumen-cmd { font: 1rem/1.2 var(--rp-mono); color: var(--rp-suave); text-transform: uppercase; letter-spacing: .035em; }
+.hud-valor { font-size: clamp(1.3rem, 1.95vw, 1.7rem); line-height: 1.15; font-weight: 850; letter-spacing: -.025em; }
+.hud-sub { font-size: .82rem; color: var(--rp-suave); }
+.hud-granja { border-top-color: var(--rp-lila); }
+.hud-granja:hover { background: var(--rp-alto); }
+.hud-rojo { border-top-color: var(--rp-rojo); color: var(--rp-rojo); }
+.hud-cian { border-top-color: var(--rp-oro); color: var(--rp-oro); }
+.filters, .input-wrap, .cuarto-toggle, .agrupar-toggle, .precio-facturacion { display: flex; align-items: center; gap: 9px; }
+.filters { flex-wrap: wrap; justify-content: space-between; margin: 20px 0; gap: 12px; }
+.input-wrap { flex: 1 1 300px; background: var(--rp-tinta); border: 1px solid var(--rp-linea); border-radius: 7px; padding-inline: 14px; }
+.input-wrap .fas, .filtro-tag { color: var(--rp-menta); }
+.search-input { color: white; background: none; border: none; min-height: 46px; flex: 1; min-width: 0; }
+.search-input::placeholder { color: var(--rp-suave); }
+.cuarto-toggle, .agrupar-toggle, .precio-facturacion { font: 600 .9rem/1.35 var(--rp-fuente); color: var(--rp-suave); cursor: pointer; }
+input[type=checkbox] { width: 19px; height: 19px; flex-shrink: 0; }
+.existencias-grid, .salidas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(384px, 100%), 1fr)); gap: 16px; align-items: start; }
 .medida-card {
-  --acento: var(--verde);
-  --acento-dim: var(--verde-dim);
-  --acento-glow: rgba(0, 255, 102, 0.22);
-  --acento-tenue: var(--verde-tenue);
-  position: relative;
-  overflow: hidden;
-  background: rgba(2, 10, 6, 0.85);
-  border: 1px solid var(--acento-tenue);
-  border-radius: 10px;
-  padding: 14px;
-  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
-  animation: aparecer-card 0.5s ease backwards;
-}
-
-.medida-card:nth-child(1) { animation-delay: 0.05s; }
-.medida-card:nth-child(2) { animation-delay: 0.12s; }
-.medida-card:nth-child(3) { animation-delay: 0.19s; }
-.medida-card:nth-child(4) { animation-delay: 0.26s; }
-.medida-card:nth-child(5) { animation-delay: 0.33s; }
-.medida-card:nth-child(6) { animation-delay: 0.4s; }
-.medida-card:nth-child(n+7) { animation-delay: 0.47s; }
-
-@keyframes aparecer-card {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: none; }
-}
-
-.medida-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(var(--acento), var(--acento)),
-    linear-gradient(var(--acento), var(--acento)),
-    linear-gradient(var(--acento), var(--acento)),
-    linear-gradient(var(--acento), var(--acento)),
-    linear-gradient(var(--acento), var(--acento)),
-    linear-gradient(var(--acento), var(--acento)),
-    linear-gradient(var(--acento), var(--acento)),
-    linear-gradient(var(--acento), var(--acento));
-  background-position:
-    left top, left top,
-    right top, right top,
-    left bottom, left bottom,
-    right bottom, right bottom;
-  background-size:
-    18px 2px, 2px 18px,
-    18px 2px, 2px 18px,
-    18px 2px, 2px 18px,
-    18px 2px, 2px 18px;
-  background-repeat: no-repeat;
-  opacity: 0.45;
-  transition: opacity 0.25s;
-}
-
-.medida-card:hover::before {
-  opacity: 1;
-}
-
-.medida-card::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 36%;
-  background: linear-gradient(180deg, transparent, rgba(0, 255, 102, 0.07), transparent);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-110%);
-}
-
-.medida-card:hover::after {
-  opacity: 1;
-  animation: escaneo-card 1.6s linear infinite;
-}
-
-/* translateY en % del propio alto (36% de la tarjeta): 310% ≈ sale por abajo. */
-@keyframes escaneo-card {
-  from { transform: translateY(-110%); }
-  to { transform: translateY(310%); }
-}
-
-.medida-card:hover {
-  transform: translateY(-4px);
-  border-color: var(--acento-dim);
-  box-shadow: 0 0 30px var(--acento-glow), 0 14px 40px rgba(0, 0, 0, 0.5);
-}
-
-.medida-card h2 {
-  color: var(--acento);
-  font-size: 22px;
-  letter-spacing: 1px;
-  text-shadow: 0 0 12px var(--acento);
-  border-bottom: 1px solid var(--verde-tenue);
-  padding-bottom: 10px;
-  margin: 0 0 12px 0;
-}
-
-.medida-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.medida-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.agrupar-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0;
-  color: rgba(168, 255, 203, 0.7);
-  text-shadow: none;
-  margin-left: auto;
-  cursor: pointer;
-}
-
-.medida-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 10px;
-}
-
-.medida-table th,
-.medida-table td {
-  padding: 8px;
-  text-align: left;
-  border-bottom: 1px solid rgba(0, 255, 102, 0.08);
-}
-
-.medida-table th {
-  background: rgba(0, 255, 102, 0.05);
-  border-bottom: 1px solid var(--verde-dim);
-  font-weight: 700;
-  font-size: 11px;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  color: rgba(168, 255, 203, 0.65);
-}
-
-.medida-table td {
-  color: var(--texto);
-  font-size: 13.5px;
-}
-
-.medida-table tbody tr {
-  transition: background-color 0.15s;
-}
-
-.medida-table tbody tr:hover {
-  background: rgba(0, 255, 102, 0.06);
-}
-
-.medida-table .kilos-cell {
-  text-align: right;
-  font-weight: 700;
-}
-
-.medida-table td.kilos-cell {
-  color: var(--verde);
-  text-shadow: 0 0 10px rgba(0, 255, 102, 0.4);
-}
-
-.medida-table .total-row {
-  background: rgba(0, 255, 102, 0.08);
-  font-weight: 700;
-}
-
-.medida-table .total-row td {
-  border-top: 1px solid var(--verde-dim);
-  color: var(--verde-claro);
-}
-
-.precio-cell {
-  text-align: center;
-  color: var(--ambar);
-  font-weight: 700;
-  font-size: 13px;
-  text-shadow: 0 0 8px rgba(255, 179, 71, 0.4);
-}
-
-.cuarto-cell {
-  text-align: center;
-  font-weight: 600;
-  color: var(--cian);
-}
-
-.fecha-entrada {
-  color: rgba(168, 255, 203, 0.68);
-  font-size: 11px;
-  font-weight: normal;
-  margin-left: 5px;
-}
-
-.promedio-combinado {
-  display: inline-block;
-  color: var(--rojo);
-  font-size: 13px;
-  font-weight: 700;
-  margin: 5px 0;
-  background: rgba(255, 77, 77, 0.1);
-  border: 1px solid rgba(255, 77, 77, 0.4);
-  padding: 3px 8px;
-  border-radius: 4px;
-  text-shadow: 0 0 8px rgba(255, 77, 77, 0.5);
-}
-
-.precio-promedio {
-  color: var(--verde-claro);
-  font-size: 14px;
-  font-weight: normal;
-  letter-spacing: 0;
-  margin-left: 10px;
-  text-shadow: none;
-  opacity: 0.9;
-}
-
-.precio-facturacion {
-  flex-basis: 100%;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--rojo);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-shadow: 0 0 8px rgba(255, 77, 77, 0.45);
-  cursor: text;
-}
-
-.precio-facturacion input {
-  width: 110px;
-  background: rgba(255, 77, 77, 0.08);
-  border: 1px solid rgba(255, 77, 77, 0.45);
-  border-radius: 4px;
-  color: var(--rojo);
-  font: inherit;
-  padding: 3px 6px;
-  text-shadow: none;
-}
-
-.precio-facturacion input:focus-visible {
-  outline: 2px solid var(--rojo);
-  outline-offset: 2px;
-}
-
-.precio-promedio-proveedor {
-  color: rgba(168, 255, 203, 0.75);
-  font-size: 13px;
-  font-weight: normal;
-  margin-left: 10px;
-}
-
-.proveedor-section {
-  margin-bottom: 15px;
-  border-left: 2px solid var(--acento-dim);
-  padding-left: 10px;
-}
-
-.proveedor-header {
-  color: var(--verde-claro);
-  font-size: 16px;
-  margin: 10px 0 8px 0;
-  border-bottom: 1px solid var(--verde-tenue);
-  padding-bottom: 5px;
-}
-
-.proveedor-header::before {
-  content: '> ';
-  color: var(--cian);
-  font-weight: 700;
-}
-
-.subtotal-row {
-  background: rgba(0, 255, 102, 0.06) !important;
-}
-
-.subtotal-row td {
-  border-top: 1px solid var(--verde-dim);
-  font-weight: 700;
-  color: var(--verde-claro) !important;
-}
-
-/* Banda de total por medida con pulso de energía. */
-.total-medida {
-  margin-top: 12px;
-  padding: 10px;
-  background: linear-gradient(90deg, var(--acento-tenue), rgba(0, 229, 255, 0.08));
-  border: 1px solid var(--acento-dim);
-  color: var(--verde-claro);
-  text-align: center;
-  border-radius: 6px;
-  box-shadow: inset 0 0 20px var(--acento-tenue);
-}
-
-.total-medida-kilos {
-  font-size: 16px;
-  margin-bottom: 5px;
-  color: var(--acento);
-  text-shadow: 0 0 12px var(--acento-glow);
-}
-
-.total-medida-valor {
-  font-size: 14px;
-  color: var(--cian);
-  background: rgba(0, 0, 0, 0.3);
-  padding: 5px 10px;
-  border-radius: 4px;
-  display: inline-block;
-  text-shadow: 0 0 10px rgba(0, 229, 255, 0.5);
-}
-
-.total-maquila-valor {
-  margin-top: 8px;
-  padding: 8px;
-  background: var(--acento-tenue);
-  border: 1px solid var(--acento-dim);
-  color: var(--acento);
-  text-align: center;
-  border-radius: 6px;
-  font-size: 15px;
-  text-shadow: 0 0 10px var(--acento-glow);
-}
-
-/* Resumen inferior como registro del sistema. */
-.resumen-sistema {
-  margin-top: 24px;
-  padding: 16px 18px;
-  background: rgba(0, 0, 0, 0.45);
-  border: 1px solid var(--verde-tenue);
-  border-radius: 10px;
-}
-
-.resumen-cmd {
-  margin: 0 0 12px 0;
-  color: var(--verde);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-shadow: 0 0 10px rgba(0, 255, 102, 0.5);
-}
-
-.prompt-char {
-  color: var(--cian);
-  font-weight: 700;
-  text-shadow: 0 0 8px rgba(0, 229, 255, 0.6);
-}
-
-.valor-total {
-  text-align: right;
-  color: var(--verde);
-}
-
-.valor-total h2 {
-  margin: 0;
-  font-size: 24px;
-  text-shadow: 0 0 16px rgba(0, 255, 102, 0.5);
-}
-
-.saldo-pendiente-deudas {
-  margin-top: 8px;
-  text-align: right;
-  color: var(--rojo);
-}
-
-.saldo-pendiente-deudas h2 {
-  margin: 0;
-  font-size: 21px;
-  text-shadow: 0 0 14px rgba(255, 77, 77, 0.5);
-}
-
-.valor-libre {
-  margin-top: 8px;
-  text-align: right;
-  color: var(--cian);
-  border-top: 1px dashed rgba(0, 229, 255, 0.4);
-  padding-top: 8px;
-}
-
-.valor-libre h2 {
-  margin: 0;
-  font-size: 24px;
-  text-shadow: 0 0 16px rgba(0, 229, 255, 0.5);
-}
-
-.total-general {
-  margin-top: 8px;
-  text-align: right;
-  color: #eafff2;
-}
-
-.total-general h2 {
-  margin: 0;
-  font-size: 24px;
-  text-shadow: 0 0 16px rgba(0, 255, 102, 0.45);
-}
-
-/* Cola de salidas de mañana: panel ámbar con franja de precaución animada. */
-.salidas-dia-siguiente {
-  position: relative;
-  overflow: hidden;
-  margin-top: 30px;
-  padding: 24px 20px 20px;
-  background: rgba(20, 13, 2, 0.55);
-  border: 1px solid rgba(255, 179, 71, 0.4);
-  border-radius: 10px;
-}
-
-.salidas-dia-siguiente::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 6px;
-  background: repeating-linear-gradient(
-    45deg,
-    rgba(255, 179, 71, 0.75) 0 12px,
-    transparent 12px 24px
-  );
-}
-
-.salidas-dia-siguiente h2 {
-  color: var(--ambar);
-  text-align: center;
-  margin: 0 0 20px 0;
-  font-size: 21px;
-  letter-spacing: 1px;
-  text-shadow: 0 0 14px rgba(255, 179, 71, 0.5);
-  border-bottom: 1px solid rgba(255, 179, 71, 0.35);
-  padding-bottom: 10px;
-}
-
-.salidas-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  margin-bottom: 20px;
-}
-
-.salidas-proveedores,
-.salidas-maquilas {
-  background: rgba(0, 0, 0, 0.4);
-  padding: 15px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 179, 71, 0.25);
-}
-
-.salidas-proveedores h3,
-.salidas-maquilas h3 {
-  color: var(--ambar);
-  margin: 0 0 15px 0;
-  font-size: 16px;
-  letter-spacing: 1px;
-  border-bottom: 1px solid rgba(255, 179, 71, 0.35);
-  padding-bottom: 8px;
-}
-
-.salidas-proveedores h3::before,
-.salidas-maquilas h3::before {
-  content: '> ';
-  color: var(--cian);
-}
-
-.salidas-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 10px;
-}
-
-.salidas-table th,
-.salidas-table td {
-  padding: 10px;
-  text-align: left;
-  border-bottom: 1px solid rgba(255, 179, 71, 0.12);
-  font-size: 13.5px;
-}
-
-.salidas-table th {
-  background: rgba(255, 179, 71, 0.1);
-  border-bottom: 1px solid rgba(255, 179, 71, 0.45);
-  color: rgba(255, 214, 165, 0.9);
-  font-weight: 700;
-  font-size: 11px;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-}
-
-.salidas-table td {
-  color: var(--texto);
-}
-
-.salidas-table tbody tr {
-  transition: background-color 0.15s;
-}
-
-.salidas-table tbody tr:hover {
-  background: rgba(255, 179, 71, 0.07);
-}
-
-.salidas-table .kilos-cell {
-  text-align: right;
-  font-weight: 700;
-}
-
-.salidas-table td.kilos-cell {
-  color: var(--ambar);
-  text-shadow: 0 0 10px rgba(255, 179, 71, 0.4);
-}
-
-.salidas-table .precio-cell {
-  text-align: center;
-}
-
-.total-salidas-siguiente {
-  text-align: center;
-  margin-top: 20px;
-  padding: 12px;
-  background: rgba(255, 179, 71, 0.08);
-  border: 1px solid rgba(255, 179, 71, 0.4);
-  border-radius: 8px;
-}
-
-.total-salidas-siguiente h3 {
-  color: var(--ambar);
-  margin: 0;
-  font-size: 19px;
-  font-weight: 700;
-  text-shadow: 0 0 14px rgba(255, 179, 71, 0.5);
-}
-
+  border-top: 3px solid var(--acento);
+  border-top-color: color-mix(in srgb, var(--acento) 63%, #bcceff);
+}
+.medida-card h2, .salidas-dia-siguiente h2, .total-general h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font: 850 1.25rem/1.3 var(--rp-fuente); margin: 0; }
+.medida-header { justify-content: space-between; }
+.medida-title { flex: 1 1 200px; }
+.medida-title .precio-promedio { display: block; margin-top: 4px; }
+.precio-facturacion { margin-top: 6px; flex-wrap: wrap; }
+.precio-facturacion input { width: 92px; max-width: 100%; padding: 5px; min-height: 36px; border: 1px solid var(--rp-linea); border-radius: 5px; background: var(--rp-fondo); color: var(--rp-texto); }
+.precio-promedio, .precio-promedio-proveedor, .promedio-combinado { color: var(--rp-suave); font-weight: 550; font-size: .86rem; }
+.proveedor-section { margin-top: 10px; }
+.medida-card h3, .salidas-dia-siguiente h3 { font-size: 1rem; color: var(--rp-oro); font-weight: 750; margin: 6px 0 10px; }
+table { width: 100%; border-collapse: collapse; color: var(--rp-texto); font-size: .91rem; }
+td, th { padding: 7px 6px; border-bottom: 1px solid var(--rp-borde); overflow-wrap: anywhere; }
+th { color: var(--rp-suave); background: #101833; font-size: .83rem; }
+.fecha-entrada { color: var(--rp-suave); font-size: .82rem; }
+.kilos-cell, .precio-cell { text-align: right; }
+.kilos-cell { font-weight: bold; color: var(--rp-menta); }
+.subtotal-row, .total-row, .total-medida, .total-maquila-valor { background: var(--rp-alto); }
+.total-medida, .total-maquila-valor { margin-top: 6px; padding: 10px; border-radius: 6px; }
+.total-medida-valor, .total-maquila-valor { color: var(--rp-menta); }
+.resumen-sistema, .salidas-dia-siguiente { margin-top: 28px; }
+.resumen-cmd { grid-column: 1/-1; margin: 0; }
+.resumen-sistema h2 { font: 750 1rem/1.4 var(--rp-fuente); margin: 0; }
+.resumen-sistema .saldo-pendiente-deudas { color: var(--rp-rojo); }
+.resumen-sistema .valor-libre { color: var(--rp-oro); }
+.salidas-dia-siguiente { border-top: 3px solid var(--rp-oro); }
+.salidas-grid > * { overflow-x: auto; }
 @media (max-width: 768px) {
-  .header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  h1 {
-    font-size: 18px;
-    white-space: normal;
-  }
-
-  .sonar {
-    width: 44px;
-    height: 44px;
-  }
-
-  .existencias-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .hud-valor {
-    font-size: 17px;
-  }
-
-  .medida-card h2 {
-    font-size: 19px;
-  }
-
-  .precio-promedio {
-    display: block;
-    font-size: 13px;
-    margin-left: 0;
-    margin-top: 5px;
-  }
-
-  .precio-promedio-proveedor {
-    display: block;
-    font-size: 12px;
-    margin-left: 0;
-    margin-top: 3px;
-  }
-
-  .proveedor-header {
-    font-size: 15px;
-  }
-
-  .medida-header {
-    align-items: flex-start;
-  }
-
-  .agrupar-toggle {
-    margin-left: 0;
-  }
-
-  .valor-total h2,
-  .saldo-pendiente-deudas h2,
-  .valor-libre h2,
-  .total-general h2 {
-    font-size: 18px;
-  }
-
-  .salidas-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .salidas-dia-siguiente {
-    padding: 20px 15px 15px;
-  }
-
-  .salidas-dia-siguiente h2 {
-    font-size: 18px;
-  }
-
-  .salidas-table th,
-  .salidas-table td {
-    padding: 8px 6px;
-    font-size: 12.5px;
-  }
-
-  .total-salidas-siguiente h3 {
-    font-size: 16px;
-  }
+  .hud-strip { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; }
+  .hud-tile { padding: 10px; gap: 6px; }
+  .hud-tile:last-child:nth-child(odd) { grid-column: 1/-1; }
+  .hud-valor { font-size: clamp(1rem,4vw,1.3rem); }
+  .hud-label { font-size: .87rem; }
 }
-
 /* Celular: dos medidas por fila como resumen; al tocar una tarjeta se
    expande a todo lo ancho y muestra sus lotes en tabla completa.
    Solo screen, para no tocar la impresión. */
@@ -3605,8 +2334,7 @@ h1 {
   .expandir-icono {
     display: inline;
     margin-left: 6px;
-    color: var(--acento);
-    font-size: 15px;
+    color: white; border-radius: 5px; border: 1px solid var(--rp-linea); background: var(--rp-control); min-width: 36px; min-height: 36px; font-size: 18px;
   }
 
   .medida-header .expandir-icono {
@@ -3626,6 +2354,11 @@ h1 {
     width: 84px;
   }
 
+  .medida-card .medida-title { flex-basis: 100%; }
+  .medida-header .agrupar-toggle { margin: 0; font-size: .78rem; }
+  .medida-header .expandir-icono { margin: 0; }
+  .medida-header { gap: 5px; }
+  .medida-card .medida-table { table-layout: fixed; }
   /* Resumen: total de kilos, número de lotes y pista para tocar. */
   .resumen-medida {
     display: flex;
@@ -3642,7 +2375,7 @@ h1 {
   }
 
   .resumen-medida > span:first-child {
-    white-space: nowrap;
+    white-space: normal;
   }
 
   .resumen-medida strong {
@@ -3650,9 +2383,8 @@ h1 {
   }
 
   .resumen-medida .resumen-hint {
-    color: rgba(168, 255, 203, 0.65);
-    font-size: 11px;
-    white-space: nowrap;
+    color: var(--rp-suave);
+    font-size: 12px;
   }
 
   /* Sin expandir, la tarjeta solo muestra el resumen. */

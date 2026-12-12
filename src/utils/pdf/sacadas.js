@@ -1,3 +1,5 @@
+import { textoClientePDF } from '../../constants/coloresClientes';
+
 const resolveVfs = (fontsModule) => {
   if (!fontsModule || typeof fontsModule !== 'object') {
     return null;
@@ -245,7 +247,13 @@ export const buildResumenMedidasSacadaContent = ({ fecha, grupos, tituloPrincipa
 
       return {
         stack: [
-          { text: `${group.ozuna ? '🟢 ' : ''}${numeroPedido}) ${group.medidaPedido || '-'}`, style: 'pedidoTitle' },
+          {
+            text: [
+              ...(group.ozuna ? [{ text: ' Ozuna ', ...textoClientePDF('ozuna') }, ' '] : []),
+              `${numeroPedido}) ${group.medidaPedido || '-'}`
+            ],
+            style: 'pedidoTitle'
+          },
           ...(group.items && group.items.length > 0
             ? group.items.map((item) => ({
                 text: `${item.medida || '-'}: ${item.cajas || 0} ${item.esKilos ? 'kg' : 'cajas'}`,

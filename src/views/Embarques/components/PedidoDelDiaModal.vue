@@ -64,7 +64,7 @@
                 <h4>Detalle por Cliente:</h4>
                 <div class="clientes-grid">
                   <div v-for="(cliente, nombreCliente) in pedido.pedidos" :key="nombreCliente" class="cliente-crudo">
-                    <strong>{{ nombreCliente }}:</strong>
+                    <strong v-color-cliente="nombreCliente" class="rp-cliente">{{ nombreCliente }}:</strong>
                     <div class="columnas-crudo">
                       <div v-for="(valor, columna) in cliente" :key="columna" v-if="valor" class="columna-item">
                         <label class="item-checkbox-container">
@@ -90,7 +90,7 @@
                 <div class="clientes-grid">
                   <!-- Otilio -->
                   <div v-if="pedido.otilio && pedido.otilio.length > 0" class="cliente-limpio otilio">
-                    <strong>Otilio:</strong>
+                    <strong v-color-cliente="'otilio'" class="rp-cliente">Otilio:</strong>
                     <div v-for="(item, index) in pedido.otilio" :key="index" class="item-limpio-container" v-if="item.kilos">
                       <label class="item-checkbox-container">
                         <input 
@@ -111,7 +111,7 @@
                   
                   <!-- Catarro -->
                   <div v-if="pedido.catarro && pedido.catarro.length > 0" class="cliente-limpio catarro">
-                    <strong>Catarro:</strong>
+                    <strong v-color-cliente="'catarro'" class="rp-cliente">Catarro:</strong>
                     <div v-for="(item, index) in pedido.catarro" :key="index" class="item-limpio-container" v-if="item.kilos">
                       <label class="item-checkbox-container">
                         <input 
@@ -132,7 +132,7 @@
                   
                   <!-- Joselito -->
                   <div v-if="pedido.joselito && pedido.joselito.length > 0" class="cliente-limpio joselito">
-                    <strong>Joselito:</strong>
+                    <strong v-color-cliente="'joselito'" class="rp-cliente">Joselito:</strong>
                     <div v-for="(item, index) in pedido.joselito" :key="index" class="item-limpio-container" v-if="item.kilos">
                       <label class="item-checkbox-container">
                         <input 
@@ -153,7 +153,7 @@
                   
                   <!-- Ozuna -->
                   <div v-if="pedido.ozuna && pedido.ozuna.length > 0" class="cliente-limpio ozuna">
-                    <strong>Ozuna:</strong>
+                    <strong v-color-cliente="'ozuna'" class="rp-cliente">Ozuna:</strong>
                     <div v-for="(item, index) in pedido.ozuna" :key="index" class="item-limpio-container" v-if="item.kilos">
                       <label class="item-checkbox-container">
                         <input 
@@ -174,7 +174,7 @@
                   
                   <!-- Lorena -->
                   <div v-if="pedido.lorena && pedido.lorena.length > 0" class="cliente-limpio lorena">
-                    <strong>Lorena:</strong>
+                    <strong v-color-cliente="'lorena'" class="rp-cliente">Lorena:</strong>
                     <div v-for="(item, index) in pedido.lorena" :key="index" class="item-limpio-container" v-if="item.kilos">
                       <label class="item-checkbox-container">
                         <input 
@@ -195,7 +195,7 @@
                   
                   <!-- Clientes temporales -->
                   <div v-for="(cliente, id) in pedido.clientesTemporales" :key="id" v-if="cliente.pedidos && cliente.pedidos.length > 0" class="cliente-limpio temporal">
-                    <strong>{{ cliente.nombre }}:</strong>
+                    <strong v-color-cliente="cliente" class="rp-cliente">{{ cliente.nombre }}:</strong>
                     <div v-for="(item, index) in cliente.pedidos" :key="index" class="item-limpio-container" v-if="item.kilos">
                       <label class="item-checkbox-container">
                         <input 
@@ -668,7 +668,11 @@ export default {
   right: 0;
   bottom: 0;
   background: linear-gradient(45deg, transparent 30%, rgba(255, 255, 255, 0.1) 50%, transparent 70%);
-  animation: shimmer 3s infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .modal-pedido-header::before { animation: shimmer 3s infinite; }
 }
 
 @keyframes shimmer {
@@ -1205,37 +1209,6 @@ export default {
   border-radius: 6px;
   border: 1px solid #3b82f6;
   display: inline-block;
-}
-
-/* Colores específicos para cada cliente */
-.cliente-limpio.otilio strong {
-  background: linear-gradient(135deg, #fef3c7 0%, #fbbf24 100%);
-  color: #92400e;
-}
-
-.cliente-limpio.catarro strong {
-  background: linear-gradient(135deg, #fee2e2 0%, #f87171 100%);
-  color: #991b1b;
-}
-
-.cliente-limpio.joselito strong {
-  background: linear-gradient(135deg, #dbeafe 0%, #60a5fa 100%);
-  color: #1e3a8a;
-}
-
-.cliente-limpio.ozuna strong {
-  background: linear-gradient(135deg, #d1fae5 0%, #34d399 100%);
-  color: #064e3b;
-}
-
-.cliente-limpio.lorena strong {
-  background: linear-gradient(135deg, #fed7aa 0%, #fb923c 100%);
-  color: #7c2d12;
-}
-
-.cliente-limpio.temporal strong {
-  background: linear-gradient(135deg, #e5e7eb 0%, #9ca3af 100%);
-  color: #1f2937;
 }
 
 .modal-pedido-footer {

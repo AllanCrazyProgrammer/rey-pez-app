@@ -7,7 +7,7 @@
     <!-- Modal Principal a nivel de página -->
     <div v-if="showModal" class="modal-overlay" @click.self="cerrarModal">
         <div class="modal-content" @click.stop>
-          <h3>Sistema de Abonos - {{ clienteNombre }}</h3>
+          <h3>Sistema de Abonos - <span v-color-cliente="cliente" class="rp-cliente rp-etiqueta">{{ clienteNombre }}</span></h3>
           
           <!-- Resumen del Estado Actual -->
           <div class="estado-actual">

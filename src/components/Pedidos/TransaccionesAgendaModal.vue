@@ -3,7 +3,7 @@
     <div class="modal-agenda">
       <div class="modal-header">
         <h3>Agenda de Transacciones</h3>
-        <button @click="$emit('cerrar')" class="btn-cerrar">×</button>
+        <button @click="$emit('cerrar')" class="btn-cerrar" aria-label="Cerrar agenda">×</button>
       </div>
       
       <div class="modal-body">
@@ -36,6 +36,8 @@
               <div 
                 v-for="cliente in obtenerClientesConTransacciones(dia.fecha)" 
                 :key="cliente" 
+                v-color-cliente="cliente"
+                :title="obtenerClienteTexto(cliente)"
                 class="indicador-cliente"
                 :class="'indicador-' + cliente"
               ></div>
@@ -102,12 +104,13 @@
         <div v-if="mostrarFormulario" class="formulario-transaccion">
           <div class="form-group">
             <label for="cliente">Cliente:</label>
-            <select id="cliente" v-model="nuevaTransaccion.cliente" class="input-field">
-              <option value="ozuna">Ozuna</option>
-              <option value="catarro">Catarro</option>
-              <option value="joselito">Joselito</option>
-              <option value="otilio">Otilio</option>
-              <option value="veronica">Verónica</option>
+            <select id="cliente" v-model="nuevaTransaccion.cliente" class="input-field"
+              v-color-cliente="nuevaTransaccion.cliente" :class="{ 'rp-cliente': nuevaTransaccion.cliente }">
+              <option value="ozuna" v-color-cliente="'ozuna'" class="rp-cliente">Ozuna</option>
+              <option value="catarro" v-color-cliente="'catarro'" class="rp-cliente">Catarro</option>
+              <option value="joselito" v-color-cliente="'joselito'" class="rp-cliente">Joselito</option>
+              <option value="otilio" v-color-cliente="'otilio'" class="rp-cliente">Otilio</option>
+              <option value="veronica" v-color-cliente="'veronica'" class="rp-cliente">Verónica</option>
             </select>
           </div>
           
@@ -159,10 +162,10 @@
         <div v-if="!mostrarFormulario && !mostrarVistaLista" class="transacciones-agrupadas">
           <div class="clientes-con-transacciones">
             <!-- Otilio -->
-            <div v-if="clientesAgrupados.otilio && clientesAgrupados.otilio.length > 0" class="cliente-card cliente-card-otilio">
+            <div v-if="clientesAgrupados.otilio && clientesAgrupados.otilio.length > 0" v-color-cliente="'otilio'" class="cliente-card cliente-card-otilio">
               <button
                 type="button"
-                class="cliente-header cliente-otilio"
+                class="cliente-header rp-cliente cliente-otilio"
                 :aria-expanded="esAcordeonClienteAbierto('otilio') ? 'true' : 'false'"
                 @click="toggleAcordeonCliente('otilio')"
               >
@@ -254,10 +257,10 @@
             </div>
             
             <!-- Joselito -->
-            <div v-if="clientesAgrupados.joselito && clientesAgrupados.joselito.length > 0" class="cliente-card cliente-card-joselito">
+            <div v-if="clientesAgrupados.joselito && clientesAgrupados.joselito.length > 0" v-color-cliente="'joselito'" class="cliente-card cliente-card-joselito">
               <button
                 type="button"
-                class="cliente-header cliente-joselito"
+                class="cliente-header rp-cliente cliente-joselito"
                 :aria-expanded="esAcordeonClienteAbierto('joselito') ? 'true' : 'false'"
                 @click="toggleAcordeonCliente('joselito')"
               >
@@ -338,10 +341,10 @@
             </div>
             
             <!-- Catarro -->
-            <div v-if="clientesAgrupados.catarro && clientesAgrupados.catarro.length > 0" class="cliente-card cliente-card-catarro">
+            <div v-if="clientesAgrupados.catarro && clientesAgrupados.catarro.length > 0" v-color-cliente="'catarro'" class="cliente-card cliente-card-catarro">
               <button
                 type="button"
-                class="cliente-header cliente-catarro"
+                class="cliente-header rp-cliente cliente-catarro"
                 :aria-expanded="esAcordeonClienteAbierto('catarro') ? 'true' : 'false'"
                 @click="toggleAcordeonCliente('catarro')"
               >
@@ -422,10 +425,10 @@
             </div>
             
             <!-- Ozuna -->
-            <div v-if="clientesAgrupados.ozuna && clientesAgrupados.ozuna.length > 0" class="cliente-card cliente-card-ozuna">
+            <div v-if="clientesAgrupados.ozuna && clientesAgrupados.ozuna.length > 0" v-color-cliente="'ozuna'" class="cliente-card cliente-card-ozuna">
               <button
                 type="button"
-                class="cliente-header cliente-ozuna"
+                class="cliente-header rp-cliente cliente-ozuna"
                 :aria-expanded="esAcordeonClienteAbierto('ozuna') ? 'true' : 'false'"
                 @click="toggleAcordeonCliente('ozuna')"
               >
@@ -506,10 +509,10 @@
             </div>
             
             <!-- Verónica -->
-            <div v-if="clientesAgrupados.veronica && clientesAgrupados.veronica.length > 0" class="cliente-card cliente-card-veronica">
+            <div v-if="clientesAgrupados.veronica && clientesAgrupados.veronica.length > 0" v-color-cliente="'veronica'" class="cliente-card cliente-card-veronica">
               <button
                 type="button"
-                class="cliente-header cliente-veronica"
+                class="cliente-header rp-cliente cliente-veronica"
                 :aria-expanded="esAcordeonClienteAbierto('veronica') ? 'true' : 'false'"
                 @click="toggleAcordeonCliente('veronica')"
               >
@@ -695,7 +698,9 @@
               </div>
               <div class="transaccion-monto">${{ formatearNumero(transaccion.monto) }}</div>
             </div>
-            <div class="transaccion-cliente">Cliente: {{ obtenerClienteTexto(transaccion.cliente) }}</div>
+            <div class="transaccion-cliente">
+              Cliente: <span v-color-cliente="transaccion.cliente" class="rp-cliente rp-etiqueta">{{ obtenerClienteTexto(transaccion.cliente) }}</span>
+            </div>
             <div class="transaccion-meta">
               <span class="transaccion-hora">{{ formatearHora(transaccion.timestamp) }}</span>
               <span
@@ -1842,24 +1847,9 @@ export default {
   flex-shrink: 0;
 }
 
-.indicador-otilio {
-  background-color: #FFD700;
-}
-
-.indicador-joselito {
-  background-color: #3498db;
-}
-
-.indicador-catarro {
-  background-color: #e74c3c;
-}
-
-.indicador-ozuna {
-  background-color: #27ae60;
-}
-
-.indicador-veronica {
-  background-color: #e67e22;
+.indicador-cliente {
+  background-color: var(--cliente-color);
+  box-shadow: 0 0 0 1px #0b10247a;
 }
 
 .indicador-mexico {
@@ -1920,11 +1910,19 @@ export default {
 }
 
 .formulario-transaccion {
-  background-color: #f9f9f9;
+  background-color: var(--rp-alto);
+  color: var(--rp-texto);
+  border: 1px solid var(--rp-borde);
   border-radius: 8px;
   padding: 15px;
   margin-bottom: 15px;
 }
+
+.formulario-transaccion .input-field::placeholder { color: var(--rp-suave); }
+.formulario-transaccion .input-field:focus-visible { outline: 3px solid white; outline-offset: 2px; }
+.formulario-transaccion .btn-cancelar { color: white; background: var(--rp-control); border: 1px solid var(--rp-linea); }
+.formulario-transaccion .btn-guardar { color: var(--rp-tinta); background: var(--rp-menta); }
+.formulario-transaccion .btn-guardar:disabled { color: var(--rp-suave); background: var(--rp-panel); }
 
 .form-group {
   margin-bottom: 15px;
@@ -2024,6 +2022,7 @@ label {
 
 .transaccion-item {
   background-color: #f9f9f9;
+  color: #17233a;
   border-radius: 8px;
   padding: 12px;
   border-left: 5px solid #ddd;
@@ -2126,13 +2125,15 @@ label {
 
 .cliente-card {
   flex: 1;
-  background-color: #f9f9f9;
+  background-color: var(--rp-alto);
+  color: var(--rp-texto);
+  align-self: start;
   border-radius: 8px;
-  padding: 12px;
+  padding: 8px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   min-width: 0;
   transition: all 0.3s ease;
-  border: 1px solid #eee;
+  border: 1px solid var(--rp-borde);
 }
 
 .cliente-card:hover {
@@ -2140,25 +2141,13 @@ label {
   transform: translateY(-2px);
 }
 
-.cliente-card-joselito {
-  border-left: 4px solid #3498db;
-}
-
-.cliente-card-catarro {
-  border-left: 4px solid #e74c3c;
-}
-
-.cliente-card-otilio {
-  border-left: 4px solid #f39c12;
-}
-
-.cliente-card-ozuna {
-  border-left: 4px solid #27ae60;
-}
-
-.cliente-card-veronica {
-  border-left: 4px solid #e67e22;
-}
+.cliente-card .cliente-header { margin-bottom: 0; }
+.cliente-card .cliente-contador { color: var(--rp-suave); margin-top: 8px; }
+.cliente-card .transaccion-mini { color: #122041; }
+.cliente-card .transaccion-mini .transaccion-mini-header span:last-child { color: #066126; }
+.cliente-card .transaccion-mini .transaccion-mini-hora { color: #455974; }
+.cliente-card .btn-mini-editar { color: #261800; background: #ffbe52; }
+.cliente-card .btn-mini-eliminar { background-color: #aa213a; }
 
 .cliente-card-mexico {
   border-left: 4px solid #3760b0;
@@ -2330,27 +2319,6 @@ label {
   cursor: pointer;
 }
 
-.btn-agregar-mini.cliente-joselito {
-  background-color: #3498db;
-}
-
-.btn-agregar-mini.cliente-catarro {
-  background-color: #e74c3c;
-}
-
-.btn-agregar-mini.cliente-otilio {
-  background-color: #f39c12;
-  color: #333;
-}
-
-.btn-agregar-mini.cliente-ozuna {
-  background-color: #27ae60;
-}
-
-.btn-agregar-mini.cliente-veronica {
-  background-color: #e67e22;
-}
-
 .btn-agregar-mini:hover {
   opacity: 0.9;
 }
@@ -2444,62 +2412,27 @@ label {
   border-bottom: 1px solid #ddd;
 }
 
-.cliente-joselito {
-  border-bottom: 2px solid #3498db;
-  background-color: rgba(52, 152, 219, 0.1);
-  padding: 8px;
-  border-radius: 6px 6px 0 0;
+.cliente-header.rp-cliente {
+  padding: 10px;
+  border-radius: 6px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.cliente-joselito h4 {
-  color: #3498db;
+#app .modal-agenda .cliente-header.rp-cliente :is(h4, .cliente-total) {
+  color: inherit;
+  text-shadow: none;
 }
 
-.cliente-catarro {
-  border-bottom: 2px solid #e74c3c;
-  background-color: rgba(231, 76, 60, 0.1);
-  padding: 8px;
-  border-radius: 6px 6px 0 0;
-}
-
-.cliente-catarro h4 {
-  color: #e74c3c;
-}
-
-.cliente-otilio {
-  border-bottom: 2px solid #f39c12;
-  background-color: rgba(243, 156, 18, 0.1);
-  padding: 8px;
-  border-radius: 6px 6px 0 0;
-}
-
-.cliente-otilio h4 {
-  color: #f39c12;
-}
-
-.cliente-ozuna {
-  border-bottom: 2px solid #27ae60;
-  background-color: rgba(39, 174, 96, 0.1);
-  padding: 8px;
-  border-radius: 6px 6px 0 0;
-}
-
-.cliente-ozuna h4 {
-  color: #27ae60;
-}
-
-.cliente-veronica {
-  border-bottom: 2px solid #e67e22;
-  background-color: rgba(230, 126, 34, 0.1);
-  padding: 8px;
-  border-radius: 6px 6px 0 0;
-}
-
-.cliente-veronica h4 {
-  color: #e67e22;
+#app .modal-agenda select.rp-cliente {
+  background-color: var(--cliente-color);
+  color: var(--cliente-tinta);
+  font-weight: 750;
+  color-scheme: light;
 }
 
 .cliente-mexico {
+  color: white;
   border-bottom: 2px solid #3760b0;
   background-color: rgba(55, 96, 176, 0.1);
   padding: 8px;
@@ -2507,64 +2440,12 @@ label {
 }
 
 .cliente-mexico h4 {
-  color: #3760b0;
+  color: white;
 }
 
 .transaccion-cliente {
   font-weight: bold;
   margin-bottom: 5px;
-}
-
-.transaccion-cliente.cliente-joselito {
-  color: #3498db;
-  background-color: transparent;
-  border: none;
-  padding: 0;
-  border-radius: 0;
-}
-
-.transaccion-cliente.cliente-catarro {
-  color: #e74c3c;
-  background-color: transparent;
-  border: none;
-  padding: 0;
-  border-radius: 0;
-}
-
-.transaccion-cliente.cliente-otilio {
-  color: #f39c12;
-  background-color: transparent;
-  border: none;
-  padding: 0;
-  border-radius: 0;
-}
-
-.transaccion-cliente.cliente-veronica {
-  color: #e67e22;
-  background-color: transparent;
-  border: none;
-  padding: 0;
-  border-radius: 0;
-}
-
-.cliente-vacio button.btn-agregar-mini.cliente-joselito {
-  background-color: #3498db;
-}
-
-.cliente-vacio button.btn-agregar-mini.cliente-catarro {
-  background-color: #e74c3c;
-}
-
-.cliente-vacio button.btn-agregar-mini.cliente-otilio {
-  background-color: #f39c12;
-}
-
-.cliente-vacio button.btn-agregar-mini.cliente-ozuna {
-  background-color: #27ae60;
-}
-
-.cliente-vacio button.btn-agregar-mini.cliente-veronica {
-  background-color: #e67e22;
 }
 
 @media (max-width: 768px) {
@@ -2774,13 +2655,6 @@ label {
   font-style: italic;
 }
 
-.transaccion-cliente.cliente-ozuna {
-  color: #27ae60;
-  background-color: transparent;
-  border: none;
-  padding: 0;
-  border-radius: 0;
-}
 
 /* Estilos para el resumen del día */
 .resumen-dia {
@@ -2818,28 +2692,8 @@ label {
 }
 
 /* Mejoras para los colores de cliente */
-.cliente-card-joselito .cliente-total {
-  color: #3498db;
-}
-
-.cliente-card-catarro .cliente-total {
-  color: #e74c3c;
-}
-
-.cliente-card-otilio .cliente-total {
-  color: #f39c12;
-}
-
-.cliente-card-ozuna .cliente-total {
-  color: #27ae60;
-}
-
-.cliente-card-veronica .cliente-total {
-  color: #e67e22;
-}
-
 .cliente-card-mexico .cliente-total {
-  color: #3760b0;
+  color: white;
 }
 
 /* Mejoras para las transacciones mini */

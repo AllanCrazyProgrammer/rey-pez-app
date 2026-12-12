@@ -1,3 +1,4 @@
+import { colorFichaCliente, tintaCliente } from '../../constants/coloresClientes';
 import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';
 import { generarResumenLimpios, calcularTotalTarasLimpios } from '../resumenLimpios';
@@ -20,15 +21,6 @@ pdfMake.fonts = {
     italics: 'Roboto-Italic.ttf',
     bolditalics: 'Roboto-MediumItalic.ttf'
   }
-};
-
-// Definir colores para cada cliente
-const clienteColors = {
-  'Joselito': '#3498db',
-  'Catarro': '#e74c3c',
-  'Otilio': '#f1c40f',
-  'Ozuna': '#2ecc71',
-  'Elizabeth': '#9b59b6'
 };
 
 // Definir el orden específico de las medidas
@@ -104,6 +96,11 @@ const ordenarTaras = (taras) => {
 };
 
 export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, obtenerNombreCliente, clientesPersonalizados = [], escala = 100, options = {}) => {
+  function identificacion(clienteId, nombre) {
+    const fillColor = colorFichaCliente(clienteId, nombre, clientesPersonalizados);
+    return { fillColor, color: tintaCliente(fillColor) };
+  }
+
   const name = nombreArchivoResumen(embarque);
   const period = periodoNota(embarque);
   // Obtener y ordenar las medidas de los crudos del embarque
@@ -202,12 +199,11 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
   clienteIds.forEach(clienteId => {
     const nombreCliente = obtenerNombreCliente(clienteId);
     const nombreMostrado = nombreCliente === 'Joselito' ? '8A' : nombreCliente;
-    const clienteColor = clienteColors[nombreCliente] || '#95a5a6'; // Color gris por defecto
 
     const row = [{
       text: nombreMostrado,
       style: 'clienteCell',
-      fillColor: clienteColor
+      ...identificacion(clienteId, nombreCliente)
     }];
 
     // Llenar datos para cada medida
@@ -477,7 +473,7 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
         {
           text: nombreMostrado,
           style: 'clienteCell',
-          fillColor: clienteColors[nombreCliente] || '#95a5a6'
+          ...identificacion(primerCrudo.clienteId, nombreCliente)
         },
         { text: primerCrudo.barco || '-', style: 'dataCell' }
       ]);
@@ -493,7 +489,7 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
           {
             text: nombreMostrado,
             style: 'clienteCell',
-            fillColor: clienteColors[nombreCliente] || '#95a5a6'
+            ...identificacion(crudo.clienteId, nombreCliente)
           },
           { text: crudo.barco || '-', style: 'dataCell' }
         ]);
@@ -538,7 +534,7 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
 
   // Agregar el contenido del resumen de productos limpios
   docDefinition.content.push(
-    ...generarResumenLimpios(productosPorCliente, clienteColors, escala, clientesPersonalizados)
+    ...generarResumenLimpios(productosPorCliente, undefined, escala, clientesPersonalizados)
   );
 
   const pdf = pdfMake.createPdf(docDefinition);

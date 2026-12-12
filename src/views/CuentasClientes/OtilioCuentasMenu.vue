@@ -1,5 +1,5 @@
 <template>
-  <div class="otilio-cuentas-menu-container">
+  <div v-color-cliente="'otilio'" class="rp-cuenta otilio-cuentas-menu-container">
     <h1>Menú de Cuentas Otilio</h1>
     
     <div class="actions-container actions-sticky">
@@ -100,7 +100,7 @@
       <div v-if="error" class="error-message">
         Error al cargar los datos: {{ error }}
       </div>
-      <div v-else-if="isLoading" class="loading">Cargando registros...</div>
+      <div v-else-if="isLoading" class="loading" role="status">Cargando registros...</div>
       <div v-else-if="cuentasFiltradas.length === 0" class="no-records">
         No hay registros de cuentas que coincidan con el filtro.
       </div>

@@ -1,45 +1,31 @@
 <template>
-  <div class="pedidos-menu-container">
-    <h1 class="menu-title">Menú de Pedidos</h1>
-    
-    <div class="actions-container">
-      <div class="nuevo-pedido-buttons">
-        <router-link to="/procesos/pedidos/crudo" class="action-button">
-          <button class="btn-nuevo-pedido crudo">
-            <i class="fas fa-plus"></i>
-            Nuevo Pedido Crudo
-          </button>
-        </router-link>
-        <router-link to="/procesos/pedidos/limpio" class="action-button">
-          <button class="btn-nuevo-pedido limpio">
-            <i class="fas fa-plus"></i>
-            Nuevo Pedido Limpio
-          </button>
-        </router-link>
-      </div>
-      <button type="button" class="btn-analisis-pedidos" @click="mostrarAnalisisLimpio = true">
-        <span class="analisis-boton-icono"><i class="fas fa-chart-column"></i></span>
-        <span class="analisis-boton-texto">
-          <strong>Análisis de Pedido Limpio</strong>
-          <small>Consulta kilos y taras por medida entre fechas</small>
-        </span>
-        <i class="fas fa-arrow-right analisis-boton-flecha"></i>
+  <div class="pedidos-menu-container rp-pagina">
+    <PortadaPuerto titulo="Pedidos" detalle="Crudos y limpios" fondo="almacen" compacta />
+    <div class="rp-acciones">
+      <router-link to="/procesos/pedidos/crudo" class="btn-nuevo-pedido crudo">
+        <i class="fas fa-plus" aria-hidden="true"></i> Nuevo pedido crudo
+      </router-link>
+      <router-link to="/procesos/pedidos/limpio" class="btn-nuevo-pedido limpio">
+        <i class="fas fa-plus" aria-hidden="true"></i> Nuevo pedido limpio
+      </router-link>
+      <button type="button" class="btn-analisis-pedidos" @click="mostrarAnalisisLimpio = true" aria-haspopup="dialog">
+        <img src="@/assets/embarques/rendimientos.svg" alt=""> Análisis de pedido limpio
       </button>
     </div>
-
     <div class="pedidos-list">
+      <h2 class="rp-titulo">Historial de pedidos</h2>
       <div class="filtros">
         <div class="filtro-tipo">
-          <label>Tipo:</label>
-          <select v-model="filtroTipo">
+          <label for="filtro-pedido-tipo">Tipo</label>
+          <select id="filtro-pedido-tipo" v-model="filtroTipo">
             <option value="todos">Todos</option>
             <option value="crudo">Crudo</option>
             <option value="limpio">Limpio</option>
           </select>
         </div>
         <div class="filtro-fecha">
-          <label>Fecha:</label>
-          <input type="date" v-model="filtroFecha">
+          <label for="filtro-pedido-fecha">Fecha</label>
+          <input id="filtro-pedido-fecha" type="date" v-model="filtroFecha">
         </div>
       </div>
 
@@ -85,7 +71,7 @@
                       <i class="fas fa-print"></i>
                       Imprimir
                     </button>
-                    <button @click="eliminarPedido(pedido)" class="btn-eliminar" title="Eliminar">
+                    <button @click="eliminarPedido(pedido)" class="btn-eliminar" aria-label="Eliminar pedido" title="Eliminar">
                       <i class="fas fa-trash"></i>
                     </button>
                   </div>
@@ -95,7 +81,7 @@
           </tbody>
         </table>
       </div>
-      <div v-else class="no-pedidos">
+      <div v-else class="no-pedidos rp-vacio">
         No hay pedidos que coincidan con los filtros seleccionados
       </div>
     </div>
@@ -109,6 +95,7 @@
 </template>
 
 <script>
+import PortadaPuerto from '@/components/layout/PortadaPuerto.vue';
 import { db } from '@/firebase'
 import { collection, query, orderBy, onSnapshot, deleteDoc, doc } from 'firebase/firestore'
 import { formatearFecha } from '@/utils/formatters';
@@ -118,6 +105,7 @@ import AnalisisPedidoLimpioModal from './components/AnalisisPedidoLimpioModal.vu
 export default {
   name: 'PedidosMenu',
   components: {
+    PortadaPuerto,
     AnalisisPedidoLimpioModal
   },
   data() {
@@ -313,590 +301,38 @@ export default {
 </script>
 
 <style scoped>
-.pedidos-menu-container {
-  max-width: 1000px;
-  width: 95%;
-  margin: 0 auto;
-  padding: 40px 20px;
-  min-height: calc(100vh - 160px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+.crudo i, .tipo-badge.crudo { color: var(--rp-lila); }
+.tipo-badge.limpio { color: var(--rp-menta); }
+.filtros, .filtros > div, .tipo-acciones, .acciones { display: flex; align-items: center; gap: 10px; }
+.filtros { margin-bottom: 16px; flex-wrap: wrap; }
+.filtros > div { flex-wrap: wrap; }
+.filtros label { font-weight: 650; color: var(--rp-suave); }
+select, input, .acciones button { color: white; background: var(--rp-tinta); border: 1px solid var(--rp-linea); padding: 8px 14px; border-radius: 6px; min-height: 44px; }
+.acciones button { background: var(--rp-control); font-size: .9rem; font-weight: 700; }
+.acciones .btn-eliminar { color: var(--rp-rojo); background: #391f36; border-color: #9c506b; }
+.acciones button:hover { border-color: var(--rp-oro); }
+.tabla-pedidos { border-radius: 10px; border: 1px solid var(--rp-borde); background: var(--rp-panel); box-shadow: var(--rp-sombra); }
+table { width: 100%; }
+th, td { padding: 12px 18px; border-bottom: 1px solid var(--rp-borde); }
+th { color: var(--rp-suave); font: 1rem var(--rp-mono); text-transform: uppercase; }
+.fecha-celda { width: 24%; background: #101833; }
+.fecha-container { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fecha-dia { font-weight: 900; font-size: 1.7rem; color: var(--rp-oro); }
+.fecha-mes-ano, .totales-dia { display: grid; font-size: .92rem; font-weight: 650; }
+.totales-dia { margin-left: auto; }
+.tipo-acciones { justify-content: space-between; flex-wrap: wrap; font-weight: 750; }
+.tipo-acciones + .tipo-acciones { border-top: 1px solid var(--rp-borde); margin-top: 10px; padding-top: 10px; }
+.kilos-taras-container { display: flex; gap: 16px; }
+@media(max-width: 760px) {
+  table, tbody, tr, td { display: block; }
+  thead { display: none; }
+  .fecha-celda { width: 100%; }
+  .fecha-mes-ano, .totales-dia { display: flex; gap: 6px; }
+  td { padding: 10px; }
+  .filtros > div { flex: 1; min-width: 0; }
+  .filtros select, .filtros input { width: 100%; min-width: 0; padding-inline: 5px; }
+  .acciones { flex: 1 1 100%; }
+  .acciones button { flex: 1; padding-inline: 6px; }
+  .acciones .btn-eliminar { flex: 0 0 44px; }
 }
-
-.menu-title {
-  color: #2c3e50;
-  font-size: 2.5em;
-  margin-bottom: 40px;
-  text-align: center;
-  font-weight: 600;
-  border-bottom: 3px solid #3498db;
-  padding-bottom: 10px;
-}
-
-.actions-container {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  margin-top: 30px;
-  width: 100%;
-  max-width: 720px;
-}
-
-.nuevo-pedido-buttons {
-  display: flex;
-  gap: 20px;
-  width: 100%;
-}
-
-.btn-nuevo-pedido {
-  width: 100%;
-  padding: 15px;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 1.1em;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-.btn-nuevo-pedido.crudo {
-  background-color: #1e88e5;
-}
-
-.btn-nuevo-pedido.crudo:hover {
-  background-color: #1565c0;
-}
-
-.btn-nuevo-pedido.limpio {
-  background-color: #e65100;
-}
-
-.btn-nuevo-pedido.limpio:hover {
-  background-color: #ff9800;
-}
-
-.btn-analisis-pedidos {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 14px;
-  align-items: center;
-  width: 100%;
-  padding: 14px 17px;
-  color: #eaf7ff;
-  text-align: left;
-  cursor: pointer;
-  background: linear-gradient(120deg, #183b67, #135f75 65%, #16775e);
-  border: 1px solid rgba(111, 220, 231, 0.42);
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(5, 31, 61, 0.24);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.btn-analisis-pedidos:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 30px rgba(5, 31, 61, 0.34);
-}
-
-.analisis-boton-icono {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  place-items: center;
-  color: #072238;
-  font-size: 18px;
-  background: linear-gradient(135deg, #58dfff, #57e6a9);
-  border-radius: 11px;
-}
-
-.analisis-boton-texto strong,
-.analisis-boton-texto small {
-  display: block;
-}
-
-.analisis-boton-texto strong {
-  font-size: 15px;
-}
-
-.analisis-boton-texto small {
-  margin-top: 3px;
-  color: #b8d0df;
-  font-size: 11px;
-}
-
-.analisis-boton-flecha {
-  color: #73e1c0;
-}
-
-.action-button {
-  text-decoration: none;
-  width: 100%;
-}
-
-.pedidos-list {
-  width: 100%;
-  margin-top: 40px;
-}
-
-.filtros {
-  display: flex;
-  gap: 20px;
-  margin-bottom: 20px;
-}
-
-.filtro-tipo, .filtro-fecha {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.filtro-tipo select, .filtro-fecha input {
-  padding: 8px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-}
-
-.tabla-pedidos {
-  width: 100%;
-  overflow-x: auto;
-  background: white;
-  border-radius: 12px;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-  padding: 1rem;
-}
-
-table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  margin-top: 20px;
-}
-
-th, td {
-  padding: 16px;
-  text-align: left;
-  border-bottom: 1px solid #edf2f7;
-  transition: background-color 0.2s ease;
-}
-
-th {
-  background-color: #f8fafc;
-  font-weight: 600;
-  color: #2d3748;
-  text-transform: uppercase;
-  font-size: 0.875rem;
-  letter-spacing: 0.05em;
-}
-
-th:first-child {
-  border-top-left-radius: 8px;
-}
-
-th:last-child {
-  border-top-right-radius: 8px;
-}
-
-tr:hover td {
-  background-color: #f7fafc;
-}
-
-.fecha-celda {
-  width: 120px;
-}
-
-.fecha-container {
-  background: #f8fafc;
-  border-radius: 10px;
-  padding: 8px;
-  text-align: center;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-}
-
-.fecha-dia {
-  font-size: 1.8em;
-  font-weight: bold;
-  color: #2c3e50;
-  line-height: 1;
-  margin-bottom: 4px;
-}
-
-.fecha-mes-ano {
-  display: flex;
-  flex-direction: column;
-  font-size: 0.8em;
-  color: #64748b;
-}
-
-.mes {
-  font-weight: 600;
-  letter-spacing: 0.05em;
-}
-
-.ano {
-  font-size: 0.9em;
-}
-
-.detalles-celda {
-  padding: 12px 16px;
-}
-
-.tipo-acciones {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 8px 0;
-  border-bottom: 1px solid #edf2f7;
-}
-
-.tipo-acciones:last-child {
-  border-bottom: none;
-}
-
-.tipo-badge {
-  padding: 6px 12px;
-  border-radius: 20px;
-  font-weight: 600;
-  font-size: 0.9em;
-  text-transform: capitalize;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tipo-badge.crudo {
-  background-color: #1e88e5;
-  color: #ffffff;
-}
-
-.tipo-badge.limpio {
-  background-color: #e65100;
-  color: white;
-}
-
-.kilos-badge {
-  padding: 6px 12px;
-  border-radius: 20px;
-  font-weight: 600;
-  font-size: 0.9em;
-  background-color: transparent;
-  color: inherit;
-  margin-left: 8px;
-}
-
-.kilos-taras-container {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.9em;
-  margin-left: auto;
-}
-
-.kilos-taras-container div {
-  background-color: rgba(255, 255, 255, 0.5);
-  padding: 2px 8px;
-  border-radius: 12px;
-  min-width: 60px;
-  text-align: center;
-}
-
-.acciones {
-  display: flex;
-  gap: 8px;
-}
-
-.btn-editar, .btn-imprimir {
-  padding: 6px 12px;
-  border: none;
-  border-radius: 20px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 600;
-  font-size: 0.9em;
-}
-
-.btn-editar {
-  background-color: #e3f2fd;
-  color: #1565c0;
-  min-width: 50px;
-}
-
-.btn-editar:hover {
-  background-color: #bbdefb;
-  transform: translateY(-2px);
-}
-
-.btn-imprimir {
-  background-color: #e8f5e9;
-  color: #2e7d32;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 90px;
-}
-
-.btn-imprimir:hover {
-  background-color: #c8e6c9;
-  transform: translateY(-2px);
-}
-
-.btn-imprimir i {
-  font-size: 0.9em;
-}
-
-.btn-eliminar {
-  background-color: #fee2e2;
-  color: #dc2626;
-  padding: 6px 12px;
-  border: none;
-  border-radius: 20px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 600;
-  font-size: 0.9em;
-  min-width: 40px;
-}
-
-.btn-eliminar:hover {
-  background-color: #fecaca;
-  transform: translateY(-2px);
-}
-
-@media (max-width: 768px) {
-  .tabla-pedidos {
-    padding: 0.5rem;
-    border-radius: 8px;
-  }
-
-  th, td {
-    padding: 12px 8px;
-    font-size: 0.9rem;
-  }
-
-  .btn-editar, .btn-imprimir {
-    padding: 6px 12px;
-    font-size: 0.85em;
-  }
-
-  .fecha-celda {
-    width: 100px;
-  }
-
-  .fecha-container {
-    padding: 6px;
-  }
-
-  .fecha-dia {
-    font-size: 1.5em;
-  }
-
-  .tipo-acciones {
-    gap: 12px;
-  }
-
-  .btn-imprimir {
-    min-width: 80px;
-  }
-
-  .btn-eliminar {
-    padding: 6px 12px;
-    font-size: 0.85em;
-  }
-
-  .nuevo-pedido-buttons {
-    flex-direction: column;
-    gap: 10px;
-  }
-}
-
-@media (max-width: 480px) {
-  th, td {
-    padding: 10px 6px;
-    font-size: 0.85rem;
-  }
-
-  .acciones {
-    gap: 8px;
-  }
-
-  .btn-editar, .btn-imprimir {
-    padding: 4px 8px;
-    font-size: 0.8em;
-  }
-
-  .fecha-celda {
-    width: 80px;
-  }
-
-  .fecha-container {
-    padding: 4px;
-  }
-
-  .fecha-dia {
-    font-size: 1.3em;
-  }
-
-  .tipo-badge {
-    padding: 4px 8px;
-    font-size: 0.8em;
-  }
-
-  .tipo-acciones {
-    gap: 8px;
-  }
-
-  .btn-imprimir {
-    min-width: 70px;
-  }
-
-  .kilos-taras-container {
-    font-size: 0.8em;
-  }
-
-  .btn-eliminar {
-    padding: 4px 8px;
-    font-size: 0.8em;
-  }
-
-  .nuevo-pedido-buttons {
-    flex-direction: column;
-    gap: 10px;
-  }
-}
-
-@media (max-width: 375px) {
-  .pedidos-menu-container {
-    padding: 20px 10px;
-  }
-
-  .menu-title {
-    font-size: 1.8em;
-    margin-bottom: 20px;
-  }
-
-  .nuevo-pedido-buttons {
-    gap: 8px;
-  }
-
-  .btn-nuevo-pedido {
-    padding: 12px;
-    font-size: 0.95em;
-  }
-
-  .tabla-pedidos {
-    padding: 0.25rem;
-  }
-
-  th, td {
-    padding: 8px 4px;
-    font-size: 0.8rem;
-  }
-
-  .fecha-celda {
-    width: 70px;
-  }
-
-  .fecha-container {
-    padding: 4px 2px;
-  }
-
-  .fecha-dia {
-    font-size: 1.2em;
-  }
-
-  .fecha-mes-ano {
-    font-size: 0.7em;
-  }
-
-  .tipo-acciones {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    padding: 6px 0;
-  }
-
-  .acciones {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .btn-editar, .btn-imprimir, .btn-eliminar {
-    padding: 4px 6px;
-    font-size: 0.75em;
-    min-width: auto;
-  }
-
-  .tipo-badge {
-    padding: 3px 6px;
-    font-size: 0.75em;
-  }
-
-  .kilos-taras-container {
-    gap: 4px;
-    font-size: 0.75em;
-    margin-left: 8px;
-  }
-
-  .kilos-taras-container div {
-    padding: 1px 4px;
-    border-radius: 8px;
-    min-width: 45px;
-  }
-
-  .totales-dia {
-    font-size: 0.8em;
-    margin-top: 4px;
-    padding-top: 4px;
-  }
-
-  .filtros {
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .filtro-tipo, .filtro-fecha {
-    width: 100%;
-  }
-
-  .filtro-tipo select, .filtro-fecha input {
-    width: 100%;
-    padding: 6px;
-  }
-}
-
-.no-pedidos {
-  text-align: center;
-  padding: 20px;
-  color: #666;
-  font-style: italic;
-}
-
-.kilos-badge.limpio {
-  background-color: #fff3e0;
-  color: #e65100;
-}
-
-.totales-dia {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid #edf2f7;
-  font-size: 0.9em;
-  color: #2c3e50;
-  font-weight: 600;
-}
-
-.totales-dia div {
-  line-height: 1.4;
-}
-</style> 
+</style>

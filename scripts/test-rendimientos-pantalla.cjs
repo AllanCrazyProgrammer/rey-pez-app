@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const babel = require('@babel/core');
+const { loadSource } = require('./helpers/embarques-source.cjs');
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
   console.error('Rechazado: define FIRESTORE_EMULATOR_HOST. Este script no escribe en Firestore de producción.');
@@ -35,7 +36,7 @@ function partirHost(valor) {
 }
 
 (async () => {
-  const { initializeApp } = await import('firebase/app');
+  const { initializeApp, deleteApp } = await import('firebase/app');
   const firestoreReal = await import('firebase/firestore');
   const { getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc } = firestoreReal;
   const alRealm = (value) => {
@@ -76,6 +77,7 @@ function partirHost(valor) {
   const escritura = compilar('src/services/embarqueEscritura.js', (id) => {
     if (id === 'firebase/firestore') return firestore;
     if (id === '@/utils/embarqueRevision') return revision;
+    if (id === '@/utils/embarqueFusion') return loadSource('src/utils/embarqueFusion.js');
     throw new Error(id);
   });
 
@@ -130,6 +132,8 @@ function partirHost(valor) {
       throw new Error('Dependencia inesperada: ' + dep);
     });
     if (id === '@/utils/gananciasRendimientos') return compilar('src/utils/gananciasRendimientos.js', require);
+    if (id === '@/utils/costoCrudoInventario') return compilar('src/utils/costoCrudoInventario.js', require);
+    if (id === '@/utils/resumenGanancias') return compilar('src/utils/resumenGanancias.js', require);
     if (id === '@/utils/preciosAliasCatalogo') return { obtenerGrupoPreciosPorNombre: () => null, obtenerGrupoPreciosTolerante: () => null, claveTolerante: valor => String(valor || '').toLowerCase() };
     throw new Error('Dependencia inesperada: ' + id);
   }, {
@@ -264,6 +268,8 @@ function partirHost(valor) {
   console.log('✓ al reabrir con conflicto se quedan los kilos de esta pantalla y el aviso');
 
   console.log('PASS rendimientos pantalla');
+  await firestoreReal.terminate(db);
+  await deleteApp(app);
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;

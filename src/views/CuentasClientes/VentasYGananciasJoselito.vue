@@ -1,5 +1,5 @@
 <template>
-  <div class="ventas-ganancias-container">
+  <div v-color-cliente="'joselito'" class="rp-cuenta ventas-ganancias-container">
     <div class="back-button-container">
       <BackButton to="/cuentas-joselito" />
     </div>
@@ -73,6 +73,7 @@
 </template>
 
 <script>
+import { CLIENTE_COLORS, tintaCliente } from '@/constants/coloresClientes';
 import { db } from '@/firebase';
 import { collection, query, where, getDocs, orderBy } from 'firebase/firestore';
 import BackButton from '@/components/layout/BackButton.vue';
@@ -150,7 +151,7 @@ export default {
                 font-family: Arial, sans-serif;
                 padding: 20px;
               }
-              h1 { color: #2196F3; }
+              h1 { background: ${CLIENTE_COLORS.JOSELITO}; color: ${tintaCliente(CLIENTE_COLORS.JOSELITO)}; print-color-adjust: exact; }
               table {
                 width: 100%;
                 border-collapse: collapse;

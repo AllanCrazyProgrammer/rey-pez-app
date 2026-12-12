@@ -3,20 +3,11 @@
     <main class="debt-shell">
       <nav class="terminal-nav" aria-label="Navegación del módulo">
         <BackButton to="/procesos/deudas" />
-        <span class="terminal-path">~/procesos/deudas/nueva</span>
       </nav>
-
       <header class="terminal-header-panel">
-        <div class="terminal-bar">
-          <span class="terminal-dots"><i></i><i></i><i></i></span>
-          <span>NUEVA_DEUDA.exe</span>
-          <span class="terminal-status">● EN LÍNEA</span>
-        </div>
         <div class="terminal-heading">
-          <span class="terminal-prompt">&gt;</span>
           <div>
-            <p class="terminal-command">INICIAR_REGISTRO</p>
-            <h1>Registrar nueva deuda<span class="terminal-cursor">_</span></h1>
+            <h1>Registrar nueva deuda</h1>
             <p class="subtitle">Completa el proveedor, agrega productos y revisa el saldo antes de guardar.</p>
           </div>
         </div>
@@ -134,7 +125,7 @@
         </div>
 
         <aside class="terminal-card summary-panel">
-          <div class="summary-heading"><span>RESUMEN_DE_REGISTRO</span><i class="fas fa-receipt"></i></div>
+          <div class="summary-heading"><span>Resumen del registro</span><i class="fas fa-receipt"></i></div>
           <dl class="summary-list">
             <div><dt>Proveedor</dt><dd>{{ getNombreProveedor() || 'Sin seleccionar' }}</dd></div>
             <div><dt>Productos</dt><dd>{{ items.length }}</dd></div>

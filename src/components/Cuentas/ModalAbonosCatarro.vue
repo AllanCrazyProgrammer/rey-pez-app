@@ -2,7 +2,7 @@
   <div class="overlay-abonos-catarro" @click.self="cerrar">
     <div class="dialogo-abonos-catarro" role="dialog" aria-modal="true" aria-labelledby="titulo-abonos-catarro">
       <header class="encabezado-abonos">
-        <h2 id="titulo-abonos-catarro">Abonos de Catarro</h2>
+        <h2 id="titulo-abonos-catarro">Abonos de <span v-color-cliente="'catarro'" class="rp-cliente rp-etiqueta">Catarro</span></h2>
         <button ref="cerrar" type="button" class="cerrar-abonos" aria-label="Cerrar" @click="cerrar">×</button>
       </header>
 

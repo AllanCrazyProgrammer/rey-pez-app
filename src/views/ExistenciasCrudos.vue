@@ -1,35 +1,27 @@
 <template>
-  <div class="existencias-crudos-container">
-    <h1>Existencias de Crudos</h1>
-    
-    <button
-      @click="irASalidaDeHoy"
-      :disabled="isLoadingRegistros"
-      class="quick-salida-btn"
-      title="Ir directo al registro de hoy para agregar una salida"
-    >
-      <i class="fas fa-bolt"></i>
-      Registrar Salida de Hoy
-    </button>
-
-    <div class="actions-container">
-      <router-link to="/existencias-crudos/new" class="action-button new-entrada-btn">
-        Nueva Entrada/Salida
+  <div class="existencias-crudos-container rp-pagina">
+    <PortadaPuerto titulo="Crudos" detalle="Inventario de crudos" fondo="almacen">
+      <button type="button" @click="irASalidaDeHoy" :disabled="isLoadingRegistros" aria-haspopup="dialog" class="quick-salida-btn rp-boton rp-principal">
+        <i class="fas fa-bolt" aria-hidden="true"></i> Registrar salida de hoy
+      </button>
+    </PortadaPuerto>
+    <nav class="rp-acciones" aria-label="Herramientas de crudos">
+      <router-link to="/existencias-crudos/new" class="new-entrada-btn">
+        <i class="fas fa-plus" aria-hidden="true"></i> Nueva entrada o salida
       </router-link>
-      <button @click="abrirModalEntradasProveedor" class="action-button">
-        Entradas por Proveedor
+      <button type="button" @click="abrirModalEntradasProveedor">
+        <i class="fas fa-dolly" aria-hidden="true"></i> Entradas por proveedor
       </button>
-      <button @click="showGestionarModal" class="action-button">
-        Gestionar Proveedores y Medidas
+      <button type="button" @click="showGestionarModal">
+        <i class="fas fa-sliders" aria-hidden="true"></i> Proveedores y medidas
       </button>
-      <button v-if="!soloInventario" @click="imprimirReporte" class="action-button">
-        Imprimir Reporte
+      <button v-if="!soloInventario" type="button" @click="imprimirReporte">
+        <i class="fas fa-print" aria-hidden="true"></i> Imprimir reporte
       </button>
-    </div>
+    </nav>
 
-    <!-- Resumen de existencias actuales -->
     <div class="resumen-existencias">
-      <h2>Resumen de Existencias Actuales</h2>
+      <h2 class="rp-titulo">Existencias actuales</h2>
       <div v-if="isLoadingExistencias" class="loading">Cargando existencias...</div>
       <div v-else-if="Object.keys(existenciasPorProveedor).length === 0" class="no-existencias">
         No hay existencias registradas.
@@ -54,14 +46,14 @@
       </p>
       <div v-if="!isLoadingExistencias && Object.keys(existenciasFiltradasPorCuarto).length > 0" class="existencias-grid">
         <div v-for="(productos, proveedor) in existenciasFiltradasPorCuarto" :key="proveedor" class="proveedor-card">
-          <h3>{{ proveedor }}</h3>
+          <h3><span v-color-cliente.proveedor="proveedor">{{ proveedor }}</span></h3>
           <div class="crudos-tarjetas-movil" :aria-label="`Productos de ${proveedor}`">
             <button v-for="producto in productos" v-if="tieneKilosVisibles(producto.kilos)" :key="producto.clave"
               type="button" class="crudo-tarjeta" :class="{ 'crudo-otilio': esDeOtilio(proveedor, producto) }" aria-haspopup="dialog"
               :aria-label="`Ver detalle de ${producto.nombre}, ${proveedor}, ${formatNumber(producto.kilos)} kg`"
               @click="abrirDetalleCrudo(producto, proveedor, productos, $event.currentTarget)">
               <span class="crudo-tarjeta-cuarto">{{ producto.cuarto || 's/c' }}</span>
-              <span class="crudo-tarjeta-nombre">{{ producto.nombre }}</span>
+              <span v-color-cliente="'otilio'" class="crudo-tarjeta-nombre" :class="{ 'rp-cliente rp-etiqueta': esDeOtilio(proveedor, producto) }">{{ producto.nombre }}</span>
               <span class="crudo-tarjeta-kilos">{{ formatNumber(producto.kilos) }} <small>kg</small></span>
               <span class="crudo-tarjeta-detalle">Ver detalle <span aria-hidden="true">↗</span></span>
             </button>
@@ -82,7 +74,8 @@
                 :class="{ 'fila-otilio': esDeOtilio(proveedor, producto) }">
                 <td data-label="Medida" class="medida-cell">
                   <button
-                    class="medida-button"
+                    class="medida-button" v-color-cliente="'otilio'"
+                    :class="{ 'rp-cliente rp-etiqueta': esDeOtilio(proveedor, producto) }"
                     @click="abrirModalHistorialProducto(producto)"
                     :title="`Ver historial de ${producto.nombre}`"
                   >
@@ -111,7 +104,7 @@
             </tbody>
           </table>
           <div class="total-proveedor">
-            <div><strong>Total {{ proveedor }}: {{ formatNumber(calcularTotalProveedor(productos)) }} kg</strong></div>
+            <div><strong>Total <span v-color-cliente.proveedor="proveedor">{{ proveedor }}</span>: {{ formatNumber(calcularTotalProveedor(productos)) }} kg</strong></div>
             <div v-if="tienePreciosValidos(productos)"><strong>Valor Total: ${{ formatearValor(calcularTotalValorProveedor(productos)) }}</strong></div>
           </div>
         </div>
@@ -124,10 +117,10 @@
       <div class="modal-content modal-cambio-cuarto">
         <div class="modal-header">
           <h3>Desglose por cuarto</h3>
-          <button class="close-button" @click="cerrarModalDesgloseCuartos">&times;</button>
+          <button class="close-button" aria-label="Cerrar" @click="cerrarModalDesgloseCuartos">&times;</button>
         </div>
         <div class="modal-body">
-          <p><strong>{{ modalDesgloseCuartos.producto?.proveedor }}</strong> · {{ modalDesgloseCuartos.producto?.nombre }}</p>
+          <p><strong><span v-color-cliente.proveedor="modalDesgloseCuartos.producto?.proveedor">{{ modalDesgloseCuartos.producto?.proveedor }}</span></strong> · {{ modalDesgloseCuartos.producto?.nombre }}</p>
           <table class="productos-table">
             <thead><tr><th>Cuarto</th><th>Kilos</th><th v-if="!soloInventario">Taras</th><th></th></tr></thead>
             <tbody>
@@ -151,10 +144,10 @@
       <div class="modal-content modal-cambio-cuarto">
         <div class="modal-header">
           <h3>Cambiar cuarto</h3>
-          <button class="close-button" @click="cerrarModalCambioCuarto">&times;</button>
+          <button class="close-button" aria-label="Cerrar" @click="cerrarModalCambioCuarto">&times;</button>
         </div>
         <div class="modal-body">
-          <p><strong>Proveedor:</strong> {{ modalCambioCuarto.producto?.proveedor }}</p>
+          <p><strong>Proveedor:</strong> <span v-color-cliente.proveedor="modalCambioCuarto.producto?.proveedor">{{ modalCambioCuarto.producto?.proveedor }}</span></p>
           <p><strong>Producto:</strong> {{ modalCambioCuarto.producto?.nombre }}</p>
           <label class="cuarto-label">
             Nuevo cuarto:
@@ -192,10 +185,10 @@
       <div class="modal-content modal-historial-producto">
         <div class="modal-header">
           <h3>Historial de Movimientos</h3>
-          <button class="close-button" @click="cerrarModalHistorial">&times;</button>
+          <button class="close-button" aria-label="Cerrar" @click="cerrarModalHistorial">&times;</button>
         </div>
         <div class="modal-body">
-          <p><strong>Proveedor:</strong> {{ modalHistorial.producto?.proveedor }}</p>
+          <p><strong>Proveedor:</strong> <span v-color-cliente.proveedor="modalHistorial.producto?.proveedor">{{ modalHistorial.producto?.proveedor }}</span></p>
           <p><strong>Producto:</strong> {{ modalHistorial.producto?.nombre }}</p>
           <p><strong>Existencia actual:</strong> {{ formatNumber(modalHistorial.producto?.kilos || 0) }} kg</p>
           <div v-if="modalHistorial.movimientos.length === 0" class="no-records">
@@ -234,14 +227,14 @@
 
     <!-- Lista de registros recientes -->
     <div v-if="!soloInventario" class="registros-list">
-      <h2>Registros Recientes</h2>
+      <h2 class="rp-titulo">Registros recientes <small>{{ registros.length }}</small></h2>
       <div v-if="isLoadingRegistros" class="loading">Cargando registros...</div>
       <div v-else-if="registros.length === 0" class="no-records">
         No hay registros de crudos.
       </div>
       <ul v-else>
         <li v-for="registro in paginatedRegistros" :key="registro.id" class="registro-item">
-          <div class="registro-content" @click="editRegistro(registro.id)">
+          <div class="registro-content" role="button" tabindex="0" @click="editRegistro(registro.id)" @keydown.enter="editRegistro(registro.id)" @keydown.space.prevent="editRegistro(registro.id)">
             <span class="registro-date">{{ formatDate(registro.fecha) }}</span>
             <div class="registro-summary">
               <div class="registro-entry">
@@ -255,12 +248,12 @@
             </div>
           </div>
           <div class="registro-actions">
-            <button @click.stop="deleteRegistro(registro.id)" class="delete-btn">Borrar</button>
+            <button @click.stop="deleteRegistro(registro.id)" class="delete-btn rp-boton rp-peligro">Borrar</button>
           </div>
         </li>
       </ul>
       
-      <div class="pagination">
+      <div v-if="totalPages > 1" class="pagination">
         <button @click="prevPage" :disabled="currentPage === 1">Anterior</button>
         <span>Página {{ currentPage }} de {{ totalPages }}</span>
         <button @click="nextPage" :disabled="currentPage === totalPages">Siguiente</button>
@@ -281,20 +274,24 @@
       @cerrar="cerrarModalEntradasProveedor"
     />
 
-    <!-- Modal rápido: solo la sección de salidas del día -->
-    <div v-if="modalSalida.abierto" class="modal-overlay" @click.self="cerrarModalSalida">
+    <!-- Captura rápida del día -->
+    <DialogoMovimiento v-if="modalSalida.abierto" aria-label="Movimientos de crudos"
+      @solicitar-cierre="$refs.editorMovimiento.cerrarModal()">
       <RegistroCrudos
+        ref="editorMovimiento"
         modo-modal
         :solo-inventario="soloInventario"
         :registro-id-prop="modalSalida.registroId"
         @guardado="onSalidaGuardada"
         @cerrar="cerrarModalSalida"
       />
-    </div>
+    </DialogoMovimiento>
   </div>
 </template>
 
 <script>
+import DialogoMovimiento from '@/components/layout/DialogoMovimiento.vue';
+import PortadaPuerto from '@/components/layout/PortadaPuerto.vue';
 import { db } from '@/firebase';
 import { collection, getDocs, getDoc, query, orderBy, doc, addDoc } from 'firebase/firestore';
 import moment from 'moment';
@@ -305,12 +302,15 @@ import EntradasPorProveedorModal from '@/components/Existencias/EntradasPorProve
 import RegistroCrudos from './RegistroCrudos.vue';
 import { formatNumber, formatearFechaHora, formatearPrecio } from '@/utils/formatters';
 import { useUIStore } from '@/stores/ui';
+import { CLIENTE_COLORS } from '@/constants/coloresClientes';
 import { esCrudoDeOtilio, agruparLotesPorMedida } from '@/utils/existenciasCrudosVista';
 
 export default {
   name: 'ExistenciasCrudos',
   props: { soloInventario: { type: Boolean, default: false } },
   components: {
+    DialogoMovimiento,
+    PortadaPuerto,
     ModalDetalleCrudo,
     GestionProveedoresCrudos,
     EntradasPorProveedorModal,
@@ -1004,7 +1004,7 @@ export default {
             background-color: #f8f9fa;
           }
           tr.fila-otilio td {
-            background-color: #fff176;
+            background-color: ${CLIENTE_COLORS.OTILIO};
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
           }
@@ -1157,347 +1157,36 @@ export default {
 </script>
 
 <style scoped>
-.existencias-crudos-container {
-  max-width: 1600px;
-  width: 100%;
-  box-sizing: border-box;
-  min-width: 0;
-  margin: 0 auto;
-  padding: 20px;
-  min-height: calc(100vh - 160px);
-  display: flex;
-  flex-direction: column;
-}
 
-h1, h2, h3 {
-  color: #3760b0;
-}
-
-.quick-salida-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  width: 100%;
-  background: linear-gradient(135deg, #ff9800, #f57c00);
-  color: white;
-  border: none;
-  padding: 16px 24px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 18px;
-  font-weight: bold;
-  margin-bottom: 20px;
-  box-shadow: 0 4px 8px rgba(245, 124, 0, 0.35);
-  transition: background 0.3s, transform 0.15s;
-}
-
-.quick-salida-btn:hover {
-  background: linear-gradient(135deg, #fb8c00, #ef6c00);
-  transform: translateY(-1px);
-}
-
-.quick-salida-btn:disabled {
-  background: #ccc;
-  cursor: not-allowed;
-  box-shadow: none;
-  transform: none;
-}
-
-.actions-container {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  margin-bottom: 30px;
-  gap: 10px;
-}
-
-.action-button {
-  background-color: #3760b0;
-  color: white;
-  border: none;
-  padding: 12px 20px;
-  border-radius: 6px;
-  cursor: pointer;
-  text-decoration: none;
-  display: inline-block;
-  font-size: 14px;
-  transition: background-color 0.3s;
-}
-
-.action-button:hover {
-  background-color: #2a4a87;
-}
-
-.new-entrada-btn {
-  background-color: #28a745;
-}
-
-.new-entrada-btn:hover {
-  background-color: #218838;
-}
-
-.resumen-existencias {
-  background-color: #f0f4f8;
-  border-radius: 8px;
-  padding: 20px;
-  margin-bottom: 30px;
-}
-
-.existencias-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 640px), 1fr));
-  gap: 15px;
-  margin-bottom: 20px;
-}
-
-.filters-cuarto {
-  margin-bottom: 15px;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.filters-cuarto select {
-  padding: 8px;
-  border-radius: 6px;
-  border: 1px solid #ccc;
-}
-
-.proveedor-card {
-  min-width: 0;
-  container-type: inline-size;
-  overflow-wrap: anywhere;
-  background-color: white;
-  border: 2px solid #3760b0;
-  border-radius: 8px;
-  padding: 15px;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-}
-
-.proveedor-card h3 {
-  color: #3760b0;
-  font-size: 18px;
-  margin-top: 0;
-  margin-bottom: 12px;
-  border-bottom: 2px solid #3760b0;
-  padding-bottom: 8px;
-}
-
-.productos-table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  margin: 12px 0;
-}
-
-.productos-table th,
-.productos-table td {
-  border: 1px solid #ddd;
-  padding: 8px;
-  text-align: left;
-}
-
-.cuarto-button {
-  background: transparent;
-  border: 1px solid transparent;
-  color: #1f2a44;
-  font-weight: 600;
-  font-size: 14px;
-  padding: 2px 6px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background-color 0.2s, color 0.2s, border-color 0.2s;
-}
-
-.cuarto-button:hover {
-  background-color: #3760b0;
-  color: #fff;
-  border-color: #3760b0;
-}
-
-.medida-button {
-  background: none;
-  border: none;
-  padding: 0;
-  color: #1f2a44;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.medida-button:hover {
-  color: #3760b0;
-  text-decoration: underline;
-}
-
-.productos-table th {
-  background-color: #3760b0;
-  color: white;
-  font-weight: bold;
-  font-size: 14px;
-}
-
-.productos-table tr:nth-child(even) {
-  background-color: #f8f9fa;
-}
-
-/* Crudo de Otilio */
-.productos-table tr.fila-otilio td {
-  background-color: #fff176;
-}
-
-.kilos-cell,
-.taras-cell,
-.precio-cell,
-.valor-cell {
-  text-align: right;
-  font-weight: bold;
-}
-
-.taras-cell {
-  color: #3760b0;
-}
-
-.precio-cell {
-  color: #2c3e50;
-}
-
-.valor-cell {
-  color: #27ae60;
-}
-
-.total-proveedor {
-  text-align: right;
-  color: #3760b0;
-  font-size: 14px;
-  font-weight: bold;
-  margin-top: 10px;
-}
-
-.total-general {
-  text-align: center;
-  background-color: #f0f4f8;
-  padding: 20px;
-  border-radius: 8px;
-  border: 2px solid #3760b0;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-  margin-top: 20px;
-}
-
-.total-general h3 {
-  color: #3760b0;
-  font-size: 20px;
-  margin: 5px 0;
-}
-
-.registros-list {
-  background-color: #f0f4f8;
-  border-radius: 8px;
-  padding: 20px;
-  flex-grow: 1;
-}
-
-.loading,
-.no-records,
-.no-existencias {
-  text-align: center;
-  color: #666;
-  padding: 20px;
-}
-
-.registro-item {
-  background-color: white;
-  border-radius: 6px;
-  margin-bottom: 10px;
-  padding: 20px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.registro-content {
-  flex-grow: 1;
-  cursor: pointer;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-}
-
-.registro-date {
-  color: #3760b0;
-  font-weight: bold;
-  font-size: 1.1em;
-}
-
-.registro-summary {
-  display: flex;
-  gap: 20px;
-}
-
-.registro-entry {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.registro-label {
-  font-weight: bold;
-  color: #3760b0;
-}
-
-.registro-value {
-  font-weight: bold;
-}
-
-.registro-actions {
-  display: flex;
-  align-items: center;
-}
-
-.delete-btn {
-  background-color: #f44336;
-  color: white;
-  border: none;
-  padding: 8px 12px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.9em;
-  margin-left: 15px;
-}
-
-.delete-btn:hover {
-  background-color: #d32f2f;
-}
-
-.pagination {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin-top: 20px;
-}
-
-.pagination button {
-  background-color: #3760b0;
-  color: white;
-  border: none;
-  padding: 8px 12px;
-  border-radius: 4px;
-  cursor: pointer;
-  margin: 0 10px;
-}
-
-.pagination button:disabled {
-  background-color: #ccc;
-  cursor: not-allowed;
-}
-
-.pagination span {
-  font-weight: bold;
-}
-
+.existencias-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%,590px),1fr)); align-items: start; margin-bottom: 16px; }
+.filters-cuarto { margin: 0 0 16px; color: var(--rp-suave); }
+.filters-cuarto select { padding: 9px; border-radius: 6px; color: var(--rp-texto); background: var(--rp-tinta); border: 1px solid var(--rp-linea); min-height: 44px; max-width: 100%; }
+.proveedor-card, .registro-item, .total-general { background: var(--rp-panel); border: 1px solid var(--rp-borde); border-radius: 10px; padding: 16px; box-shadow: var(--rp-sombra); }
+.proveedor-card { min-width: 0; container-type: inline-size; overflow-wrap: anywhere; border-top: 3px solid var(--rp-lila); }
+.proveedor-card h3 { margin: 0 0 10px; font-size: 1.2rem; font-weight: 800; }
+.productos-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.productos-table th, .productos-table td { padding: 8px 6px; border-bottom: 1px solid var(--rp-borde); }
+.productos-table th { font-size: .84rem; background: #0f1833; color: var(--rp-suave); }
+.cuarto-button, .medida-button { font: inherit; color: var(--rp-texto); background: transparent; border: none; border-bottom: 1px dashed currentColor; text-align: left; padding: 4px; min-height: 34px; }
+.medida-button { color: var(--rp-menta); font-weight: bold; }
+.cuarto-button:hover, .medida-button:hover { background: var(--rp-control); }
+.productos-table tr.fila-otilio td { background: #45351b; color: #ffe78f; }
+.kilos-cell, .taras-cell, .precio-cell, .valor-cell { text-align: right; }
+.kilos-cell { font-weight: 800; color: var(--rp-menta); }
+.total-proveedor, .total-general { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+.total-proveedor { margin-top: 12px; color: var(--rp-suave); font-size: .93rem; }
+.total-general { background: #123338; border-color: #377f77; }
+.total-general h3 { color: var(--rp-menta); margin: 0; font-size: 1.15rem; font-weight: 800; }
+.loading, .no-records, .no-existencias { text-align: center; padding: 24px 10px; color: var(--rp-suave); }
+.registros-list ul { padding: 0; display: grid; list-style: none; grid-template-columns: repeat(auto-fit, minmax(min(100%,355px),1fr)); gap: 12px; }
+.registro-item, .registro-summary, .pagination { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.registro-content { flex: 1; cursor: pointer; }
+.registro-date { font-size: 1rem; font-weight: 750; }
+.registro-summary { margin-top: 6px; font-size: .87rem; color: var(--rp-suave); gap: 5px 12px; }
+.registro-value { font-weight: 750; color: var(--rp-menta); }
+.registro-entry:last-child .registro-value { color: var(--rp-lila); }
+.pagination { justify-content: center; }
+.pagination button { border-radius: 6px; border: 1px solid var(--rp-linea); color: white; background: var(--rp-control); padding: 8px 15px; min-height: 44px; }
 .modal-overlay {
   position: fixed;
   top: 0;
@@ -1628,51 +1317,15 @@ h1, h2, h3 {
 }
 
 @media (max-width: 768px) {
-  .actions-container {
-    flex-direction: column;
-  }
-
-  .existencias-crudos-container { padding: 12px; }
-  .resumen-existencias { padding: 12px; }
-  .resumen-existencias h2 { font-size: 24px; overflow-wrap: anywhere; }
   .proveedor-card { padding: 12px; }
-  .filters-cuarto, .filters-cuarto label { display: flex; flex-direction: column; align-items: stretch; width: 100%; }
-  .filters-cuarto select { min-width: 0; max-width: 100%; }
-  .total-general { padding: 12px; overflow-wrap: anywhere; }
-  .action-button {
-    box-sizing: border-box;
-    width: 100%;
-    margin-bottom: 10px;
-  }
-
-  .existencias-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .registro-item {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 15px;
-  }
-
-  .registro-content {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
-
-  .registro-summary {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .registro-actions {
-    margin-top: 15px;
-    justify-content: flex-end;
-  }
+  .productos-table { font-size: .85rem; }
+  .modal-body { overflow-x: auto; }
+  .registro-item { padding: 12px; }
+  .registro-item .rp-boton { font-size: .85rem; padding-inline: 9px; }
 }
+/* Container queries keep compact tables readable on narrow desktop panes. */
 /* Each provider responds to its own available width, including narrow desktop panes. */
-@container (max-width: 600px) {
+@container (max-width: 480px) {
   .productos-table, .productos-table tbody { display: block; }
   .productos-table thead {
     position: absolute;
@@ -1681,34 +1334,34 @@ h1, h2, h3 {
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .productos-table tr { display: block; border: 1px solid #d5deeb; border-radius: 8px; margin-bottom: 12px; padding: 8px; }
+  .productos-table tr { display: block; border: 1px solid var(--rp-borde); border-radius: 8px; margin-bottom: 12px; padding: 8px; }
   .productos-table td { display: grid; grid-template-columns: minmax(64px, 0.65fr) minmax(0, 1fr); align-items: center; gap: 8px; border: 0; padding: 6px 4px; text-align: right; }
-  .productos-table td::before { content: attr(data-label); text-align: left; font-size: 13px; font-weight: 600; color: #56647b; }
-  .productos-table .medida-cell { display: block; border-bottom: 1px solid #d5deeb; padding-bottom: 8px; margin-bottom: 4px; text-align: left; }
+  .productos-table td::before { content: attr(data-label); text-align: left; font-size: 13px; font-weight: 600; color: var(--rp-suave); }
+  .productos-table .medida-cell { display: block; border-bottom: 1px solid var(--rp-borde); padding-bottom: 8px; margin-bottom: 4px; text-align: left; }
   .productos-table .medida-cell::before { display: none; }
   .medida-button, .cuarto-button { min-height: 44px; overflow-wrap: anywhere; max-width: 100%; }
   .medida-button { font-size: 16px; }
   .cuarto-button { justify-self: end; }
 }
-.asignar-cuarto { display: block; font-size: 12px; color: #3760b0; text-decoration: underline; }
-.medida-button:focus-visible, .cuarto-button:focus-visible { outline: 2px solid #3760b0; outline-offset: 3px; }
+.asignar-cuarto { display: block; font-size: 12px; color: var(--rp-menta); text-decoration: underline; }
+.medida-button:focus-visible, .cuarto-button:focus-visible { outline: 2px solid var(--rp-menta); outline-offset: 3px; }
 
 .crudos-tarjetas-movil { display: none; }
 @media screen and (max-width: 768px) {
   .proveedor-card > .productos-table { display: none; }
   .crudos-tarjetas-movil { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
-  .crudo-tarjeta { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; text-align: left; padding: 12px; border: 1px solid #c4d4ec; border-radius: 16px; background: linear-gradient(150deg, #fff, #edf3fc); color: #213652; cursor: pointer; overflow-wrap: anywhere; font-family: inherit; box-shadow: 0 2px 6px #17376a0a; }
-  .crudo-tarjeta-cuarto { align-self: flex-start; max-width: 100%; padding: 3px 7px; border-radius: 8px; background: #e1eaf8; color: #3b5680; font-size: 12px; line-height: 1.4; }
+  .crudo-tarjeta { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; text-align: left; padding: 12px; border: 1px solid var(--rp-borde); border-radius: 7px; background: var(--rp-fondo); color: var(--rp-texto); cursor: pointer; overflow-wrap: anywhere; font-family: inherit; box-shadow: 0 2px 6px #17376a0a; }
+  .crudo-tarjeta-cuarto { align-self: flex-start; max-width: 100%; padding: 3px 7px; border-radius: 8px; background: var(--rp-control); color: var(--rp-suave); font-size: 12px; line-height: 1.4; }
   .crudo-tarjeta-nombre { font-size: 15px; font-weight: 700; line-height: 1.3; }
-  .crudo-tarjeta-kilos { color: #28569f; font-size: 19px; line-height: 1.25; font-weight: 700; }
+  .crudo-tarjeta-kilos { color: var(--rp-menta); font-size: 19px; line-height: 1.25; font-weight: 700; }
   .crudo-tarjeta-kilos small { font-size: 12px; }
-  .crudo-tarjeta.crudo-otilio { background: #fff176; border-color: #e0c000; }
-  .crudo-tarjeta-detalle { margin-top: auto; padding-top: 9px; border-top: 1px solid #d6e1f2; display: flex; justify-content: space-between; gap: 4px; font-size: 12px; font-weight: 600; color: #315eae; }
-  .crudo-tarjeta:hover { border-color: #315eae; background: #edf3fc; }
+  .crudo-tarjeta.crudo-otilio { background: #45351b; border-color: #e0c000; }
+  .crudo-tarjeta-detalle { margin-top: auto; padding-top: 9px; border-top: 1px solid var(--rp-borde); display: flex; justify-content: space-between; gap: 4px; font-size: 12px; font-weight: 600; color: var(--rp-suave); }
+  .crudo-tarjeta:hover { border-color: var(--rp-suave); background: var(--rp-alto); }
   .crudo-tarjeta:focus-visible { outline: 3px solid #e9a526; outline-offset: 2px; }
 }
 @media screen and (max-width: 360px) {
-  .existencias-crudos-container, .resumen-existencias { padding: 8px; }
+
   .proveedor-card { padding: 8px; }
   .crudos-tarjetas-movil { gap: 8px; }
   .crudo-tarjeta { padding: 10px; }

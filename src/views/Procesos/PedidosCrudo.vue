@@ -16,7 +16,8 @@
       <input 
         type="text" 
         v-model="nuevaColumna" 
-        placeholder="Nombre de nueva columna"
+        aria-label="Nombre de la nueva columna"
+        placeholder="Nombre de columna"
         class="input-nueva-columna">
       <button @click="agregarColumna" class="btn-agregar-columna">
         Agregar Columna
@@ -30,26 +31,27 @@
             <th>Cliente</th>
             <th v-for="columna in columnas" :key="columna">
               {{ formatearMedidaPedidoCrudo(columna) }}
-              <span 
-                v-if="!columnasBase.includes(columna)" 
+              <button
+                v-if="!columnasBase.includes(columna)"
+                type="button"
+                :aria-label="'Eliminar columna ' + formatearMedidaPedidoCrudo(columna)"
                 class="eliminar-columna"
                 @click="eliminarColumna(columna)"
               >
                 ×
-              </span>
+              </button>
             </th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(cliente, index) in clientes" :key="index">
-            <td :class="'cliente-' + cliente.toLowerCase()">{{ cliente }}</td>
+          <tr v-for="(cliente, index) in clientes" :key="index" v-color-cliente="cliente">
+            <th scope="row" class="rp-cliente" :class="'cliente-' + cliente.toLowerCase()">{{ cliente }}</th>
             <td v-for="columna in columnas" :key="columna">
               <input 
                 type="number" 
                 v-model.number="pedidos[cliente][columna.toLowerCase()]" 
                 class="numero-input"
-                :class="'cliente-' + cliente.toLowerCase()"
-                placeholder=""
+                :aria-label="cliente + ', ' + formatearMedidaPedidoCrudo(columna)"
                 @input="handleInputChange(cliente, columna, $event)">
             </td>
           </tr>
@@ -478,6 +480,10 @@ export default {
 }
 
 .fecha-container {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-bottom: 20px;
 }
 
@@ -492,7 +498,7 @@ export default {
   border: 1px solid #ddd;
   border-radius: 4px;
   flex: 1;
-  max-width: 200px;
+  max-width: 260px;
   font-size: 1rem;
 }
 
@@ -514,13 +520,20 @@ export default {
 .eliminar-columna {
   display: inline-block;
   margin-left: 5px;
-  color: #e74c3c;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  min-width: 32px;
+  min-height: 32px;
+  font-size: 1.2rem;
+  color: var(--rp-rojo, #a91f27);
   cursor: pointer;
   font-weight: bold;
 }
 
 .eliminar-columna:hover {
-  color: #c0392b;
+  background: #391f36;
+  color: white;
 }
 
 .tabla-pedidos {
@@ -626,87 +639,20 @@ input[type="number"] {
   background-color: #8e44ad;
 }
 
-/* Estilos para los clientes */
-.cliente-8a {
-  background-color: #3498db;
-  color: white;
+/* Identificar la fila también al desplazarse por las medidas en móvil. */
+.tabla-pedidos tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
 }
 
-.cliente-catarro {
-  background-color: #e74c3c;
-  color: white;
+#app .tabla-pedidos tr .numero-input[type=number] {
+  border-color: var(--cliente-color);
+  background: color-mix(in srgb, var(--cliente-color) 9%, var(--rp-tinta));
 }
 
-.cliente-otilio {
-  background-color: #f1c40f;
-  color: black;
-}
-
-.cliente-ozuna {
-  background-color: #2ecc71;
-  color: white;
-}
-
-.cliente-veronica {
-  background-color: #ff8c00;
-  color: white;
-}
-
-/* Estilos para los inputs de cada cliente */
-input.cliente-8a {
-  background-color: #ebf5fb;
-  border-color: #3498db;
-  color: black;
-}
-
-input.cliente-catarro {
-  background-color: #fdedec;
-  border-color: #e74c3c;
-  color: black;
-}
-
-input.cliente-otilio {
-  background-color: #fef9e7;
-  border-color: #f1c40f;
-  color: black;
-}
-
-input.cliente-ozuna {
-  background-color: #eafaf1;
-  border-color: #2ecc71;
-  color: black;
-}
-
-input.cliente-veronica {
-  background-color: #fff4e6;
-  border-color: #ff8c00;
-  color: black;
-}
-
-/* Estilos cuando el input está enfocado */
-input.cliente-8a:focus {
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.3);
-}
-
-input.cliente-catarro:focus {
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(231, 76, 60, 0.3);
-}
-
-input.cliente-otilio:focus {
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(241, 196, 15, 0.3);
-}
-
-input.cliente-ozuna:focus {
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(46, 204, 113, 0.3);
-}
-
-input.cliente-veronica:focus {
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(255, 140, 0, 0.3);
+#app .tabla-pedidos tr .numero-input[type=number]:focus {
+  box-shadow: inset 0 -3px var(--cliente-color);
 }
 
 .kilos-info {
@@ -725,7 +671,7 @@ input.cliente-veronica:focus {
 }
 
 .kilos-info span {
-  color: #3498db;
+  color: var(--rp-menta, #176350);
   font-weight: bold;
   font-size: 1.4rem;
 }

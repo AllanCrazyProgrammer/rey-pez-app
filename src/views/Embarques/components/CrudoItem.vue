@@ -1,12 +1,15 @@
 <template>
     <div class="producto crudo" :class="{'crudo-ozuna': isClienteOzuna}" :style="{ '--ancho-crudo': anchoCrudo }">
-        <h2 class="crudo-header">Crudos</h2>
+        <h3 class="crudo-header">
+            Crudos
+            <span v-if="isClienteOzuna">Venta</span>
+        </h3>
 
         <div class="crudo-items">
             <div v-for="(item, itemIndex) in crudoData.items || []" :key="item.id" class="crudo-item" :class="{ 'fuera-medida-movil': itemMovilActivo && item.id !== itemMovilActivo }"
                 :data-es-venta="item.esVenta">
                 <div class="crudo-talla-container">
-                    <button @click="abrirModalPrecio(item)" class="btn-precio" :class="{ 'tiene-precio': item.precio }"
+                    <button @click="abrirModalPrecio(item)" class="btn-precio" title="Precio" :aria-label="'Precio de ' + (item.talla || 'crudo')" :class="{ 'tiene-precio': item.precio }"
                         :disabled="embarqueBloqueado">
                         $
                     </button>
@@ -15,7 +18,7 @@
                             :pedido-referencia="pedidoReferenciaCrudos && item.talla ? (pedidoReferenciaCrudos[item.talla] || item.pedidoReferencia) : item.pedidoReferencia"
                             :total-taras="totalTarasPorTalla[item.talla] || 0"
                         />
-                        <select :value="item.talla" v-campo-colaborativo="presenciaCampo(item, 'talla')" class="form-control talla-select" @change="seleccionarTalla(item, $event)"
+                        <select :value="item.talla" v-campo-colaborativo="presenciaCampo(item, 'talla')" class="form-control talla-select" aria-label="Talla" @change="seleccionarTalla(item, $event)"
                             :disabled="embarqueBloqueado">
                             <option value="">Elige talla</option>
                             <option v-for="talla in tallasDisponibles" :key="talla" :value="talla">
@@ -32,7 +35,7 @@
                         <label :for="'ventaCrudo-' + crudoIndex + '-' + itemIndex">Venta</label>
                     </div>
 
-                    <input type="text" v-model="item.barco" v-campo-colaborativo="presenciaCampo(item, 'barco')" class="form-control barco-input" placeholder="Barco"
+                    <input type="text" v-model="item.barco" v-campo-colaborativo="presenciaCampo(item, 'barco')" class="form-control barco-input" placeholder="Barco" aria-label="Barco"
                         :style="{ width: anchoBarco(item.barco) + 'px' }" :title="item.barco || 'Barco'"
                         :disabled="embarqueBloqueado" @input="actualizarCrudo">
                 </div>
@@ -56,20 +59,20 @@
 
                 <div class="crudo-taras-container">
                     <div class="taras-wrapper">
-                        <input type="text" v-model="item.taras" v-campo-colaborativo="presenciaCampo(item, 'taras')" class="form-control taras-input" placeholder="Taras"
+                        <input type="text" v-model="item.taras" v-campo-colaborativo="presenciaCampo(item, 'taras')" class="form-control taras-input" placeholder="Taras" aria-label="Taras"
                             @input="actualizarCrudo" :disabled="embarqueBloqueado">
                         <input v-if="item.mostrarSobrante" type="text" v-model="item.sobrante" v-campo-colaborativo="presenciaCampo(item, 'sobrante')"
-                            class="form-control taras-input" placeholder="Sbrte" @input="actualizarCrudo"
+                            class="form-control taras-input" placeholder="Sbrte" aria-label="Sobrante" @input="actualizarCrudo"
                             :disabled="embarqueBloqueado">
                         <input v-if="item.mostrarSobrante2" type="text" v-model="item.sobrante2" v-campo-colaborativo="presenciaCampo(item, 'sobrante2')"
-                            class="form-control taras-input" placeholder="Sbrte 2" @input="actualizarCrudo"
+                            class="form-control taras-input" placeholder="Sbrte 2" aria-label="Segundo sobrante" @input="actualizarCrudo"
                             :disabled="embarqueBloqueado">
                     </div>
                     <div class="buttons-wrapper">
                         <button type="button" @click="eliminarCrudoItem(itemIndex)"
-                            class="btn btn-danger btn-sm eliminar-crudo-item" :disabled="embarqueBloqueado">-</button>
+                            class="btn btn-danger btn-sm eliminar-crudo-item" aria-label="Eliminar talla" title="Eliminar talla" :disabled="embarqueBloqueado">-</button>
                         <button type="button" @click="toggleSobrante(itemIndex)"
-                            class="btn btn-success btn-sm agregar-sobrante" :disabled="embarqueBloqueado">+</button>
+                            class="btn btn-success btn-sm agregar-sobrante" aria-label="Sobrante" title="Sobrante" :disabled="embarqueBloqueado">+</button>
                     </div>
                 </div>
             </div>
@@ -77,9 +80,9 @@
 
         <div class="crudo-footer">
             <button type="button" @click="agregarCrudoItem" class="btn btn-primary btn-sm agregar-crudo-item"
-                :disabled="embarqueBloqueado">+ Agregar Talla/Taras</button>
+                :disabled="embarqueBloqueado">+ Agregar talla/taras</button>
             <button type="button" @click="eliminarCrudo" class="btn btn-danger btn-sm eliminar-crudo"
-                :disabled="embarqueBloqueado">Eliminar Crudo</button>
+                :disabled="embarqueBloqueado">Eliminar crudo</button>
             <div class="total-crudos">Total de taras: {{ calcularTotalCrudos }}</div>
         </div>
     </div>
@@ -422,633 +425,127 @@ export default {
 
 </script>
 
-
 <style scoped>
-.medida-personalizada {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-}
-
-.medida-personalizada label {
-    margin: 0;
-    font-size: .85rem;
-    font-weight: 700;
-}
-
-.medida-acciones {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
-.medida-acciones .btn {
-    padding: 7px 10px;
-    border-radius: 9px;
-    font-size: .8rem;
-}
-
-.producto.crudo {
-    flex: 0 0 calc(25% - 6px);
-    margin: 0 0 8px 0;
-    padding: 12px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    background-color: #f9f9f9;
-    position: relative;
-}
-
-/* Ajustes responsive */
-@media screen and (max-width: 1400px) {
-    .producto.crudo {
-        flex: 0 0 calc(33.33% - 6px);
-        max-width: calc(33.33% - 6px);
-    }
-}
-
-/* Ajuste específico para Galaxy Z Fold 5 y pantallas similares */
-@media screen and (max-width: 900px) {
-    .producto.crudo {
-        flex: 0 0 calc(50% - 8px) !important;
-        max-width: calc(50% - 8px) !important;
-    }
-
-    .crudo-header {
-        font-size: 1rem;
-    }
-
-    .btn-precio {
-        width: 20px;
-        height: 20px;
-        font-size: 12px;
-    }
-
-    .talla-select {
-        min-width: 90px;
-        font-size: 0.9rem;
-    }
-
-    .barco-input {
-        min-width: 70px;
-        font-size: 0.9rem;
-    }
-
-    .taras-input {
-        padding: 4px;
-        font-size: 0.9rem;
-    }
-
-    .crudo-items {
-        gap: 8px;
-    }
-
-    .crudo-item {
-        padding: 6px;
-    }
-
-    .crudo-talla-container {
-        gap: 6px;
-    }
-
-    .crudo-taras-container {
-        gap: 6px;
-    }
-
-    .buttons-wrapper {
-        gap: 4px;
-    }
-}
-
-/* Solo para pantallas muy pequeñas */
-@media screen and (max-width: 480px) {
-    .producto.crudo {
-        flex: 0 0 100% !important;
-        max-width: 100% !important;
-    }
-}
-
+.crudo { container: crudo / inline-size; }
 .crudo-header {
-    font-size: 1.1rem; /* Reducir tamaño de fuente */
-    font-weight: 600;
-    margin-bottom: 12px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid #eee;
-    color: #3498db;
-}
-
-.crudo-items {
     display: flex;
-    flex-direction: column;
-    gap: 12px;
-    margin-bottom: 12px;
-}
-
-.crudo-item {
-    display: flex;
-    flex-direction: column;
+    align-items: center;
     gap: 8px;
-    padding: 8px;
-    background-color: white;
-    border-radius: 4px;
-    border: 1px solid #e1e4e8;
-}
-
-.crudo-talla-container {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.talla-referencia {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    gap: 4px;
-    min-width: 0;
-}
-
-.btn-precio {
-    width: 24px;
-    height: 24px;
-    font-size: 14px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    border: 1px solid #ddd;
-    background: #f8f9fa;
-    border-radius: 3px;
-    cursor: pointer;
-}
-
-.btn-precio.tiene-precio {
-    background: #27ae60;
-    color: white;
-    border-color: #219653;
-}
-
-.talla-select {
-    flex: 1;
-    min-width: 100px;
-    padding: 6px;
-}
-
-.barco-input {
-    flex: 1;
-    min-width: 80px;
-    padding: 6px;
-}
-
-.precio-tag {
-    color: #27ae60;
-    font-weight: bold;
-    padding: 0 10px;
-}
-
-.crudo-taras-container {
-    display: flex;
-    gap: 10px;
-}
-
-.taras-wrapper {
-    display: flex;
-    flex: 1;
-    gap: 10px;
-}
-
-.taras-input {
-    flex: 1;
-    padding: 6px;
-}
-
-.buttons-wrapper {
-    display: flex;
-    gap: 5px;
-}
-
-.crudo-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 15px;
-    padding-top: 10px;
-    border-top: 1px solid #eee;
-}
-
-.total-crudos {
-    font-weight: bold;
-    margin-left: auto;
-}
-
-.agregar-crudo-item {
-    margin-right: 10px;
-}
-
-.eliminar-crudo-item,
-.agregar-sobrante {
+    margin: 0 0 10px;
     padding: 4px 8px;
-}
-
-/* Estilos para estados disabled */
-select:disabled,
-input:disabled,
-button:disabled {
-    opacity: 0.7;
-    cursor: not-allowed;
-}
-
-/* Estilos para indicadores de venta */
-.venta-checkbox-container {
-    display: flex;
-    align-items: center;
-    margin-left: 10px;
-    gap: 5px;
-}
-
-.venta-checkbox-container label {
-    font-size: 13px;
-    color: #07711e;
-    font-weight: bold;
-}
-
-.venta-checkbox {
-    cursor: pointer;
-    height: 16px;
-    width: 16px;
-}
-
-/* Estilo para items marcados como venta */
-.crudo-item[data-es-venta="true"] {
-    border-left: 4px solid #07711e;
-    background-color: rgba(7, 113, 30, 0.05);
-}
-
-/* Estilo para los crudos de Ozuna */
-.crudo-ozuna {
-    position: relative;
-}
-
-.crudo-ozuna::before {
-    content: "VENTA";
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    background-color: #07711e;
-    color: white;
-    font-size: 10px;
-    padding: 2px 6px;
-    border-radius: 10px;
-    opacity: 0.7;
-}
-
-/* Módulo de producto crudo */
-.producto.crudo {
-    overflow: hidden;
-    padding: 15px;
-    color: #172033;
-    border: 1px solid rgba(255,255,255,.9);
-    border-radius: 18px;
-    background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(236,242,250,.96));
-    box-shadow: 0 14px 30px rgba(0, 6, 18, .18), inset 0 1px rgba(255,255,255,.9);
-    transition: transform .25s cubic-bezier(.22,1,.36,1), box-shadow .25s ease, border-color .25s ease;
-}
-
-.producto.crudo:hover {
-    z-index: 2;
-    transform: translateY(-4px);
-    border-color: rgba(139,92,246,.46);
-    box-shadow: 0 22px 44px rgba(0, 6, 18, .25), 0 0 24px rgba(139,92,246,.1);
-}
-
-.crudo-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 0 12px;
-    padding: 0 0 12px;
-    color: #152037;
-    border-color: #dce4ef;
-    font-size: 1.05rem;
-    font-weight: 800;
-    letter-spacing: -.02em;
-}
-
-.crudo-header::before {
-    content: '';
-    width: 10px;
-    height: 10px;
-    border: 3px solid #8b5cf6;
-    border-radius: 50%;
-    box-shadow: 0 0 12px rgba(139,92,246,.45);
-}
-
-.crudo-items { gap: 9px; }
-
-.crudo-item {
-    gap: 9px;
-    padding: 10px;
-    border: 1px solid #dde5ef;
-    border-radius: 13px;
-    background: rgba(237,242,248,.78);
-    transition: border-color .2s ease, background .2s ease;
-}
-
-.crudo-item:focus-within {
-    border-color: rgba(139,92,246,.42);
-    background: #f6f3ff;
-}
-
-.crudo-talla-container,
-.crudo-taras-container { gap: 7px; }
-
-.form-control,
-.talla-select,
-.barco-input,
-.taras-input {
-    min-width: 0;
-    min-height: 44px;
-    padding: 9px 10px;
-    color: #172033;
-    border: 1px solid #d4deea;
-    border-radius: 9px;
-    outline: 0;
-    background: #fff;
-    font-size: .9rem;
-    font-weight: 700;
-    transition: border-color .18s ease, box-shadow .18s ease;
-}
-
-.form-control:focus,
-.talla-select:focus,
-.barco-input:focus,
-.taras-input:focus {
-    border-color: #8b5cf6;
-    box-shadow: 0 0 0 3px rgba(139,92,246,.11);
-}
-
-.talla-select {
-    min-width: 90px;
-    min-height: 48px;
-    font-size: 1rem;
-    font-weight: 850;
-}
-
-.barco-input {
-    min-height: 48px;
-    font-size: .95rem;
-}
-
-.taras-input {
-    min-height: 48px;
-    font-size: 1rem;
-    font-weight: 850;
-}
-
-.taras-wrapper { gap: 6px; min-width: 0; }
-
-.btn-precio {
-    width: 30px;
-    height: 30px;
-    flex: 0 0 30px;
-    color: #596981;
-    border-color: #d5deea;
-    border-radius: 9px;
-    background: #fff;
-    font-weight: 800;
-}
-
-.btn-precio.tiene-precio {
-    color: #fff;
-    border-color: #0f9f70;
-    background: #10b981;
-    box-shadow: 0 0 14px rgba(16,185,129,.25);
-}
-
-.precio-tag {
-    padding: 4px 7px;
-    color: #047857;
-    border: 1px solid rgba(16,185,129,.18);
-    border-radius: 7px;
-    background: rgba(16,185,129,.08);
-    font-size: .72rem;
-}
-
-.buttons-wrapper .btn {
-    width: 40px;
-    min-height: 48px;
-    padding: 4px;
-    border: 0;
-    border-radius: 9px;
-    font-size: 1rem;
-    font-weight: 850;
-}
-
-.buttons-wrapper .btn-danger {
-    color: #be123c;
-    background: #ffe4e9;
-}
-
-.buttons-wrapper .btn-success {
-    color: #047857;
-    background: #d9f8eb;
-}
-
-.crudo-footer {
-    gap: 7px;
-    margin-top: 13px;
-    padding-top: 12px;
-    border-color: #dce4ef;
-}
-
-.crudo-footer .btn {
-    min-height: 36px;
-    margin: 0;
-    padding: 7px 10px;
-    border: 0;
-    border-radius: 10px;
-    font-size: .72rem;
-    font-weight: 750;
-}
-
-.agregar-crudo-item {
-    color: #5b21b6;
-    background: #ede8ff;
-}
-
-.eliminar-crudo {
-    color: #be123c;
-    background: #ffe4e9;
-}
-
-.total-crudos {
-    padding: 10px 12px;
-    color: #f5f1ff;
-    border: 1px solid rgba(167,139,250,.5);
-    border-radius: 10px;
-    background: linear-gradient(135deg, #6d3fc0, #472481);
-    box-shadow: 0 8px 18px rgba(76,29,149,.22), inset 0 1px rgba(255,255,255,.13), 0 0 16px rgba(139,92,246,.13);
-    font-size: .9rem;
+    border-left: 5px solid var(--violeta);
+    background: linear-gradient(100deg, var(--panel-claro), transparent);
+    color: var(--texto);
+    font-size: 19px;
+    font-style: italic;
     font-weight: 900;
+    text-transform: uppercase;
 }
-
-.crudo-item[data-es-venta="true"] {
-    border-left: 4px solid #10b981;
-    background: #effcf7;
+.crudo-header span {
+    margin-left: auto;
+    padding: 2px 5px;
+    border-radius: 4px;
+    color: var(--listo);
+    font: 14px var(--mono);
+    background: #163c3e;
 }
-
-.crudo-ozuna::before {
-    top: 10px;
-    right: 11px;
-    padding: 4px 7px;
-    color: #047857;
-    border: 1px solid rgba(16,185,129,.2);
-    background: #d9f8eb;
-    font-weight: 850;
-    letter-spacing: .08em;
-    opacity: 1;
-}
-
-@media screen and (min-width: 1101px) {
-    .producto.crudo {
-        flex: 0 0 calc(25% - 10px) !important;
-        max-width: calc(25% - 10px) !important;
-    }
-}
-
-@media screen and (max-width: 1100px) {
-    .producto.crudo { flex-basis: calc(50% - 7px); max-width: calc(50% - 7px); }
-}
-
-@media screen and (max-width: 620px) {
-    .producto.crudo { flex-basis: 100% !important; max-width: 100% !important; }
-    .crudo-footer { align-items: stretch; flex-wrap: wrap; }
-    .total-crudos { width: 100%; margin: 0; text-align: center; }
-}
-.precio-crudo { align-self: flex-start; }
-
-/* La tarjeta crece con el nombre y conserva talla y barco en la misma fila. */
-.producto.crudo {
-    container-type: inline-size;
-    container-name: crudo;
-    flex: 0 1 var(--ancho-crudo) !important;
-    width: var(--ancho-crudo);
-    max-width: 100% !important;
+.crudo-items, .crudo-item, .talla-referencia, .medida-personalizada {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
-}
-
-.crudo-talla-container {
-    flex-wrap: nowrap;
-    gap: 10px;
-}
-
-.talla-referencia {
-    flex: 0 1 auto;
-}
-
-.talla-select {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-}
-
-.barco-input {
-    flex: 0 1 auto;
-    min-width: 0;
-}
-
-.crudo-item {
-    gap: 12px;
-}
-
-.medida-personalizada {
     gap: 8px;
-    padding-top: 10px;
-    border-top: 1px solid #e2d9f5;
+}
+.crudo-item {
+    padding: 7px;
+    border: 1px solid var(--borde);
+    border-radius: 7px;
+    background: #121a36;
+}
+.crudo-item:focus-within { border-color: var(--violeta); }
+.crudo-item[data-es-venta="true"] { border-left: 4px solid var(--listo); }
+.crudo-talla-container, .crudo-taras-container, .buttons-wrapper {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
 }
 
+/* Mantener talla y barco juntos con los anchos medidos para el texto de cada fila. */
+.talla-referencia { flex: 1 1 auto; gap: 4px; }
+.barco-input { flex: 1 2 auto; }
+.talla-select, .barco-input {
+    --tamano-campo: 14px;
+    --espacio-campo: 5px;
+    max-width: 100%;
+}
+.talla-select, .taras-input { width: 100%; }
+.precio-tag {
+    align-self: flex-start;
+    padding: 2px 7px;
+    border-radius: 4px;
+    color: #91ffd8;
+    background: #123943;
+    font-size: 15px;
+    font-weight: 700;
+}
+.medida-personalizada { border-top: 1px solid var(--borde); padding-top: 8px; }
+.medida-personalizada label { margin: 0; font-size: 14px; color: var(--etiqueta); }
 .medida-acciones {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 6px;
 }
-
-.medida-acciones .btn {
-    min-width: 0;
-    min-height: 36px;
-    margin: 0;
-    padding: 6px;
-    font-size: .78rem;
-    line-height: 1.25;
-    white-space: normal;
-}
-
-.crudo-taras-container {
-    align-items: flex-start;
-    gap: 8px;
-}
-
+.crudo-taras-container { align-items: flex-start; }
 .taras-wrapper {
     display: grid;
+    flex: 1;
+    gap: 6px;
+    min-width: 0;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 80px), 1fr));
 }
-
-.taras-input {
-    width: 100%;
-}
-
-.buttons-wrapper {
-    flex-shrink: 0;
-}
-
-.crudo-footer {
-    flex-wrap: wrap;
-}
-
-.total-crudos {
-    flex: 1 1 100%;
-    margin-left: 0;
-    text-align: center;
-}
-
-@container crudo (max-width: 230px) {
-    .crudo-taras-container {
-        flex-wrap: wrap;
-    }
-
-    .taras-wrapper {
-        flex-basis: 100%;
-    }
-
-    .buttons-wrapper {
-        width: 100%;
-        justify-content: flex-end;
-    }
-}
-.producto.crudo {
-    padding: 12px;
-}
-
-.crudo-item {
-    padding: 8px;
-}
-
-.crudo-talla-container {
-    gap: 8px;
-}
-
-.talla-select,
-.barco-input {
+.crudo .btn, .btn-precio {
+    min-height: var(--alto-control);
+    padding: 5px 8px;
+    border: 1px solid var(--linea-campo);
+    border-radius: 5px;
+    background: var(--panel-claro);
+    color: var(--texto);
+    box-shadow: var(--sombra);
     font-size: 14px;
     font-weight: 700;
-    padding-left: 9px;
-    padding-right: 9px;
+    line-height: 1.25;
 }
-.crudo-talla-container {
-    align-items: flex-end;
+.btn-precio, .buttons-wrapper .btn {
+    width: var(--alto-control);
+    flex: none;
+    font-size: 18px;
 }
-
-.crudo-talla-container > .btn-precio {
-    margin-bottom: 9px;
+.btn-precio.tiene-precio { color: #06101c; background: var(--listo); }
+.crudo .btn-success { color: #99ffe7; background: #153d46; border-color: #2c9488; }
+.crudo .btn-danger { color: #ffadba; background: #3d203a; border-color: #a04e68; }
+.crudo .agregar-crudo-item { color: #e5d9ff; background: #372957; border-color: #9075d2; }
+.crudo-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
 }
-@media (max-width: 768px) { .crudo-items > .fuera-medida-movil { display: none; } }
+.crudo-footer .btn { flex-grow: 1; }
+.total-crudos {
+    flex-basis: 100%;
+    padding: 7px;
+    border-radius: 5px;
+    color: #ebdeff;
+    background: #342659;
+    font-weight: 800;
+    text-align: center;
+}
+@container crudo (max-width: 230px) {
+    .crudo-taras-container { flex-wrap: wrap; }
+    .taras-wrapper { flex-basis: 100%; }
+    .buttons-wrapper { width: 100%; justify-content: flex-end; }
+}
+@media (max-width: 768px) {
+    .crudo-items > .fuera-medida-movil { display: none; }
+    .talla-select, .barco-input { --tamano-campo: 16px; }
+}
 </style>

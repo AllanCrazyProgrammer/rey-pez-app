@@ -1,5 +1,5 @@
 <template>
-  <div class="sacadas-container" :class="{ 'modo-modal': modoModal }" v-if="isLoaded">
+  <div class="sacadas-container rp-movimientos" :class="{ 'modo-modal': modoModal }" v-if="isLoaded">
     <div v-if="!modoModal" class="back-button-container">
       <BackButton to="/sacadas" />
       <button v-if="tienePedidoOrigen" @click="regresarAlPedido" class="btn-regresar-pedido">Regresar al Pedido</button>
@@ -9,7 +9,7 @@
         <div class="modal-tabs">
           <button
             type="button"
-            class="modal-tab-btn"
+            class="modal-tab-btn" :aria-pressed="String(pestanaModal === 'entradas')"
             :class="{ active: pestanaModal === 'entradas' }"
             @click="pestanaModal = 'entradas'"
           >
@@ -17,7 +17,7 @@
           </button>
           <button
             type="button"
-            class="modal-tab-btn"
+            class="modal-tab-btn" :aria-pressed="String(pestanaModal === 'salidas')"
             :class="{ active: pestanaModal === 'salidas' }"
             @click="pestanaModal = 'salidas'"
           >
@@ -32,12 +32,15 @@
           Ver día completo
         </router-link>
       </div>
-      <button type="button" class="close-modal-btn" @click="cerrarModal" title="Cerrar">&times;</button>
+      <button type="button" class="close-modal-btn" aria-label="Cerrar" @click="cerrarModal" title="Cerrar">&times;</button>
     </div>
-    <h2 class="date-header">{{ formattedDate }}</h2>
+    <div class="encabezado-dia">
+      <h1 class="rp-titulo">Sacadas</h1>
+      <span class="date-header">{{ formattedDate }}</span>
+    </div>
     <div v-if="!modoModal" class="date-selector-row">
       <div class="date-selector">
-        <input type="date" v-model="selectedDate" @change="updateCurrentDate">
+        <input type="date" aria-label="Fecha del registro" v-model="selectedDate" @change="updateCurrentDate">
       </div>
       <button type="button" class="measures-btn" @click="openListaMedidasModal">
         Medidas a sacar
@@ -47,31 +50,32 @@
       <div v-if="!modoModal || pestanaModal === 'salidas'" class="salidas-section">
         <h3>Salidas</h3>
         <div class="input-group">
-          <select v-model="newSalida.tipo" required @change="resetSalidaSelections">
+          <select aria-label="Tipo de salida" v-model="newSalida.tipo" required @change="resetSalidaSelections">
             <option value="">Tipo</option>
-            <option value="proveedor">Proveedor</option>
-            <option value="maquila">Maquila</option>
+            <option value="proveedor">Tipo · Proveedor</option>
+            <option value="maquila">Tipo · Maquila</option>
           </select>
-          <select v-model="newSalida.proveedor" required>
+          <select aria-label="Proveedor de salida" v-model="newSalida.proveedor" v-color-cliente.proveedor="newSalida.proveedor" required>
             <option value="">{{ newSalida.tipo === 'maquila' ? 'Maquila' : 'Proveedor' }}</option>
-            <option v-for="prov in filteredProveedoresSalida" :key="prov.id" :value="prov.nombre">
+            <option v-for="prov in filteredProveedoresSalida" :key="prov.id" :value="prov.nombre" v-color-cliente.proveedor="prov.nombre">
               {{ prov.nombre }}
             </option>
           </select>
-          <select v-model="newSalida.medida" required>
+          <select aria-label="Medida de salida" v-model="newSalida.medida" required>
             <option value="">Medida</option>
             <option v-for="medida in filteredMedidasSalida" :key="medida.id" :value="medida.nombre">
               {{ medida.nombre }}
             </option>
           </select>
-          <select v-model="newSalida.cuartoFrio">
-            <option value="No especificado">Cuarto frío (opcional)</option>
+          <select aria-label="Cuarto frío de salida" v-model="newSalida.cuartoFrio">
+            <option disabled value="">Cuarto frío (opcional)</option>
+            <option value="No especificado">Sin especificar</option>
             <option v-for="cuarto in cuartosDisponiblesSalida" :key="cuarto" :value="cuarto">
               {{ cuarto }}
             </option>
           </select>
           <div class="cantidad-fields">
-            <input
+            <input aria-label="Kilos de salida"
               :value="newSalida.kilos ?? ''"
               type="number"
               inputmode="decimal"
@@ -82,7 +86,7 @@
               required
               @input="updateCantidadDesdeKilos('newSalida', $event.target.value)"
             />
-            <input
+            <input aria-label="Cajas de salida"
               :value="newSalida.cajas ?? ''"
               type="number"
               inputmode="decimal"
@@ -103,11 +107,11 @@
         <ul class="list">
           <li v-for="(salida, index) in salidas" :key="'salida-' + index">
             <span>
-              {{ salida.tipo === 'maquila' ? 'Maquila' : 'Proveedor' }}: {{ salida.proveedor }} - <span class="medida-highlight">{{ salida.medida }}{{ salida.precio ? ` ($${salida.precio})` : '' }}</span>: <span class="kilos-highlight">{{ formatNumber(salida.kilos) }} kg</span>
+              {{ salida.tipo === 'maquila' ? 'Maquila' : 'Proveedor' }}: <span v-color-cliente.proveedor="salida.proveedor">{{ salida.proveedor }}</span> - <span class="medida-highlight">{{ salida.medida }}{{ salida.precio ? ` ($${salida.precio})` : '' }}</span>: <span class="kilos-highlight">{{ formatNumber(salida.kilos) }} kg</span>
               <template v-if="salida.cuartoFrio"> - Cuarto: {{ salida.cuartoFrio }}</template>
             </span>
             <div class="action-buttons">
-              <button @click="removeSalida(index)" class="delete-btn">&times;</button>
+              <button @click="removeSalida(index)" class="delete-btn" aria-label="Eliminar movimiento">&times;</button>
             </div>
           </li>
         </ul>
@@ -117,24 +121,24 @@
       <div v-if="!modoModal || pestanaModal === 'entradas'" class="entradas-section">
         <h3>Entradas</h3>
         <div class="input-group">
-          <select v-model="newEntrada.tipo" required @change="resetEntradaSelections">
+          <select aria-label="Tipo de entrada" v-model="newEntrada.tipo" required @change="resetEntradaSelections">
             <option value="">Tipo</option>
-            <option value="proveedor">Proveedor</option>
-            <option value="maquila">Maquila</option>
+            <option value="proveedor">Tipo · Proveedor</option>
+            <option value="maquila">Tipo · Maquila</option>
           </select>
-          <select v-model="newEntrada.proveedor" required>
+          <select aria-label="Proveedor de entrada" v-model="newEntrada.proveedor" v-color-cliente.proveedor="newEntrada.proveedor" required>
             <option value="">{{ newEntrada.tipo === 'maquila' ? 'Maquila' : 'Proveedor' }}</option>
-            <option v-for="prov in filteredProveedoresEntrada" :key="prov.id" :value="prov.nombre">
+            <option v-for="prov in filteredProveedoresEntrada" :key="prov.id" :value="prov.nombre" v-color-cliente.proveedor="prov.nombre">
               {{ prov.nombre }}
             </option>
           </select>
-          <select v-model="newEntrada.medida" required>
+          <select aria-label="Medida de entrada" v-model="newEntrada.medida" required>
             <option value="">Medida</option>
             <option v-for="medida in filteredMedidasEntrada" :key="medida.id" :value="medida.nombre">
               {{ medida.nombre }}
             </option>
           </select>
-          <select v-model="newEntrada.cuartoFrio">
+          <select aria-label="Cuarto frío de entrada" v-model="newEntrada.cuartoFrio">
             <option value="">Cuarto frío (opcional)</option>
             <option value="Cuarto 1">Cuarto 1</option>
             <option value="Cuarto 2">Cuarto 2</option>
@@ -144,7 +148,7 @@
             <option value="Aaron">Aaron</option>
           </select>
           <div class="cantidad-fields">
-            <input
+            <input aria-label="Kilos de entrada"
               :value="newEntrada.kilos ?? ''"
               type="number"
               inputmode="decimal"
@@ -155,7 +159,7 @@
               required
               @input="updateCantidadDesdeKilos('newEntrada', $event.target.value)"
             />
-            <input
+            <input aria-label="Cajas de entrada"
               :value="newEntrada.cajas ?? ''"
               type="number"
               inputmode="decimal"
@@ -166,7 +170,7 @@
               @input="updateCantidadDesdeCajas('newEntrada', $event.target.value)"
             />
           </div>
-          <input 
+          <input aria-label="Precio de entrada"
             v-model.number="newEntrada.precio" 
             type="number" 
             inputmode="decimal" 
@@ -179,12 +183,12 @@
         <ul class="list">
           <li v-for="(entrada, index) in entradas" :key="'entrada-' + index">
             <span>
-              {{ entrada.tipo === 'maquila' ? 'Maquila' : 'Proveedor' }}: {{ entrada.proveedor }} - {{ entrada.medida }}{{ entrada.precio ? ` ($${entrada.precio})` : '' }}: {{ formatNumber(entrada.kilos) }} kg
+              {{ entrada.tipo === 'maquila' ? 'Maquila' : 'Proveedor' }}: <span v-color-cliente.proveedor="entrada.proveedor">{{ entrada.proveedor }}</span> - {{ entrada.medida }}{{ entrada.precio ? ` ($${entrada.precio})` : '' }}: {{ formatNumber(entrada.kilos) }} kg
               <template v-if="entrada.cuartoFrio"> - Cuarto: {{ entrada.cuartoFrio }}</template>
             </span>
             <div class="action-buttons">
-              <button @click="editarEntrada(index)" class="edit-btn" title="Editar">✏️</button>
-              <button @click="removeEntrada(index)" class="delete-btn">&times;</button>
+              <button @click="editarEntrada(index)" class="edit-btn" title="Editar" aria-label="Editar entrada"><i class="fas fa-pencil" aria-hidden="true"></i></button>
+              <button @click="removeEntrada(index)" class="delete-btn" aria-label="Eliminar movimiento">&times;</button>
             </div>
           </li>
         </ul>
@@ -229,12 +233,12 @@
             <th>Medida</th>
             <th>Total (kg)</th>
             <th>Total (cajas)</th>
-            <th class="check-column">Ya se saco</th>
+            <th class="check-column">Ya se sacó</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="item in salidasProveedoresPorMedida" :key="item.key">
-            <td>{{ item.medida }} ({{ item.proveedor }})</td>
+            <td>{{ item.medida }} (<span v-color-cliente.proveedor="item.proveedor">{{ item.proveedor }}</span>)</td>
             <td>{{ formatNumber(item.total) }}</td>
             <td>{{ formatNumber(getCajasDesdeKilos(item.total)) }}</td>
             <td class="check-column">
@@ -257,12 +261,12 @@
             <th>Medida</th>
             <th>Total (kg)</th>
             <th>Total (cajas)</th>
-            <th class="check-column">Ya se saco</th>
+            <th class="check-column">Ya se sacó</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="fila in salidasMaquilasFlat" :key="fila.key">
-            <td>{{ fila.maquila }}</td>
+            <td><span v-color-cliente.proveedor="fila.maquila">{{ fila.maquila }}</span></td>
             <td>{{ fila.medida }}</td>
             <td>{{ formatNumber(fila.total) }}</td>
             <td>{{ formatNumber(getCajasDesdeKilos(fila.total)) }}</td>
@@ -384,11 +388,11 @@
     </div>
     
     <!-- Modal de Edición de Entrada -->
-    <div v-if="editandoEntrada" class="modal-overlay" @click.self="cancelarEdicionEntrada">
+    <div v-if="editandoEntrada" class="modal-overlay" @keydown.esc.stop.prevent="cancelarEdicionEntrada" @click.self="cancelarEdicionEntrada">
       <div class="modal-content">
         <h3>Editar Entrada</h3>
         <div v-if="entradaEditIndex !== null" class="modal-info">
-          <p><strong>Proveedor:</strong> {{ entradas[entradaEditIndex].proveedor }}</p>
+          <p><strong>Proveedor:</strong> <span v-color-cliente.proveedor="entradas[entradaEditIndex].proveedor">{{ entradas[entradaEditIndex].proveedor }}</span></p>
           <p><strong>Medida:</strong> {{ entradas[entradaEditIndex].medida }}</p>
         </div>
         <div class="modal-form">
@@ -2113,360 +2117,6 @@ export default {
 </script>
 
 <style scoped>
-.sacadas-container {
-  --vw-bg-1: #140a2a;
-  --vw-bg-2: #2a0e4a;
-  --vw-bg-3: #1a3a78;
-  --vw-neon-pink: #ff4fd8;
-  --vw-neon-cyan: #3ef8ff;
-  --vw-neon-purple: #a855f7;
-  --vw-text: #f5ecff;
-  --vw-soft: rgba(245, 236, 255, 0.78);
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 20px;
-  color: var(--vw-text);
-  background:
-    linear-gradient(140deg, rgba(20, 10, 42, 0.92), rgba(42, 14, 74, 0.88) 55%, rgba(26, 58, 120, 0.86)),
-    repeating-linear-gradient(
-      180deg,
-      rgba(255, 79, 216, 0.06) 0,
-      rgba(255, 79, 216, 0.06) 1px,
-      transparent 1px,
-      transparent 8px
-    );
-  border-radius: 20px;
-  border: 1px solid rgba(168, 85, 247, 0.45);
-  box-shadow:
-    0 0 0 1px rgba(62, 248, 255, 0.15) inset,
-    0 16px 40px rgba(3, 2, 20, 0.7);
-}
-
-.sacadas-container.modo-modal {
-  max-width: 900px;
-  max-height: 90vh;
-  overflow-y: auto;
-}
-
-.modal-header-modal {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.modal-header-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.modal-tabs {
-  display: flex;
-  gap: 6px;
-  background: rgba(12, 16, 43, 0.85);
-  border: 1px solid rgba(62, 248, 255, 0.3);
-  padding: 4px;
-  border-radius: 999px;
-}
-
-.modal-tab-btn {
-  background: transparent;
-  color: var(--vw-soft);
-  border: none;
-  padding: 8px 16px;
-  border-radius: 999px;
-  cursor: pointer;
-  font-size: 0.9em;
-  font-weight: 600;
-  transition: background-color 0.3s, color 0.3s, box-shadow 0.3s;
-}
-
-.modal-tab-btn:hover {
-  color: var(--vw-text);
-}
-
-.modal-tab-btn.active {
-  background: linear-gradient(135deg, #3ef8ff, #2563eb);
-  color: #0f172a;
-  box-shadow: 0 0 14px rgba(62, 248, 255, 0.4);
-}
-
-.link-dia-completo {
-  color: var(--vw-neon-cyan);
-  font-weight: 600;
-  text-decoration: underline;
-}
-
-.close-modal-btn {
-  background: transparent;
-  border: none;
-  font-size: 1.8em;
-  line-height: 1;
-  color: var(--vw-soft);
-  cursor: pointer;
-  padding: 0 6px;
-}
-
-.close-modal-btn:hover {
-  color: var(--vw-text);
-}
-
-.sacadas-content.solo-una-seccion {
-  grid-template-columns: 1fr;
-}
-
-.save-actions {
-  display: flex;
-}
-
-.save-actions-modal {
-  gap: 10px;
-}
-
-.save-actions .save-button {
-  flex: 1;
-}
-
-.cancel-modal-button {
-  margin-top: 20px;
-  padding: 14px 22px;
-  font-size: 1em;
-  font-weight: 600;
-  background: linear-gradient(135deg, #64748b, #475569);
-  color: #ffffff;
-  border-radius: 999px;
-  white-space: nowrap;
-  box-shadow: 0 0 14px rgba(100, 116, 139, 0.3);
-}
-
-.cancel-modal-button:hover {
-  box-shadow: 0 0 20px rgba(100, 116, 139, 0.45);
-}
-
-.date-header {
-  text-align: center;
-  color: var(--vw-neon-cyan);
-  text-shadow: 0 0 12px rgba(62, 248, 255, 0.55);
-  font-size: 1.5em;
-  margin-bottom: 20px;
-}
-
-.sacadas-content {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-  align-items: flex-start;
-}
-
-.salidas-section, .entradas-section {
-  min-width: 0;
-}
-
-h3 {
-  color: var(--vw-neon-purple);
-  text-shadow: 0 0 8px rgba(168, 85, 247, 0.45);
-  border-bottom: 2px solid rgba(168, 85, 247, 0.5);
-  padding-bottom: 10px;
-}
-
-.input-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 15px;
-  align-items: flex-start;
-}
-
-.input-group select,
-.input-group input {
-  flex: 1;
-  min-width: 120px;
-  padding: 10px 12px;
-  border: 1px solid rgba(62, 248, 255, 0.35);
-  border-radius: 10px;
-  background: rgba(12, 16, 43, 0.85);
-  color: var(--vw-text);
-  font-size: 0.95rem;
-}
-
-.input-group select:focus,
-.input-group input:focus {
-  outline: none;
-  border-color: var(--vw-neon-cyan);
-  box-shadow: 0 0 8px rgba(62, 248, 255, 0.35);
-}
-
-.cantidad-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  flex: 1 1 250px;
-  gap: 10px;
-  min-width: 250px;
-}
-
-.cantidad-fields input {
-  width: 100%;
-  min-width: 0;
-}
-
-.cantidad-fields-modal {
-  width: 100%;
-}
-
-.input-group select {
-  appearance: none;
-  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%2262f8ff%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px top 50%;
-  background-size: 12px auto;
-  padding-right: 30px;
-}
-
-button {
-  border: none;
-  border-radius: 999px;
-  padding: 10px 16px;
-  color: #ffffff;
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 14px;
-  background: linear-gradient(135deg, #ff4fd8, #8b5cf6);
-  transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
-  box-shadow: 0 0 16px rgba(168, 85, 247, 0.35);
-}
-
-button:hover {
-  opacity: 0.95;
-  transform: translateY(-1px);
-  box-shadow: 0 0 22px rgba(62, 248, 255, 0.4);
-}
-
-button:active {
-  transform: scale(0.98);
-}
-
-.clear-button {
-  background: linear-gradient(135deg, #ff5f9e, #ef4444);
-  padding: 8px 12px;
-  font-size: 12px;
-  box-shadow: 0 0 12px rgba(239, 68, 68, 0.3);
-}
-
-.clear-button:hover {
-  box-shadow: 0 0 18px rgba(255, 95, 158, 0.45);
-}
-
-.refresh-button {
-  background: linear-gradient(135deg, #3ef8ff, #2563eb);
-  color: #0f172a;
-  padding: 8px 12px;
-  font-size: 12px;
-  box-shadow: 0 0 12px rgba(62, 248, 255, 0.3);
-}
-
-.refresh-button:hover {
-  box-shadow: 0 0 18px rgba(62, 248, 255, 0.5);
-}
-
-.list {
-  list-style-type: none;
-  padding: 0;
-}
-
-.list li {
-  background: rgba(14, 18, 52, 0.62);
-  border: 1px solid rgba(62, 248, 255, 0.25);
-  border-radius: 10px;
-  margin-bottom: 10px;
-  padding: 10px 12px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 14px;
-  color: var(--vw-soft);
-}
-
-.action-buttons {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-}
-
-.edit-btn {
-  background: transparent;
-  color: #ffe66d;
-  border: none;
-  font-size: 1.1em;
-  cursor: pointer;
-  padding: 0 5px;
-  box-shadow: none;
-  transition: color 0.3s, transform 0.2s;
-}
-
-.edit-btn:hover {
-  color: #ff9f5a;
-  transform: scale(1.15);
-  box-shadow: none;
-  background: transparent;
-}
-
-.delete-btn {
-  background: transparent;
-  color: #ff5f9e;
-  border: none;
-  font-size: 1.2em;
-  cursor: pointer;
-  padding: 0 5px;
-  box-shadow: none;
-  transition: color 0.3s;
-}
-
-.delete-btn:hover {
-  color: #ef4444;
-  box-shadow: none;
-  background: transparent;
-}
-
-.total {
-  font-weight: 700;
-  color: var(--vw-neon-cyan);
-  text-shadow: 0 0 8px rgba(62, 248, 255, 0.4);
-  font-size: 16px;
-  margin-top: 15px;
-}
-
-.summary {
-  margin-top: 30px;
-  background: rgba(8, 13, 40, 0.72);
-  border: 1px solid rgba(255, 79, 216, 0.35);
-  border-radius: 14px;
-  padding: 20px;
-  box-shadow: 0 0 20px rgba(168, 85, 247, 0.12);
-}
-
-.summary h3 {
-  color: var(--vw-neon-cyan);
-  text-shadow: 0 0 10px rgba(62, 248, 255, 0.5);
-  border-bottom: none;
-  margin-bottom: 15px;
-}
-
-.summary h4 {
-  margin-top: 20px;
-  color: var(--vw-neon-purple);
-  text-shadow: 0 0 6px rgba(168, 85, 247, 0.35);
-}
-
-.summary p {
-  margin: 10px 0;
-  font-size: 16px;
-  color: var(--vw-soft);
-}
-
 .summary-medidas-hoy-bar {
   margin: 16px 0 12px;
 }

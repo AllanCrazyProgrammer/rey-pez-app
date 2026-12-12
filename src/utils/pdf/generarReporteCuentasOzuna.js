@@ -1,3 +1,4 @@
+import { textoClientePDF } from '../../constants/coloresClientes';
 import { crearPdfConFuentesLocales, configurarPdfMake, estilosPdf, layoutTablaConTotal, configuracionDocumento } from './config';
 import { loadImageAsBase64, formatearFecha } from './formatters';
 import { fechaDeAbonoOzuna } from '../ozunaAbonosFecha';
@@ -217,7 +218,7 @@ export const generarReporteCuentasOzuna = async ({ fechaInicio, fechaFin, regist
           ,
           {
             stack: [
-              { text: 'Resumen de Cuentas Ozuna', style: 'tituloPrincipal', alignment: 'center' },
+              { text: 'Resumen de Cuentas Ozuna', style: 'tituloPrincipal', ...textoClientePDF('ozuna'), alignment: 'center' },
               { text: `Periodo: ${fechaInicioTexto} - ${fechaFinTexto}`, style: 'subTitulo', alignment: 'center' }
             ]
           },

@@ -1,5 +1,5 @@
 <template>
-  <div class="catarro-cuentas-menu-container">
+  <div v-color-cliente="'catarro'" class="rp-cuenta catarro-cuentas-menu-container">
     <router-link to="/cuentas-mexico" class="action-button menu-regresar">
       <span aria-hidden="true">←</span> Cuentas México
     </router-link>
@@ -33,13 +33,13 @@
       </select>
       </div>
     </div>
-      <p v-if="cargandoEmbarques" class="loading">Buscando cuentas faltantes desde el 15 de octubre de 2026…</p>
+      <p v-if="cargandoEmbarques" class="loading" role="status">Buscando cuentas faltantes desde el 15 de octubre de 2026…</p>
       <p v-if="errorEmbarques" class="error-pendientes" role="alert">
         No se pudieron consultar las cuentas faltantes.
         <button type="button" @click="escucharEmbarques">Reintentar</button>
       </p>
       <p v-if="errorCreacion" class="error-pendientes" role="alert">{{ errorCreacion }}</p>
-      <div v-if="isLoading" class="loading">Cargando registros...</div>
+      <div v-if="isLoading" class="loading" role="status">Cargando registros...</div>
       <div v-else-if="cuentasFiltradas.length === 0" class="no-records">
         No hay registros de cuentas que coincidan con el filtro.
       </div>

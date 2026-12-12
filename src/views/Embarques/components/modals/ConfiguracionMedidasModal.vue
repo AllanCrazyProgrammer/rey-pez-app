@@ -1,103 +1,96 @@
 <template>
-  <div v-if="mostrar" class="modal-overlay">
+  <BaseModal
+    :mostrar="mostrar"
+    titulo="Configuración de medidas"
+    texto-boton-confirmar="Guardar configuración"
+    conservar-al-pulsar-fondo
+    @cerrar="cerrar"
+    @confirmar="guardar"
+  >
     <div class="modal-configuracion-medidas">
-      <div class="modal-header">
-        <h3>Configuración de Medidas</h3>
-        <button type="button" @click="cerrar" class="btn-cerrar">&times;</button>
+      <label for="nueva-medida">Agregar medida</label>
+      <div class="agregar-medida">
+        <input
+          id="nueva-medida"
+          v-model="nuevaMedida"
+          type="text"
+          placeholder="Por ejemplo, 16/20"
+          @keydown.enter.prevent="agregarMedida"
+          class="form-control input-nueva-medida"
+        >
+        <button type="button" @click="agregarMedida" class="btn-agregar" :disabled="!nuevaMedida.trim()">
+          Agregar
+        </button>
       </div>
-      
-      <div class="modal-body">
-        <!-- Agregar nueva medida -->
-        <div class="agregar-medida-section">
-          <h4>Agregar Nueva Medida</h4>
-          <div class="input-group">
-            <input 
-              v-model="nuevaMedida" 
-              type="text" 
-              placeholder="Ingresa una nueva medida (ej: 16/20, 21/25, etc.)"
-              @keydown.enter.prevent="agregarMedida"
-              class="input-nueva-medida"
+
+      <h3>Orden de las medidas</h3>
+      <p class="descripcion">
+        Arrastra cada medida o usa las flechas para ordenarla en el selector.
+        Podrás escribir otras medidas a mano y seguirás viendo recomendaciones.
+      </p>
+
+      <div v-if="medidasSeleccionadas.length === 0" class="medidas-vacias">
+        No hay medidas configuradas. Agrega la primera medida arriba.
+      </div>
+
+      <div v-else class="medidas-ordenadas">
+        <div
+          v-for="(medida, index) in medidasSeleccionadas"
+          :key="medida"
+          class="medida-orden-item"
+          :class="{ 'arrastrando': indiceArrastrado === index }"
+          draggable="true"
+          @dragstart="iniciarArrastre(index, $event)"
+          @dragover.prevent
+          @drop="soltarMedida(index)"
+          @dragend="finalizarArrastre"
+        >
+          <span class="asa-arrastre" title="Arrastrar para ordenar">
+            <i class="fas fa-grip-vertical"></i>
+          </span>
+          <span class="numero-orden">{{ index + 1 }}</span>
+          <span class="medida-texto">{{ medida }}</span>
+          <div class="controles-orden">
+            <button
+              type="button"
+              class="btn-orden"
+              :disabled="index === 0"
+              :aria-label="`Subir ${medida}`"
+              @click="moverMedida(index, -1)"
             >
-            <button type="button" @click="agregarMedida" class="btn btn-success" :disabled="!nuevaMedida.trim()">
-              Agregar
+              <i class="fas fa-arrow-up"></i>
+            </button>
+            <button
+              type="button"
+              class="btn-orden"
+              :disabled="index === medidasSeleccionadas.length - 1"
+              :aria-label="`Bajar ${medida}`"
+              @click="moverMedida(index, 1)"
+            >
+              <i class="fas fa-arrow-down"></i>
+            </button>
+            <button
+              type="button"
+              class="btn-eliminar-medida"
+              :aria-label="`Eliminar ${medida}`"
+              @click="eliminarMedida(index)"
+            >
+              <i class="fas fa-trash-alt"></i>
             </button>
           </div>
         </div>
-
-        <!-- Lista de medidas configuradas -->
-        <div class="medidas-configuradas-section">
-          <h4>Orden de Medidas en el Selector</h4>
-          <p class="descripcion">
-            Agrega únicamente las medidas que quieras mostrar y acomódalas en el orden deseado.
-            También se podrán escribir otras medidas manualmente y las recomendaciones seguirán disponibles.
-          </p>
-
-          <div v-if="medidasSeleccionadas.length === 0" class="medidas-vacias">
-            No hay medidas configuradas. Agrega la primera medida arriba.
-          </div>
-
-          <div v-else class="medidas-ordenadas">
-            <div 
-              v-for="(medida, index) in medidasSeleccionadas"
-              :key="medida" 
-              class="medida-orden-item"
-              :class="{ 'arrastrando': indiceArrastrado === index }"
-              draggable="true"
-              @dragstart="iniciarArrastre(index, $event)"
-              @dragover.prevent
-              @drop="soltarMedida(index)"
-              @dragend="finalizarArrastre"
-            >
-              <span class="asa-arrastre" title="Arrastrar para ordenar">
-                <i class="fas fa-grip-vertical"></i>
-              </span>
-              <span class="numero-orden">{{ index + 1 }}</span>
-              <span class="medida-texto">{{ medida }}</span>
-              <div class="controles-orden">
-                <button
-                  type="button"
-                  class="btn-orden"
-                  :disabled="index === 0"
-                  :aria-label="`Subir ${medida}`"
-                  @click="moverMedida(index, -1)"
-                >
-                  <i class="fas fa-arrow-up"></i>
-                </button>
-                <button
-                  type="button"
-                  class="btn-orden"
-                  :disabled="index === medidasSeleccionadas.length - 1"
-                  :aria-label="`Bajar ${medida}`"
-                  @click="moverMedida(index, 1)"
-                >
-                  <i class="fas fa-arrow-down"></i>
-                </button>
-                <button
-                  type="button"
-                  class="btn-eliminar-medida"
-                  :aria-label="`Eliminar ${medida}`"
-                  @click="eliminarMedida(index)"
-                >
-                  <i class="fas fa-trash-alt"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="modal-footer">
-        <button type="button" @click="cerrar" class="btn btn-secondary">Cancelar</button>
-        <button type="button" @click="guardar" class="btn btn-primary">Guardar Configuración</button>
       </div>
     </div>
-  </div>
+  </BaseModal>
 </template>
 
 <script>
+import BaseModal from '../BaseModal.vue';
+
 export default {
+  components: { BaseModal },
   name: 'ConfiguracionMedidasModal',
-  
+
   props: {
     mostrar: {
       type: Boolean,
@@ -200,279 +193,42 @@ export default {
 </script>
 
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(0, 0, 0, 0.5);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 9999;
+label, h3 { font-size: 1rem; font-weight: 740; margin: 0 0 8px; }
+.agregar-medida { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
+button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px;
+  background: #26355c;
+  color: #f4f8ff;
+  border: 1px solid #60719b;
+  border-radius: 6px;
+  font-weight: 700;
 }
-
-.modal-configuracion-medidas {
-  background: white;
-  border-radius: 10px;
-  width: 90%;
-  max-width: 800px;
-  max-height: 90vh;
-  overflow-y: auto;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20px;
-  border-bottom: 1px solid #e0e0e0;
-  background-color: #f8f9fa;
-  border-radius: 10px 10px 0 0;
-}
-
-.modal-header h3 {
-  margin: 0;
-  color: #333;
-}
-
-.btn-cerrar {
-  background: none;
-  border: none;
-  font-size: 24px;
-  cursor: pointer;
-  color: #666;
-  padding: 0;
-  width: 30px;
-  height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.btn-cerrar:hover {
-  background-color: #e0e0e0;
-  border-radius: 50%;
-}
-
-.modal-body {
-  padding: 20px;
-}
-
-.agregar-medida-section {
-  margin-bottom: 30px;
-  padding: 15px;
-  background-color: #f8f9fa;
-  border-radius: 8px;
-}
-
-.agregar-medida-section h4 {
-  margin-top: 0;
-  color: #007bff;
-}
-
-.input-group {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.input-nueva-medida {
-  flex: 1;
-  padding: 10px;
-  border: 1px solid #ddd;
-  border-radius: 5px;
-  font-size: 16px;
-}
-
-.medidas-configuradas-section h4 {
-  color: #28a745;
-  margin-bottom: 10px;
-}
-
-.descripcion {
-  color: #666;
-  font-size: 14px;
-  margin-bottom: 20px;
-  line-height: 1.4;
-}
-
-.medidas-ordenadas {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 30px;
-}
-
-.medidas-vacias {
-  padding: 24px;
-  margin-bottom: 30px;
-  color: #6b7280;
-  border: 2px dashed #cbd5e1;
-  border-radius: 10px;
-  background: #f8fafc;
-  text-align: center;
-  font-weight: 600;
-}
-
+button:disabled { opacity: .55; cursor: not-allowed; }
+button:hover:enabled { border-color: #fff; }
+button:focus-visible { outline: 3px solid #ffcf49; outline-offset: 2px; }
+.btn-agregar { flex: none; background: #43edce; color: #111830; padding-inline: 12px; }
+.btn-eliminar-medida { color: #ff8d9b; }
+.descripcion, .medidas-vacias { color: #bdc9e5; font-size: .93rem; }
+.medidas-vacias { border: 1px dashed #566a9d; padding: 16px; text-align: center; }
+.medidas-ordenadas { display: grid; gap: 8px; }
 .medida-orden-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 58px;
-  padding: 8px 10px;
-  border: 2px solid #dbe4ee;
-  border-radius: 8px;
-  background-color: white;
-  transition: border-color .2s ease, box-shadow .2s ease, opacity .2s ease;
-}
-
-.medida-orden-item:hover {
-  border-color: #007bff;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-}
-
-.medida-orden-item.arrastrando {
-  opacity: .45;
-  border-color: #007bff;
-}
-
-.medida-texto {
-  flex: 1;
-  min-width: 0;
-  font-size: 18px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.asa-arrastre {
-  color: #94a3b8;
-  cursor: grab;
-}
-
-.numero-orden {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  color: #075985;
-  border-radius: 50%;
-  background: #e0f2fe;
-  font-weight: 800;
-}
-
-.controles-orden {
-  display: flex;
-  gap: 6px;
-}
-
-.btn-orden,
-.btn-eliminar-medida {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  background: #f8fafc;
-  cursor: pointer;
-}
-
-.btn-orden { color: #0369a1; }
-
-.btn-eliminar-medida {
-  color: #be123c;
-  border-color: #fecdd3;
-  background: #fff1f2;
-}
-
-.btn-orden:disabled {
-  opacity: .35;
-  cursor: not-allowed;
-}
-
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
   gap: 10px;
-  padding: 20px;
-  border-top: 1px solid #e0e0e0;
-  background-color: #f8f9fa;
-  border-radius: 0 0 10px 10px;
+  padding: 8px;
+  border: 1px solid #3b4971;
+  border-radius: 8px;
+  background: #0c142f;
 }
-
-.btn {
-  padding: 10px 20px;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-  font-size: 16px;
-  font-weight: 500;
-  transition: background-color 0.3s ease;
-}
-
-.btn-primary {
-  background-color: #007bff;
-  color: white;
-}
-
-.btn-primary:hover {
-  background-color: #0056b3;
-}
-
-.btn-secondary {
-  background-color: #6c757d;
-  color: white;
-}
-
-.btn-secondary:hover {
-  background-color: #545b62;
-}
-
-.btn-success {
-  background-color: #28a745;
-  color: white;
-}
-
-.btn-success:hover:not(:disabled) {
-  background-color: #218838;
-}
-
-.btn-success:disabled {
-  background-color: #94d3a2;
-  cursor: not-allowed;
-}
-
-/* Responsive */
-@media (max-width: 768px) {
-  .modal-configuracion-medidas {
-    width: 95%;
-    margin: 10px;
-  }
-  
-  .input-group {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .medida-orden-item {
-    gap: 8px;
-  }
-
-  .asa-arrastre {
-    display: none;
-  }
-
-  .btn-orden,
-  .btn-eliminar-medida {
-    width: 38px;
-    height: 38px;
-  }
+.medida-orden-item.arrastrando { opacity: .6; }
+.asa-arrastre { cursor: grab; color: #bdc9e5; }
+.numero-orden { color: #43edce; font: 1.1rem 'Share Tech Mono', monospace; }
+.medida-texto { flex: 1; min-width: 0; font-weight: 660; }
+.controles-orden { display: flex; gap: 5px; }
+@media (max-width: 480px) {
+  .medida-orden-item { gap: 6px; }
+  .asa-arrastre { display: none; }
 }
 </style>

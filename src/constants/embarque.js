@@ -1,12 +1,5 @@
-// Colores predeterminados para clientes
-export const CLIENTE_COLORS = {
-  JOSELITO: "#3498db",
-  CATARRO: "#e74c3c",
-  OTILIO: "#f1c40f",
-  OZUNA: "#2ecc71",
-  VERONICA: "#e67e22",
-  DEFAULT: "#95a5a6",
-};
+import { CLIENTE_COLORS } from './coloresClientes';
+export { CLIENTE_COLORS };
 
 // Importamos uuid de manera compatible con Vue 2
 import { v4 as uuidv4 } from 'uuid';
@@ -17,22 +10,22 @@ export const CLIENTES_PREDEFINIDOS = [
     id: 1,
     nombre: "Joselito",
     color: CLIENTE_COLORS.JOSELITO,
-    textColor: "white",
+    textColor: "black",
   },
   {
     id: 2,
     nombre: "Catarro",
     color: CLIENTE_COLORS.CATARRO,
-    textColor: "white",
+    textColor: "black",
   },
   { id: 3, nombre: "Otilio", color: CLIENTE_COLORS.OTILIO, textColor: "black" },
-  { id: 4, nombre: "Ozuna", color: CLIENTE_COLORS.OZUNA, textColor: "white" },
+  { id: 4, nombre: "Ozuna", color: CLIENTE_COLORS.OZUNA, textColor: "black" },
   {
     id: 5,
     nombre: "Veronica",
     nombreNotas: "Lorena",
     color: CLIENTE_COLORS.VERONICA,
-    textColor: "white",
+    textColor: "black",
   },
 ];
 

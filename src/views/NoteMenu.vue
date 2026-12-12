@@ -1,13 +1,10 @@
 <template>
   <div class="notes-wrapper">
+    <PortadaPuerto titulo="Notas" detalle="Ventas por cliente" compacta />
     <header class="notes-header">
-      <div>
-        <h1>Notas por Cliente</h1>
-        <p class="notes-description">Administra adeudos, abonos e historial con un flujo más rápido.</p>
-      </div>
       <div class="header-actions">
-        <button type="button" class="btn btn-primary" @click="goToSaleNote">Nueva nota</button>
-        <button type="button" class="btn btn-secondary" @click="goToAddClient">Agregar cliente</button>
+        <button type="button" class="rp-boton rp-principal" @click="goToSaleNote">Nueva nota</button>
+        <button type="button" class="rp-boton" @click="goToAddClient">Agregar cliente</button>
       </div>
     </header>
 
@@ -45,7 +42,7 @@
         <details>
           <summary>
             <div class="summary-main">
-              <span class="client-name">{{ entry.client }}</span>
+              <span v-color-cliente="entry.client" class="client-name rp-cliente rp-etiqueta">{{ entry.client }}</span>
               <span class="client-debt">Debe: {{ entry.debt | currency }}</span>
               <span v-if="entry.balance > 0" class="balance-favor">
                 Saldo a favor: {{ entry.balance | currency }}
@@ -99,7 +96,7 @@
 
     <div v-if="showModal" class="modal" @click.self="closeModal">
       <div class="modal-content">
-        <h2>Realizar abono para {{ selectedClient }}</h2>
+        <h2>Realizar abono para <span v-color-cliente="selectedClient" class="rp-cliente rp-etiqueta">{{ selectedClient }}</span></h2>
         <p class="modal-help">El monto se aplica a las notas más antiguas primero.</p>
         <div class="abono-preview">
           <p><strong>Debe actualmente:</strong> {{ selectedClientDebt | currency }}</p>
@@ -128,7 +125,7 @@
 
     <div v-if="showAbonosHistoryModal" class="modal" @click.self="closeAbonosHistoryModal">
       <div class="modal-content modal-wide">
-        <h2>Historial de abonos de {{ selectedClient }}</h2>
+        <h2>Historial de abonos de <span v-color-cliente="selectedClient" class="rp-cliente rp-etiqueta">{{ selectedClient }}</span></h2>
         <table class="abonos-history-table">
           <thead>
             <tr>
@@ -190,6 +187,7 @@
 </template>
 
 <script>
+import PortadaPuerto from '@/components/layout/PortadaPuerto.vue';
 import { db } from '@/firebase';
 import { collection, onSnapshot, doc, updateDoc, getDoc, setDoc } from 'firebase/firestore';
 import {
@@ -199,6 +197,7 @@ import {
 import { formatearFecha as formatDate } from '@/utils/formatters';
 
 export default {
+  components: { PortadaPuerto },
   name: 'NoteMenu',
   data() {
     return {

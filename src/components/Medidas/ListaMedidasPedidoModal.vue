@@ -8,7 +8,7 @@
     >
       <div class="modal-header">
         <div>
-          <p class="eyebrow">Planeacion de sacada</p>
+          <p class="eyebrow">Planeación de sacada</p>
           <h3 id="lista-medidas-title">Lista de medidas a sacar</h3>
         </div>
         <button class="close-btn" type="button" aria-label="Cerrar modal" @click="$emit('close')">×</button>
@@ -16,7 +16,7 @@
 
       <div class="modal-subtitle">
         <span class="fecha-pill">{{ fechaSacada }}</span>
-        <span>Define cuantas cajas o kilos sacar por medida.</span>
+        <span>Define cuántas cajas o kilos sacar por medida.</span>
       </div>
 
       <div class="top-measure-actions">
@@ -27,7 +27,7 @@
           + Nuevo proveedor
         </button>
         <span class="top-measure-help">
-          Las medidas apareceran en sus desplegables solo despues de crearlas aqui.
+          Las medidas apareceran en sus desplegables solo despues de crearlas aquí.
         </span>
       </div>
 
@@ -63,13 +63,14 @@
       </div>
 
       <div v-if="grupos.length === 0" class="empty-state">
-        Aun no hay medidas agregadas.
+        Aún no hay medidas agregadas.
       </div>
 
       <div class="groups-grid">
         <div
           v-for="(grupo, groupIndex) in grupos"
           :key="grupo.id"
+          v-color-cliente="'ozuna'"
           class="grupo-card"
           :class="{ 'grupo-card--ozuna': grupo.ozuna }"
         >
@@ -114,7 +115,7 @@
             </div>
             <label class="ozuna-label" :title="grupo.ozuna ? 'Ozuna' : 'Marcar como Ozuna'">
               <input type="checkbox" v-model="grupo.ozuna" class="ozuna-checkbox" />
-              <span class="ozuna-text">Ozuna</span>
+              <span class="ozuna-text rp-cliente rp-etiqueta">Ozuna</span>
             </label>
           </div>
 
@@ -250,7 +251,7 @@
           <div class="registered-measures">
             <h5>Medidas registradas {{ quickMeasure.tipo === 'proveedor' ? 'proveedor' : 'del pedido' }}</h5>
             <p v-if="quickRegisteredMeasures.length === 0" class="registered-empty">
-              Aun no hay medidas registradas para {{ quickMeasure.tipo === 'proveedor' ? 'proveedor' : 'pedidos' }}.
+              Aún no hay medidas registradas para {{ quickMeasure.tipo === 'proveedor' ? 'proveedor' : 'pedidos' }}.
             </p>
             <ul v-else class="registered-measures-list">
               <li v-for="medida in quickRegisteredMeasures" :key="medida.id || medida.nombre">
@@ -1305,8 +1306,8 @@ export default {
   align-items: center;
   gap: 2px;
   padding: 4px 8px;
-  background: #ecfdf5;
-  border: 1px solid #bbf7d0;
+  background: var(--rp-tinta);
+  border: 1px solid var(--rp-borde);
   border-radius: 9px;
   cursor: pointer;
   user-select: none;
@@ -1317,7 +1318,7 @@ export default {
   width: 18px;
   height: 18px;
   cursor: pointer;
-  accent-color: #059669;
+  accent-color: var(--cliente-color);
 }
 
 .ozuna-text {

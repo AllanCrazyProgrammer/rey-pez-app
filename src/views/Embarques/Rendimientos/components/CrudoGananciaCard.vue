@@ -65,7 +65,7 @@
         <div v-if="mostrarDetallePorCliente" class="detalles-clientes">
           <h5>Detalle por Cliente:</h5>
           <div v-for="detalle in ganancia.detallesPorCliente" :key="detalle.cliente" class="detalle-cliente">
-            <span class="cliente-nombre">{{ detalle.cliente }}:</span>
+            <span v-color-cliente="detalle.cliente" class="cliente-nombre rp-cliente rp-etiqueta">{{ detalle.cliente }}:</span>
             <span class="cliente-kilos">{{ formatearNumero(detalle.kilos) }}kg</span>
             <span class="cliente-precio">${{ formatearPrecio(detalle.precioVenta) }}</span>
             <span class="cliente-ganancia" :class="{ 

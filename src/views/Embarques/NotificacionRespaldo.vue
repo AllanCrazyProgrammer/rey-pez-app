@@ -1,17 +1,11 @@
 <template>
-  <div v-if="visible" class="notificacion-respaldo" :class="tipo">
+  <div v-if="visible" class="notificacion-respaldo" :class="tipo" :role="tipo === 'error' ? 'alert' : 'status'">
     <div class="notificacion-content">
-      <div class="notificacion-icon">
-        <span v-if="tipo === 'success'">✅</span>
-        <span v-else-if="tipo === 'error'">❌</span>
-        <span v-else-if="tipo === 'warning'">⚠️</span>
-        <span v-else>💾</span>
-      </div>
       <div class="notificacion-text">
         <h4>{{ titulo }}</h4>
         <p>{{ mensaje }}</p>
       </div>
-      <button @click="cerrar" class="notificacion-close">
+      <button type="button" aria-label="Cerrar notificación" @click="cerrar" class="notificacion-close">
         <span>✕</span>
       </button>
     </div>
@@ -77,122 +71,40 @@ export default {
 
 <style scoped>
 .notificacion-respaldo {
+  --estado: #9fc4ff;
   position: fixed;
-  top: 20px;
-  right: 20px;
+  top: max(16px, env(safe-area-inset-top));
+  right: 12px;
   z-index: 10000;
-  max-width: 400px;
-  min-width: 300px;
-  animation: slideIn 0.3s ease-out;
+  width: min(400px, calc(100% - 24px));
 }
-
-@keyframes slideIn {
-  from {
-    transform: translateX(100%);
-    opacity: 0;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
+.success { --estado: #43edce; }
+.warning { --estado: #ffcf49; }
+.error { --estado: #ff8d9b; }
 .notificacion-content {
   display: flex;
   align-items: flex-start;
-  gap: 15px;
-  padding: 20px;
-  border-radius: 12px;
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #52618d;
+  border-left: 5px solid var(--estado);
+  border-radius: 8px;
+  background: #171f3c;
+  color: #f4f7ff;
+  font: .95rem/1.45 system-ui, sans-serif;
+  text-align: left;
+  box-shadow: 0 4px #080c1a, 0 10px 30px #030510b3;
 }
-
-.notificacion-respaldo.success .notificacion-content {
-  background: linear-gradient(135deg, rgba(76, 175, 80, 0.95), rgba(69, 160, 73, 0.95));
-  color: white;
-}
-
-.notificacion-respaldo.error .notificacion-content {
-  background: linear-gradient(135deg, rgba(244, 67, 54, 0.95), rgba(211, 47, 47, 0.95));
-  color: white;
-}
-
-.notificacion-respaldo.warning .notificacion-content {
-  background: linear-gradient(135deg, rgba(255, 193, 7, 0.95), rgba(255, 160, 0, 0.95));
-  color: #333;
-}
-
-.notificacion-respaldo.info .notificacion-content {
-  background: linear-gradient(135deg, rgba(33, 150, 243, 0.95), rgba(25, 118, 210, 0.95));
-  color: white;
-}
-
-.notificacion-icon {
-  font-size: 1.8rem;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.notificacion-text {
-  flex: 1;
-}
-
-.notificacion-text h4 {
-  margin: 0 0 5px 0;
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
-.notificacion-text p {
-  margin: 0;
-  font-size: 0.95rem;
-  opacity: 0.9;
-  line-height: 1.4;
-}
-
+.notificacion-text { flex: 1; overflow-wrap: anywhere; }
+.notificacion-text h4 { margin: 0 0 4px; color: var(--estado); font-size: 1.08rem; font-weight: 750; }
+.notificacion-text p { margin: 0; }
 .notificacion-close {
-  background: none;
-  border: none;
+  min-width: 44px;
+  min-height: 44px;
   color: inherit;
-  cursor: pointer;
-  padding: 5px;
-  border-radius: 50%;
-  width: 30px;
-  height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-  flex-shrink: 0;
+  background: #222d50;
+  border: 1px solid #52618d;
+  border-radius: 6px;
 }
-
-.notificacion-close:hover {
-  background: rgba(255, 255, 255, 0.2);
-  transform: scale(1.1);
-}
-
-.notificacion-close span {
-  font-size: 1.2rem;
-  font-weight: bold;
-}
-
-/* Responsive */
-@media (max-width: 768px) {
-  .notificacion-respaldo {
-    top: 10px;
-    right: 10px;
-    left: 10px;
-    max-width: none;
-    min-width: auto;
-  }
-  
-  .notificacion-content {
-    padding: 15px;
-  }
-  
-  .notificacion-icon {
-    font-size: 1.5rem;
-  }
-}
-</style> 
+.notificacion-close:is(:hover, :focus-visible) { outline: 2px solid var(--estado); }
+</style>

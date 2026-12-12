@@ -1,113 +1,99 @@
 <template>
-  <div v-if="mostrar" class="modal-pedido-overlay" @click="cerrarModal">
-    <div class="modal-pedido-content" @click.stop>
-      <div class="modal-pedido-header">
-        <h2>📋 Pedidos de {{ nombreCliente }} - {{ fechaEmbarque }}</h2>
-        <button class="btn-cerrar-modal" @click="cerrarModal">&times;</button>
-      </div>
-      
-      <div class="modal-pedido-body">
-        <div v-if="cargandoPedidos" class="cargando-pedidos">
-          <div class="spinner"></div>
-          <p>Cargando pedidos del cliente...</p>
-        </div>
-        
-        <div v-else-if="!pedidoLimpio && !pedidoCrudo" class="sin-pedidos-cliente">
-          <div class="icono-sin-pedidos">📄</div>
-          <p>No hay pedidos registrados para {{ nombreCliente }} el día {{ fechaEmbarque }}</p>
-          <div class="acciones-sin-pedidos">
-            <button @click="crearPedidoCrudo" class="btn-crear-pedido crudo">
-              + Crear Pedido Crudo
-            </button>
-            <button @click="crearPedidoLimpio" class="btn-crear-pedido limpio">
-              + Crear Pedido Limpio
-            </button>
+  <!-- Al montar y retirar el diálogo, el navegador gestiona el foco del editor. -->
+  <transition appear :css="false" @enter="dialogo => dialogo.showModal()" @leave="dialogo => dialogo.close()">
+    <dialog v-if="mostrar" class="modal-pedido-overlay" aria-labelledby="titulo-pedido-cliente"
+      @click.self="cerrarModal" @cancel.prevent="cerrarModal">
+      <div class="modal-pedido-content">
+        <header class="modal-pedido-header">
+          <div>
+            <time :datetime="fechaEmbarque">{{ fechaEmbarque }}</time>
+            <h2 id="titulo-pedido-cliente">Pedidos de <span v-color-cliente="nombreCliente" class="rp-cliente rp-etiqueta">{{ nombreCliente }}</span></h2>
           </div>
-        </div>
-        
-        <div v-else class="pedidos-cliente-contenedor">
-          <!-- Pedido Limpio -->
-          <div v-if="pedidoLimpio" class="pedido-seccion limpio">
-            <div class="pedido-seccion-header">
-              <div class="pedido-tipo-info">
-                <span class="tipo-badge limpio">Limpio</span>
+          <button type="button" class="btn-cerrar-modal" aria-label="Cerrar pedidos del cliente" @click="cerrarModal">
+            <i class="fas fa-times" aria-hidden="true"></i>
+          </button>
+        </header>
+
+        <div class="modal-pedido-body" :aria-busy="cargandoPedidos ? 'true' : 'false'">
+          <div v-if="cargandoPedidos" class="cargando-pedidos" role="status">
+            <div class="spinner" aria-hidden="true"></div>
+            <p>Cargando pedidos del cliente…</p>
+          </div>
+
+          <div v-else-if="!pedidoLimpio && !pedidoCrudo" class="sin-pedidos-cliente">
+            <i class="fas fa-clipboard-list" aria-hidden="true"></i>
+            <p>No hay pedidos registrados para {{ nombreCliente }} el {{ fechaEmbarque }}.</p>
+            <div class="acciones-sin-pedidos">
+              <button type="button" @click="crearPedidoCrudo" class="btn-crear-pedido crudo">
+                <i class="fas fa-plus" aria-hidden="true"></i> Crear pedido crudo
+              </button>
+              <button type="button" @click="crearPedidoLimpio" class="btn-crear-pedido limpio">
+                <i class="fas fa-plus" aria-hidden="true"></i> Crear pedido limpio
+              </button>
+            </div>
+          </div>
+
+          <div v-else class="pedidos-cliente-contenedor">
+            <section v-if="pedidoLimpio" class="pedido-seccion limpio">
+              <header class="pedido-seccion-header">
+                <h3>Limpio</h3>
                 <div class="pedido-totales">
                   <span>{{ calcularKilosPedidoLimpio }} kg</span>
                   <span>{{ calcularTarasPedidoLimpio }} T</span>
                 </div>
-              </div>
-              <div class="pedido-acciones">
-                <button @click="editarPedido(pedidoLimpio)" class="btn-editar-pedido">
-                  ✏️ Editar
+                <button type="button" @click="editarPedido(pedidoLimpio)" class="btn-editar-pedido" aria-label="Editar pedido limpio">
+                  <i class="fas fa-pen" aria-hidden="true"></i> Editar
                 </button>
-              </div>
-            </div>
-            
-            <div class="pedido-detalles">
+              </header>
               <div class="items-lista">
-                <div v-for="(item, index) in itemsPedidoLimpio" :key="index" class="item-pedido">
-                  <label class="item-checkbox-container">
-                    <input 
-                      type="checkbox" 
-                      :checked="getItemCompletadoState(pedidoLimpio.id, 'limpio', nombreClienteEncontradoLimpio, index)"
-                      @change="toggleItemCompletado(pedidoLimpio.id, 'limpio', nombreClienteEncontradoLimpio, index, $event.target.checked)"
-                    >
-                    <span class="item-checkmark"></span>
-                  </label>
-                  <span class="item-texto" :class="{ 'completado': getItemCompletadoState(pedidoLimpio.id, 'limpio', nombreClienteEncontradoLimpio, index) }">
-                    {{ item.kilos }}{{ item.esTara ? ' T' : ' kg' }} - {{ item.medida || 'Sin medida' }} - 
+                <label v-for="(item, index) in itemsPedidoLimpio" :key="index" class="item-pedido">
+                  <input type="checkbox"
+                    :checked="getItemCompletadoState(pedidoLimpio.id, 'limpio', nombreClienteEncontradoLimpio, index)"
+                    @change="toggleItemCompletado(pedidoLimpio.id, 'limpio', nombreClienteEncontradoLimpio, index, $event.target.checked)"
+                  >
+                  <span class="item-texto">
+                    <strong>{{ item.kilos }}{{ item.esTara ? ' T' : ' kg' }}</strong>
+                    {{ item.medida || 'Sin medida' }}
                     <span class="tipo-producto" :class="{ 'no-sh20': item.tipo && item.tipo !== 'S/H20' }">
                       {{ item.tipo || 'Sin tipo' }}
                     </span>
                   </span>
-                </div>
+                </label>
               </div>
-            </div>
-          </div>
+            </section>
 
-          <!-- Pedido Crudo -->
-          <div v-if="pedidoCrudo" class="pedido-seccion crudo">
-            <div class="pedido-seccion-header">
-              <div class="pedido-tipo-info">
-                <span class="tipo-badge crudo">Crudo</span>
+            <section v-if="pedidoCrudo" class="pedido-seccion crudo">
+              <header class="pedido-seccion-header">
+                <h3>Crudo</h3>
                 <div class="pedido-totales">
                   <span>{{ calcularKilosPedidoCrudo }} kg</span>
                   <span>{{ calcularTarasPedidoCrudo }} T</span>
                 </div>
-              </div>
-              <div class="pedido-acciones">
-                <button @click="editarPedido(pedidoCrudo)" class="btn-editar-pedido">
-                  ✏️ Editar
+                <button type="button" @click="editarPedido(pedidoCrudo)" class="btn-editar-pedido" aria-label="Editar pedido crudo">
+                  <i class="fas fa-pen" aria-hidden="true"></i> Editar
                 </button>
-              </div>
-            </div>
-            
-            <div class="pedido-detalles">
+              </header>
               <div class="columnas-crudo">
-                <div v-for="(valor, columna) in itemsPedidoCrudo" :key="columna" v-if="valor" class="columna-item">
-                  <label class="item-checkbox-container">
-                    <input 
-                      type="checkbox" 
+                <template v-for="(valor, columna) in itemsPedidoCrudo">
+                  <label v-if="valor" :key="columna" class="columna-item">
+                    <input type="checkbox"
                       :checked="getItemCompletadoState(pedidoCrudo.id, 'crudo', nombreClienteEncontradoCrudo, columna)"
                       @change="toggleItemCompletado(pedidoCrudo.id, 'crudo', nombreClienteEncontradoCrudo, columna, $event.target.checked)"
                     >
-                    <span class="item-checkmark"></span>
+                    <span class="columna-texto">{{ columna }} <strong>{{ valor }}</strong></span>
                   </label>
-                  <span class="columna-texto" :class="{ 'completado': getItemCompletadoState(pedidoCrudo.id, 'crudo', nombreClienteEncontradoCrudo, columna) }">
-                    {{ columna }}: {{ valor }}
-                  </span>
-                </div>
+                </template>
               </div>
-            </div>
+            </section>
           </div>
         </div>
+
+        <footer class="modal-pedido-footer">
+          <button type="button" @click="cerrarModal" class="btn-cerrar-footer">Cerrar</button>
+        </footer>
       </div>
-      
-      <div class="modal-pedido-footer">
-        <button @click="cerrarModal" class="btn-cerrar-footer">Cerrar</button>
-      </div>
-    </div>
-  </div>
+    </dialog>
+  </transition>
 </template>
 
 <script>
@@ -499,456 +485,185 @@ export default {
 </script>
 
 <style scoped>
-/* Reutilizar estilos del PedidoDelDiaModal */
 .modal-pedido-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
+  inset: 0;
   width: 100%;
   height: 100%;
-  background: linear-gradient(135deg, rgba(74, 144, 226, 0.3) 0%, rgba(80, 200, 120, 0.3) 100%);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
-  animation: modalFadeIn 0.3s ease-out;
-}
-
-@keyframes modalFadeIn {
-  from {
-    opacity: 0;
-    backdrop-filter: blur(0px);
-  }
-  to {
-    opacity: 1;
-    backdrop-filter: blur(10px);
-  }
-}
-
-.modal-pedido-content {
-  background: linear-gradient(145deg, #ffffff 0%, #f8f9fc 100%);
-  border-radius: 20px;
-  box-shadow: 
-    0 25px 50px -12px rgba(0, 0, 0, 0.25),
-    0 0 0 1px rgba(255, 255, 255, 0.1);
-  width: 95%;
-  max-width: 900px;
-  max-height: 90vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  animation: modalSlideIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-@keyframes modalSlideIn {
-  from {
-    transform: translateY(-50px) scale(0.95);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0) scale(1);
-    opacity: 1;
-  }
-}
-
-.modal-pedido-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 15px 20px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  position: relative;
-  overflow: hidden;
-}
-
-.modal-pedido-header h2 {
+  max-width: none;
+  max-height: none;
   margin: 0;
-  font-size: 1.4rem;
-  font-weight: 700;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-  z-index: 1;
-  position: relative;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  color-scheme: dark;
+  color: var(--texto);
+  background: transparent;
+  border: 0;
+  font: 1rem/1.4 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  overscroll-behavior: contain;
 }
-
-.btn-cerrar-modal {
-  background: linear-gradient(135deg, #ff6b6b 0%, #ee5a52 100%);
-  color: white;
-  border: none;
-  border-radius: 50%;
-  width: 35px;
-  height: 35px;
+.modal-pedido-overlay[open] { display: grid; place-items: center; grid-template-rows: minmax(0, 1fr); }
+.modal-pedido-overlay::backdrop { background: #05091bd6; }
+.modal-pedido-content {
   display: flex;
-  justify-content: center;
-  align-items: center;
-  cursor: pointer;
-  font-size: 1.2em;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 4px 15px rgba(238, 90, 82, 0.3);
-  z-index: 1;
-}
-
-.btn-cerrar-modal:hover {
-  transform: scale(1.1) rotate(90deg);
-  box-shadow: 0 6px 20px rgba(238, 90, 82, 0.4);
-}
-
-.modal-pedido-body {
-  flex-grow: 1;
-  padding: 20px;
+  flex-direction: column;
+  width: min(100%, 760px);
+  max-height: 100%;
   overflow-y: auto;
-  background: linear-gradient(180deg, rgba(248, 250, 252, 0.5) 0%, rgba(255, 255, 255, 0.8) 100%);
+  overflow-wrap: anywhere;
+  border: 2px solid var(--borde);
+  border-radius: 10px;
+  box-shadow: 0 5px #040719, 0 14px 60px #05091b85;
+  background: var(--panel);
 }
-
-.cargando-pedidos {
+.modal-pedido-header, .modal-pedido-footer {
+  flex-shrink: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 60px 0;
-  color: #64748b;
-}
-
-.spinner {
-  width: 50px;
-  height: 50px;
-  border: 4px solid #e2e8f0;
-  border-radius: 50%;
-  border-top-color: #667eea;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.sin-pedidos-cliente {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 60px 20px;
-  text-align: center;
-}
-
-.icono-sin-pedidos {
-  font-size: 4rem;
-  margin-bottom: 20px;
-  opacity: 0.7;
-}
-
-.sin-pedidos-cliente p {
-  font-size: 1.1rem;
-  color: #64748b;
-  margin-bottom: 30px;
-  font-weight: 500;
-}
-
-.acciones-sin-pedidos {
-  display: flex;
-  gap: 15px;
-  width: 100%;
-  max-width: 500px;
-}
-
-.btn-crear-pedido {
-  flex: 1;
-  padding: 12px 20px;
-  font-size: 0.95rem;
-  font-weight: 600;
-  border: none;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  text-transform: uppercase;
-  color: white;
-}
-
-.btn-crear-pedido.crudo {
-  background: linear-gradient(135deg, #1e88e5 0%, #1565c0 100%);
-  box-shadow: 0 4px 15px rgba(30, 136, 229, 0.3);
-}
-
-.btn-crear-pedido.limpio {
-  background: linear-gradient(135deg, #ff6f00 0%, #e65100 100%);
-  box-shadow: 0 4px 15px rgba(255, 111, 0, 0.3);
-}
-
-.btn-crear-pedido:hover {
-  transform: translateY(-2px);
-}
-
-.pedidos-cliente-contenedor {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.pedido-seccion {
-  background: white;
-  border-radius: 16px;
-  padding: 20px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  border: 2px solid transparent;
-  transition: all 0.3s ease;
-}
-
-.pedido-seccion:hover {
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
-}
-
-.pedido-seccion.limpio {
-  border-color: rgba(255, 111, 0, 0.3);
-}
-
-.pedido-seccion.crudo {
-  border-color: rgba(30, 136, 229, 0.3);
-}
-
-.pedido-seccion-header {
-  display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  padding-bottom: 15px;
-  border-bottom: 2px solid #f1f5f9;
-}
-
-.pedido-tipo-info {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.tipo-badge {
-  padding: 8px 16px;
-  border-radius: 25px;
-  font-weight: 700;
-  font-size: 0.9rem;
-  text-transform: uppercase;
-  color: white;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
-}
-
-.tipo-badge.limpio {
-  background: linear-gradient(135deg, #ff6f00 0%, #e65100 100%);
-}
-
-.tipo-badge.crudo {
-  background: linear-gradient(135deg, #1e88e5 0%, #1565c0 100%);
-}
-
-.pedido-totales {
-  display: flex;
-  gap: 15px;
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: #475569;
-}
-
-.pedido-totales span {
-  padding: 6px 14px;
-  background: linear-gradient(135deg, #e0e7ff 0%, #e0f2fe 100%);
-  border-radius: 20px;
-  font-size: 0.95rem;
-}
-
-.btn-editar-pedido {
-  padding: 10px 20px;
-  border: none;
-  border-radius: 12px;
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 0.9rem;
-  background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
-  color: white;
-  box-shadow: 0 3px 10px rgba(139, 92, 246, 0.3);
-  transition: all 0.3s ease;
-}
-
-.btn-editar-pedido:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(139, 92, 246, 0.4);
-}
-
-.items-lista,
-.columnas-crudo {
-  display: flex;
-  flex-direction: column;
   gap: 10px;
+  padding: 12px clamp(12px, 3vw, 20px);
+}
+.modal-pedido-header {
+  border-bottom: 1px solid var(--borde);
+  background: var(--panel-claro);
+  box-shadow: inset 0 2px #455984;
+}
+.modal-pedido-header time { color: var(--embarque-etiquetas, #d2deff); font: 16px 'Share Tech Mono', monospace; }
+.modal-pedido-header h2, .pedido-seccion-header h3 {
+  margin: 0;
+  font-size: clamp(1.1rem, 3.4vw, 1.45rem);
+  font-style: italic;
+  font-weight: 900;
+  text-transform: uppercase;
+  text-shadow: 0 3px var(--bg-profundo);
+}
+.modal-pedido-header h2::before {
+  content: '';
+  display: inline-block;
+  vertical-align: -.04em;
+  width: 17px;
+  height: .84em;
+  margin: 0 11px 0 3px;
+  transform: skew(-16deg);
+  background: repeating-linear-gradient(90deg, var(--oro) 0 4px, transparent 4px 6px);
+}
+.modal-pedido-body { min-height: min(115px, 35vh); padding: clamp(10px, 3vw, 20px); overflow-y: auto; }
+.modal-pedido-footer { background: #131b36; border-top: 1px solid var(--borde); justify-content: flex-end; }
+.modal-pedido-content button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 7px 14px;
+  border: 1px solid #62739c;
+  border-radius: 6px;
+  color: var(--texto);
+  background: #273559;
+  box-shadow: inset 0 1px #d1ebff26, 0 2px #080d20;
+  font-size: 15px;
+  font-weight: 700;
+}
+.modal-pedido-content .btn-cerrar-modal { flex: none; width: 44px; font-size: 18px; padding: 0; }
+.modal-pedido-content .btn-cerrar-footer {
+  min-width: 110px;
+  color: #10162b;
+  background: var(--oro);
+  border-color: #ffdc66;
+  box-shadow: inset 0 2px #ffef9d, 0 3px #c57124;
+}
+.modal-pedido-content button:hover { filter: brightness(1.15); }
+.modal-pedido-content :focus-visible { outline: 3px solid #fff4a9; outline-offset: 3px; }
+
+.cargando-pedidos, .sin-pedidos-cliente {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: clamp(10px, 5vw, 28px) 0;
+}
+.sin-pedidos-cliente > i { color: var(--cian); font-size: 30px; }
+.modal-pedido-body p { margin: 0; }
+.acciones-sin-pedidos { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.spinner {
+  width: 36px;
+  height: 36px;
+  border: 4px solid var(--borde);
+  border-radius: 50%;
+  border-top-color: var(--cian);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spinner { animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
 }
 
-.item-pedido,
-.columna-item {
+.pedidos-cliente-contenedor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.limpio { --tipo: var(--cian); }
+.crudo { --tipo: var(--violeta); }
+.pedido-seccion {
+  background: var(--bg-profundo);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  box-shadow: 0 3px #080d20;
+}
+.pedido-seccion-header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 8px 12px;
+  border-radius: 7px 7px 0 0;
+  border-left: 5px solid var(--tipo);
+  border-bottom: 1px solid var(--borde);
+  background: var(--panel-claro);
+}
+.pedido-seccion-header h3 { font-size: 18px; }
+.pedido-totales { display: flex; flex-wrap: wrap; gap: 0 12px; font-weight: 800; }
+.btn-crear-pedido i, .btn-editar-pedido i { color: var(--tipo); }
+.item-pedido, .columna-item {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px;
-  background: linear-gradient(135deg, #fafbfc 0%, #f3f4f6 100%);
-  border-radius: 10px;
-  border: 1px solid rgba(229, 231, 235, 0.5);
-  transition: all 0.3s ease;
-}
-
-.item-pedido:hover,
-.columna-item:hover {
-  background: linear-gradient(135deg, #f9fafb 0%, #e5e7eb 100%);
-  transform: translateX(5px);
-}
-
-.item-checkbox-container {
-  position: relative;
-  display: inline-block;
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-}
-
-.item-checkbox-container input[type="checkbox"] {
-  position: absolute;
-  opacity: 0;
+  margin: 0;
+  min-height: 50px;
+  padding: 9px 14px;
   cursor: pointer;
-  height: 0;
-  width: 0;
 }
-
-.item-checkmark {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 22px;
-  width: 22px;
-  background: linear-gradient(135deg, #e0e7ff 0%, #e0f2fe 100%);
-  border: 2px solid #a5b4fc;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.item-checkbox-container:hover .item-checkmark {
-  border-color: #818cf8;
-  transform: scale(1.1);
-}
-
-.item-checkbox-container input:checked ~ .item-checkmark {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-  border-color: #10b981;
-}
-
-.item-checkmark:after {
-  content: "";
-  position: absolute;
-  display: none;
-  left: 6px;
-  top: 2px;
-  width: 6px;
-  height: 12px;
-  border: solid white;
-  border-width: 0 3px 3px 0;
-  transform: rotate(45deg);
-}
-
-.item-checkbox-container input:checked ~ .item-checkmark:after {
-  display: block;
-}
-
-.item-texto,
-.columna-texto {
-  flex: 1;
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: #334155;
-  transition: all 0.3s ease;
-}
-
-.item-texto.completado,
-.columna-texto.completado {
-  text-decoration: line-through;
-  opacity: 0.6;
-  color: #94a3b8;
-}
-
-.tipo-producto.no-sh20 {
-  color: #2563eb;
-  font-weight: 700;
-  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
-  padding: 2px 8px;
-  border-radius: 6px;
-  display: inline-block;
-}
-
-.modal-pedido-footer {
-  padding: 20px;
-  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-  border-top: 1px solid rgba(226, 232, 240, 0.5);
+.item-pedido + .item-pedido, .columna-item + .columna-item { border-top: 1px solid var(--borde); }
+.item-pedido:hover, .columna-item:hover { background: #202b4c; }
+.pedido-seccion input { margin: 0; flex: none; width: 22px; height: 22px; accent-color: var(--tipo); cursor: pointer; }
+.pedido-seccion input:checked + span { text-decoration: line-through; color: var(--texto-suave); }
+.item-texto, .columna-texto {
   display: flex;
-  justify-content: center;
-}
-
-.btn-cerrar-footer {
-  padding: 12px 40px;
-  background: linear-gradient(135deg, #64748b 0%, #475569 100%);
-  color: white;
-  border: none;
-  border-radius: 12px;
-  font-size: 1rem;
+  flex: 1;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  text-transform: uppercase;
-  box-shadow: 0 4px 15px rgba(100, 116, 139, 0.3);
 }
-
-.btn-cerrar-footer:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(100, 116, 139, 0.4);
+.pedido-seccion strong { font-weight: 800; }
+.item-texto strong { min-width: 70px; }
+.tipo-producto, .columna-texto strong {
+  margin-left: auto;
+  font: 15px 'Share Tech Mono', monospace;
+  padding: 3px 7px;
+  color: #d8fdf4;
+  background: #143742;
+  border-radius: 4px;
 }
+.tipo-producto.no-sh20 { color: #bfeaff; background: #154a76; }
+.columna-texto strong { color: #e7dcff; background: #342659; }
 
-/* Responsive */
-@media (max-width: 768px) {
-  .modal-pedido-content {
-    width: 95%;
-    max-width: 100%;
-  }
-
-  .pedido-seccion-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
-
-  .pedido-acciones {
-    width: 100%;
-    display: flex;
-    justify-content: flex-end;
-  }
-
-  .acciones-sin-pedidos {
-    flex-direction: column;
-  }
-
-  .item-texto,
-  .columna-texto {
-    font-size: 1rem;
-  }
-}
-
-@media (max-width: 480px) {
-  .modal-pedido-header h2 {
-    font-size: 1.1rem;
-  }
-
-  .pedido-totales {
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .tipo-badge {
-    font-size: 0.8rem;
-    padding: 6px 12px;
-  }
+@media (max-width: 500px) {
+  .modal-pedido-header, .modal-pedido-footer { padding: 10px 12px; }
+  .btn-cerrar-footer, .btn-crear-pedido { width: 100%; }
+  .acciones-sin-pedidos { width: 100%; }
+  .pedido-seccion-header { grid-template-columns: 1fr auto; gap: 2px 6px; padding: 9px; }
+  .btn-editar-pedido { grid-column: 2; grid-row: 1/3; }
+  .pedido-totales { font-size: 15px; }
+  .item-pedido, .columna-item { gap: 8px; padding: 10px; }
+  .item-texto strong { min-width: auto; }
 }
 </style>
-

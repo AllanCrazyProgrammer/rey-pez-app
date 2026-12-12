@@ -1,23 +1,42 @@
 <template>
-  <div class="barcos-menu">
+  <div class="barcos-menu rp-pagina">
     <div class="back-button-container">
       <BackButton to="/procesos" />
     </div>
     
-    <div class="header-section">
-      <div class="header-content">
-        <h1 class="main-title">
-          <i class="icon-boat">⛵</i>
-          Gestión de Barcos
-        </h1>
-        <p class="subtitle">Administra las deudas y gastos de El Galileo y María Guadalupe</p>
+    <PortadaPuerto titulo="Barcos" detalle="Gastos y tripulación" compacta />
+    <!-- Selector de barco -->
+    <div class="barco-selector-card">
+      <h2 class="section-title rp-titulo">Seleccionar barco</h2>
+      <div class="barcos-buttons" role="group" aria-label="Barco">
+        <button
+          :class="['barco-btn', 'barco-galileo', { active: barcoSeleccionado === 'galileo' }]"
+          :aria-pressed="String(barcoSeleccionado === 'galileo')" @click="seleccionarBarco('galileo')"
+        >
+          <i class="barco-icon">🚢</i>
+          <span>El Galileo</span>
+        </button>
+        <button
+          :class="['barco-btn', 'barco-maria-guadalupe', { active: barcoSeleccionado === 'maria-guadalupe' }]"
+          :aria-pressed="String(barcoSeleccionado === 'maria-guadalupe')" @click="seleccionarBarco('maria-guadalupe')"
+        >
+          <i class="barco-icon">🛥️</i>
+          <span>María Guadalupe</span>
+        </button>
+        <button
+          :class="['barco-btn', 'barco-otros', { active: barcoSeleccionado === 'otros' }]"
+          :aria-pressed="String(barcoSeleccionado === 'otros')" @click="seleccionarBarco('otros')"
+        >
+          <i class="barco-icon">📦</i>
+          <span>Otros</span>
+          <small class="barco-sub">Proveedores</small>
+        </button>
       </div>
     </div>
 
     <!-- Menu de opciones -->
     <div class="menu-options" :class="{ disabled: !barcoSeleccionado }">
       <div v-if="!barcoSeleccionado" class="selection-hint">
-        <i class="hint-icon">👇</i>
         <p>Selecciona un barco para activar las opciones</p>
       </div>
       <router-link v-if="!esOtros" 
@@ -77,38 +96,6 @@
         <i class="icon">⚙️</i>
         <span>Configurar Proveedores</span>
       </button>
-    </div>
-
-    <!-- Selector de barco -->
-    <div class="barco-selector-card">
-      <h3 class="section-title">
-        <i class="icon-anchor">⚓</i>
-        Seleccionar Barco
-      </h3>
-      <div class="barcos-buttons">
-        <button 
-          :class="['barco-btn', 'barco-galileo', { active: barcoSeleccionado === 'galileo' }]"
-          @click="seleccionarBarco('galileo')"
-        >
-          <i class="barco-icon">🚢</i>
-          <span>El Galileo</span>
-        </button>
-        <button 
-          :class="['barco-btn', 'barco-maria-guadalupe', { active: barcoSeleccionado === 'maria-guadalupe' }]"
-          @click="seleccionarBarco('maria-guadalupe')"
-        >
-          <i class="barco-icon">🛥️</i>
-          <span>María Guadalupe</span>
-        </button>
-        <button 
-          :class="['barco-btn', 'barco-otros', { active: barcoSeleccionado === 'otros' }]"
-          @click="seleccionarBarco('otros')"
-        >
-          <i class="barco-icon">📦</i>
-          <span>Otros</span>
-          <small class="barco-sub">Proveedores</small>
-        </button>
-      </div>
     </div>
 
     <!-- Modal para configurar proveedores -->
@@ -252,6 +239,7 @@
 </template>
 
 <script>
+import PortadaPuerto from '@/components/layout/PortadaPuerto.vue';
 import { db } from '@/firebase';
 import { collection, addDoc, getDocs, deleteDoc, doc, query, orderBy } from 'firebase/firestore';
 import BackButton from '@/components/layout/BackButton.vue';
@@ -260,6 +248,7 @@ import BotonReporteMensual from '@/components/Barcos/BotonReporteMensual.vue';
 export default {
   name: 'BarcosMenu',
   components: {
+    PortadaPuerto,
     BackButton,
     BotonReporteMensual
   },
@@ -390,353 +379,21 @@ export default {
 </script>
 
 <style scoped>
-.barcos-menu {
-  padding: 15px;
-  max-width: 1400px;
-  margin: 0 auto;
-  min-height: 100vh;
-  background-color: #f5f7fa;
-}
 
-.back-button-container {
-  margin-bottom: 30px;
+.barco-selector-card { margin: 18px 0; }
+.barcos-buttons, .menu-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(230px,100%),1fr)); gap: 12px; }
+.barco-btn, .btn-action {
+  display: flex; align-items: center; gap: 12px; min-height: 66px; background: var(--rp-alto);
+  color: var(--rp-texto); border-radius: 8px; border: 1px solid var(--rp-borde); box-shadow: var(--rp-sombra);
+  font-size: 1rem; font-weight: 750; text-decoration: none; padding: 12px 16px;
 }
-
-/* Header Section */
-.header-section {
-  background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
-  border-radius: 15px;
-  padding: 25px;
-  margin-bottom: 20px;
-  box-shadow: 0 6px 20px rgba(52, 152, 219, 0.3);
-  transition: all 0.3s ease;
-}
-
-.header-content {
-  text-align: center;
-  color: white;
-}
-
-.main-title {
-  font-size: 2em;
-  margin: 0 0 8px 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-}
-
-.icon-boat {
-  font-size: 1.2em;
-}
-
-.subtitle {
-  font-size: 1em;
-  opacity: 0.9;
-  margin: 0;
-}
-
-/* Barco Selector */
-.barco-selector-card {
-  background: white;
-  border-radius: 12px;
-  padding: 20px;
-  margin-bottom: 25px;
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.1);
-}
-
-.section-title {
-  font-size: 1.1em;
-  margin-bottom: 15px;
-  color: #2c3e50;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.barcos-buttons {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 15px;
-}
-
-.barco-btn {
-  padding: 15px;
-  border: 2px solid #e0e0e0;
-  border-radius: 12px;
-  background: white;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  font-size: 1em;
-  color: #34495e;
-}
-
-.barco-btn:hover {
-  border-color: #3498db;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(52, 152, 219, 0.2);
-}
-
-/* Estilos específicos para Galileo */
-.barco-galileo:hover {
-  border-color: #3498db !important;
-  box-shadow: 0 4px 12px rgba(52, 152, 219, 0.2) !important;
-}
-
-.barco-galileo.active {
-  background: linear-gradient(135deg, #3498db 0%, #2980b9 100%) !important;
-  color: white;
-  border-color: #3498db !important;
-}
-
-/* Otros (proveedores) */
-.barco-otros:hover {
-  border-color: #e67e22 !important;
-  box-shadow: 0 4px 12px rgba(230, 126, 34, 0.2) !important;
-}
-
-.barco-otros.active {
-  background: linear-gradient(135deg, #e67e22 0%, #d35400 100%) !important;
-  color: white;
-  border-color: #e67e22 !important;
-}
-
-.barco-sub {
-  font-size: 0.75em;
-  opacity: 0.8;
-}
-
-/* Estilos específicos para María Guadalupe */
-.barco-maria-guadalupe:hover {
-  border-color: #27ae60 !important;
-  box-shadow: 0 4px 12px rgba(39, 174, 96, 0.2) !important;
-}
-
-.barco-maria-guadalupe.active {
-  background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%) !important;
-  color: white;
-  border-color: #27ae60 !important;
-}
-
-.barco-btn.active {
-  background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
-  color: white;
-  border-color: #3498db;
-}
-
-.barco-icon {
-  font-size: 1.5em;
-}
-
-/* Menu Options */
-.menu-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 15px;
-  margin-bottom: 25px;
-}
-
-.menu-options.disabled .btn-action {
-  opacity: 0.6;
-  cursor: not-allowed;
-  pointer-events: none;
-  transform: none !important;
-}
-
-.menu-options.disabled .btn-action:not(.btn-reporte) {
-  background: linear-gradient(135deg, #bdc3c7 0%, #95a5a6 100%) !important;
-}
-
-.menu-options.disabled .btn-action:hover {
-  transform: none !important;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1) !important;
-}
-
-.selection-hint {
-  grid-column: 1 / -1;
-  text-align: center;
-  padding: 15px;
-  background: rgba(52, 152, 219, 0.1);
-  border-radius: 8px;
-  border: 2px dashed #3498db;
-  margin-bottom: 8px;
-}
-
-.selection-hint .hint-icon {
-  font-size: 1.5em;
-  margin-bottom: 8px;
-  display: block;
-}
-
-.selection-hint p {
-  margin: 0;
-  color: #3498db;
-  font-weight: 600;
-  font-size: 0.9em;
-}
-
-/* Responsive optimization for larger screens */
-@media (min-width: 1200px) {
-  .menu-options {
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: 12px;
-  }
-  
-  .btn-action {
-    padding: 12px;
-    font-size: 0.85em;
-  }
-  
-  .btn-action .icon {
-    font-size: 1.6em;
-  }
-}
-
-@media (min-width: 1400px) {
-  .menu-options {
-    grid-template-columns: repeat(6, 1fr);
-    max-width: none;
-  }
-  
-  .barcos-buttons {
-    grid-template-columns: repeat(3, 1fr);
-    max-width: 800px;
-    margin: 0 auto;
-  }
-}
-
-/* Mobile optimization */
-@media (max-width: 768px) {
-  .barcos-menu {
-    padding: 10px;
-  }
-  
-  .menu-options {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    gap: 10px;
-  }
-  
-  .btn-action {
-    padding: 12px;
-    font-size: 0.8em;
-  }
-  
-  .btn-action .icon {
-    font-size: 1.5em;
-  }
-}
-
-.btn-action {
-  padding: 15px;
-  border-radius: 12px;
-  text-decoration: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  transition: all 0.3s ease;
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.1);
-  color: white;
-  border: none;
-  cursor: pointer;
-  font-size: 0.9em;
-}
-
-.btn-lista {
-  background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
-}
-
-.btn-nueva {
-  background: linear-gradient(135deg, #e17055 0%, #fab1a0 100%);
-}
-
-.btn-reporte {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-}
-
-.btn-config {
-  background: linear-gradient(135deg, #a29bfe 0%, #6c5ce7 100%);
-}
-
-.btn-tripulantes {
-  background: linear-gradient(135deg, #fd79a8 0%, #fdcb6e 100%);
-}
-
-.btn-entrada {
-  background: linear-gradient(135deg, #0984e3 0%, #74b9ff 100%);
-}
-
-.btn-action:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
-}
-
-.btn-action .icon {
-  font-size: 1.8em;
-}
-
-/* Temas de colores para los botones según el barco */
-.barco-theme-galileo.btn-lista {
-  background: linear-gradient(135deg, #3498db 0%, #5dade2 100%) !important;
-}
-
-.barco-theme-galileo.btn-nueva {
-  background: linear-gradient(135deg, #2980b9 0%, #3498db 100%) !important;
-}
-
-.barco-theme-galileo.btn-reporte {
-  background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%) !important;
-}
-
-.barco-theme-galileo.btn-config {
-  background: linear-gradient(135deg, #8e44ad 0%, #9b59b6 100%) !important;
-}
-
-.barco-theme-galileo.btn-tripulantes {
-  background: linear-gradient(135deg, #5dade2 0%, #85c1e9 100%) !important;
-}
-
-.barco-theme-galileo.btn-entrada {
-  background: linear-gradient(135deg, #2471a3 0%, #5dade2 100%) !important;
-}
-
-.barco-theme-maria-guadalupe.btn-lista {
-  background: linear-gradient(135deg, #27ae60 0%, #58d68d 100%) !important;
-}
-
-.barco-theme-maria-guadalupe.btn-nueva {
-  background: linear-gradient(135deg, #229954 0%, #27ae60 100%) !important;
-}
-
-.barco-theme-maria-guadalupe.btn-reporte {
-  background: linear-gradient(135deg, #1e8449 0%, #239b56 100%) !important;
-}
-
-.barco-theme-maria-guadalupe.btn-config {
-  background: linear-gradient(135deg, #148f77 0%, #17a2b8 100%) !important;
-}
-
-.barco-theme-maria-guadalupe.btn-tripulantes {
-  background: linear-gradient(135deg, #58d68d 0%, #85c1e9 100%) !important;
-}
-
-.barco-theme-maria-guadalupe.btn-entrada {
-  background: linear-gradient(135deg, #16a085 0%, #48c9b0 100%) !important;
-}
-
-.barco-theme-otros.btn-entrada {
-  background: linear-gradient(135deg, #e67e22 0%, #d35400 100%) !important;
-}
-
-.barco-theme-otros.btn-reporte {
-  background: linear-gradient(135deg, #f39c12 0%, #e67e22 100%) !important;
-}
-
-/* Modal Styles */
+.barco-btn.active { color: var(--rp-oro); background: #383347; border-color: var(--rp-oro); }
+.barco-btn:hover, .btn-action:hover { border-color: var(--rp-menta); }
+.menu-options.disabled .btn-action:not(.btn-reporte) { pointer-events: none; opacity: .55; }
+.selection-hint { grid-column: 1/-1; color: var(--rp-suave); }
+.selection-hint p { margin-bottom: 0; }
+.barco-icon, .icon { font-size: 1.3rem; font-style: normal; }
+.barco-sub { color: var(--rp-suave); }
 .modal-overlay {
   position: fixed;
   top: 0;

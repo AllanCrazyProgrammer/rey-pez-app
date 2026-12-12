@@ -1,5 +1,5 @@
 <template>
-  <div class="ozuna-cuentas-menu-container">
+  <div v-color-cliente="'ozuna'" class="rp-cuenta ozuna-cuentas-menu-container">
     <router-link to="/cuentas-mexico" class="action-button menu-regresar">
       <span aria-hidden="true">←</span> Cuentas México
     </router-link>

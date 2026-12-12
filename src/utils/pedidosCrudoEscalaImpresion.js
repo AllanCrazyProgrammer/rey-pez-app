@@ -44,10 +44,14 @@ function escalaMaximaQueCabe(encabezados, filas, taras, kilos) {
 }
 function escalaAutoAjuste(encabezados, filas, barcos = [], taras, kilos) {
   const p = parametrosTabla(1, encabezados.length - 1)
-  // Reserva dos líneas para encabezados y una por fila; el ancho reserva palabras completas.
-  const altoTabla = (filas.length + (encabezados.length > 5 ? 5 : 4)) * p.fontSize * 1.2 + (filas.length + 3) * 2 * p.padding
-  // 22 * 1.2 + 12 es la línea "Total de taras" que va arriba de la tabla.
-  const altoDisponible = HOJA.alto - 80 - 34 * 1.2 - 20 - 22 * 1.2 - 12 - 8 - Math.ceil(barcos.length / 2) * 19
+  const lineasCabecera = encabezados.length > 5 ? 3 : encabezados.length > 3 ? 2 : 1
+  const altoTabla = (filas.length + 2 + lineasCabecera) * p.fontSize * 1.2 + (filas.length + 3) * 2 * p.padding
+  // El título, el total de taras y los barcos no se reducen con la tabla.
+  // Cada par de barcos ocupa 24 pt con los márgenes de la tabla anidada.
+  const altoFijo = 34 * 1.2 + 20 + 22 * 1.2 + 12
+  const altoBarcos = barcos.length ? 8 + Math.ceil(barcos.length / 2) * 24 : 0
+  const bordesTabla = filas.length + 6 // las dos últimas líneas tienen doble grosor
+  const altoDisponible = HOJA.alto - 2 * HOJA.margen - altoFijo - altoBarcos - bordesTabla
   return Math.max(ESCALA_MIN, Math.floor(Math.min(escalaMaximaQueCabe(encabezados, filas, taras, kilos), altoDisponible / altoTabla, 1) * 100) / 100)
 }
 function anchosTabla(encabezados, filas, escala, taras, kilos) {

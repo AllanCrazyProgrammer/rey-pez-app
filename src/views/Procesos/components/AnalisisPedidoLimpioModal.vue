@@ -178,7 +178,7 @@
               <div class="clientes-lista">
                 <div v-for="cliente in analisis.porCliente" :key="cliente.nombre" class="cliente-grupo">
                   <button type="button" class="cliente-fila" @click="alternarCliente(cliente.nombre)">
-                    <span class="cliente-avatar">{{ iniciales(cliente.nombre) }}</span>
+                    <span v-color-cliente="cliente.nombre" class="cliente-avatar rp-cliente">{{ iniciales(cliente.nombre) }}</span>
                     <span class="cliente-datos"><strong>{{ cliente.nombre }}</strong><small>{{ cliente.pedidos }} pedidos · {{ cliente.dias.length }} días</small></span>
                     <span class="cliente-totales"><strong>{{ formatoNumero(cliente.kilos) }} kg</strong><small>{{ formatoNumero(cliente.taras) }} T</small></span>
                     <i :class="['fas', clienteExpandido === cliente.nombre ? 'fa-chevron-up' : 'fa-chevron-down', 'cliente-chevron']"></i>
@@ -739,7 +739,7 @@ export default {
 .cliente-grupo { border-bottom: 1px solid rgba(91, 119, 153, .16); }
 .cliente-fila { display: grid; width: 100%; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 10px 2px; color: inherit; text-align: left; cursor: pointer; background: transparent; border: 0; }
 .cliente-fila:hover { background: rgba(77, 127, 180, .08); }
-.cliente-avatar { display: grid; width: 33px; height: 33px; place-items: center; color: #0a2237; font-size: 11px; font-weight: 900; background: #64dafe; border-radius: 10px; }
+.cliente-avatar { display: grid; width: 33px; height: 33px; place-items: center; font-size: 11px; font-weight: 900; border-radius: 10px; }
 .cliente-datos strong, .cliente-datos small, .cliente-totales strong, .cliente-totales small { display: block; }
 .cliente-datos strong, .cliente-totales strong { font-size: 12px; }
 .cliente-datos small, .cliente-totales small { margin-top: 3px; color: #8298b3; font-size: 10px; }

@@ -1,6 +1,6 @@
 /**
  * Estilos compartidos para nota de venta: impresión del navegador (Ctrl+P / ventana Imprimir).
- * Blanco y negro, sin fondos de color — optimizado para consumo de tinta.
+ * Solo el nombre del cliente usa color para ahorrar tinta en el resto de la nota.
  */
 export const NOTA_VENTA_PDF_INLINE_CSS = `.nota-venta-print-root {
   font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
@@ -28,6 +28,14 @@ export const NOTA_VENTA_PDF_INLINE_CSS = `.nota-venta-print-root {
   margin: 0.4em 0;
   font-size: 16pt;
   color: #000000;
+}
+.nota-venta-print-root .folio-date .rp-cliente {
+  background: var(--cliente-color);
+  color: var(--cliente-tinta);
+  padding: 0 .25em;
+  font-weight: bold;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 .nota-venta-print-root .folio-date strong {
   color: #000000;

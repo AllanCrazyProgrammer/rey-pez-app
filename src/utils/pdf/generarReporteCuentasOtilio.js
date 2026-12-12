@@ -1,3 +1,4 @@
+import { textoClientePDF } from '../../constants/coloresClientes';
 import { crearPdfConFuentesLocales, configurarPdfMake, estilosPdf, layoutTablaConTotal, configuracionDocumento } from './config';
 import { loadImageAsBase64, formatearFecha } from './formatters';
 
@@ -209,7 +210,7 @@ export const generarReporteCuentasOtilio = async ({ fechaInicio, fechaFin, regis
             : { text: '', width: 90 },
           {
             stack: [
-              { text: 'Resumen de Cuentas Otilio', style: 'tituloPrincipal', alignment: 'center' },
+              { text: 'Resumen de Cuentas Otilio', style: 'tituloPrincipal', ...textoClientePDF('otilio'), alignment: 'center' },
               { text: `Periodo: ${fechaInicioTexto} - ${fechaFinTexto}`, style: 'subTitulo', alignment: 'center' }
             ]
           },

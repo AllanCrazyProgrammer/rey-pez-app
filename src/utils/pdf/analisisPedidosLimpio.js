@@ -1,3 +1,4 @@
+import { celdaCliente } from '../../constants/coloresClientes'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 
@@ -169,7 +170,7 @@ export function generarAnalisisPedidosLimpioPDF(analisis) {
     margin: { left: margen, right: margen },
     head: [['Cliente', 'Kilos', 'Taras', 'Días']],
     body: (analisis?.porCliente || []).map(item => [
-      item.nombre,
+      { content: item.nombre, styles: celdaCliente(item.nombre) },
       numero(item.kilos),
       numero(item.taras),
       numero(Array.isArray(item.dias) ? item.dias.length : item.dias)

@@ -12,6 +12,7 @@ const sfc = compiler.parseComponent(fs.readFileSync(path.join(root, 'src/views/C
 const compile = source => babel.transformSync(source, { configFile: false, babelrc: false,
   plugins: ['@babel/plugin-transform-modules-commonjs'] }).code;
 const sources = {
+  '@/constants/coloresClientes': compile(fs.readFileSync(path.join(root, 'src/constants/coloresClientes.js'), 'utf8')),
   '@/utils/dinero': compile(fs.readFileSync(path.join(root, 'src/utils/dinero.js'), 'utf8')),
   '@/utils/saldosCatarro': compile(fs.readFileSync(path.join(root, 'src/utils/saldosCatarro.js'), 'utf8')),
   '@/utils/fechaAbonoCatarro': compile(fs.readFileSync(path.join(root, 'src/utils/fechaAbonoCatarro.js'), 'utf8')),
@@ -438,6 +439,7 @@ test('interfaz: vista previa al escribir, impresión, crédito futuro y presenta
     assert.notEqual(await impresa.locator('.flete').evaluate(row => getComputedStyle(row).backgroundColor),
       await impresa.locator('.abono').first().evaluate(row => getComputedStyle(row).backgroundColor));
     assert.equal(await impresa.locator('body').evaluate(body => getComputedStyle(body).printColorAdjust), 'exact');
+    assert.equal(await impresa.locator('h1').evaluate(n => getComputedStyle(n).backgroundColor), 'rgb(255, 82, 82)');
     await impresa.screenshot({ path: '/tmp/catarro-impresion-color.png', fullPage: true });
     assert.equal(await impresa.locator('.marco-catarro').evaluate(frame => getComputedStyle(frame).borderTopColor), 'rgb(169, 31, 39)');
     await impresa.pdf({ path: '/tmp/catarro-marco-rojo.pdf', format: 'Letter', printBackground: true });

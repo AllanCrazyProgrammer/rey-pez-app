@@ -32,12 +32,13 @@
       </div>
 
       <!-- Sistema de Tabs para clientes -->
-      <div class="tabs-container">
-        <div v-for="cliente in clientes" :key="cliente.id" class="tab-wrapper">
+      <div class="tabs-container" role="group" aria-label="Clientes del pedido">
+        <div v-for="cliente in clientes" :key="cliente.id" v-color-cliente="cliente.id" class="tab-wrapper">
           <button 
             @click="clienteActivo = cliente.id"
-            :class="['tab-button', { 'active': clienteActivo === cliente.id }]"
+            :class="['tab-button rp-cliente', { 'active': clienteActivo === cliente.id }]"
             :data-cliente="cliente.id"
+            :aria-pressed="clienteActivo === cliente.id ? 'true' : 'false'"
           >
             {{ cliente.nombre }}
           </button>
@@ -64,11 +65,12 @@
         </div>
 
         <!-- Clientes Temporales -->
-        <div v-for="(cliente, id) in clientesTemporales" :key="id" class="tab-wrapper">
+        <div v-for="(cliente, id) in clientesTemporales" :key="id" v-color-cliente="cliente" class="tab-wrapper">
           <div class="tab-cliente-container">
             <button 
               @click="seleccionarClienteTemporal(id)"
-              :class="['tab-button temporal', { 'active': clienteActivo === id }]"
+              :class="['tab-button rp-cliente temporal', { 'active': clienteActivo === id }]"
+              :aria-pressed="clienteActivo === id ? 'true' : 'false'"
             >
               {{ cliente.nombre || 'Cliente sin nombre' }}
             </button>
@@ -76,6 +78,7 @@
               @click="confirmarEliminarCliente(id, cliente.nombre)"
               class="btn-eliminar-cliente"
               title="Eliminar cliente"
+              :aria-label="'Eliminar ' + (cliente.nombre || 'cliente temporal')"
             >
               <i class="fas fa-times"></i>
             </button>
@@ -98,20 +101,12 @@
       </div>
 
       <!-- Contenido de cada cliente -->
-      <div class="clientes-content">
+      <div class="clientes-content" v-color-cliente="clientesTemporales[clienteActivo] || clienteActivo">
         <!-- Otilio -->
         <div v-show="clienteActivo === 'otilio'" class="cliente-seccion">
           <button 
             @click="agregarFilaOtilio" 
-            class="btn-agregar"
-            :class="{
-              'bg-otilio': clienteActivo === 'otilio',
-              'bg-catarro': clienteActivo === 'catarro',
-              'bg-joselito': clienteActivo === 'joselito',
-              'bg-lorena': clienteActivo === 'lorena',
-              'bg-ozuna': clienteActivo === 'ozuna',
-              'bg-temporal': isClienteTemporal(clienteActivo)
-            }"
+            class="btn-agregar rp-cliente"
           >
             + Agregar Fila
           </button>
@@ -210,15 +205,7 @@
         <div v-show="clienteActivo === 'catarro'" class="cliente-seccion">
           <button 
             @click="agregarFilaCatarro" 
-            class="btn-agregar"
-            :class="{
-              'bg-otilio': clienteActivo === 'otilio',
-              'bg-catarro': clienteActivo === 'catarro',
-              'bg-joselito': clienteActivo === 'joselito',
-              'bg-lorena': clienteActivo === 'lorena',
-              'bg-ozuna': clienteActivo === 'ozuna',
-              'bg-temporal': isClienteTemporal(clienteActivo)
-            }"
+            class="btn-agregar rp-cliente"
           >
             + Agregar Fila
           </button>
@@ -315,15 +302,7 @@
         <div v-show="clienteActivo === 'joselito'" class="cliente-seccion">
           <button 
             @click="agregarFilaJoselito" 
-            class="btn-agregar"
-            :class="{
-              'bg-otilio': clienteActivo === 'otilio',
-              'bg-catarro': clienteActivo === 'catarro',
-              'bg-joselito': clienteActivo === 'joselito',
-              'bg-lorena': clienteActivo === 'lorena',
-              'bg-ozuna': clienteActivo === 'ozuna',
-              'bg-temporal': isClienteTemporal(clienteActivo)
-            }"
+            class="btn-agregar rp-cliente"
           >
             + Agregar Fila
           </button>
@@ -422,15 +401,7 @@
         <div v-show="clienteActivo === 'lorena'" class="cliente-seccion">
           <button 
             @click="agregarFilaLorena" 
-            class="btn-agregar"
-            :class="{
-              'bg-otilio': clienteActivo === 'otilio',
-              'bg-catarro': clienteActivo === 'catarro',
-              'bg-joselito': clienteActivo === 'joselito',
-              'bg-lorena': clienteActivo === 'lorena',
-              'bg-ozuna': clienteActivo === 'ozuna',
-              'bg-temporal': isClienteTemporal(clienteActivo)
-            }"
+            class="btn-agregar rp-cliente"
           >
             + Agregar Fila
           </button>
@@ -535,15 +506,7 @@
         <div v-show="clienteActivo === 'ozuna'" class="cliente-seccion">
           <button 
             @click="agregarFilaOzuna" 
-            class="btn-agregar"
-            :class="{
-              'bg-otilio': clienteActivo === 'otilio',
-              'bg-catarro': clienteActivo === 'catarro',
-              'bg-joselito': clienteActivo === 'joselito',
-              'bg-lorena': clienteActivo === 'lorena',
-              'bg-ozuna': clienteActivo === 'ozuna',
-              'bg-temporal': isClienteTemporal(clienteActivo)
-            }"
+            class="btn-agregar rp-cliente"
           >
             + Agregar Fila
           </button>
@@ -657,14 +620,7 @@
              class="cliente-seccion">
           <button 
             @click="agregarFilaTemporal(id)" 
-            class="btn-agregar"
-            :class="{
-              'bg-otilio': clienteActivo === 'otilio',
-              'bg-catarro': clienteActivo === 'catarro',
-              'bg-joselito': clienteActivo === 'joselito',
-              'bg-ozuna': clienteActivo === 'ozuna',
-              'bg-temporal': isClienteTemporal(clienteActivo)
-            }"
+            class="btn-agregar rp-cliente"
           >
             + Agregar Fila
           </button>
@@ -2014,347 +1970,67 @@ export default {
 }
 
 .tabs-container {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
 }
 
 .tab-wrapper {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .tab-totales {
-  font-size: 14px;
-  color: #e8e0ff;
+  font-size: .9rem;
   text-align: center;
-  background: linear-gradient(145deg, rgba(26, 12, 48, 0.92) 0%, rgba(45, 20, 72, 0.95) 50%, rgba(18, 36, 68, 0.92) 100%);
-  padding: 6px 10px;
+  padding: 6px;
   border-radius: 6px;
-  border: 1px solid rgba(0, 255, 247, 0.45);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 0 0 1px rgba(255, 0, 180, 0.2),
-    0 0 18px rgba(0, 255, 247, 0.22),
-    0 0 32px rgba(255, 0, 200, 0.12);
-  text-shadow: 0 0 10px rgba(0, 255, 247, 0.25);
 }
 
 .tab-button {
-  padding: 12px 25px;
-  font-size: 23px;
-  border-radius: 6px;
-  background: linear-gradient(180deg, #1a1030 0%, #0f0a1a 100%);
-  color: #f0f4ff;
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  padding: 9px 8px;
+  font-size: 1.08rem;
+  overflow-wrap: anywhere;
   cursor: pointer;
-  transition: all 0.3s ease;
-  position: relative;
-  overflow: hidden;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  border: 1px solid rgba(0, 255, 247, 0.5);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.15),
-    0 0 0 1px rgba(255, 0, 180, 0.22),
-    0 0 16px rgba(0, 255, 247, 0.2),
-    0 0 28px rgba(255, 0, 200, 0.12);
 }
 
-/* Mismos degradados por cliente + neón vaporwave (cian / magenta + halo del tono) */
-.tab-button[data-cliente="otilio"] {
-  background: linear-gradient(180deg, #fef9c3 0%, #fde047 55%, #facc15 100%);
-  color: #422006;
-  transition: all 0.3s ease;
-  text-shadow:
-    0 0 14px rgba(250, 204, 21, 0.65),
-    1px 0 0 rgba(255, 0, 200, 0.12),
-    -1px 0 0 rgba(0, 255, 247, 0.15);
+#app .tab-wrapper .tab-button.rp-cliente {
+  border-color: transparent;
+  box-shadow: inset 0 2px #ffffff50, inset 0 -3px #080e2333, var(--rp-sombra);
 }
 
-.tab-button[data-cliente="otilio"]:hover {
-  background: linear-gradient(180deg, #fef08a 0%, #facc15 50%, #eab308 100%);
-  color: #271306;
-  transform: translateY(-2px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 0 0 1px rgba(255, 0, 180, 0.45),
-    0 0 18px rgba(0, 255, 247, 0.45),
-    0 0 32px rgba(250, 204, 21, 0.55),
-    0 0 48px rgba(255, 0, 200, 0.25);
+#app .tab-wrapper .tab-button.rp-cliente:hover {
+  border-color: #fff;
 }
 
-.tab-button[data-cliente="otilio"].active {
-  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 45%, #d97706 100%);
-  color: #fffbeb;
-  transform: translateY(-4px);
-  text-shadow:
-    0 0 12px rgba(255, 251, 235, 0.9),
-    0 0 24px rgba(250, 204, 21, 0.85),
-    2px 0 rgba(255, 0, 200, 0.35),
-    -2px 0 rgba(0, 255, 247, 0.35);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 0 0 1px rgba(255, 0, 180, 0.55),
-    0 0 22px rgba(0, 255, 247, 0.5),
-    0 0 40px rgba(245, 158, 11, 0.65),
-    0 0 60px rgba(255, 0, 200, 0.3);
+#app .tab-wrapper .tab-button.rp-cliente.active {
+  box-shadow: 0 0 0 2px var(--rp-fondo), 0 0 0 4px white, inset 0 -4px #080e2344;
 }
 
-.tab-button[data-cliente="catarro"] {
-  background: linear-gradient(180deg, #ffe4e6 0%, #fda4af 55%, #fb7185 100%);
-  color: #4c0519;
-  transition: all 0.3s ease;
-  text-shadow:
-    0 0 12px rgba(251, 113, 133, 0.55),
-    1px 0 0 rgba(255, 0, 200, 0.12),
-    -1px 0 0 rgba(0, 255, 247, 0.12);
+.tab-button.active::before {
+  content: '';
+  display: inline-block;
+  width: .45em;
+  height: .8em;
+  margin-right: .55em;
+  border: solid currentColor;
+  border-width: 0 .18em .18em 0;
+  transform: translateY(-.05em) rotate(45deg);
 }
 
-.tab-button[data-cliente="catarro"]:hover {
-  background: linear-gradient(180deg, #fecdd3 0%, #fb7185 50%, #f43f5e 100%);
-  color: #35050f;
-  transform: translateY(-2px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    0 0 0 1px rgba(255, 0, 180, 0.45),
-    0 0 18px rgba(0, 255, 247, 0.4),
-    0 0 34px rgba(244, 63, 94, 0.5),
-    0 0 48px rgba(255, 0, 200, 0.28);
+#app .tab-wrapper .nuevo-cliente {
+  border: 1px dashed var(--rp-linea);
+  font-size: .94rem;
 }
 
-.tab-button[data-cliente="catarro"].active {
-  background: linear-gradient(180deg, #f87171 0%, #ef4444 45%, #dc2626 100%);
-  color: #ffffff;
-  transform: translateY(-4px);
-  text-shadow:
-    0 0 14px rgba(255, 255, 255, 0.95),
-    0 0 28px rgba(239, 68, 68, 0.85),
-    2px 0 rgba(255, 0, 200, 0.45),
-    -2px 0 rgba(0, 255, 247, 0.4);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 0 0 1px rgba(255, 0, 180, 0.55),
-    0 0 22px rgba(0, 255, 247, 0.48),
-    0 0 42px rgba(239, 68, 68, 0.55),
-    0 0 64px rgba(255, 0, 200, 0.32);
-}
-
-.tab-button[data-cliente="joselito"] {
-  background: linear-gradient(180deg, #e0f2fe 0%, #7dd3fc 55%, #38bdf8 100%);
-  color: #082f49;
-  transition: all 0.3s ease;
-  text-shadow:
-    0 0 12px rgba(56, 189, 248, 0.55),
-    1px 0 0 rgba(255, 0, 200, 0.1),
-    -1px 0 0 rgba(0, 255, 247, 0.2);
-}
-
-.tab-button[data-cliente="joselito"]:hover {
-  background: linear-gradient(180deg, #bae6fd 0%, #38bdf8 50%, #0ea5e9 100%);
-  color: #051c2c;
-  transform: translateY(-2px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    0 0 0 1px rgba(255, 0, 180, 0.42),
-    0 0 20px rgba(0, 255, 247, 0.55),
-    0 0 36px rgba(14, 165, 233, 0.45),
-    0 0 50px rgba(255, 0, 200, 0.22);
-}
-
-.tab-button[data-cliente="joselito"].active {
-  background: linear-gradient(180deg, #38bdf8 0%, #0ea5e9 45%, #0284c7 100%);
-  color: #f0f9ff;
-  transform: translateY(-4px);
-  text-shadow:
-    0 0 14px rgba(240, 249, 255, 0.95),
-    0 0 26px rgba(14, 165, 233, 0.85),
-    2px 0 rgba(255, 0, 200, 0.4),
-    -2px 0 rgba(0, 255, 247, 0.5);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    0 0 0 1px rgba(255, 0, 180, 0.52),
-    0 0 24px rgba(0, 255, 247, 0.55),
-    0 0 44px rgba(14, 165, 233, 0.55),
-    0 0 68px rgba(255, 0, 200, 0.28);
-}
-
-.tab-button[data-cliente="lorena"] {
-  background: linear-gradient(180deg, #ffedd5 0%, #fdba74 55%, #fb923c 100%);
-  color: #431407;
-  transition: all 0.3s ease;
-  text-shadow:
-    0 0 12px rgba(251, 146, 60, 0.5),
-    1px 0 0 rgba(255, 0, 200, 0.12),
-    -1px 0 0 rgba(0, 255, 247, 0.12);
-}
-
-.tab-button[data-cliente="lorena"]:hover {
-  background: linear-gradient(180deg, #fed7aa 0%, #fb923c 50%, #f97316 100%);
-  color: #2a0c02;
-  transform: translateY(-2px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    0 0 0 1px rgba(255, 0, 180, 0.42),
-    0 0 18px rgba(0, 255, 247, 0.38),
-    0 0 34px rgba(249, 115, 22, 0.48),
-    0 0 50px rgba(255, 0, 200, 0.25);
-}
-
-.tab-button[data-cliente="lorena"].active {
-  background: linear-gradient(180deg, #fb923c 0%, #ea580c 45%, #c2410c 100%);
-  color: #fff7ed;
-  transform: translateY(-4px);
-  text-shadow:
-    0 0 14px rgba(255, 247, 237, 0.95),
-    0 0 28px rgba(234, 88, 12, 0.8),
-    2px 0 rgba(255, 0, 200, 0.38),
-    -2px 0 rgba(0, 255, 247, 0.35);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 0 0 1px rgba(255, 0, 180, 0.52),
-    0 0 22px rgba(0, 255, 247, 0.45),
-    0 0 42px rgba(234, 88, 12, 0.52),
-    0 0 64px rgba(255, 0, 200, 0.28);
-}
-
-.tab-button[data-cliente="ozuna"] {
-  background: linear-gradient(180deg, #dcfce7 0%, #86efac 55%, #4ade80 100%);
-  color: #052e16;
-  transition: all 0.3s ease;
-  text-shadow:
-    0 0 12px rgba(74, 222, 128, 0.5),
-    1px 0 0 rgba(255, 0, 200, 0.08),
-    -1px 0 0 rgba(0, 255, 247, 0.15);
-}
-
-.tab-button[data-cliente="ozuna"]:hover {
-  background: linear-gradient(180deg, #bbf7d0 0%, #4ade80 50%, #22c55e 100%);
-  color: #03190c;
-  transform: translateY(-2px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    0 0 0 1px rgba(255, 0, 180, 0.4),
-    0 0 18px rgba(0, 255, 247, 0.42),
-    0 0 34px rgba(34, 197, 94, 0.48),
-    0 0 50px rgba(255, 0, 200, 0.22);
-}
-
-.tab-button[data-cliente="ozuna"].active {
-  background: linear-gradient(180deg, #4ade80 0%, #22c55e 45%, #15803d 100%);
-  color: #f0fdf4;
-  transform: translateY(-4px);
-  text-shadow:
-    0 0 14px rgba(240, 253, 244, 0.95),
-    0 0 26px rgba(34, 197, 94, 0.82),
-    2px 0 rgba(255, 0, 200, 0.35),
-    -2px 0 rgba(0, 255, 247, 0.42);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 0 0 1px rgba(255, 0, 180, 0.5),
-    0 0 22px rgba(0, 255, 247, 0.48),
-    0 0 42px rgba(34, 197, 94, 0.52),
-    0 0 64px rgba(255, 0, 200, 0.26);
-}
-
-.tab-button.temporal {
-  background: linear-gradient(180deg, #f1f5f9 0%, #cbd5e1 55%, #94a3b8 100%);
-  color: #0f172a;
-  transition: all 0.3s ease;
-  text-shadow:
-    0 0 10px rgba(148, 163, 184, 0.45),
-    1px 0 0 rgba(255, 0, 200, 0.08),
-    -1px 0 0 rgba(0, 255, 247, 0.12);
-}
-
-.tab-button.temporal:hover {
-  background: linear-gradient(180deg, #e2e8f0 0%, #94a3b8 50%, #64748b 100%);
-  color: #020617;
-  transform: translateY(-2px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    0 0 0 1px rgba(255, 0, 180, 0.38),
-    0 0 16px rgba(0, 255, 247, 0.35),
-    0 0 30px rgba(100, 116, 139, 0.42),
-    0 0 44px rgba(255, 0, 200, 0.18);
-}
-
-.tab-button.temporal.active {
-  background: linear-gradient(180deg, #94a3b8 0%, #64748b 45%, #475569 100%);
-  color: #f8fafc;
-  transform: translateY(-4px);
-  text-shadow:
-    0 0 12px rgba(248, 250, 252, 0.9),
-    0 0 22px rgba(148, 163, 184, 0.75),
-    2px 0 rgba(255, 0, 200, 0.35),
-    -2px 0 rgba(0, 255, 247, 0.32);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 0 0 1px rgba(255, 0, 180, 0.48),
-    0 0 20px rgba(0, 255, 247, 0.42),
-    0 0 40px rgba(71, 85, 105, 0.48),
-    0 0 58px rgba(255, 0, 200, 0.22);
-}
-
-.tab-button.nuevo-cliente {
-  background: linear-gradient(145deg, rgba(30, 18, 52, 0.95) 0%, rgba(20, 40, 72, 0.98) 100%);
-  color: #c4f5ff;
-  border: 1px solid rgba(0, 255, 247, 0.55);
-  text-shadow: 0 0 12px rgba(0, 255, 247, 0.45);
-}
-
-.tab-button.nuevo-cliente:hover {
-  background: linear-gradient(145deg, rgba(45, 28, 78, 0.98) 0%, rgba(32, 58, 98, 0.99) 100%);
-  color: #ffffff;
-  transform: translateY(-2px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 0 0 1px rgba(255, 0, 180, 0.45),
-    0 0 20px rgba(0, 255, 247, 0.5),
-    0 0 40px rgba(255, 0, 200, 0.28);
-}
-
-/* Ajustes responsivos */
-@media (max-width: 1200px) {
-  .tab-button {
-    transition: all 0.3s ease;
-  }
-
-  .tab-button:hover {
-    transform: translateY(-4px);
-  }
-
-  .tab-button.active {
-    transform: translateY(-4px);
-  }
-}
-
-@media (max-width: 768px) {
-  .tab-button {
-    height: auto;
-    min-height: 50px;
-  }
-
-  .tab-button:hover,
-  .tab-button.active {
-    transform: translateY(-3px);
-    box-shadow: 0 6px 12px rgba(0,0,0,0.2);
-  }
-}
-
-@media (max-width: 375px) {
-  .tab-button {
-    min-height: 40px;
-    font-size: 14px;
-  }
-
-  .tab-button:hover,
-  .tab-button.active {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
-  }
+@media (max-width: 950px) {
+  .tabs-container { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .clientes-content {
@@ -2437,6 +2113,17 @@ export default {
   padding: 12px;
   border-radius: 8px;
   width: 100%;
+}
+
+/* El color identifica al cliente sin competir con las etiquetas de medidas. */
+.clientes-content .cliente-seccion .input-row {
+  background: var(--rp-alto);
+  color: var(--rp-texto);
+  border-inline-start: 4px solid var(--cliente-color);
+}
+
+.cliente-seccion .input-row :is(.label-container, .label-container label, .input-group-compact > label) {
+  color: var(--rp-texto);
 }
 
 .input-group-compact {
@@ -2849,14 +2536,6 @@ export default {
 }
 
 @media (max-width: 1200px) {
-  .tabs-container {
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 15px;
-    margin-bottom: 20px;
-  }
-  
   .input-row {
     display: flex;
     gap: 12px;
@@ -2936,8 +2615,8 @@ export default {
 
   .tabs-container {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
     margin-bottom: 15px;
     width: 100%;
   }
@@ -3153,17 +2832,7 @@ export default {
     padding: 8px;
   }
 
-  .tabs-container {
-    gap: 3px;
-    margin-bottom: 8px;
-  }
-  
-  .tab-button {
-    width: calc(50% - 3px);
-    padding: 6px 4px;
-    font-size: 14px;
-    border-radius: 4px;
-  }
+  .tab-button { font-size: .98rem; }
 
   .input-row {
     flex-direction: column;
@@ -3403,26 +3072,6 @@ select option.text-blue {
   }
 }
 
-.bg-otilio {
-  background-color: #f1c40f !important;
-}
-.bg-catarro {
-  background-color: #e74c3c !important;
-}
-.bg-joselito {
-  background-color: #3498db !important;
-}
-.bg-lorena {
-  background-color: #e67e22 !important;
-}
-.bg-ozuna {
-  background-color: #27ae60 !important;
-}
-.bg-temporal {
-  background-color: #95a5a6 !important;
-}
-
-/* Estilos CSS al final del archivo */
 .maquila-checkbox {
   display: flex;
   align-items: center;
@@ -3458,67 +3107,21 @@ select option.text-blue {
 
 /* Estilos para el contenedor de cliente temporal */
 .tab-cliente-container {
-  position: relative;
   display: flex;
-  align-items: center;
-  gap: 4px;
+  align-items: stretch;
+  gap: 6px;
 }
 
 .btn-eliminar-cliente {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  width: 20px;
-  height: 20px;
-  background-color: #e74c3c;
-  color: white;
-  border: none;
-  border-radius: 50%;
+  flex: 0 0 34px;
+  color: var(--rp-rojo);
+  border: 1px solid #944f69;
+  background: #391f36;
+  border-radius: 6px;
   cursor: pointer;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.3s ease;
-  z-index: 10;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.2);
 }
 
 .btn-eliminar-cliente:hover {
-  background-color: #c0392b;
-  transform: scale(1.1);
+  border-color: white;
 }
-
-.btn-eliminar-cliente i {
-  font-size: 10px;
-}
-
-/* Ajustes responsivos para el botón eliminar cliente */
-@media (max-width: 768px) {
-  .btn-eliminar-cliente {
-    width: 18px;
-    height: 18px;
-    top: -6px;
-    right: -6px;
-    font-size: 10px;
-  }
-  
-  .btn-eliminar-cliente i {
-    font-size: 8px;
-  }
-}
-
-@media (max-width: 375px) {
-  .btn-eliminar-cliente {
-    width: 16px;
-    height: 16px;
-    top: -4px;
-    right: -4px;
-    font-size: 8px;
-  }
-  
-  .btn-eliminar-cliente i {
-    font-size: 7px;
-  }
-}
-</style> 
+</style>

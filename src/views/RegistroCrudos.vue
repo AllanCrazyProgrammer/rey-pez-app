@@ -1,5 +1,5 @@
 <template>
-  <div class="registro-crudos-container" :class="{ 'modo-modal': modoModal }" v-if="isLoaded">
+  <div class="registro-crudos-container rp-movimientos" :class="{ 'modo-modal': modoModal }" v-if="isLoaded">
     <div v-if="!modoModal" class="back-button-container">
       <BackButton to="/existencias-crudos" />
     </div>
@@ -8,7 +8,7 @@
         <div class="modal-tabs">
           <button
             type="button"
-            class="modal-tab-btn"
+            class="modal-tab-btn" :aria-pressed="String(pestanaModal === 'entradas')"
             :class="{ active: pestanaModal === 'entradas' }"
             @click="pestanaModal = 'entradas'"
           >
@@ -16,7 +16,7 @@
           </button>
           <button
             type="button"
-            class="modal-tab-btn"
+            class="modal-tab-btn" :aria-pressed="String(pestanaModal === 'salidas')"
             :class="{ active: pestanaModal === 'salidas' }"
             @click="pestanaModal = 'salidas'"
           >
@@ -31,11 +31,14 @@
           Ver día completo
         </router-link>
       </div>
-      <button type="button" class="close-modal-btn" @click="cerrarModal" title="Cerrar">&times;</button>
+      <button type="button" class="close-modal-btn" aria-label="Cerrar" @click="cerrarModal" title="Cerrar">&times;</button>
     </div>
-    <h2 class="date-header">{{ formattedDate }}</h2>
+    <div class="encabezado-dia">
+      <h1 class="rp-titulo">Crudos</h1>
+      <span class="date-header">{{ formattedDate }}</span>
+    </div>
     <div v-if="!modoModal" class="date-selector">
-      <input type="date" v-model="selectedDate" @change="updateCurrentDate">
+      <input type="date" aria-label="Fecha del registro" v-model="selectedDate" @change="updateCurrentDate">
     </div>
 
     <div class="registro-content" :class="{ 'solo-salidas': modoModal }">
@@ -43,15 +46,15 @@
         <h3>Entradas de Crudos</h3>
         <div class="form-section">
           <div class="input-group">
-            <select v-model="newEntrada.proveedor" required @change="resetProductoEntrada">
+            <select aria-label="Proveedor de entrada" v-model="newEntrada.proveedor" v-color-cliente.proveedor="newEntrada.proveedor" required @change="resetProductoEntrada">
               <option value="">Seleccionar Proveedor</option>
-              <option v-for="proveedor in proveedoresCrudos" :key="proveedor.id" :value="proveedor.nombre">
+              <option v-for="proveedor in proveedoresCrudos" :key="proveedor.id" :value="proveedor.nombre" v-color-cliente.proveedor="proveedor.nombre">
                 {{ proveedor.nombre }}
               </option>
               <option value="__nuevo__">+ Nuevo Proveedor</option>
             </select>
             
-            <input 
+            <input aria-label="Nombre del nuevo proveedor"
               v-if="newEntrada.proveedor === '__nuevo__'"
               v-model="nuevoProveedorEntrada" 
               type="text" 
@@ -62,7 +65,7 @@
           
           <div class="entrada-form">
             <div class="input-group">
-              <input 
+              <input aria-label="Kilos de entrada"
                 v-model.number="newEntrada.kilos" 
                 type="number" 
                 inputmode="decimal" 
@@ -70,7 +73,7 @@
                 placeholder="Kilos" 
                 required 
               />
-              <select 
+              <select aria-label="Producto o medida de entrada"
                 v-if="newEntrada.proveedor && newEntrada.proveedor !== '__nuevo__'"
                 v-model="newEntrada.producto" 
                 required
@@ -82,7 +85,7 @@
                 </option>
                 <option value="__custom__">+ Otro producto/medida</option>
               </select>
-              <input 
+              <input aria-label="Producto de entrada"
                 v-else
                 v-model="newEntrada.producto" 
                 type="text" 
@@ -104,7 +107,7 @@
                 aria-label="Precio por kilo (opcional)"
                 placeholder="Precio/kg (opcional)"
               />
-            <select v-model="newEntrada.cuartoFrio">
+            <select aria-label="Cuarto frío de entrada" v-model="newEntrada.cuartoFrio">
               <option value="">Cuarto frío (opcional)</option>
               <option value="Cuarto 1">Cuarto 1</option>
               <option value="Cuarto 2">Cuarto 2</option>
@@ -117,7 +120,7 @@
             
             <!-- Campo personalizado para productos no listados -->
             <div v-if="newEntrada.producto === '__custom__'" class="input-group">
-              <input 
+              <input aria-label="Nombre del producto o medida personalizada"
                 v-model="customProducto" 
                 type="text" 
                 placeholder="Nombre del producto/medida personalizada" 
@@ -130,7 +133,7 @@
         <ul class="list">
           <li v-for="(entrada, index) in entradas" :key="'entrada-' + index">
             <div class="item-info">
-              <strong>{{ entrada.proveedor }}</strong> - {{ entrada.producto }}
+              <strong><span v-color-cliente.proveedor="entrada.proveedor">{{ entrada.proveedor }}</span></strong> - {{ entrada.producto }}
               <span v-if="entrada.piezas" class="total-info"> - Pcz: {{ entrada.piezas }}</span>
               <span v-if="entrada.precio" class="precio-info"> (${{ formatearPrecio(entrada.precio) }}/kg)</span>
               : {{ formatNumber(entrada.kilos) }} kg
@@ -138,8 +141,8 @@
               <span v-if="entrada.cuartoFrio" class="total-info"> - Cuarto: {{ entrada.cuartoFrio }}</span>
             </div>
             <div class="entry-actions">
-              <button @click="editarEntrada(index)" class="edit-btn" title="Editar">✏️</button>
-              <button @click="removeEntrada(index)" class="delete-btn">&times;</button>
+              <button @click="editarEntrada(index)" class="edit-btn" title="Editar" aria-label="Editar entrada"><i class="fas fa-pencil" aria-hidden="true"></i></button>
+              <button @click="removeEntrada(index)" class="delete-btn" aria-label="Eliminar movimiento">&times;</button>
             </div>
           </li>
         </ul>
@@ -150,39 +153,40 @@
         <h3>Salidas de Crudos</h3>
         <div class="form-section">
           <div class="input-group">
-            <select v-model="newSalida.proveedor" required @change="resetProductoSalida">
+            <select aria-label="Proveedor de salida" v-model="newSalida.proveedor" v-color-cliente.proveedor="newSalida.proveedor" required @change="resetProductoSalida">
               <option value="">Seleccionar Proveedor</option>
-              <option v-for="proveedor in proveedoresDisponibles" :key="proveedor" :value="proveedor">
+              <option v-for="proveedor in proveedoresDisponibles" :key="proveedor" :value="proveedor" v-color-cliente.proveedor="proveedor">
                 {{ proveedor }}
               </option>
             </select>
           </div>
           
           <div v-if="newSalida.proveedor" class="productos-disponibles">
-            <h4>Productos Disponibles - {{ newSalida.proveedor }}</h4>
+            <h4>Productos Disponibles - <span v-color-cliente.proveedor="newSalida.proveedor">{{ newSalida.proveedor }}</span></h4>
             <div v-if="productosDelProveedorSeleccionado.length === 0" class="no-productos">
               No hay productos disponibles para este proveedor.
             </div>
             <div v-else class="productos-grid">
-              <div 
-                v-for="producto in productosDelProveedorSeleccionado" 
+              <button type="button"
+                v-for="producto in productosDelProveedorSeleccionado"
                 :key="producto.nombre"
                 class="producto-card"
+                :aria-pressed="String(newSalida.producto === producto.nombre)"
                 @click="seleccionarProductoSalida(producto)"
                 :class="{ 'selected': newSalida.producto === producto.nombre }"
               >
-                <div class="producto-info">
-                  <h5>{{ producto.nombre }}</h5>
-                  <p class="kilos-disponibles">{{ formatNumber(producto.kilosDisponibles) }} kg disponibles</p>
-                  <p v-if="producto.ultimoPrecio" class="ultimo-precio">Último precio: ${{ formatearPrecio(producto.ultimoPrecio) }}</p>
-                </div>
-              </div>
+                <span class="producto-info">
+                  <strong>{{ producto.nombre }}</strong>
+                  <span class="kilos-disponibles">{{ formatNumber(producto.kilosDisponibles) }} kg disponibles</span>
+                  <span v-if="producto.ultimoPrecio" class="ultimo-precio">Último precio: ${{ formatearPrecio(producto.ultimoPrecio) }}</span>
+                </span>
+              </button>
             </div>
           </div>
           
           <div v-if="newSalida.producto" class="salida-form">
             <div class="input-group">
-              <input 
+              <input aria-label="Kilos de salida"
                 v-model.number="newSalida.kilos" 
                 type="number" 
                 inputmode="decimal" 
@@ -191,7 +195,7 @@
                 placeholder="Kilos" 
                 required 
               />
-              <select v-model="newSalida.cuartoFrio">
+              <select aria-label="Cuarto frío de salida" v-model="newSalida.cuartoFrio">
                 <option value="Todos los cuartos">Todos los cuartos</option>
                 <option 
                   v-for="cuarto in cuartosDisponiblesSalida" 
@@ -239,7 +243,7 @@
         <ul class="list">
           <li v-for="{ salida, indice } in salidasFiltradas" :key="'salida-' + indice" class="salida-item">
             <div class="item-info">
-              <strong>{{ salida.proveedor }}</strong> - {{ salida.producto }}: {{ formatNumber(salida.kilos) }} kg
+              <strong><span v-color-cliente.proveedor="salida.proveedor">{{ salida.proveedor }}</span></strong> - {{ salida.producto }}: {{ formatNumber(salida.kilos) }} kg
               <span v-if="salida.cuartoFrio" class="total-info"> - Cuarto: {{ salida.cuartoFrio }}</span>
               <span class="destino-badge" :class="{ 'sin-destino': !etiquetaDestino(salida) }">
                 {{ etiquetaDestino(salida) || 'Sin destino' }}
@@ -268,7 +272,7 @@
               @click="editarDestino(indice)"
               :aria-label="'Cambiar destino de ' + salida.producto"
             >Destino</button>
-            <button @click="removeSalida(indice)" class="delete-btn">&times;</button>
+            <button @click="removeSalida(indice)" class="delete-btn" aria-label="Eliminar movimiento">&times;</button>
           </li>
         </ul>
         <p v-if="filtroDestino && !salidasFiltradas.length" class="sin-resultados">No hay salidas con ese destino.</p>
@@ -277,7 +281,7 @@
     </div>
 
     <div v-if="!modoModal && !soloInventario" class="comparacion-embarque">
-      <div class="comparacion-header" @click="toggleComparacion">
+      <div class="comparacion-header" role="button" tabindex="0" @click="toggleComparacion" @keydown.enter="toggleComparacion" @keydown.space.prevent="toggleComparacion">
         <h3>
           Comparar salidas con embarque del día
           <span class="toggle-icon">{{ comparacionVisible ? '▲' : '▼' }}</span>
@@ -328,7 +332,7 @@
               <ul>
                 <li v-for="item in comparacion.desglose" :key="item.clave">
                   {{ item.nombre }}: {{ formatNumber(item.kilos) }} kg
-                  <span v-if="item.clientes.length" class="clientes-info">({{ item.clientes.join(', ') }})</span>
+                  <span v-if="item.clientes.length" class="clientes-info"><span v-for="cliente in item.clientes" :key="cliente" v-color-cliente="cliente" class="rp-cliente rp-etiqueta">{{ cliente }}</span></span>
                 </li>
               </ul>
             </div>
@@ -354,11 +358,11 @@
     </div>
 
     <!-- Modal edición entrada -->
-    <div v-if="editandoEntrada" class="modal-overlay" @click.self="cancelarEdicionEntrada">
+    <div v-if="editandoEntrada" class="modal-overlay" @keydown.esc.stop.prevent="cancelarEdicionEntrada" @click.self="cancelarEdicionEntrada">
       <div class="modal-content">
         <h3>Editar Entrada</h3>
         <div v-if="entradaEditIndex !== null" class="modal-info">
-          <p><strong>Proveedor:</strong> {{ entradas[entradaEditIndex].proveedor }}</p>
+          <p><strong>Proveedor:</strong> <span v-color-cliente.proveedor="entradas[entradaEditIndex].proveedor">{{ entradas[entradaEditIndex].proveedor }}</span></p>
           <p><strong>Producto:</strong> {{ entradas[entradaEditIndex].producto }}</p>
         </div>
         <div class="modal-form">
@@ -1391,183 +1395,15 @@ export default {
 </script>
 
 <style scoped>
-.registro-crudos-container {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 20px;
-  background-color: #e8f0fe;
-  border-radius: 20px;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-}
-
-.back-button-container {
-  margin-bottom: 20px;
-}
-
-.registro-crudos-container.modo-modal {
-  max-width: 900px;
-  max-height: 90vh;
-  overflow-y: auto;
-}
-
-.modal-header-modal {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.modal-header-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.modal-tabs {
-  display: flex;
-  gap: 6px;
-  background-color: #dbe6f5;
-  padding: 4px;
-  border-radius: 8px;
-}
-
-.modal-tab-btn {
-  background-color: transparent;
-  color: #3760b0;
-  border: none;
-  padding: 8px 16px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 0.9em;
-  font-weight: bold;
-  transition: background-color 0.3s, color 0.3s;
-}
-
-.modal-tab-btn:hover {
-  background-color: rgba(55, 96, 176, 0.15);
-}
-
-.modal-tab-btn.active {
-  background-color: #3760b0;
-  color: white;
-}
-
-.link-dia-completo {
-  color: #3760b0;
-  font-weight: bold;
-  text-decoration: underline;
-}
-
-.close-modal-btn {
-  background: transparent;
-  border: none;
-  font-size: 1.8em;
-  line-height: 1;
-  color: #666;
-  cursor: pointer;
-  padding: 0 6px;
-}
-
-.close-modal-btn:hover {
-  color: #000;
-}
-
-.date-header {
-  text-align: center;
-  color: #3760b0;
-  font-size: 1.5em;
-  margin-bottom: 20px;
-}
-
-.date-selector {
-  text-align: center;
-  margin-bottom: 30px;
-}
-
-.date-selector input {
-  padding: 8px;
-  font-size: 16px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-}
-
-.registro-content {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 30px;
-  margin-bottom: 30px;
-}
-
-.registro-content.solo-salidas {
-  grid-template-columns: 1fr;
-}
-
-.entradas-section,
-.salidas-section {
-  background-color: white;
-  border-radius: 10px;
-  padding: 20px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-h3 {
-  color: #3760b0;
-  border-bottom: 2px solid #3760b0;
-  padding-bottom: 10px;
-  margin-bottom: 20px;
-}
-
-.form-section {
-  margin-bottom: 20px;
-}
-
-.input-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 15px;
-}
-
-.input-group select,
-.input-group input,
-.input-group button {
-  flex: 1;
-  min-width: 120px;
-  padding: 10px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  font-size: 14px;
-}
-
-.input-nuevo-proveedor {
-  animation: slideDown 0.3s ease-in-out;
-  background-color: #f0f8ff;
-  border-color: #3760b0;
-}
-
-@keyframes slideDown {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .productos-disponibles {
   margin: 20px 0;
   padding: 15px;
-  background-color: #f8f9fa;
+  background-color: var(--rp-alto);
   border-radius: 8px;
 }
 
 .productos-disponibles h4 {
-  color: #3760b0;
+  color: var(--rp-texto);
   margin-bottom: 15px;
 }
 
@@ -1577,74 +1413,59 @@ h3 {
   gap: 10px;
 }
 
-.producto-card {
-  background-color: white;
-  border: 2px solid #e9ecef;
+.productos-grid .producto-card {
+  text-align: left;
+  background-color: var(--rp-panel);
+  border: 2px solid var(--rp-borde);
   border-radius: 8px;
   padding: 15px;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: border-color .16s ease;
 }
 
 .producto-card:hover {
-  border-color: #3760b0;
+  border-color: var(--rp-texto);
   transform: translateY(-2px);
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 }
 
 .producto-card.selected {
-  border-color: #28a745;
-  background-color: #f8fff9;
+  border-color: var(--rp-menta);
+  background-color: #143641;
 }
 
-.producto-info h5 {
+.producto-info > * { display: block; }
+.producto-info strong {
   margin: 0 0 8px 0;
-  color: #3760b0;
+  color: var(--rp-texto);
   font-size: 14px;
 }
 
 .kilos-disponibles {
   margin: 5px 0;
   font-weight: bold;
-  color: #28a745;
+  color: var(--rp-menta);
   font-size: 13px;
 }
 
 .ultimo-precio {
   margin: 5px 0 0 0;
-  color: #666;
+  color: var(--rp-suave);
   font-size: 12px;
 }
 
 .salida-form {
   margin-top: 15px;
   padding: 15px;
-  background-color: #f0f8ff;
+  background-color: var(--rp-alto);
   border-radius: 8px;
 }
 
 .disponibles-info {
-  color: #3760b0;
+  color: var(--rp-texto);
   font-weight: bold;
   margin-top: 10px;
   font-size: 14px;
-}
-
-.list {
-  list-style-type: none;
-  padding: 0;
-  margin-bottom: 20px;
-}
-
-.list li {
-  background-color: #f8f9fa;
-  margin-bottom: 8px;
-  padding: 12px;
-  border-radius: 6px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-left: 4px solid #3760b0;
 }
 
 .item-info {
@@ -1652,50 +1473,19 @@ h3 {
 }
 
 .precio-info {
-  color: #28a745;
+  color: var(--rp-menta);
   font-weight: bold;
 }
 
 .total-info {
-  color: #3760b0;
+  color: var(--rp-texto);
   font-weight: bold;
-}
-
-.delete-btn {
-  background-color: transparent;
-  color: #f44336;
-  border: none;
-  font-size: 1.2em;
-  cursor: pointer;
-  padding: 5px;
-  border-radius: 3px;
-  transition: background-color 0.3s;
-}
-
-.delete-btn:hover {
-  background-color: #f44336;
-  color: white;
 }
 
 .entry-actions {
   display: flex;
   gap: 8px;
   align-items: center;
-}
-
-.edit-btn {
-  background-color: transparent;
-  color: #ffa500;
-  border: none;
-  font-size: 1.1em;
-  cursor: pointer;
-  padding: 0 5px;
-  transition: color 0.3s, transform 0.2s;
-}
-
-.edit-btn:hover {
-  color: #ff8c00;
-  transform: scale(1.05);
 }
 
 .modal-overlay {
@@ -1712,7 +1502,7 @@ h3 {
 }
 
 .modal-content {
-  background-color: white;
+  background-color: var(--rp-panel);
   padding: 24px;
   border-radius: 10px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
@@ -1724,7 +1514,7 @@ h3 {
 
 .modal-info p {
   margin: 4px 0;
-  color: #3760b0;
+  color: var(--rp-texto);
 }
 
 .modal-form {
@@ -1738,14 +1528,14 @@ h3 {
   display: flex;
   flex-direction: column;
   font-weight: bold;
-  color: #3760b0;
+  color: var(--rp-texto);
   gap: 6px;
 }
 
 .modal-form input,
 .modal-form select {
   padding: 10px;
-  border: 1px solid #ccc;
+  border: 1px solid var(--rp-linea);
   border-radius: 4px;
   font-size: 14px;
 }
@@ -1757,7 +1547,7 @@ h3 {
 }
 
 .btn-guardar {
-  background-color: #28a745;
+  background-color: var(--rp-menta);
   color: white;
   border: none;
   padding: 10px 16px;
@@ -1776,18 +1566,8 @@ h3 {
   font-weight: bold;
 }
 
-.total {
-  font-weight: bold;
-  color: #3760b0;
-  font-size: 16px;
-  text-align: right;
-  padding: 10px;
-  background-color: #f0f4f8;
-  border-radius: 6px;
-}
-
 .comparacion-embarque {
-  background-color: white;
+  background-color: var(--rp-panel);
   border-radius: 10px;
   padding: 20px;
   margin-bottom: 20px;
@@ -1815,13 +1595,13 @@ h3 {
 
 .comparacion-cargando {
   text-align: center;
-  color: #3760b0;
+  color: var(--rp-texto);
   padding: 20px;
   font-style: italic;
 }
 
 .comparacion-info {
-  color: #3760b0;
+  color: var(--rp-texto);
   margin-bottom: 15px;
 }
 
@@ -1839,7 +1619,7 @@ h3 {
 }
 
 .total-card {
-  background-color: #f8f9fa;
+  background-color: var(--rp-alto);
   border-left: 4px solid #3760b0;
   border-radius: 6px;
   padding: 12px;
@@ -1849,12 +1629,12 @@ h3 {
 }
 
 .total-etiqueta {
-  color: #666;
+  color: var(--rp-suave);
   font-size: 13px;
 }
 
 .total-valor {
-  color: #3760b0;
+  color: var(--rp-texto);
   font-weight: bold;
   font-size: 18px;
 }
@@ -1877,7 +1657,7 @@ h3 {
 
 .comparacion-estado.estado-revisar {
   background-color: #fff8e6;
-  color: #9c6f00;
+  color: #795400;
 }
 
 .comparacion-estado.estado-faltante {
@@ -1886,19 +1666,19 @@ h3 {
 }
 
 .clientes-info {
-  color: #666;
+  color: var(--rp-suave);
   font-size: 12px;
 }
 
 .sin-correspondencia {
   margin-top: 15px;
   padding: 12px;
-  background-color: #f8f9fa;
+  background-color: var(--rp-alto);
   border-radius: 6px;
 }
 
 .sin-correspondencia h4 {
-  color: #3760b0;
+  color: var(--rp-texto);
   margin: 0 0 8px 0;
   font-size: 14px;
 }
@@ -1911,24 +1691,11 @@ h3 {
 .comparacion-nota {
   margin-top: 15px;
   padding: 10px;
-  background-color: #f0f8ff;
+  background-color: var(--rp-alto);
   border-left: 4px solid #3760b0;
   border-radius: 4px;
   font-size: 13px;
-  color: #333;
-}
-
-.summary {
-  background-color: white;
-  border-radius: 10px;
-  padding: 20px;
-  margin-bottom: 20px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.summary h3 {
-  color: #3760b0;
-  margin-bottom: 15px;
+  color: var(--rp-texto);
 }
 
 .summary p {
@@ -1944,41 +1711,8 @@ h3 {
   gap: 10px;
 }
 
-.save-button {
-  display: block;
-  width: 100%;
-  padding: 15px;
-  font-size: 1.2em;
-  background-color: #28a745;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background-color 0.3s;
-}
-
-.cancel-modal-button {
-  padding: 15px 20px;
-  font-size: 1.05em;
-  background-color: #6c757d;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background-color 0.3s;
-  white-space: nowrap;
-}
-
-.cancel-modal-button:hover {
-  background-color: #565e64;
-}
-
-.save-button:hover {
-  background-color: #218838;
-}
-
 button {
-  background-color: #3760b0;
+  background-color: var(--rp-control);
   color: white;
   border: none;
   padding: 10px 15px;
@@ -1998,7 +1732,7 @@ button:disabled {
 
 .no-productos {
   text-align: center;
-  color: #666;
+  color: var(--rp-suave);
   font-style: italic;
   padding: 20px;
 }
@@ -2028,16 +1762,16 @@ button:disabled {
 }
 
 .destino-group { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-.destino-group select, .destino-group input { flex: 0 0 auto; width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+.destino-group select, .destino-group input { flex: 0 0 auto; width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid var(--rp-linea); border-radius: 4px; }
 .filtro-destino { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; font-size: 0.95em; }
-.filtro-destino select { margin-left: 6px; padding: 6px; border: 1px solid #ccc; border-radius: 4px; }
-.filtro-resumen { color: #3760b0; font-weight: 600; }
-.destino-badge { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 10px; background: #e3ecfb; color: #2a4b8d; font-size: 0.8em; font-weight: 600; }
-.destino-badge.sin-destino { background: #eee; color: #777; font-weight: normal; }
+.filtro-destino select { margin-left: 6px; padding: 6px; border: 1px solid var(--rp-linea); border-radius: 4px; }
+.filtro-resumen { color: var(--rp-texto); font-weight: 600; }
+.destino-badge { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 10px; background: #143641; color: var(--rp-menta); font-size: 0.8em; font-weight: 600; }
+.destino-badge.sin-destino { background: var(--rp-alto); color: var(--rp-suave); font-weight: normal; }
 .destino-editor { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.destino-editor select, .destino-editor input { flex: 1 1 140px; padding: 6px; border: 1px solid #ccc; border-radius: 4px; }
-.destino-editor button, .destino-edit-btn { padding: 6px 10px; border: 1px solid #3760b0; border-radius: 4px; background: #fff; color: #3760b0; cursor: pointer; font-size: 0.85em; }
+.destino-editor select, .destino-editor input { flex: 1 1 140px; padding: 6px; border: 1px solid var(--rp-linea); border-radius: 4px; }
+.destino-editor button, .destino-edit-btn { padding: 6px 10px; border: 1px solid var(--rp-linea); border-radius: 4px; background: var(--rp-control); color: var(--rp-texto); cursor: pointer; font-size: 0.85em; }
 .destino-editor .destino-guardar { background: #3760b0; color: #fff; }
 .salida-item .destino-edit-btn { margin-left: 8px; flex-shrink: 0; }
-.sin-resultados { color: #777; font-style: italic; }
+.sin-resultados { color: var(--rp-suave); font-style: italic; }
 </style>

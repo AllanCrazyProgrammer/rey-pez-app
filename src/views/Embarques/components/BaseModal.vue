@@ -1,262 +1,175 @@
 <template>
-    <div class="modal-overlay" v-if="mostrar" @click.self="cerrar">
-        <div class="modal-contenido" @click.stop>
-            <div class="modal-header">
-                <h3>{{ titulo }}</h3>
-                <button @click.stop="cerrar" class="btn-cerrar-modal">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-            <div class="modal-body">
-                <slot></slot>
-            </div>
-            <div class="modal-footer">
-                <button @click.stop="cerrar" class="btn btn-secondary">Cancelar</button>
-                <button 
-                    @click.stop="confirmar" 
-                    class="btn btn-primary" 
-                    :disabled="deshabilitarConfirmar"
-                >
-                    {{ textoBotonConfirmar }}
-                </button>
-            </div>
-        </div>
+  <dialog
+    ref="dialogo"
+    class="modal-overlay"
+    :aria-label="titulo"
+    @cancel.prevent="cerrar"
+    @click.self="!conservarAlPulsarFondo && cerrar()"
+  >
+    <div v-if="mostrar" class="modal-contenido">
+      <header class="modal-header">
+        <h2>{{ titulo }}</h2>
+        <button type="button" class="btn-cerrar-modal" aria-label="Cerrar" @click.stop="cerrar">
+          <i class="fas fa-times" aria-hidden="true"></i>
+        </button>
+      </header>
+      <div class="modal-body">
+        <slot></slot>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" class="btn btn-secondary" @click.stop="cerrar">Cancelar</button>
+        <button type="button" class="btn btn-primary" :disabled="deshabilitarConfirmar" @click.stop="confirmar">
+          {{ textoBotonConfirmar }}
+        </button>
+      </footer>
     </div>
+  </dialog>
 </template>
 
 <script>
 export default {
-    name: 'BaseModal',
-    props: {
-        mostrar: {
-            type: Boolean,
-            required: true
-        },
-        titulo: {
-            type: String,
-            default: 'Modal'
-        },
-        textoBotonConfirmar: {
-            type: String,
-            default: 'Guardar'
-        },
-        deshabilitarConfirmar: {
-            type: Boolean,
-            default: false
+  name: 'BaseModal',
+  props: {
+    mostrar: { type: Boolean, required: true },
+    titulo: { type: String, default: 'Modal' },
+    textoBotonConfirmar: { type: String, default: 'Guardar' },
+    conservarAlPulsarFondo: Boolean,
+    deshabilitarConfirmar: Boolean
+  },
+  watch: {
+    mostrar: {
+      immediate: true,
+      handler(visible) {
+        if (!visible) {
+          this.$refs.dialogo?.close();
+          return;
         }
-    },
-    methods: {
-        cerrar() {
-            this.$emit('cerrar');
-        },
-        confirmar() {
-            this.$emit('confirmar');
-        }
+        this.$nextTick(() => {
+          const dialogo = this.$refs.dialogo;
+          if (!this.mostrar || !dialogo || dialogo.open) return;
+          dialogo.showModal();
+          // Al abrirlo el navegador enfoca el primer botón. La captura empieza en el campo.
+          dialogo.querySelector('.form-control:enabled')?.focus();
+        });
+      }
     }
+  },
+  methods: {
+    cerrar() { this.$emit('cerrar'); },
+    confirmar() { this.$emit('confirmar'); }
+  }
 }
 </script>
 
 <style scoped>
 .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: rgba(0, 0, 0, 0.65);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 1000;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  background: transparent;
+  border: 0;
+  color: #f5f8ff;
+  color-scheme: dark;
+  font: 1rem/1.45 system-ui, sans-serif;
+  text-align: left;
+  overscroll-behavior: contain;
 }
-
+.modal-overlay:not([open]) { display: none; }
+.modal-overlay[open] { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; grid-template-rows: minmax(0, 1fr); }
+.modal-overlay::backdrop { background: #05091bd6; }
 .modal-contenido {
-    background: radial-gradient(circle at 20% 20%, rgba(0, 255, 65, 0.12), rgba(0, 255, 65, 0)) ,
-                linear-gradient(135deg, #041c0a 0%, #0a2c15 50%, #021408 100%);
-    border: 1px solid rgba(0, 255, 65, 0.35);
-    box-shadow:
-        0 12px 30px rgba(0, 0, 0, 0.25),
-        0 0 25px rgba(0, 255, 65, 0.25),
-        inset 0 0 20px rgba(0, 255, 65, 0.08);
-    padding: 26px;
-    border-radius: 12px;
-    width: min(720px, 95vw);
-    position: relative;
-    z-index: 1001;
-    font-size: 1.12rem;
-    line-height: 1.7;
-    color: #e8ffe6;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 660px);
+  max-height: 100%;
+  border: 2px solid #3b4971;
+  border-radius: 10px;
+  box-shadow: 0 5px #040719, 0 14px 60px #05091b85;
+  background: #171f3c;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
-
+.modal-header, .modal-footer {
+  display: flex;
+  padding: 13px clamp(12px, 3vw, 22px);
+  align-items: center;
+  flex-shrink: 0;
+  gap: 12px;
+  border-color: #3b4971;
+}
 .modal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 20px;
-    gap: 12px;
+  justify-content: space-between;
+  background: #222d50;
+  box-shadow: inset 0 2px #455984;
 }
-
-.modal-header h3 {
-    margin: 0;
-    font-size: 28px;
-    font-weight: 800;
-    letter-spacing: 1px;
-    color: #00ff41;
-    text-shadow: 0 0 10px rgba(0, 255, 65, 0.5);
+.modal-header h2 {
+  margin: 0;
+  font-size: clamp(1.1rem, 3.4vw, 1.45rem);
+  font-style: italic;
+  font-weight: 900;
+  text-transform: uppercase;
+  text-shadow: 0 3px #0b1024;
 }
-
-.btn-cerrar-modal {
-    background: none;
-    border: none;
-    font-size: 28px;
-    cursor: pointer;
-    color: #7cf7a8;
-    transition: color 0.2s ease;
+.modal-header h2::before {
+  content: '';
+  display: inline-block;
+  vertical-align: -.04em;
+  width: 17px;
+  height: .84em;
+  margin: 0 11px 0 3px;
+  transform: skew(-16deg);
+  background: repeating-linear-gradient(90deg, #ffcf49 0 4px, transparent 4px 6px);
 }
-
-.modal-footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 12px;
-    margin-top: 22px;
-}
-
-.btn {
-    cursor: pointer;
-    transition: background-color 0.3s, transform 0.1s ease;
-    border: none;
-    padding: 10px 18px;
-    border-radius: 6px;
-    font-size: 1.08rem;
-    font-weight: 600;
-}
-
-.btn-primary {
-    background: linear-gradient(135deg, #00c853, #00e676);
-    color: #00220f;
-    box-shadow: 0 0 14px rgba(0, 255, 65, 0.35);
-}
-
-.btn:hover {
-    transform: translateY(-1px);
-}
-
-.btn:disabled,
-.btn[disabled] {
-    opacity: 0.65;
-    cursor: not-allowed;
-}
-
-.btn-secondary {
-    background: #2c3532;
-    color: #e8ffe6;
-    border: 1px solid rgba(0, 255, 65, 0.2);
-}
-
-/* Modal integrado con la cabina de embarque */
-.modal-overlay {
-    padding: 20px;
-    background:
-        radial-gradient(circle at 50% 30%, rgba(56,217,255,.1), transparent 34rem),
-        rgba(2, 6, 14, .8);
-    backdrop-filter: blur(12px);
-    animation: modal-fade .22s ease-out;
-}
-
-.modal-contenido {
-    overflow: hidden;
-    padding: 0;
-    color: #dce7f6;
-    border: 1px solid rgba(148,163,184,.2);
-    border-radius: 22px;
-    background: linear-gradient(145deg, rgba(17,29,49,.98), rgba(7,14,27,.98));
-    box-shadow: 0 34px 90px rgba(0,0,0,.55), 0 0 35px rgba(56,217,255,.08), inset 0 1px rgba(255,255,255,.07);
-    font-size: 1rem;
-    line-height: 1.55;
-    animation: modal-rise .34s cubic-bezier(.22,1,.36,1);
-}
-
-.modal-contenido::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, #38d9ff, #8b5cf6, transparent);
-    box-shadow: 0 0 18px rgba(56,217,255,.55);
-}
-
-.modal-header {
-    margin: 0;
-    padding: 21px 24px;
-    border-bottom: 1px solid rgba(148,163,184,.12);
-    background: rgba(255,255,255,.025);
-}
-
-.modal-header h3 {
-    color: #f4f8ff;
-    font-size: 1.35rem;
-    font-weight: 780;
-    letter-spacing: -.02em;
-    text-shadow: none;
-}
-
-.btn-cerrar-modal {
-    display: grid;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    place-items: center;
-    color: #91a2bc;
-    border: 1px solid rgba(148,163,184,.16);
-    border-radius: 11px;
-    background: rgba(255,255,255,.035);
-    font-size: 1rem;
-}
-
-.btn-cerrar-modal:hover {
-    color: #fb7185;
-    border-color: rgba(251,113,133,.35);
-    background: rgba(251,113,133,.08);
-}
-
 .modal-body {
-    max-height: min(70vh, 720px);
-    overflow-y: auto;
-    padding: 24px;
+  min-height: min(115px, 35vh);
+  overflow-y: auto;
+  padding: clamp(14px, 3.5vw, 24px);
 }
-
-.modal-footer {
-    margin: 0;
-    padding: 17px 24px;
-    border-top: 1px solid rgba(148,163,184,.12);
-    background: rgba(2,7,16,.26);
+.modal-body ::v-deep .form-control {
+  min-width: 0;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid #687caa;
+  background: #0b1024;
+  color: #f6f8ff;
+  box-shadow: none;
+  font: 1rem/1.35 system-ui, sans-serif;
 }
-
-.modal-footer .btn {
-    min-height: 40px;
-    padding: 9px 16px;
-    border: 1px solid rgba(148,163,184,.16);
-    border-radius: 11px;
-    font-size: .88rem;
+.modal-body ::v-deep .form-control::placeholder { color: #a0b2da; }
+.modal-body ::v-deep select.form-control { appearance: auto; }
+.modal-body ::v-deep .form-control:disabled { background: #222d50; color: #aebdd8; }
+.modal-body ::v-deep .form-control:focus { border-color: #43edce; outline: 2px solid #43edce; outline-offset: 2px; }
+.modal-footer { background: #131b36; flex-wrap: wrap; justify-content: flex-end; }
+.modal-contenido > :is(.modal-header, .modal-footer) > button {
+  margin: 0;
+  min-height: 44px;
+  font-size: .95rem;
+  font-weight: 680;
+  padding: 8px 16px;
+  border: 1px solid #52618d;
+  border-radius: 6px;
+  color: #f2f6ff;
+  background: #273559;
+  box-shadow: inset 0 1px #d1ebff26, 0 2px #080d20;
 }
-
-.modal-footer .btn-primary {
-    color: #06101c;
-    border-color: #38d9ff;
-    background: linear-gradient(135deg, #b8f4ff, #38d9ff);
-    box-shadow: 0 0 22px rgba(56,217,255,.2);
+.modal-contenido .modal-header > .btn-cerrar-modal { flex: none; width: 44px; padding-inline: 0; font-size: 1.15rem; }
+.modal-contenido .modal-footer > button.btn-primary {
+  color: #10162b;
+  background: #ffcf49;
+  border-color: #ffdc66;
+  box-shadow: inset 0 2px #ffef9d, 0 3px #c57124;
 }
-
-.modal-footer .btn-secondary {
-    color: #c7d3e4;
-    background: rgba(255,255,255,.04);
-}
-
-@keyframes modal-fade { from { opacity: 0; } }
-@keyframes modal-rise {
-    from { opacity: 0; transform: translateY(18px) scale(.98); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+.modal-contenido > :is(.modal-header, .modal-footer) > button:enabled:hover { filter: brightness(1.15); }
+.modal-contenido > :is(.modal-header, .modal-footer) > button:focus-visible { outline: 3px solid #fff4a9; outline-offset: 3px; }
+.modal-contenido > :is(.modal-header, .modal-footer) > button:disabled { background: #364365; color: #ccd6f4; border-color: #495b81; box-shadow: none; }
+@media (max-width: 480px) {
+  .modal-contenido > .modal-footer > button { flex: 1 1 auto; padding-inline: 10px; }
 }
 </style>

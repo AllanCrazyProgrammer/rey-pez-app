@@ -24,7 +24,7 @@ function load(file, mocks) {
       if (id in mocks) return mocks[id];
       if (id === 'jspdf') return jspdfParaApp;
       if (id === 'jspdf-autotable') return autotable;
-      if (id.startsWith('./')) return load(path.join(path.dirname(file), id + (id.endsWith('.js') ? '' : '.js')), mocks);
+      if (id.startsWith('./') || id.startsWith('../')) return load(path.join(path.dirname(file), id + (id.endsWith('.js') ? '' : '.js')), mocks);
       if (id.startsWith('@/')) return load('src/' + id.slice(2) + '.js', mocks);
       return require(id);
     } }, { filename });

@@ -37,7 +37,7 @@ const server = http.createServer((req, res) => {
   const sources = { '/qa/service.js': qaService, '/qa/snapshot.js': qaSnapshot, '/qa/sync.js': qaSync, '/qa/revision.js': qaRevision, '/qa/fusion.js': qaFusion, '/qa/colaboracion.js': qaColaboracion, '/qa/contenido.js': qaContenido, '/qa/blank': '<html></html>' };
   const candidate = path.join(root, 'dist', url);
   const file = fs.existsSync(candidate) && fs.statSync(candidate).isFile() ? candidate : path.join(root, 'dist/index.html');
-  res.setHeader('Content-Type', url.endsWith('.js') ? 'application/javascript' : url.endsWith('.css') ? 'text/css' : url.endsWith('.webmanifest') ? 'application/manifest+json' : url.endsWith('.png') ? 'image/png' : 'text/html');
+  res.setHeader('Content-Type', url.endsWith('.js') ? 'application/javascript' : url.endsWith('.css') ? 'text/css' : url.endsWith('.webmanifest') ? 'application/manifest+json' : url.endsWith('.png') ? 'image/png' : url.endsWith('.webp') ? 'image/webp' : 'text/html');
   res.end(sources[url] || fs.readFileSync(file));
 });
 (async () => {
@@ -198,6 +198,35 @@ const server = http.createServer((req, res) => {
     await page.locator('.lista-embarques').waitFor();
     await page.screenshot({path:'/tmp/reypez-offline-qa.png',fullPage:true});
     console.log('PASS offline historical list; screenshot /tmp/reypez-offline-qa.png');
+    // La ruta independiente y el menú deben mostrar los mismos datos locales.
+    const historico = page.locator('[data-card-id="qa-history"]');
+    await historico.waitFor();
+    assert.match(await historico.innerText(), /Caminante/);
+    await page.locator('.btn-menu').click();
+    await page.waitForURL(base + '/embarques-menu');
+    await historico.waitFor();
+    assert.match(await historico.innerText(), /Caminante/);
+    assert.equal(await page.getByRole('heading', { name: 'Embarques', exact: true }).count(), 1);
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 850 });
+      assert.ok(await page.locator('.puerto-interior').evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Menú desbordado a ' + width);
+    }
+    for (const selector of ['.btn-salidas-rendimientos', '.btn-buscar-salidas', '.btn-pdf']) {
+      const boton = page.locator(selector);
+      await boton.focus();
+      await page.keyboard.press('Enter');
+      const dialogo = page.getByRole('dialog');
+      await dialogo.waitFor();
+      assert.ok(await dialogo.evaluate(el => el.contains(document.activeElement)));
+      await page.keyboard.press('Escape');
+      await dialogo.waitFor({ state: 'hidden' });
+      assert.ok(await boton.evaluate(el => el === document.activeElement), 'Foco perdido en ' + selector);
+    }
+    await historico.locator('.btn-edit').click();
+    await page.waitForURL(base + '/embarques/qa-history');
+    await page.locator('#cargaCon').waitFor();
+    assert.equal(await page.locator('.kilo-input').first().inputValue(), '25');
+    console.log('PASS offline menu, keyboard dialogs, responsive list and historical edit');
     await context.close();
   } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); server.close(); process.exitCode=1; });

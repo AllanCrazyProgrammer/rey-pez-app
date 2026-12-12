@@ -6,51 +6,15 @@
         <span class="module-label">Procesos / Deudas</span>
       </nav>
 
-      <section class="hero-section" aria-labelledby="deudas-title">
-        <div class="hero-copy">
-          <span class="eyebrow">Control de proveedores</span>
-          <h1 id="deudas-title" class="main-title">Deudas a proveedores</h1>
-          <p class="subtitle">
-            Registra compras pendientes, consulta saldos y administra tus proveedores desde un solo lugar.
-          </p>
-          <div class="hero-meta" aria-label="Resumen del módulo">
-            <span class="meta-pill">
-              <i class="fas fa-building" aria-hidden="true"></i>
-              <template v-if="loadingProveedores">Cargando proveedores…</template>
-              <template v-else>
-                {{ proveedores.length }} {{ proveedores.length === 1 ? 'proveedor' : 'proveedores' }}
-              </template>
-            </span>
-            <span class="meta-pill meta-pill-soft">
-              <i class="fas fa-check-circle" aria-hidden="true"></i>
-              Saldos y abonos centralizados
-            </span>
-          </div>
-        </div>
-
-        <div class="hero-visual" aria-hidden="true">
-          <div class="hero-icon-wrap"><i class="fas fa-receipt"></i></div>
-          <div class="floating-chip chip-top">Saldo pendiente</div>
-          <div class="floating-chip chip-bottom">Abonos registrados</div>
-        </div>
-      </section>
-
+      <PortadaPuerto titulo="Deudas" detalle="Cuentas de proveedores" fondo="sacadas" compacta />
       <section class="actions-section" aria-labelledby="actions-title">
-        <div class="section-heading">
-          <div>
-            <span class="section-kicker">¿Qué necesitas hacer?</span>
-            <h2 id="actions-title">Elige una acción</h2>
-          </div>
-          <p>Empieza registrando una deuda o revisa los saldos que ya tienes.</p>
-        </div>
-
+        <h2 class="rp-titulo" id="actions-title">Compras y pagos</h2>
         <div class="menu-options">
           <router-link
             to="/procesos/deudas/nueva"
             class="action-card action-card-primary"
             aria-label="Registrar una nueva deuda"
           >
-            <span class="step-badge">Acción principal</span>
             <span class="action-icon"><i class="fas fa-plus" aria-hidden="true"></i></span>
             <span class="action-content">
               <strong>Registrar deuda</strong>
@@ -64,7 +28,6 @@
             class="action-card"
             aria-label="Consultar deudas y registrar abonos"
           >
-            <span class="step-badge step-badge-neutral">Consulta</span>
             <span class="action-icon action-icon-blue"><i class="fas fa-list-ul" aria-hidden="true"></i></span>
             <span class="action-content">
               <strong>Consultar y abonar</strong>
@@ -78,7 +41,6 @@
             class="action-card action-card-button"
             aria-label="Administrar proveedores"
           >
-            <span class="step-badge step-badge-neutral">Configuración</span>
             <span class="action-icon action-icon-amber"><i class="fas fa-building" aria-hidden="true"></i></span>
             <span class="action-content">
               <strong>Proveedores</strong>
@@ -92,7 +54,7 @@
       <section class="quick-suppliers" aria-labelledby="quick-suppliers-title">
         <header class="quick-suppliers-header">
           <div>
-            <span class="section-kicker">ACCESO_RÁPIDO</span>
+            <span class="section-kicker">Acceso rápido</span>
             <h2 id="quick-suppliers-title">Saldos por proveedor</h2>
             <p>Consulta lo pendiente y registra movimientos sin buscar al proveedor nuevamente.</p>
           </div>
@@ -410,6 +372,7 @@
 </template>
 
 <script>
+import PortadaPuerto from '@/components/layout/PortadaPuerto.vue';
 import { db } from '@/firebase';
 import { proveedorTieneDeudas, redondear } from '@/utils/deudas';
 import { collection, addDoc, getDocs, deleteDoc, doc, updateDoc } from 'firebase/firestore';
@@ -420,6 +383,7 @@ import { formatNumber } from '@/utils/formatters';
 export default {
   name: 'DeudasMenu',
   components: {
+    PortadaPuerto,
     BackButton,
     AbonoGeneralModal
   },

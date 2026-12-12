@@ -1,242 +1,90 @@
 <template>
-  <div class="lista-embarques">
-    <!-- Terminal Window -->
-    <div class="terminal-window">
-      <div class="terminal-header">
-        <span class="terminal-dots">
-          <span class="dot red"></span>
-          <span class="dot yellow"></span>
-          <span class="dot green"></span>
-        </span>
-        <span class="terminal-title">DATABASE_EMBARQUES.db — bash</span>
-      </div>
-      
-      <!-- Header principal -->
-      <div class="header-section">
-        <div class="header-content">
-          <pre class="ascii-title">
-╔══════════════════════════════════════╗
-║     LISTA DE EMBARQUES               ║
-║     ═══════════════════              ║
-╚══════════════════════════════════════╝</pre>
-          <p class="subtitle"><span class="prompt">$</span> SELECT * FROM embarques ORDER BY fecha DESC;</p>
+  <div class="lista-embarques" :class="{ 'puerto-embarques': !integrada }">
+    <div :class="{ 'puerto-interior': !integrada }">
+      <PortadaEmbarques v-if="!integrada" mostrar-menu />
+
+      <section aria-labelledby="titulo-embarques">
+        <header class="lista-cabecera">
+          <h2 ref="tituloLista" id="titulo-embarques" tabindex="-1">
+            Mis embarques
+            <span v-if="!cargando && !error" class="cantidad">{{ embarques.length }}</span>
+          </h2>
+          <div class="lista-acciones">
+            <button type="button" @click="cargarEmbarques" class="btn-refresh" title="Actualizar lista" :disabled="cargando">
+              <i class="fas fa-rotate-right" aria-hidden="true"></i> Actualizar
+            </button>
+            <button type="button" @click="abrirModalGenerarPdfCliente" class="btn-pdf" aria-haspopup="dialog" title="Generar nota PDF por fecha y cliente">
+              <i class="fas fa-file-pdf" aria-hidden="true"></i> Generar nota
+            </button>
+          </div>
+        </header>
+
+        <div v-if="cargando" class="aviso" role="status">
+          <img src="@/assets/embarques/barco.svg" alt="" width="58" height="58">
+          Cargando embarques…
         </div>
-        <div class="header-actions">
-          <button @click="cargarEmbarques" class="btn-refresh" title="Actualizar lista">
-            <span class="btn-icon">↻</span>
-            REFRESH
+        <div v-else-if="error" class="aviso" role="alert">
+          <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+          {{ error }}
+          <button type="button" @click="cargarEmbarques">
+            <i class="fas fa-rotate-right" aria-hidden="true"></i> Reintentar
           </button>
-          <button @click="abrirModalGenerarPdfCliente" class="btn-pdf" title="Generar Nota PDF por fecha/cliente">
-            <span class="btn-icon">🗎</span>
-            Generar nota
+        </div>
+        <div v-else-if="!embarques.length" class="aviso" role="status">
+          <img src="@/assets/embarques/barco.svg" alt="" width="64" height="64">
+          Aún no hay embarques registrados
+          <button type="button" @click="$router.push({ name: 'NuevoEmbarque', params: { id: 'nuevo' } })">
+            <i class="fas fa-plus" aria-hidden="true"></i> Crear primer embarque
           </button>
         </div>
-      </div>
-    </div>
 
-    <!-- Estados de carga -->
-    <div v-if="cargando" class="loading-state">
-      <div class="loading-terminal">
-        <span class="loading-text">[████████░░░░░░░░] 50%</span>
-        <p class="loading-message">Cargando registros desde base de datos...</p>
-      </div>
-    </div>
-
-    <div v-else-if="error" class="error-state">
-      <pre class="error-ascii">
-╔═══════════════════════════════════════╗
-║  ██████╗ ERROR ██████╗                ║
-║  ██╔═══╝       ╚═══██║                ║
-║  ██████╗ FATAL ██████║                ║
-╚═══════════════════════════════════════╝</pre>
-      <p class="error-message">[ERR] {{ error }}</p>
-      <button @click="cargarEmbarques" class="btn-retry">
-        <span class="btn-icon">↻</span> RETRY_CONNECTION
-      </button>
-    </div>
-
-    <!-- Lista de embarques -->
-    <div v-else class="embarques-container">
-      <div v-if="embarques.length > 0" class="embarques-grid">
-        <div
-          v-for="(embarque, index) in embarquesPaginados"
-          :key="embarque.id"
-          class="embarque-card-shell"
-          :data-card-id="embarque.id"
-          :data-card-index="index"
-        >
-          <div
-            class="embarque-card"
-            :class="{ 'card-blocked': embarque.embarqueBloqueado, 'card-no-mexico': embarque.noEnviadoMexico }"
-          >
-          <!-- Header de la card -->
-          <div class="card-header">
-            <div class="record-id">[REC_{{ String((paginaActual - 1) * porPagina + index + 1).padStart(3, '0') }}]</div>
-            <div class="fecha-section">
-              <span class="fecha-label">DATE:</span>
-              <span class="fecha-value">{{ formatearFecha(embarque.fecha) }}</span>
-              <span v-if="embarque.camionNumero && embarque.camionNumero > 1" class="camion-badge">
-                (Camion {{ embarque.camionNumero }})
-              </span>
-            </div>
-            <div class="status-section">
-              <span v-if="embarque.noEnviadoMexico" class="status-badge status-warning">
-                <span class="status-icon">⊘</span> NO_ENVIADO
-              </span>
-              <span v-else-if="embarque.embarqueBloqueado" class="status-badge status-locked">
-                <span class="status-icon">◉</span> LOCKED
-              </span>
-              <span v-else class="status-badge status-active">
-                <span class="status-icon">●</span> ACTIVE
-              </span>
-            </div>
-          </div>
-
-          <!-- Contenido principal -->
-          <div class="card-content">
-            <div class="data-separator">────────────────────────────────</div>
-            
-            <!-- Estadísticas -->
-            <div class="stats-grid">
-              <div class="stat-item">
-                <span class="stat-label">KG_LIMPIOS:</span>
-                <span class="stat-value">{{ calcularKilosLimpios(embarque) }}</span>
-              </div>
-              <div class="stat-item">
-                <span class="stat-label">KG_CRUDOS:</span>
-                <span class="stat-value">{{ calcularKilosCrudos(embarque) }}</span>
-              </div>
-              <div class="stat-item stat-highlight">
-                <span class="stat-label">TOTAL_KG:</span>
-                <span class="stat-value">{{ (Number(calcularKilosLimpios(embarque)) + Number(calcularKilosCrudos(embarque))).toFixed(1) }}</span>
-              </div>
-              <div class="stat-item">
-                <span class="stat-label">TARAS:</span>
-                <span class="stat-value">{{ calcularTotalTaras(embarque) }}</span>
-              </div>
-            </div>
-
-            <div class="data-separator">────────────────────────────────</div>
-
-            <!-- Información adicional -->
-            <div class="additional-info">
-              <div class="info-row">
-                <span class="info-label">CARGA_CON:</span>
-                <span class="info-value">"{{ embarque.cargaCon || 'NULL' }}"</span>
-              </div>
-              <div v-if="embarque.totalGanancias != null" class="info-row info-ganancias">
-                <span class="info-label">TOTAL_GANANCIAS:</span>
-                <span
-                  class="info-value ganancia-value"
-                  :class="{
-                    'ganancia-positiva': embarque.totalGanancias > 0,
-                    'ganancia-negativa': embarque.totalGanancias < 0
-                  }"
-                >${{ formatearTotalGanancias(embarque.totalGanancias) }}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Acciones -->
-          <div class="card-actions">
-            <button 
-              @click="toggleNoEnviadoMexico(embarque.id, embarque.noEnviadoMexico)"
-              class="btn-action btn-mexico"
-              :class="{ 'btn-mexico-active': embarque.noEnviadoMexico }"
-              :title="embarque.noEnviadoMexico ? 'Marcar como enviado a México' : 'Marcar como NO enviado a México'"
-            >
-              {{ embarque.noEnviadoMexico ? '[ ] MX' : '[✓] MX' }}
-            </button>
-            <button 
-              @click="editarEmbarque(embarque.id)" 
-              class="btn-action btn-edit"
-              title="Editar embarque"
-            >
-              [EDIT]
-            </button>
-            <button 
-              @click="eliminarEmbarque(embarque.id)" 
-              class="btn-action btn-delete"
-              :class="{ 'btn-disabled': embarque.embarqueBloqueado }"
-              :disabled="embarque.embarqueBloqueado"
-              :title="embarque.embarqueBloqueado ? 'Este embarque está bloqueado' : 'Eliminar embarque'"
-            >
-              [DEL]
-            </button>
-          </div>
-          </div>
+        <div v-else class="embarques-grid">
+          <TarjetaEmbarque
+            v-for="(embarque, index) in embarquesPaginados"
+            :key="embarque.id"
+            :data-card-id="embarque.id"
+            :data-card-index="index"
+            :embarque="embarque"
+            :limpios="calcularKilosLimpios(embarque)"
+            :crudos="calcularKilosCrudos(embarque)"
+            :taras="calcularTotalTaras(embarque)"
+            :ganancias="embarque.totalGanancias != null ? formatearTotalGanancias(embarque.totalGanancias) : null"
+            @editar="editarEmbarque(embarque.id)"
+            @cambiar-envio="toggleNoEnviadoMexico(embarque.id, embarque.noEnviadoMexico)"
+            @eliminar="eliminarEmbarque(embarque.id)"
+          />
         </div>
-      </div>
 
-      <!-- Paginación -->
-      <div v-if="totalPaginas > 1" class="paginacion">
-        <button
-          class="pag-btn"
-          :disabled="paginaActual === 1"
-          @click="paginaActual = 1"
-          title="Primera página"
-        >|&lt;</button>
-        <button
-          class="pag-btn"
-          :disabled="paginaActual === 1"
-          @click="paginaActual--"
-          title="Anterior"
-        >&lt;</button>
-
-        <button
-          v-if="paginasVisibles[0] > 1"
-          class="pag-btn pag-ellipsis"
-          disabled
-        >...</button>
-
-        <button
-          v-for="p in paginasVisibles"
-          :key="p"
-          class="pag-btn"
-          :class="{ 'pag-activa': p === paginaActual }"
-          @click="paginaActual = p"
-        >{{ p }}</button>
-
-        <button
-          v-if="paginasVisibles[paginasVisibles.length - 1] < totalPaginas"
-          class="pag-btn pag-ellipsis"
-          disabled
-        >...</button>
-
-        <button
-          class="pag-btn"
-          :disabled="paginaActual === totalPaginas"
-          @click="paginaActual++"
-          title="Siguiente"
-        >&gt;</button>
-        <button
-          class="pag-btn"
-          :disabled="paginaActual === totalPaginas"
-          @click="paginaActual = totalPaginas"
-          title="Última página"
-        >&gt;|</button>
-
-        <span class="pag-info">
-          [ {{ (paginaActual - 1) * porPagina + 1 }}–{{ Math.min(paginaActual * porPagina, embarques.length) }} / {{ embarques.length }} ]
-        </span>
-      </div>
-
-      <!-- Estado vacío -->
-      <div v-if="embarques.length === 0" class="empty-state">
-        <pre class="empty-ascii">
-╔═════════════════════════════════════════╗
-║                                         ║
-║      NO RECORDS FOUND IN DATABASE       ║
-║                                         ║
-║      > Query returned 0 results         ║
-║      > Table: embarques                 ║
-║                                         ║
-╚═════════════════════════════════════════╝</pre>
-        <p class="empty-message">[INFO] Comienza creando tu primer registro</p>
-        <button @click="$router.push({ name: 'NuevoEmbarque', params: { id: 'nuevo' } })" class="btn-create">
-          <span class="btn-icon">+</span> INSERT_NEW_RECORD
-        </button>
-      </div>
+        <nav v-if="!cargando && !error && totalPaginas > 1" class="paginacion" aria-label="Páginas de embarques">
+          <span class="pag-info" role="status">
+            {{ (paginaActual - 1) * porPagina + 1 }}–{{ Math.min(paginaActual * porPagina, embarques.length) }} de {{ embarques.length }} embarques
+          </span>
+          <div class="pag-botones">
+            <button type="button" :disabled="paginaActual === 1" @click="cambiarPagina(1)" aria-label="Primera página">
+              <i class="fas fa-angles-left" aria-hidden="true"></i>
+            </button>
+            <button type="button" :disabled="paginaActual === 1" @click="cambiarPagina(paginaActual - 1)" aria-label="Página anterior">
+              <i class="fas fa-chevron-left" aria-hidden="true"></i>
+            </button>
+            <span v-if="paginasVisibles[0] > 1" class="pag-ellipsis" aria-hidden="true">…</span>
+            <button
+              v-for="p in paginasVisibles"
+              :key="p"
+              type="button"
+              :aria-current="p === paginaActual ? 'page' : null"
+              :aria-label="'Página ' + p"
+              @click="cambiarPagina(p)"
+            >{{ p }}</button>
+            <span v-if="paginasVisibles[paginasVisibles.length - 1] < totalPaginas" class="pag-ellipsis" aria-hidden="true">…</span>
+            <button type="button" :disabled="paginaActual === totalPaginas" @click="cambiarPagina(paginaActual + 1)" aria-label="Página siguiente">
+              <i class="fas fa-chevron-right" aria-hidden="true"></i>
+            </button>
+            <button type="button" :disabled="paginaActual === totalPaginas" @click="cambiarPagina(totalPaginas)" aria-label="Última página">
+              <i class="fas fa-angles-right" aria-hidden="true"></i>
+            </button>
+          </div>
+        </nav>
+      </section>
     </div>
 
     <!-- Notificaciones de respaldo -->
@@ -291,13 +139,17 @@ import GenerarPdfClienteModal from './components/modals/GenerarPdfClienteModal.v
 import { normalizarFechaISO, obtenerFechaActualISO } from '@/utils/dateUtils';
 import { generarNotaVentaPDF } from '@/utils/pdfGenerator';
 import { embarqueTieneContenidoOperativoDoc } from '@/utils/embarqueContenido';
-import { formatearFecha } from '@/utils/formatters';
+import PortadaEmbarques from './components/PortadaEmbarques.vue';
+import TarjetaEmbarque from './components/TarjetaEmbarque.vue';
 import { crearSonidosTerminal } from '@/utils/sonidosTerminal';
 import AperturaEmbarqueLoader from './components/AperturaEmbarqueLoader.vue';
 
 export default {
   name: 'ListaEmbarques',
+  props: { integrada: Boolean },
   components: {
+    PortadaEmbarques,
+    TarjetaEmbarque,
     NotificacionRespaldo,
     GenerarPdfClienteModal,
     AperturaEmbarqueLoader
@@ -357,7 +209,13 @@ export default {
     },
   },
   methods: {
-    formatearFecha,
+    cambiarPagina(pagina) {
+      this.paginaActual = pagina;
+      this.$nextTick(() => {
+        this.$refs.tituloLista.focus({ preventScroll: true });
+        this.$refs.tituloLista.scrollIntoView({ block: 'start' });
+      });
+    },
     safeClone(value, fallback = null) {
       if (value === undefined || value === null) {
         return fallback;
@@ -1344,994 +1202,128 @@ export default {
 };
 </script>
 
-<style scoped>
-
-/* Variables de colores Matrix/Terminal */
-.lista-embarques {
-  --matrix-green: #00ff41;
-  --matrix-green-dark: #008f11;
-  --matrix-green-glow: #00ff4180;
-  --matrix-green-dim: #00ff4130;
-  --terminal-bg: #0a0a0a;
-  --terminal-border: #00ff4140;
-  --amber: #ffb000;
-  --amber-glow: #ffb00080;
-  --red-alert: #ff0040;
-  --cyan: #00d4ff;
-}
-
-.lista-embarques {
-  min-height: 100vh;
-  background: var(--terminal-bg);
-  padding: 20px;
-  font-family: 'VT323', 'Share Tech Mono', monospace;
-  color: var(--matrix-green);
-}
-
-/* Terminal Window */
-.terminal-window {
-  background: rgba(0, 20, 0, 0.95);
-  border: 2px solid var(--matrix-green);
-  margin-bottom: 25px;
-  box-shadow: 
-    0 0 30px var(--matrix-green-glow),
-    inset 0 0 60px rgba(0, 255, 65, 0.03);
-  position: relative;
-  transition: box-shadow 160ms ease;
-}
-
-.terminal-header {
-  background: linear-gradient(90deg, #001a00 0%, #002200 100%);
-  padding: 10px 15px;
-  border-bottom: 1px solid var(--matrix-green);
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.terminal-dots {
-  display: flex;
-  gap: 8px;
-}
-
-.dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-}
-
-.dot.red { background: #ff5f56; box-shadow: 0 0 8px #ff5f56; }
-.dot.yellow { background: #ffbd2e; box-shadow: 0 0 8px #ffbd2e; }
-.dot.green { background: var(--matrix-green); box-shadow: 0 0 8px var(--matrix-green); }
-
-.terminal-title {
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.95rem;
-  color: var(--matrix-green);
-  text-shadow: 0 0 10px var(--matrix-green);
-  letter-spacing: 2px;
-}
-
-/* Header Section */
-.header-section {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 25px;
-  flex-wrap: wrap;
-  gap: 20px;
-}
-
-.header-content {
+<style>
+/* Ambas rutas comparten el marco, incluso cuando se entra directamente a /embarques. */
+.puerto-embarques {
+  --oro: #ffcf49;
+  --menta: #43edce;
+  --coral: #ff8d9b;
+  --suave: #bdc9e5;
+  --panel: #171f3c;
+  --borde: #3b4971;
   flex: 1;
+  background-color: #0b1024;
+  background-image: radial-gradient(#829dfa12 1px, transparent 1px);
+  background-size: 16px 16px;
+  color: #f5f7ff;
+  font-family: system-ui, sans-serif;
+  line-height: 1.45;
+  padding: clamp(14px, 2vw, 26px) clamp(12px, 3.5vw, 58px) 40px;
 }
+.puerto-interior {
+  max-width: 1280px;
+  margin-inline: auto;
+}
+.puerto-interior :is(button, a):focus-visible {
+  outline: 3px solid #fff4a9;
+  outline-offset: 3px;
+}
+</style>
 
-.ascii-title {
-  color: var(--matrix-green);
-  font-family: 'VT323', monospace;
-  font-size: 1rem;
+<style scoped>
+.lista-cabecera, .lista-acciones, h2, .pag-botones {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lista-cabecera {
+  justify-content: space-between;
+  margin: clamp(26px, 2.6vw, 40px) 0 18px;
+}
+h2 {
+  margin: 0;
+  font-size: clamp(1.25rem, 2vw, 1.65rem);
+  font-weight: 900;
+  font-style: italic;
+  color: #f8f9ff;
+  letter-spacing: -.035em;
   line-height: 1.3;
-  margin: 0 0 15px 0;
-  text-shadow: 0 0 10px var(--matrix-green-glow);
-  white-space: pre;
-}
-
-.subtitle {
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 1.1rem;
-  margin: 0;
-  color: var(--amber);
-  text-shadow: 0 0 10px var(--amber-glow);
-}
-
-.prompt {
-  color: var(--matrix-green);
-  margin-right: 8px;
-}
-
-.header-actions {
-  display: flex;
-  gap: 15px;
-}
-
-.btn-refresh {
-  background: transparent;
-  color: var(--matrix-green);
-  border: 2px solid var(--matrix-green);
-  padding: 12px 24px;
-  font-family: 'VT323', monospace;
-  font-size: 1.2rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  transition: all 0.3s ease;
   text-transform: uppercase;
-  letter-spacing: 2px;
+  scroll-margin-top: 20px;
 }
-
-.btn-refresh:hover {
-  background: var(--matrix-green);
-  color: var(--terminal-bg);
-  box-shadow: 0 0 20px var(--matrix-green-glow);
+h2::before {
+  content: '';
+  width: 19px;
+  height: .87em;
+  margin-inline: 4px 2px;
+  background: linear-gradient(90deg, #ff805b 0 24%, transparent 24% 38%, #ffab3b 38% 62%, transparent 62% 76%, var(--oro) 76%);
+  transform: skew(-19deg);
 }
-
-.btn-icon {
-  font-size: 1.3rem;
+.cantidad {
+  font: 1.05rem/1 'Share Tech Mono', monospace;
+  letter-spacing: normal;
+  color: var(--oro);
+  padding: 4px 9px;
+  background: #272740;
+  border: 1px solid #625038;
+  border-radius: 5px;
 }
-
-/* Estados de carga y error */
-.loading-state {
-  display: flex;
-  flex-direction: column;
+button {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 60px 20px;
-  background: rgba(0, 20, 0, 0.8);
-  border: 2px solid var(--matrix-green);
-  text-align: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 15px;
+  border-radius: 7px;
+  border: 1px solid #495c8b;
+  background: #1b2546;
+  box-shadow: inset 0 1px #ffffff14, 0 2px #040717;
+  gap: 9px;
+  font-weight: 650;
+  font-size: .93rem;
+  line-height: 1.25;
+  color: #edf3ff;
 }
-
-.loading-terminal {
-  text-align: center;
-}
-
-.loading-text {
-  font-family: 'VT323', monospace;
-  font-size: 1.8rem;
-  color: var(--matrix-green);
-  text-shadow: 0 0 15px var(--matrix-green);
-  animation: loading-pulse 1s ease-in-out infinite;
-  display: block;
-  margin-bottom: 15px;
-}
-
-@keyframes loading-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
-.loading-message {
-  font-size: 1.1rem;
-  color: var(--amber);
-  margin: 0;
-}
-
-.error-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 40px 20px;
-  background: rgba(40, 0, 0, 0.9);
-  border: 2px solid var(--red-alert);
-  text-align: center;
-  box-shadow: 0 0 30px rgba(255, 0, 64, 0.3);
-}
-
-.error-ascii {
-  color: var(--red-alert);
-  font-family: 'VT323', monospace;
-  font-size: 0.9rem;
-  margin: 0 0 20px 0;
-  text-shadow: 0 0 10px var(--red-alert);
-  white-space: pre;
-}
-
-.error-message {
-  color: var(--red-alert);
-  font-size: 1.2rem;
-  margin: 0 0 20px 0;
-}
-
-.btn-retry {
-  background: transparent;
-  color: var(--red-alert);
-  border: 2px solid var(--red-alert);
-  padding: 12px 24px;
-  font-family: 'VT323', monospace;
-  font-size: 1.2rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  transition: all 0.3s ease;
-}
-
-.btn-retry:hover {
-  background: var(--red-alert);
-  color: var(--terminal-bg);
-  box-shadow: 0 0 20px rgba(255, 0, 64, 0.5);
-}
-
-/* Container principal */
-.embarques-container {
-  max-width: 1400px;
-  margin: 0 auto;
-}
-
+.btn-pdf { color: #83ffe7; background: #113442; border-color: #2e847e; }
+button:enabled:hover { background: #324775; border-color: #93ace2; }
+.btn-pdf:hover { background: #164d59; border-color: var(--menta); }
+button:enabled:active { transform: translateY(2px); box-shadow: none; }
+button:disabled { opacity: .55; cursor: not-allowed; }
 .embarques-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 342px), 1fr));
+  gap: 20px 18px;
 }
-
-/* Cards de embarques */
-.embarque-card-shell {
-  position: relative;
-  isolation: isolate;
-  overflow: visible;
-  min-width: 0;
-}
-
-.embarque-card {
-  background: rgba(0, 20, 0, 0.9);
-  border: 1px solid var(--matrix-green);
-  padding: 0;
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  opacity: var(--card-body-opacity, 1);
-  -webkit-mask-image: radial-gradient(
-    circle at center,
-    transparent 0 var(--card-crumble-hole, 0px),
-    #000 calc(var(--card-crumble-hole, 0px) + 0.9px)
-  );
-  -webkit-mask-size: 18px 19px;
-  -webkit-mask-repeat: repeat;
-  mask-image: radial-gradient(
-    circle at center,
-    transparent 0 var(--card-crumble-hole, 0px),
-    #000 calc(var(--card-crumble-hole, 0px) + 0.9px)
-  );
-  mask-size: 18px 19px;
-  mask-repeat: repeat;
-  box-shadow: var(--card-depth-shadow, 0 10px 24px rgba(0, 0, 0, 0.28));
-  transition: opacity 90ms linear, box-shadow 0.22s ease, border-color 0.3s ease;
-}
-
-.embarque-card-shell::after {
-  content: '';
-  position: absolute;
-  inset: -18px -24px;
-  z-index: 2;
-  pointer-events: none;
-  opacity: var(--card-crumble-opacity, 0);
-  transform: translate(
-    var(--card-fragment-x, 0),
-    var(--card-fragment-y, 0)
-  ) scale(var(--card-fragment-scale, 1));
-  filter: drop-shadow(0 0 4px var(--card-fragment-color));
-  background:
-    radial-gradient(circle, var(--card-fragment-color) 0 1.5px, transparent 2.5px) 0 0 / 17px 19px,
-    radial-gradient(circle, var(--card-fragment-color) 0 1px, transparent 2px) 8px 6px / 27px 23px;
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    #000 0 38px,
-    transparent 62px calc(100% - 62px),
-    #000 calc(100% - 38px) 100%
-  );
-  mask-image: linear-gradient(
-    90deg,
-    #000 0 38px,
-    transparent 62px calc(100% - 62px),
-    #000 calc(100% - 38px) 100%
-  );
-  mix-blend-mode: screen;
-  transition: opacity 90ms linear, transform 90ms linear;
-}
-
-.embarque-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--matrix-green);
-  box-shadow: 0 0 10px var(--matrix-green);
-  transform: scaleX(var(--card-border-scale, 1));
-  transform-origin: center;
-  transition: transform 90ms linear;
-}
-
-.embarque-card:hover {
-  box-shadow: 
-    0 0 30px var(--matrix-green-glow),
-    inset 0 0 30px rgba(0, 255, 65, 0.05);
-  border-color: var(--matrix-green);
-}
-
-.card-blocked {
-  border-color: var(--red-alert);
-}
-
-.card-blocked::before {
-  background: var(--red-alert);
-  box-shadow: 0 0 10px var(--red-alert);
-}
-
-.card-no-mexico {
-  border-color: var(--amber);
-}
-
-.card-no-mexico::before {
-  background: var(--amber);
-  box-shadow: 0 0 10px var(--amber);
-}
-
-/* Header de la card */
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 15px 20px;
-  background: rgba(0, 40, 0, 0.5);
-  border-bottom: 1px solid var(--matrix-green-dim);
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.record-id {
-  font-family: 'VT323', monospace;
-  font-size: 1rem;
-  color: var(--cyan);
-  text-shadow: 0 0 10px var(--cyan);
-}
-
-.fecha-section {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(255, 176, 0, 0.1);
-  padding: 6px 14px;
-  border: 1px solid var(--amber);
-  border-radius: 2px;
-}
-
-.fecha-label {
-  font-size: 1.1rem;
-  color: var(--amber);
-  opacity: 0.9;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-}
-
-.fecha-value {
-  font-size: 1.8rem;
-  font-weight: 700;
-  color: #ffcc00;
-  text-shadow: 
-    0 0 10px var(--amber),
-    0 0 20px var(--amber-glow),
-    0 0 30px rgba(255, 176, 0, 0.3);
-  letter-spacing: 2px;
-  animation: fecha-glow 2s ease-in-out infinite alternate;
-}
-
-.camion-badge {
-  font-size: 1rem;
-  color: var(--matrix-green);
-  background: rgba(0, 255, 0, 0.08);
-  border: 1px solid var(--matrix-green-dim);
-  padding: 2px 6px;
-  border-radius: 2px;
-  letter-spacing: 1px;
-}
-
-@keyframes fecha-glow {
-  from {
-    text-shadow: 
-      0 0 10px var(--amber),
-      0 0 20px var(--amber-glow);
-  }
-  to {
-    text-shadow: 
-      0 0 15px var(--amber),
-      0 0 30px var(--amber-glow),
-      0 0 40px rgba(255, 176, 0, 0.4);
-  }
-}
-
-.status-section {
-  display: flex;
-  align-items: center;
-}
-
-.status-badge {
-  padding: 5px 12px;
-  font-family: 'VT323', monospace;
-  font-size: 1rem;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  letter-spacing: 1px;
-}
-
-.status-active {
-  color: var(--matrix-green);
-  border: 1px solid var(--matrix-green);
-  text-shadow: 0 0 8px var(--matrix-green);
-}
-
-.status-active .status-icon {
-  animation: pulse-dot 1s ease-in-out infinite;
-}
-
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
-}
-
-.status-locked {
-  color: var(--red-alert);
-  border: 1px solid var(--red-alert);
-  text-shadow: 0 0 8px var(--red-alert);
-}
-
-.status-warning {
-  color: var(--amber);
-  border: 1px solid var(--amber);
-  text-shadow: 0 0 8px var(--amber);
-}
-
-/* Contenido principal */
-.card-content {
-  padding: 15px 20px;
-}
-
-.data-separator {
-  color: var(--matrix-green);
-  opacity: 0.4;
-  font-size: 1.1rem;
-  margin: 12px 0;
-  text-align: center;
-  letter-spacing: 2px;
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  margin: 15px 0;
-}
-
-.stat-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 16px;
-  background: rgba(0, 255, 65, 0.05);
-  border-left: 3px solid var(--matrix-green-dim);
-  transition: all 0.2s ease;
-}
-
-.stat-item:hover {
-  background: rgba(0, 255, 65, 0.1);
-  border-left-color: var(--matrix-green);
-}
-
-.stat-highlight {
-  background: rgba(0, 255, 65, 0.1);
-  border-left-color: var(--matrix-green);
-}
-
-.stat-highlight .stat-value {
-  color: var(--matrix-green);
-  text-shadow: 0 0 15px var(--matrix-green);
-  font-size: 2rem;
-}
-
-.stat-label {
-  font-size: 1.3rem;
-  color: var(--matrix-green);
-  opacity: 0.8;
-  letter-spacing: 1px;
-}
-
-.stat-value {
-  font-size: 1.6rem;
-  color: var(--matrix-green);
-  text-shadow: 0 0 8px var(--matrix-green-glow);
-  font-weight: 400;
-}
-
-.additional-info {
-  padding: 16px;
-  background: rgba(0, 255, 65, 0.03);
-  border: 1px dashed var(--matrix-green-dim);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 1.4rem;
-}
-
-.info-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.info-row.info-ganancias {
-  padding-top: 8px;
-  border-top: 1px dashed var(--matrix-green-dim);
-}
-
-.info-label {
-  color: var(--amber);
-  font-size: 1.3rem;
-}
-
-.info-value {
-  color: var(--matrix-green);
-  opacity: 0.9;
-  font-size: 1.4rem;
-}
-
-.ganancia-value {
-  font-weight: 700;
-  font-size: 1.6rem;
-  letter-spacing: 0.5px;
-}
-
-.ganancia-value.ganancia-positiva {
-  color: var(--matrix-green);
-  text-shadow: 0 0 8px var(--matrix-green-glow);
-  opacity: 1;
-}
-
-.ganancia-value.ganancia-negativa {
-  color: var(--red-alert);
-  text-shadow: 0 0 8px rgba(255, 0, 64, 0.45);
-  opacity: 1;
-}
-
-/* Acciones */
-.card-actions {
-  display: flex;
-  gap: 8px;
-  padding: 15px 20px;
-  background: rgba(0, 30, 0, 0.5);
-  border-top: 1px solid var(--matrix-green-dim);
-}
-
-.btn-action {
-  flex: 1;
-  padding: 10px 15px;
-  background: transparent;
-  border: 1px solid var(--matrix-green);
-  color: var(--matrix-green);
-  font-family: 'VT323', monospace;
-  font-size: 1.1rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  text-align: center;
-}
-
-.btn-action:hover {
-  background: var(--matrix-green);
-  color: var(--terminal-bg);
-  box-shadow: 0 0 15px var(--matrix-green-glow);
-}
-
-.btn-edit {
-  border-color: var(--cyan);
-  color: var(--cyan);
-}
-
-.btn-edit:hover {
-  background: var(--cyan);
-  color: var(--terminal-bg);
-  box-shadow: 0 0 15px rgba(0, 212, 255, 0.5);
-}
-
-.btn-delete {
-  border-color: var(--red-alert);
-  color: var(--red-alert);
-}
-
-.btn-delete:hover:not(.btn-disabled) {
-  background: var(--red-alert);
-  color: var(--terminal-bg);
-  box-shadow: 0 0 15px rgba(255, 0, 64, 0.5);
-}
-
-.btn-mexico {
-  border-color: var(--matrix-green);
-  color: var(--matrix-green);
-}
-
-.btn-mexico-active {
-  border-color: var(--amber) !important;
-  color: var(--amber) !important;
-}
-
-.btn-mexico-active:hover {
-  background: var(--amber) !important;
-  color: var(--terminal-bg) !important;
-  box-shadow: 0 0 15px var(--amber-glow) !important;
-}
-
-.btn-disabled {
-  border-color: #333 !important;
-  color: #444 !important;
-  cursor: not-allowed !important;
-  opacity: 0.5;
-}
-
-.btn-disabled:hover {
-  background: transparent !important;
-  box-shadow: none !important;
-  color: #444 !important;
-}
-
-/* Estado vacío */
-.empty-state {
+.aviso {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 60px 20px;
-  background: rgba(0, 20, 0, 0.8);
-  border: 2px solid var(--matrix-green);
-  text-align: center;
-}
-
-.empty-ascii {
-  color: var(--matrix-green);
-  font-family: 'VT323', monospace;
-  font-size: 0.9rem;
-  margin: 0 0 20px 0;
-  text-shadow: 0 0 10px var(--matrix-green-glow);
-  white-space: pre;
-  opacity: 0.8;
-}
-
-.empty-message {
-  font-size: 1.2rem;
-  color: var(--amber);
-  margin: 0 0 25px 0;
-}
-
-.btn-create {
-  background: transparent;
-  color: var(--matrix-green);
-  border: 2px solid var(--matrix-green);
-  padding: 15px 30px;
-  font-family: 'VT323', monospace;
-  font-size: 1.3rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  transition: all 0.3s ease;
-  letter-spacing: 2px;
-}
-
-.btn-create:hover {
-  background: var(--matrix-green);
-  color: var(--terminal-bg);
-  box-shadow: 0 0 25px var(--matrix-green-glow);
-}
-
-/* Responsive */
-/* Galaxy Z Fold abierto y tablets pequeñas (500px - 900px) - 2 columnas */
-@media (min-width: 500px) and (max-width: 900px) {
-  .lista-embarques {
-    padding: 12px;
-  }
-
-  .header-section {
-    padding: 15px;
-    gap: 15px;
-  }
-
-  .ascii-title {
-    font-size: 0.85rem;
-  }
-
-  .subtitle {
-    font-size: 1rem;
-  }
-
-  .embarques-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px;
-  }
-
-  .stats-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 6px;
-  }
-
-  .embarque-card {
-    font-size: 0.9rem;
-  }
-
-  .stat-item {
-    padding: 10px 12px;
-  }
-
-  .stat-label {
-    font-size: 1.1rem;
-  }
-
-  .stat-value {
-    font-size: 1.3rem;
-  }
-
-  .stat-highlight .stat-value {
-    font-size: 1.5rem;
-  }
-
-  .card-header {
-    padding: 10px 15px;
-  }
-
-  .fecha-section {
-    padding: 4px 10px;
-  }
-
-  .fecha-value {
-    font-size: 1.4rem;
-  }
-
-  .fecha-label {
-    font-size: 0.9rem;
-  }
-
-  .card-content {
-    padding: 10px 15px;
-  }
-
-  .card-actions {
-    padding: 10px 15px;
-    flex-wrap: wrap;
-  }
-
-  .btn-action {
-    flex: 1 1 auto;
-    min-width: 60px;
-    padding: 8px 10px;
-    font-size: 1rem;
-  }
-
-  .additional-info {
-    font-size: 1.2rem;
-    padding: 12px;
-  }
-
-  .info-label, .info-value {
-    font-size: 1.1rem;
-  }
-
-  .ganancia-value {
-    font-size: 1.3rem;
-  }
-
-  .data-separator {
-    font-size: 0.9rem;
-    margin: 8px 0;
-  }
-}
-
-/* Tablets y pantallas más pequeñas (hasta 768px pero no Z Fold) */
-@media (max-width: 499px) {
-  .lista-embarques {
-    padding: 15px;
-  }
-
-  .header-section {
-    flex-direction: column;
-    text-align: center;
-    padding: 20px 15px;
-  }
-
-  .ascii-title {
-    font-size: 0.75rem;
-    transform: scale(0.9);
-  }
-
-  .embarques-grid {
-    grid-template-columns: 1fr;
-    gap: 15px;
-  }
-
-  .stats-grid {
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-
-  .card-actions {
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .card-header {
-    flex-direction: column;
-    text-align: center;
-    gap: 10px;
-  }
-
-  .fecha-section {
-    padding: 6px 16px;
-    justify-content: center;
-  }
-
-  .fecha-value {
-    font-size: 1.6rem;
-  }
-}
-
-@media (max-width: 480px) {
-  .lista-embarques {
-    padding: 10px;
-  }
-
-  .terminal-header {
-    padding: 8px 12px;
-  }
-
-  .terminal-title {
-    font-size: 0.8rem;
-    letter-spacing: 1px;
-  }
-
-  .ascii-title {
-    font-size: 0.6rem;
-    transform: scale(0.85);
-  }
-
-  .subtitle {
-    font-size: 0.95rem;
-  }
-
-  .btn-refresh {
-    padding: 10px 18px;
-    font-size: 1rem;
-  }
-
-  .fecha-section {
-    padding: 5px 12px;
-  }
-
-  .fecha-value {
-    font-size: 1.5rem;
-    letter-spacing: 1px;
-  }
-
-  .fecha-label {
-    font-size: 0.9rem;
-  }
-
-  .card-content {
-    padding: 12px 15px;
-  }
-
-  .card-actions {
-    padding: 12px 15px;
-  }
-
-  .btn-action {
-    padding: 8px 12px;
-    font-size: 1rem;
-  }
-
-  .stat-item {
-    padding: 12px 14px;
-  }
-
-  .stat-label {
-    font-size: 1.1rem;
-  }
-  
-  .stat-value {
-    font-size: 1.3rem;
-  }
-
-  .stat-highlight .stat-value {
-    font-size: 1.5rem;
-  }
-
-  .info-label, .info-value {
-    font-size: 1.1rem;
-  }
-}
-
-/* Paginación */
-.paginacion {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 28px;
-  padding: 16px;
-  border-top: 1px solid var(--matrix-green-dim);
-  font-family: 'VT323', monospace;
-}
-
-.pag-btn {
-  background: transparent;
-  color: var(--matrix-green);
-  border: 1px solid var(--matrix-green-dim);
-  padding: 6px 14px;
-  font-family: 'VT323', monospace;
-  font-size: 1.2rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  min-width: 36px;
-  text-align: center;
-}
-
-.pag-btn:hover:not(:disabled) {
-  background: var(--matrix-green);
-  color: var(--terminal-bg);
-  border-color: var(--matrix-green);
-  box-shadow: 0 0 12px var(--matrix-green-glow);
-}
-
-.pag-btn:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-
-.pag-activa {
-  background: var(--matrix-green);
-  color: var(--terminal-bg);
-  border-color: var(--matrix-green);
-  box-shadow: 0 0 12px var(--matrix-green-glow);
-}
-
-.pag-ellipsis {
-  border-color: transparent;
-  opacity: 0.5;
-}
-
-.pag-info {
-  color: var(--amber);
+  padding: 32px 16px;
+  gap: 14px;
+  border: 1px dashed #495a8b;
+  border-radius: 10px;
+  background: #141b35;
   font-size: 1.1rem;
-  margin-left: 10px;
-  opacity: 0.85;
-  letter-spacing: 1px;
+  text-align: center;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .terminal-window,
-  .embarque-card {
-    transform: none !important;
-    transition: none !important;
-  }
-
-  .embarque-card-shell::after {
-    opacity: 0 !important;
-  }
-
-  .embarque-card {
-    opacity: 1 !important;
-    -webkit-mask-image: none !important;
-    mask-image: none !important;
-  }
+.aviso > i { color: var(--oro); font-size: 2rem; }
+.paginacion { margin-top: 34px; text-align: center; }
+.pag-info { color: var(--suave); font-size: .95rem; }
+.pag-botones { margin-top: 12px; justify-content: center; gap: 6px; }
+.pag-botones button { padding-inline: 9px; }
+.pag-botones button[aria-current] { color: #13172d; background: var(--oro); }
+@media (max-width: 625px) {
+  .lista-cabecera { gap: 14px; margin-bottom: 14px; }
+  .lista-acciones { width: 100%; gap: 8px; }
+  .lista-acciones button { flex: auto; padding-inline: 8px; }
+  .embarques-grid { gap: 14px; }
+  .pag-ellipsis { display: none; }
+  .pag-botones { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .pag-botones button { min-width: 0; }
+  .pag-botones button:nth-child(-n+2), .pag-botones button:nth-last-child(-n+2) { grid-row: 2; }
+  .pag-botones button:nth-last-child(2) { grid-column: 4; }
+  .pag-botones button:last-child { grid-column: 5; }
 }
 </style>

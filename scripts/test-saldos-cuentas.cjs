@@ -326,7 +326,7 @@ test('el menú de Cuentas usa el componente que importa este util', () => {
   assert.match(vista, /:inputmode="centavos \? 'decimal' : 'numeric'"/)
   assert.equal(/btn-eliminar/.test(vista), false)
   assert.match(menu, /AccesoPreciosVenta/)
-  assert.match(menu, /import\('@\/components\/TransaccionesAgendaModal\.vue'\)/)
+  assert.match(menu, /import\('@\/components\/Pedidos\/TransaccionesAgendaModal\.vue'\)/)
   assert.equal(/import TransaccionesAgendaModal from/.test(menu), false)
   assert.match(vista, /Guardando…/)
   assert.match(vista, /Guardado/)

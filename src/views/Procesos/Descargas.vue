@@ -8,15 +8,15 @@
           <span class="dot yellow"></span>
           <span class="dot green"></span>
         </span>
-        <span class="terminal-title">{{ currentView === 'days' ? 'DESCARGA_DIAS.db' : activeDayLabel + ' — bash' }}</span>
+        <span class="terminal-title">{{ currentView === 'days' ? 'Descargas' : activeDayLabel }}</span>
         <BackButton v-if="currentView === 'days'" to="/procesos" />
         <button v-else type="button" class="back-days-btn" @click="goBackToDays">← DÍAS</button>
       </div>
 
       <div class="header-section">
         <div class="brand">
-          <span class="brand-logo">REY_PEZ</span>
-          <span class="brand-sub">{{ currentView === 'days' ? '// HISTORIAL' : '// DESCARGA' }}</span>
+          <span class="brand-logo">Rey Pez</span>
+          <span class="brand-sub">{{ currentView === 'days' ? 'Historial' : 'Descarga' }}</span>
         </div>
         <div v-if="currentView === 'session' && activeCamionetaId" class="truck-info">
           <div class="truck-plate">{{ state.plate || '— — —' }}</div>
@@ -36,8 +36,8 @@
         @reload="reloadDays"
       />
       <div class="debug-status-bar">
-        mem:{{ days.length }} día(s) | ls:{{ storageCount }} día(s)
-        <button class="dbg-reload" @click="reloadDays">↺ recargar</button>
+        Días visibles {{ days.length }} · Guardados en este equipo {{ storageCount }}
+        <button class="dbg-reload" @click="reloadDays">↺ Recargar</button>
       </div>
     </template>
 

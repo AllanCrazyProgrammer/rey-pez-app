@@ -1,0 +1,99 @@
+/* Una misma hoja para entradas y salidas de limpios y crudos, incluida la captura rápida. */
+@media screen {
+  .rp-movimientos {
+    --vw-text: var(--rp-texto);
+    --vw-soft: var(--rp-suave);
+    --vw-neon-cyan: var(--rp-menta);
+    --vw-neon-pink: var(--rp-rojo);
+    --vw-neon-purple: var(--rp-lila);
+    width: min(93%,1280px);
+    margin: 0 auto;
+    padding: 20px 0 42px;
+    color: var(--rp-texto);
+    font-family: var(--rp-fuente);
+    font-variant-numeric: tabular-nums;
+    min-width: 0;
+  }
+  .rp-movimientos.modo-modal {
+    width: min(900px,100%);
+    max-height: 90dvh;
+    background: var(--rp-fondo);
+    padding: clamp(12px,2vw,24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--rp-linea);
+    border-radius: 10px;
+  }
+  .rp-movimientos :is(.back-button-container,.modal-header-modal,.modal-header-left,.modal-tabs,.date-selector-row,.save-actions,.encabezado-dia) {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    justify-content: space-between; position: static; margin: 0;
+  }
+  .rp-movimientos .encabezado-dia { justify-content: flex-start; margin: 18px 0; gap: 15px; }
+  .rp-movimientos .rp-titulo { margin: 0; }
+  .rp-movimientos .date-header { color: var(--rp-oro); font: 1.25rem var(--rp-mono); }
+  .rp-movimientos .link-dia-completo { color: var(--rp-menta); }
+  .rp-movimientos .date-selector-row { justify-content: flex-start; }
+  .rp-movimientos .date-selector { margin: 0; text-align: left; }
+  .rp-movimientos :is(.sacadas-content,.registro-content) { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 19px 0; align-items: start; }
+  .rp-movimientos.modo-modal :is(.sacadas-content,.registro-content) { grid-template-columns: minmax(0,1fr); }
+  .rp-movimientos :is(.entradas-section,.salidas-section,.summary,.comparacion-embarque,.auditoria-panel,.productos-disponibles) {
+    --marca: var(--rp-menta);
+    padding: clamp(12px,1.6vw,21px); background: var(--rp-panel);
+    border: 1px solid var(--rp-borde); border-radius: 9px; min-width: 0;
+    color: var(--rp-texto); box-shadow: var(--rp-sombra);
+  }
+  .rp-movimientos .salidas-section { --marca: var(--rp-lila); }
+  .rp-movimientos :is(.salidas-section,.entradas-section) { border-top: 3px solid var(--marca); }
+  .rp-movimientos :is(.salidas-section,.entradas-section,.summary,.productos-disponibles) :is(h3,h4) {
+    font: italic 850 1.2rem/1.35 var(--rp-fuente); color: var(--marca); text-transform: uppercase;
+    text-shadow: none; border: none; padding: 0; margin: 0 0 14px;
+  }
+  .rp-movimientos .input-group { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
+  .rp-movimientos .input-group > :is(select,input,button,.cantidad-fields) { flex: 1 1 42%; margin-left: 0; min-width: min(100%, 140px); max-width: 100%; }
+  .rp-movimientos .cantidad-fields { display: grid; gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rp-movimientos .cantidad-fields input { width: 100%; }
+  .rp-movimientos :is(.date-selector,.input-group,.form-section,.modal-form,.filtro-destino,.destino-editor) :is(input:not([type=checkbox]),select) {
+    background: var(--rp-tinta); color: var(--rp-texto); color-scheme: dark; border: 1px solid var(--rp-linea);
+    padding: 9px; font: 500 1rem/1.25 var(--rp-fuente); min-height: 44px; border-radius: 6px; min-width: 0;
+  }
+  .rp-movimientos input::placeholder { color: #adbad8; }
+  .rp-movimientos :is(.modal-tab-btn,.measures-btn,.close-modal-btn,.save-button,.cancel-modal-button,.btn-regresar-pedido,.input-group button,.action-buttons button,.edit-btn,.delete-btn,.btn-recargar,.medidas-para-hoy-summary-btn) {
+    font: 700 .94rem/1.3 var(--rp-fuente); background: var(--rp-control); color: white; border: 1px solid var(--rp-linea);
+    border-radius: 6px; min-height: 44px; padding: 8px 13px; box-shadow: var(--rp-sombra); cursor: pointer;
+  }
+  .rp-movimientos .input-group > button:not(.clear-button,.refresh-button), .rp-movimientos .modal-tab-btn.active {
+    background: var(--marca,var(--rp-menta)); color: var(--rp-tinta);
+  }
+  .rp-movimientos .save-actions .save-button, .rp-movimientos > .save-button {
+    color: var(--rp-tinta); background: var(--rp-oro); border-color: #ffc03c; font-weight: 850; flex: 1;
+  }
+  .rp-movimientos .save-actions { margin: 18px 0; }
+  .rp-movimientos .action-buttons { display: flex; gap: 8px; flex-shrink: 0; }
+  .rp-movimientos .list { padding: 0; list-style: none; margin-top: 16px; }
+  .rp-movimientos .list li {
+    padding: 12px; display: flex; justify-content: space-between; gap: 12px; align-items: center;
+    background: #101731; border: 1px solid #3b4970; border-radius: 7px; margin-bottom: 8px; color: var(--rp-texto); overflow-wrap: anywhere;
+  }
+  .rp-movimientos .list li :is(.medida-highlight,.precio-highlight,.producto-highlight) { color: var(--rp-oro); background: #3f3540; border-color: #7d5b39; box-shadow: none; }
+  .rp-movimientos :is(.list li .kilos-highlight,.kilos-disponibles,.summary p) { color: var(--rp-menta); }
+  .rp-movimientos :is(.low-stock,.list .delete-btn) { color: var(--rp-rojo); }
+  .rp-movimientos .list .delete-btn { font-size: 1.2rem; background: #391f36; border-color: #8c4d64; }
+  .rp-movimientos .list :is(.action-buttons,.entry-actions) button { min-width: 42px; padding: 6px; }
+  .rp-movimientos :is(.salidas-section,.entradas-section) .total { margin: 12px 0 0; font-size: 1.06rem; font-weight: 800; color: var(--marca); background: var(--rp-alto); padding: 10px; border-radius: 6px; }
+  .rp-movimientos .list :is(.entry-actions,.action-buttons) { margin-left: auto; }
+  .rp-movimientos .list .total-info { color: var(--rp-oro); }
+  .rp-movimientos .list .destino-edit-btn { min-height: 40px; }
+  .rp-movimientos button:hover:not(:disabled) { filter: brightness(1.16); }
+  .rp-movimientos button:disabled { opacity: .6; cursor: not-allowed; }
+  @media (max-width: 850px) {
+    .rp-movimientos :is(.sacadas-content,.registro-content) { grid-template-columns: minmax(0,1fr); }
+    .rp-movimientos .list li { flex-wrap: wrap; }
+    .rp-movimientos .action-buttons { margin-left: auto; }
+  }
+  @media (max-width: 560px) {
+    .rp-movimientos .input-group > :is(select,input,button,.cantidad-fields) { flex-basis: 100%; }
+    .rp-movimientos .modal-header-left { flex: 1; }
+    .rp-movimientos .modal-tabs { gap: 6px; }
+    .rp-movimientos .modal-tab-btn { font-size: .85rem; padding-inline: 8px; }
+  }
+}

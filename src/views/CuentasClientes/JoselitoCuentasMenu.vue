@@ -1,5 +1,5 @@
 <template>
-  <div class="joselito-cuentas-menu-container">
+  <div v-color-cliente="'joselito'" class="rp-cuenta joselito-cuentas-menu-container">
     <h1>Menú de Cuentas Joselito</h1>
     
     <div class="actions-container">
@@ -76,7 +76,7 @@
       <div v-if="error" class="error-message">
         Error al cargar los datos: {{ error }}
       </div>
-      <div v-else-if="isLoading" class="loading">Cargando registros...</div>
+      <div v-else-if="isLoading" class="loading" role="status">Cargando registros...</div>
       <div v-else-if="cuentas.length === 0" class="no-records">
         No hay registros de cuentas que coincidan con el filtro.
       </div>

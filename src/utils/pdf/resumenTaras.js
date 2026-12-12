@@ -1,3 +1,4 @@
+import { celdaCliente } from '../../constants/coloresClientes';
 import jsPDF from 'jspdf';
 // Desde jspdf-autotable 5 importar el paquete ya no agrega doc.autoTable a jsPDF;
 // applyPlugin lo hace explícito (también funciona con la versión 3).
@@ -5,15 +6,6 @@ import { applyPlugin } from 'jspdf-autotable';
 import { periodoNota, nombreArchivoReporte } from './filename';
 import { useUIStore } from '@/stores/ui';
 applyPlugin(jsPDF);
-
-// Agregar constantes para los colores de los clientes
-const COLORES_CLIENTES = {
-  'Joselito': '#3498db', // Azul
-  'Catarro': '#e74c3c',  // Rojo
-  'Otilio': '#f39c12',   // Naranja
-  'Ozuna': '#27ae60',    // Verde
-  'Lorena': '#e67e22'    // Naranja (Verónica/Lorena)
-};
 
 export async function generarResumenTarasPDF(embarqueData, clientesDisponibles, options = {}) {
   const name = nombreArchivoReporte('taras', embarqueData);
@@ -151,7 +143,7 @@ function prepararDatosTabla(embarqueData, clientesDisponibles) {
       return [
         {
           content: nombreCliente,
-          styles: { textColor: COLORES_CLIENTES[nombreCliente] || '#000000' }
+          styles: celdaCliente(nombreCliente)
         },
         datos.abiertas,
         datos.cerradas,

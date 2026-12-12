@@ -134,6 +134,7 @@ export const embarquePdfModalMixin = {
         clientes = embarqueSeleccionado.clientes
           .map(cliente => ({
             id: cliente.id?.toString(),
+            color: cliente.color,
             nombre: cliente.nombre || cliente.nombreNotas || this.obtenerNombreCliente(cliente.id),
           }))
           .filter(c => c.id);
@@ -230,6 +231,7 @@ export const embarquePdfModalMixin = {
             id: c.id,
             nombre: c.nombre || c.nombreNotas || this.obtenerNombreCliente(c.id),
             nombreNotas: c.nombreNotas,
+            color: c.color,
           }))
         : this.clientesDisponibles;
 

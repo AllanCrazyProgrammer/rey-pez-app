@@ -1,24 +1,31 @@
 <template>
-    <div class="cliente-grupo" :class="{ 'menu-cliente-abierto': menuClienteAbierto }" :style="{ '--cliente-color': clienteVisualColor }" v-show="clienteActivo === clienteId || clienteActivo === null">
+    <section class="cliente-grupo" :aria-label="nombreCliente || 'Cliente desconocido'"
+        :class="{ 'menu-cliente-abierto': menuClienteAbierto }"
+        v-show="clienteActivo === clienteId || clienteActivo === null"
+        @keydown.enter="$event.target.tagName === 'BUTTON' && $event.stopPropagation()">
         <div class="cliente-header sticky-header" :data-cliente="nombreCliente">
             <div class="cliente-info">
-                <h3>
-                    <span class="cliente-indicador"><i class="fas fa-user"></i></span>
-                    <span class="cliente-nombre" title="Clic derecho o mantén presionado para cambiar el nombre"
+                <h2>
+                    <svg class="cliente-indicador" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+                        <path fill="currentColor" d="M2 0h12v2h2v12h-2v2H2v-2H0V2h2z"/>
+                        <path fill="#0b1024" d="M6 3h4v1h1v4h-1v1H6V8H5V4h1zM5 10h6v1h2v3H3v-3h2z"/>
+                        <path fill="white" opacity=".6" d="M2 1h12v1H2zM1 2h1v5H1z"/>
+                    </svg>
+                    <span class="cliente-nombre rp-cliente rp-etiqueta" :tabindex="embarqueBloqueado ? null : 0"
+                        title="Clic derecho, pulsación larga o Intro para cambiar el nombre"
+                        @keydown.enter.stop.prevent="!embarqueBloqueado && pedirCambiarNombreCliente()"
                         @contextmenu.prevent="abrirMenuCliente($event)"
                         @touchstart="iniciarPulsacionCliente($event)"
                         @touchend="cancelarPulsacionCliente"
                         @touchmove="cancelarPulsacionCliente">{{ nombreCliente || 'Cliente Desconocido' }}</span>
                     <button @click.stop="$emit('ver-pedido-cliente')" class="btn-pedido-mini"
-                        title="Ver pedidos del cliente">
-                        <i class="fas fa-clipboard-list"></i>
+                        :aria-label="'Ver pedidos de ' + nombreCliente" title="Ver pedidos del cliente">
+                        <i class="fas fa-clipboard-list" aria-hidden="true"></i> Pedido
                     </button>
-                </h3>
+                </h2>
                 <div class="cliente-totales">
-                    <span>Limpio: {{ calcularTotalLimpioCliente }}T / {{ formatearKilos(calcularKilosLimpioCliente)
-                        }}Kg</span>
-                    <span>Crudo: {{ calcularTotalCrudoCliente }}T / {{ formatearKilos(calcularKilosCrudoCliente)
-                        }}Kg</span>
+                    <span><b>Limpio</b> {{ calcularTotalLimpioCliente }} T / {{ formatearKilos(calcularKilosLimpioCliente) }} kg</span>
+                    <span><b>Crudo</b> {{ calcularTotalCrudoCliente }} T / {{ formatearKilos(calcularKilosCrudoCliente) }} kg</span>
                 </div>
             </div>
             <button type="button" class="menu-cliente-toggle" :aria-expanded="menuClienteAbierto ? 'true' : 'false'"
@@ -28,58 +35,59 @@
                 {{ menuClienteAbierto ? 'Cerrar opciones' : 'Opciones' }}
             </button>
             <div class="cliente-header-controls" :id="'cliente-opciones-' + clienteId">
-                <div class="juntar-medidas-checkbox">
-                    <input type="checkbox" :id="'juntar-medidas-' + clienteId"
-                        v-model="clientesJuntarMedidas[clienteId]" @change="handleJuntarMedidasChange" @click.stop
-                        :disabled="embarqueBloqueado">
-                    <label :for="'juntar-medidas-' + clienteId" @click.stop>Juntar medidas</label>
+                <div class="ajustes-cliente">
+                    <div class="juntar-medidas-checkbox">
+                        <input type="checkbox" :id="'juntar-medidas-' + clienteId"
+                            v-model="clientesJuntarMedidas[clienteId]" @change="handleJuntarMedidasChange" @click.stop
+                            :disabled="embarqueBloqueado">
+                        <label :for="'juntar-medidas-' + clienteId" @click.stop>Juntar medidas</label>
+                    </div>
+
+                    <!-- Checkbox para regla de Otilio (sumar 0.5 kg por cada 100 kg) -->
+                    <div v-if="esClienteOtilio" class="regla-otilio-checkbox">
+                        <input type="checkbox" :id="'regla-otilio-' + clienteId"
+                            v-model="clientesReglaOtilio[clienteId]" @change="handleReglaOtilioChange" @click.stop
+                            :disabled="embarqueBloqueado">
+                        <label :for="'regla-otilio-' + clienteId" @click.stop>Sumar 0.5 kg por cada 100 kg</label>
+                    </div>
+
+                    <!-- Checkbox para incluir precios en PDF (específico para Catarro) -->
+                    <div class="incluir-precios-checkbox">
+                        <input type="checkbox" :id="'incluir-precios-' + clienteId"
+                            v-model="clientesIncluirPrecios[clienteId]" @change="handleIncluirPreciosChange" @click.stop
+                            :disabled="embarqueBloqueado">
+                        <label :for="'incluir-precios-' + clienteId" @click.stop>Incluir precios en PDF</label>
+                    </div>
+
+                    <!-- Checkbox para hacer cálculos en PDF (solo si incluir precios está activado) -->
+                    <div v-if="clientesIncluirPrecios[clienteId]" class="cuenta-en-pdf-checkbox">
+                        <input type="checkbox" :id="'cuenta-en-pdf-' + clienteId"
+                            v-model="clientesCuentaEnPdf[clienteId]" @change="handleCuentaEnPdfChange" @click.stop
+                            :disabled="embarqueBloqueado">
+                        <label :for="'cuenta-en-pdf-' + clienteId" @click.stop>Cuenta en PDF</label>
+                    </div>
+
+                    <!-- Checkbox para sumar 1 kg (específico para Catarro) -->
+                    <div v-if="esClienteCatarro" class="sumar-kg-catarro-checkbox">
+                        <input type="checkbox" :id="'sumar-kg-catarro-' + clienteId"
+                            v-model="clientesSumarKgCatarro[clienteId]" @change="handleSumarKgCatarroChange" @click.stop
+                            :disabled="embarqueBloqueado">
+                        <label :for="'sumar-kg-catarro-' + clienteId" @click.stop>Sumar 1 kg</label>
+                    </div>
                 </div>
-                
-                <!-- Checkbox para regla de Otilio (sumar 0.5 kg por cada 100 kg) -->
-                <div v-if="esClienteOtilio" class="regla-otilio-checkbox">
-                    <input type="checkbox" :id="'regla-otilio-' + clienteId"
-                        v-model="clientesReglaOtilio[clienteId]" @change="handleReglaOtilioChange" @click.stop
-                        :disabled="embarqueBloqueado">
-                    <label :for="'regla-otilio-' + clienteId" @click.stop>Sumar 0.5 kg por cada 100 kg</label>
-                </div>
-                
-                <!-- Checkbox para incluir precios en PDF (específico para Catarro) -->
-                <div class="incluir-precios-checkbox">
-                    <input type="checkbox" :id="'incluir-precios-' + clienteId"
-                        v-model="clientesIncluirPrecios[clienteId]" @change="handleIncluirPreciosChange" @click.stop
-                        :disabled="embarqueBloqueado">
-                    <label :for="'incluir-precios-' + clienteId" @click.stop>Incluir precios en PDF</label>
-                </div>
-                
-                <!-- Checkbox para hacer cálculos en PDF (solo si incluir precios está activado) -->
-                <div v-if="clientesIncluirPrecios[clienteId]" class="cuenta-en-pdf-checkbox">
-                    <input type="checkbox" :id="'cuenta-en-pdf-' + clienteId"
-                        v-model="clientesCuentaEnPdf[clienteId]" @change="handleCuentaEnPdfChange" @click.stop
-                        :disabled="embarqueBloqueado">
-                    <label :for="'cuenta-en-pdf-' + clienteId" @click.stop>Cuenta en PDF</label>
-                </div>
-                
-                <!-- Checkbox para sumar 1 kg (específico para Catarro) -->
-                <div v-if="esClienteCatarro" class="sumar-kg-catarro-checkbox">
-                    <input type="checkbox" :id="'sumar-kg-catarro-' + clienteId"
-                        v-model="clientesSumarKgCatarro[clienteId]" @change="handleSumarKgCatarroChange" @click.stop
-                        :disabled="embarqueBloqueado">
-                    <label :for="'sumar-kg-catarro-' + clienteId" @click.stop>Sumar 1 kg</label>
-                </div>
-                
                 <button type="button" @click.stop="$emit('generar-pdf', 'cliente', clienteId)"
                     data-sonido="explosion"
                     class="btn btn-primary btn-sm generar-pdf-cliente" title="Generar Nota de Venta PDF (incluye página sin precios)"
                     :disabled="isGeneratingPdf">
                     <span v-if="isGeneratingPdf && pdfType === 'cliente-' + clienteId" class="loader-inline"></span>
-                    <i v-else class="fas fa-file-pdf"></i> Generar Nota PDF
+                    <i v-else class="fas fa-file-pdf"></i> Generar nota PDF
                 </button>
                 <!-- Botón para crear cuenta de Joselito -->
                 <button v-if="esClienteJoselito" type="button" @click.stop="crearCuentaJoselito"
                     class="btn btn-success btn-sm crear-cuenta-joselito" title="Crear Cuenta para Joselito"
                     :disabled="isCreatingAccount">
                     <span v-if="isCreatingAccount" class="loader-inline"></span>
-                    <i v-else class="fas fa-plus-circle"></i> Crear Cuenta
+                    <i v-else class="fas fa-plus-circle"></i> Crear cuenta
                 </button>
 
                 <!-- Botón para crear cuenta de Catarro -->
@@ -87,7 +95,7 @@
                     class="btn btn-success btn-sm crear-cuenta-catarro" title="Crear Cuenta para Catarro"
                     :disabled="isCreatingAccount">
                     <span v-if="isCreatingAccount" class="loader-inline"></span>
-                    <i v-else class="fas fa-plus-circle"></i> Crear Cuenta
+                    <i v-else class="fas fa-plus-circle"></i> Crear cuenta
                 </button>
 
                 <!-- Botón para crear cuenta de Ozuna -->
@@ -95,7 +103,7 @@
                     class="btn btn-success btn-sm crear-cuenta-ozuna" title="Crear Cuenta para Ozuna"
                     :disabled="isCreatingAccount">
                     <span v-if="isCreatingAccount" class="loader-inline"></span>
-                    <i v-else class="fas fa-plus-circle"></i> Crear Cuenta
+                    <i v-else class="fas fa-plus-circle"></i> Crear cuenta
                 </button>
 
                 <!-- Botón para crear cuenta de Otilio -->
@@ -103,7 +111,7 @@
                     class="btn btn-success btn-sm crear-cuenta-otilio" title="Crear Cuenta para Otilio"
                     :disabled="isCreatingAccount">
                     <span v-if="isCreatingAccount" class="loader-inline"></span>
-                    <i v-else class="fas fa-plus-circle"></i> Crear Cuenta
+                    <i v-else class="fas fa-plus-circle"></i> Crear cuenta
                 </button>
 
                 <!-- Botón para crear cuenta de Veronica -->
@@ -111,17 +119,18 @@
                     class="btn btn-success btn-sm crear-cuenta-veronica" title="Crear Cuenta para Veronica"
                     :disabled="isCreatingAccount">
                     <span v-if="isCreatingAccount" class="loader-inline"></span>
-                    <i v-else class="fas fa-plus-circle"></i> Crear Cuenta
+                    <i v-else class="fas fa-plus-circle"></i> Crear cuenta
                 </button>
 
                 <button type="button" @click.stop="$emit('eliminar-cliente', clienteId)"
-                    class="btn btn-danger btn-sm eliminar-cliente" :disabled="embarqueBloqueado">Eliminar
-                    Cliente</button>
+                    class="btn btn-danger btn-sm eliminar-cliente" :disabled="embarqueBloqueado">
+                    <i class="fas fa-trash-can" aria-hidden="true"></i> Eliminar cliente
+                </button>
             </div>
         </div>
 
         <section class="medidas-movil" :aria-label="'Medidas del pedido de ' + nombreCliente">
-            <div class="medidas-movil-titulo">Medidas del pedido <span>{{ opcionesMedidasMovil.length }}</span></div>
+            <h3 class="medidas-movil-titulo">Medidas del pedido <span>{{ opcionesMedidasMovil.length }}</span></h3>
             <div v-if="opcionesMedidasMovil.length" class="medidas-movil-lista">
                 <button type="button" class="medida-movil-chip" :aria-pressed="!medidaMovilSeleccionada ? 'true' : 'false'"
                     @click="medidaMovilActiva = null">Todas</button>
@@ -154,11 +163,11 @@
         <div v-if="menuCliente" class="menu-medida-fondo" @click="cerrarMenuCliente" @contextmenu.prevent="cerrarMenuCliente">
             <div class="menu-medida" :style="{ left: menuCliente.x + 'px', top: menuCliente.y + 'px' }" @click.stop>
                 <div class="menu-medida-titulo">{{ nombreCliente }}</div>
-                <button type="button" class="menu-medida-boton" @click="pedirCambiarNombreCliente">✏️ Cambiar nombre</button>
+                <button type="button" class="menu-medida-boton" @click="pedirCambiarNombreCliente"><i class="fas fa-pen" aria-hidden="true"></i> Cambiar nombre</button>
             </div>
         </div>
 
-        <div class="productos-container">
+        <div class="productos-container" :class="{ 'captura-individual': medidaMovilSeleccionada || productos.length + crudos.length === 1 }">
             <!-- Lista de productos -->
             <!-- Key por id estable (no por índice): si otro editor inserta un
                  producto y la lista se recorre, el key por índice re-enlazaba
@@ -194,11 +203,15 @@
 
         <div class="botones-agregar">
             <button type="button" @click="medidaMovilActiva = null; $emit('agregar-producto', clienteId)"
-                class="btn btn-primary btn-sm agregar-producto" :disabled="embarqueBloqueado">Agregar Producto</button>
-            <button type="button" @click="medidaMovilActiva = null; $emit('agregar-crudo', clienteId)" class="btn btn-info btn-sm agregar-crudo" s
-                :disabled="embarqueBloqueado">Agregar Crudos</button>
+                class="btn btn-primary btn-sm agregar-producto" :disabled="embarqueBloqueado">
+                <i class="fas fa-plus" aria-hidden="true"></i> Agregar producto
+            </button>
+            <button type="button" @click="medidaMovilActiva = null; $emit('agregar-crudo', clienteId)" class="btn btn-info btn-sm agregar-crudo"
+                :disabled="embarqueBloqueado">
+                <i class="fas fa-plus" aria-hidden="true"></i> Agregar crudos
+            </button>
         </div>
-    </div>
+    </section>
 </template>
 
 <script>
@@ -374,17 +387,6 @@ export default {
         medidaMovilSeleccionada() {
             return this.opcionesMedidasMovil.find(o => o.clave === this.medidaMovilActiva) || null;
         },
-        clienteVisualColor() {
-            const nombre = (this.nombreCliente || '').toLowerCase();
-            if (nombre.includes('joselito')) return '#3498db';
-            if (nombre.includes('catarro')) return '#e74c3c';
-            if (nombre.includes('otilio')) return '#f1c40f';
-            if (nombre.includes('ozuna')) return '#2ecc71';
-            if (nombre.includes('veronica') || nombre.includes('lorena')) return '#e67e22';
-            if (nombre.includes('canelo')) return '#7e3a99';
-            return '#95a5a6';
-        },
-
         // Verificar si el cliente es Joselito
         esClienteJoselito() {
             return this.nombreCliente && this.nombreCliente.toLowerCase().includes('joselito');
@@ -641,530 +643,312 @@ export default {
 
 </script>
 
-
 <style scoped>
 .cliente-grupo {
-    margin-bottom: 30px;
-    background-color: #fff;
-    border-radius: 6px;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    --espacio: clamp(10px, 1vw, 16px);
+    --campo: #0a1229;
+    --linea-campo: #62739c;
+    --sombra: inset 0 1px #ffffff17, 0 3px #080c1c;
+    --etiqueta: var(--embarque-etiquetas, var(--texto-suave));
+    --mono: 'Share Tech Mono', monospace;
+    --listo: #6ceda7;
+    --alto-control: 38px;
+    position: relative;
+    margin: 0 0 22px;
+    min-width: 0;
+    border: 1px solid var(--borde);
+    border-radius: 10px;
+    background: var(--bg-profundo);
+    color: var(--texto);
+    font-variant-numeric: tabular-nums;
 }
 
 .cliente-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 15px;
-    background-color: #f8f9fa;
-    border-bottom: 1px solid #e1e4e8;
-    border-radius: 6px 6px 0 0;
     position: sticky;
     top: 0;
     z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px var(--espacio);
+    border-radius: 9px 9px 0 0;
+    border-left: 5px solid var(--cliente-color);
+    border-bottom: 1px solid var(--borde);
+    background: var(--panel);
+    background: linear-gradient(110deg, color-mix(in srgb, var(--cliente-color) 17%, var(--panel)), var(--panel) 48%);
 }
-
-.cliente-header.sticky-header {
-    transition: box-shadow 0.3s ease;
-}
-
-.cliente-header.sticky-header[data-scrolled="true"] {
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-}
-
-.cliente-info {
-    flex: 1;
-    
-}
-
-.cliente-info h3 {
-    margin: 0;
+.cliente-header.cliente-seleccionado { outline: 2px solid var(--cliente-color); }
+.cliente-info { min-width: 0; flex: 1 1 340px; }
+.cliente-info h2 {
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 1.3rem;
+    margin: 0;
+    color: var(--texto);
+    font-size: clamp(18px, 1.6vw, 23px);
 }
-
-/* Nombre del cliente: clic derecho o pulsación larga abre el menú para
-   cambiar el nombre. Sin selección de texto ni menú nativo al mantener. */
 .cliente-nombre {
+    font-style: italic;
+    font-weight: 900;
+    text-shadow: 0 2px #080c1c;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
     cursor: context-menu;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
 }
-
-.btn-pdf-mini,
-.btn-pedido-mini {
-    background: none;
-    border: none;
-    color: #6c757d;
-    font-size: 0.9rem;
-    cursor: pointer;
-    padding: 3px 6px;
-    border-radius: 3px;
-    transition: all 0.3s ease;
+.cliente-indicador {
+    width: 32px;
+    flex: none;
+    color: var(--cliente-color);
 }
-
-.btn-pdf-mini:hover {
-    color: #3498db;
-    background-color: rgba(52, 152, 219, 0.1);
-}
-
-.btn-pedido-mini:hover {
-    color: #28a745;
-    background-color: rgba(40, 167, 69, 0.1);
-}
-
 .cliente-totales {
     display: flex;
-    gap: 15px;
-    margin-top: 5px;
-    font-size: 0.9rem;
-    color: #6c757d;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    margin-top: 6px;
+    font-size: 14px;
+    font-weight: 700;
+}
+.cliente-totales b {
+    margin-right: 3px;
+    color: var(--etiqueta);
+    font: 14px var(--mono);
+    text-transform: uppercase;
 }
 
-.cliente-header-controls {
+.menu-cliente-toggle { display: none; }
+.cliente-header-controls,
+.botones-agregar {
     display: flex;
-    gap: 10px;
     align-items: center;
     flex-wrap: wrap;
+    gap: 8px;
 }
-
-.juntar-medidas-checkbox {
+.cliente-header-controls { justify-content: flex-end; flex: 1 1 550px; }
+.ajustes-cliente {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0 12px;
+}
+.ajustes-cliente > div {
     display: flex;
     align-items: center;
-    margin-right: 10px;
-    font-size: 0.9rem;
+    gap: 7px;
+    min-height: 32px;
+    color: #e0e8ff;
+    font-size: 14px;
+    font-weight: 600;
 }
-
-.regla-otilio-checkbox {
-    display: flex;
-    align-items: center;
-    margin-right: 10px;
-    font-size: 0.9rem;
-}
-
-.incluir-precios-checkbox {
-    display: flex;
-    align-items: center;
-    margin-right: 10px;
-    font-size: 0.9rem;
-}
-
-.cuenta-en-pdf-checkbox {
-    display: flex;
-    align-items: center;
-    margin-right: 10px;
-    font-size: 0.9rem;
-}
-
-.sumar-kg-catarro-checkbox {
-    display: flex;
-    align-items: center;
-    margin-right: 10px;
-    font-size: 0.9rem;
-}
-
-.generar-pdf-cliente,
-.crear-cuenta-joselito,
-.crear-cuenta-catarro,
-.eliminar-cliente {
-    font-size: 0.85rem;
-    padding: 4px 8px;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-}
-
-.abrir-modal-pdf {
-    display: inline-flex;
+.cliente-header-controls label { margin: 0; padding: 7px 6px 7px 0; cursor: pointer; }
+.cliente-header-controls input { width: 19px; height: 19px; accent-color: var(--cian); }
+.botones-agregar { padding: 0 var(--espacio) var(--espacio); }
+.cliente-grupo .btn,
+.btn-pedido-mini,
+.menu-cliente-toggle,
+.menu-medida-boton {
     align-items: center;
     justify-content: center;
-    min-width: 38px;
-    padding: 4px 8px;
+    gap: 7px;
+    min-height: var(--alto-control);
+    padding: 6px 12px;
+    border: 1px solid var(--linea-campo);
+    border-radius: 6px;
+    color: var(--texto);
+    background: var(--panel-claro);
+    box-shadow: var(--sombra);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
 }
-
+.cliente-grupo .btn, .btn-pedido-mini, .menu-medida-boton { display: inline-flex; }
+.btn-pedido-mini { min-height: 34px; padding: 5px 9px; font-size: 13px; }
+.btn-pedido-mini i, .cliente-header-controls .btn-success i { color: var(--cian); }
+.cliente-grupo .eliminar-cliente,
+.menu-medida-boton-quitar { color: #ffabb8; border-color: #964e65; background: #371e36; }
+.cliente-grupo .agregar-producto,
+.cliente-grupo .generar-pdf-cliente {
+    color: #171322;
+    background: var(--oro);
+    border-color: #ffe397;
+    box-shadow: inset 0 -2px #e9a120, 0 3px #080c1c;
+}
+.cliente-grupo .agregar-crudo { color: #d8caff; border-color: #927adc; }
 .loader-inline {
     display: inline-block;
-    width: 12px;
-    height: 12px;
-    border: 2px solid rgba(255, 255, 255, 0.3);
+    width: 14px;
+    height: 14px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
     border-radius: 50%;
-    border-top-color: #fff;
-    animation: spin 1s ease-in-out infinite;
+    animation: spin .8s linear infinite;
 }
+@keyframes spin { to { transform: rotate(360deg); } }
 
-@keyframes spin {
-    to {
-        transform: rotate(360deg);
-    }
+.medidas-movil { padding: 12px var(--espacio) 0; }
+.medidas-movil-titulo {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0 0 7px;
+    color: var(--etiqueta);
+    font: 15px var(--mono);
+    text-transform: uppercase;
+    letter-spacing: .03em;
 }
-
-.productos-container {
+.medidas-movil-titulo span { color: var(--cian); }
+.medidas-movil-titulo::after {
+    content: '';
+    flex: 1;
+    height: 6px;
+    background: repeating-linear-gradient(-60deg, var(--borde) 0 3px, transparent 3px 6px);
+}
+.medidas-movil-lista {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    padding: 15px;
-    width: 100%;
-    box-sizing: border-box;
+    padding: 4px;
 }
-
-.botones-agregar {
-    display: flex;
-    justify-content: flex-start;
-    gap: 10px;
-    padding: 0 15px 15px;
+.medidas-movil p { margin: 0; font-size: 14px; color: var(--texto-suave); }
+.medida-movil-chip {
+    flex: none;
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    justify-content: start;
+    gap: 2px 6px;
+    min-height: 44px;
+    max-width: 246px;
+    padding: 5px 9px;
+    border: 2px solid var(--borde);
+    border-radius: 7px;
+    background: var(--panel);
+    color: var(--texto);
+    text-align: left;
+    font-size: 15px;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
 }
-
-.agregar-producto,
-.agregar-crudo {
-    font-size: 0.9rem;
-    padding: 5px 10px;
+.medida-movil-chip[aria-pressed="true"] {
+    background: var(--panel-claro);
+    box-shadow: 0 0 0 2px #fff;
 }
-
-/* Estilos para el cliente seleccionado */
-.cliente-seleccionado {
-    background-color: rgba(52, 152, 219, 0.1);
-    animation: highlight 2s ease-out;
+.medida-movil-chip:first-child { display: inline-flex; gap: 0; padding-inline: 14px; }
+.medida-movil-chip:first-child[aria-pressed="true"] {
+    background: var(--cian);
+    color: var(--embarque-acento-texto, #06101c);
+    border-color: transparent;
+    box-shadow: inset 0 -3px #0002;
 }
-
-@keyframes highlight {
-    0% {
-        background-color: rgba(52, 152, 219, 0.3);
-    }
-
-    100% {
-        background-color: rgba(52, 152, 219, 0.1);
-    }
-}
-
-/* Estilos para estados disabled */
-button:disabled {
-    opacity: 0.7;
-    cursor: not-allowed;
-}
-
-@media (max-width: 768px) {
-    .abrir-modal-pdf {
-        flex: 1 1 40px;
-        min-width: auto;
-    }
-}
-
-/* Estilos específicos para botones de crear cuenta */
-.crear-cuenta-veronica {
-    background-color: #ff8c00 !important;
-    border-color: #ff8c00 !important;
-    color: #fff !important;
-}
-
-.crear-cuenta-veronica:hover {
-    background-color: #e07600 !important;
-    border-color: #e07600 !important;
-}
-
-/* Estilos específicos para cada cliente */
-.cliente-header[data-cliente="Joselito"] {
-    background-color: rgba(52, 152, 219, 0.1);
-    border-left: 10px solid #3498db;
-}
-
-.cliente-header[data-cliente="Catarro"] {
-    background-color: rgba(231, 76, 60, 0.1);
-    border-left: 10px solid #e74c3c;
-}
-
-.cliente-header[data-cliente="Otilio"] {
-    background-color: rgba(241, 196, 15, 0.1);
-    border-left: 10px solid #f1c40f;
-}
-
-.cliente-header[data-cliente="Ozuna"] {
-    background-color: rgba(46, 204, 113, 0.1);
-    border-left: 10px solid #2ecc71;
-}
-
-.cliente-header[data-cliente="Canelo"] {
-    background-color: rgba(156, 91, 182, 0.332);
-    border-left: 10px solid #7e3a99;
-}
-
-/* Veronica / Lorena (naranja) */
-.cliente-header[data-cliente="Veronica"] {
-    background-color: rgba(230, 126, 34, 0.1);
-    border-left: 10px solid #e67e22;
-}
-
-.cliente-header[data-cliente="Lorena"] {
-    background-color: rgba(230, 126, 34, 0.1);
-    border-left: 10px solid #e67e22;
-}
-
-/* Responsive adjustments */
-@media (max-width: 768px) {
-    .cliente-header {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-
-    .cliente-header-controls {
-        margin-top: 10px;
-        width: 100%;
-        justify-content: space-between;
-    }
-
-    .cliente-totales {
-        flex-direction: column;
-        gap: 5px;
-    }
-}
-
-/* Plataforma visual por cliente */
-.cliente-grupo {
-    position: relative;
-    overflow: visible;
-    margin-bottom: 26px !important;
-    padding: 0 !important;
-    border: 1px solid rgba(148, 163, 184, .15) !important;
-    border-radius: 22px !important;
-    background: rgba(10, 18, 33, .76) !important;
-    box-shadow: 0 24px 62px rgba(0, 0, 0, .28), inset 0 1px rgba(255,255,255,.045) !important;
-    backdrop-filter: blur(20px);
-}
-
-.cliente-grupo::before {
-    content: '';
-    position: absolute;
-    inset: -1px;
-    z-index: -1;
-    border-radius: inherit;
-    background: radial-gradient(circle at 7% 0, color-mix(in srgb, var(--cliente-color) 17%, transparent), transparent 25rem);
-    filter: blur(1px);
-}
-
-.cliente-grupo .cliente-header {
-    top: 8px;
-    padding: 17px 18px;
-    color: #f4f8ff;
-    border: 1px solid color-mix(in srgb, var(--cliente-color) 30%, rgba(148, 163, 184, .12));
-    border-top: 3px solid var(--cliente-color);
-    border-left: 1px solid color-mix(in srgb, var(--cliente-color) 30%, rgba(148, 163, 184, .12));
-    border-radius: 18px;
-    background: linear-gradient(105deg, color-mix(in srgb, var(--cliente-color) 16%, #121d31), rgba(10, 19, 35, .95) 54%);
-    box-shadow: 0 14px 34px rgba(0,0,0,.28), 0 0 26px color-mix(in srgb, var(--cliente-color) 10%, transparent), inset 0 1px rgba(255,255,255,.06);
-    backdrop-filter: blur(24px);
-}
-
-.cliente-info h3 {
-    color: #f8fbff;
-    font-size: clamp(1.15rem, 1.8vw, 1.45rem);
-    font-weight: 780;
-    letter-spacing: -.025em;
-}
-
-.cliente-indicador {
-    display: inline-grid;
-    width: 35px;
-    height: 35px;
-    place-items: center;
-    color: #07101d;
-    border-radius: 11px;
-    background: var(--cliente-color);
-    box-shadow: 0 0 22px color-mix(in srgb, var(--cliente-color) 48%, transparent);
-    font-size: .78rem;
-}
-
-.btn-pedido-mini {
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    color: #aebdd2;
-    border: 1px solid rgba(255,255,255,.11);
-    border-radius: 9px;
-    background: rgba(255,255,255,.045);
-}
-
-.btn-pedido-mini:hover {
-    color: var(--cliente-color);
-    border-color: var(--cliente-color);
-    background: color-mix(in srgb, var(--cliente-color) 10%, transparent);
-}
-
-.cliente-totales {
-    gap: 10px;
-    margin: 8px 0 0 47px;
-    color: #f5fbff;
-    font-size: .88rem;
-    font-weight: 850;
-}
-
-.cliente-totales span {
-    padding: 8px 12px;
-    border: 1px solid color-mix(in srgb, var(--cliente-color) 44%, rgba(255,255,255,.12));
-    border-radius: 11px;
-    background: linear-gradient(135deg, color-mix(in srgb, var(--cliente-color) 22%, rgba(0,0,0,.45)), rgba(0,0,0,.28));
-    box-shadow: 0 6px 16px rgba(0,0,0,.18), 0 0 15px color-mix(in srgb, var(--cliente-color) 14%, transparent), inset 0 1px rgba(255,255,255,.08);
-    letter-spacing: .015em;
-}
-
-.cliente-header-controls { gap: 7px; }
-
-.juntar-medidas-checkbox,
-.regla-otilio-checkbox,
-.incluir-precios-checkbox,
-.cuenta-en-pdf-checkbox,
-.sumar-kg-catarro-checkbox {
-    gap: 8px;
-    margin: 0;
-    min-height: 42px;
-    padding: 10px 12px;
-    color: #b9c6d9;
-    border: 1px solid rgba(255,255,255,.09);
-    border-radius: 10px;
-    background: rgba(0,0,0,.16);
-    font-size: .84rem;
-    font-weight: 700;
-    white-space: nowrap;
-}
-
-.cliente-header-controls input[type="checkbox"] {
-    width: 18px;
-    height: 18px;
-    flex: 0 0 18px;
-    accent-color: var(--cliente-color);
-}
-
-.cliente-header-controls .btn {
-    min-height: 42px;
-    padding: 10px 13px;
-    color: #dce7f6;
-    border: 1px solid rgba(255,255,255,.1);
-    border-radius: 10px;
-    background: rgba(255,255,255,.055);
-    box-shadow: inset 0 1px rgba(255,255,255,.05);
-    font-size: .84rem;
-    font-weight: 700;
-    white-space: nowrap;
-    transition: transform .2s ease, border-color .2s ease, background .2s ease;
-}
-
-.cliente-header-controls .btn:hover:not(:disabled) {
-    transform: translateY(-2px);
-    border-color: var(--cliente-color);
-    background: color-mix(in srgb, var(--cliente-color) 15%, rgba(255,255,255,.05));
-}
-
-.cliente-header-controls .btn i {
-    color: var(--cliente-color);
-    font-size: .95rem;
-}
-
-.cliente-header-controls .eliminar-cliente {
-    color: #fecdd3;
-    border-color: rgba(251,113,133,.22);
-    background: rgba(251,113,133,.08);
-}
-
-.productos-container {
-    gap: 13px;
-    padding: 22px 18px 18px;
-}
-
-.botones-agregar {
-    gap: 9px;
-    padding: 0 18px 18px;
-}
-
-.botones-agregar .btn {
-    min-height: 40px;
-    padding: 9px 14px;
-    color: #dce7f6;
-    border: 1px dashed color-mix(in srgb, var(--cliente-color) 45%, rgba(255,255,255,.1));
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--cliente-color) 8%, rgba(255,255,255,.03));
-    transition: transform .2s ease, background .2s ease;
-}
-
-.botones-agregar .btn:hover:not(:disabled) {
-    transform: translateY(-2px);
-    color: #06101c;
-    border-style: solid;
-    background: var(--cliente-color);
-}
-
-.cliente-seleccionado {
-    animation: client-lock 1.3s ease-out;
-}
-
-@keyframes client-lock {
-    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--cliente-color) 50%, transparent); }
-    45% { box-shadow: 0 0 0 8px transparent, 0 0 42px color-mix(in srgb, var(--cliente-color) 35%, transparent); }
-    100% { box-shadow: 0 14px 34px rgba(0,0,0,.28); }
-}
-
-@media (max-width: 900px) {
-    .cliente-grupo .cliente-header { align-items: stretch; flex-direction: column; gap: 14px; }
-    .cliente-header-controls { width: 100%; }
-}
-
-@media (max-width: 576px) {
-    .cliente-grupo { border-radius: 18px; }
-    .cliente-grupo .cliente-header { top: 4px; padding: 14px; border-radius: 15px; }
-    .cliente-totales { margin-left: 0; flex-direction: row; flex-wrap: wrap; }
-    .cliente-header-controls > div { flex: 1 1 140px; }
-    .cliente-header-controls .btn { flex: 1 1 130px; justify-content: center; }
-    .productos-container { padding: 16px 12px; }
-    .botones-agregar { padding: 0 12px 14px; }
-}
-.menu-cliente-toggle { display: none; }
-/* Medidas del pedido: visibles también en escritorio (antes solo en móvil).
-   Mismo orden por prioridad/completado que en móvil (pendiente → incompleto → falta reportar → hecho)
-   y al tocar una medida se filtra para mostrar solo esa, igual que en móvil. */
-.medidas-movil { display: block; min-width: 0; margin: 10px 18px 0; padding: 12px; border: 1px solid rgba(148,163,184,.18); border-radius: 12px; background: #101b2d; color: #e2e8f0; }
-.medidas-movil-titulo { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; margin-bottom: 8px; }
-.medidas-movil-titulo span { color: #94a3b8; font-weight: 400; }
-.medidas-movil-lista { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px; }
-.medida-movil-chip { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 44px; max-width: 220px; padding: 7px 12px; border: 1px solid #334155; border-radius: 10px; background: #172338; color: #e2e8f0; text-align: left; font-size: 14px; cursor: pointer; }
-.medida-movil-chip span { overflow-wrap: anywhere; }
-.medida-movil-chip small { color: #94a3b8; font-size: 11px; }
-.medida-movil-chip[aria-pressed="true"] { background: #23334c; box-shadow: inset 0 0 0 1px #e2e8f0; color: #fff; }
-.medida-movil-chip.medida-pendiente { border: 2px solid #fb7185; }
-.medida-movil-chip.medida-cubierta { border: 2px solid #4ade80; }
-.medida-pendiente .medida-estado { color: #fda4af; }
-.medida-cubierta .medida-estado { color: #86efac; }
+.medida-tipo { padding: 2px 5px; border-radius: 4px; font: 13px var(--mono); text-transform: uppercase; }
+.tipo-sin-agua { color: #ede2ff; background: #553389; }
+.tipo-con-agua { color: #bfeaff; background: #154a76; }
+.tipo-crudo { color: #ffe7ab; background: #733c23; }
+.tipo-otro { color: #e1e9ff; background: var(--borde); }
+.medida-estado { grid-column: 1/-1; font-size: 12px; font-weight: 600; }
+.medida-movil-chip.medida-pendiente { border-color: var(--coral); }
+.medida-movil-chip.medida-cubierta { border-color: var(--listo); }
+.medida-movil-chip.medida-incompleto { border-color: #ff9956; }
 .medida-movil-chip.medida-falta-reportar { border: 2px solid #facc15; }
-.medida-falta-reportar .medida-estado { color: #fde047; }
+.medida-pendiente .medida-estado { color: #ffa2b1; }
+.medida-cubierta .medida-estado { color: var(--listo); }
+.medida-incompleto .medida-estado { color: #ffbc82; }
+.medida-falta-reportar .medida-estado { color: #ffdc66; }
 
-/* Menú del chip (clic derecho / pulsación larga): un botón que aparece
-   junto al chip y marca la medida como reportada. */
-.menu-medida-fondo { position: fixed; inset: 0; z-index: 10001; background: transparent; }
-.menu-medida { position: fixed; min-width: 210px; max-width: calc(100vw - 16px); background: #0f172a; border: 1px solid #22c55e; border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); padding: 10px; }
-.menu-medida-titulo { color: #a8ffcb; font-size: 13px; font-weight: 700; padding: 2px 6px 8px; }
-.menu-medida-boton { display: block; width: 100%; background: #16a34a; color: #fff; border: 0; border-radius: 8px; padding: 10px 12px; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
-.menu-medida-boton:hover { background: #22c55e; }
-.menu-medida-boton:focus-visible { outline: 2px solid #a8ffcb; outline-offset: 2px; }
-.menu-medida-boton-quitar { background: transparent; border: 1px solid #f97316; color: #fdba74; }
-.menu-medida-boton-quitar:hover { background: rgba(249, 115, 22, 0.15); }
-.menu-medida-nada { color: #94a3b8; font-size: 14px; padding: 6px; }
-.medida-movil-chip.medida-incompleto { border: 2px solid #fb923c; }
-.medida-incompleto .medida-estado { color: #fdba74; }
-.medida-movil-chip .medida-tipo { display: inline-block; padding: 2px 6px; margin: 4px 0; border-radius: 5px; font-weight: 700; }
-.medida-tipo.tipo-sin-agua { color: #e9d5ff; background: #581c87; }
-.medida-tipo.tipo-con-agua { color: #bae6fd; background: #075985; }
-.medida-tipo.tipo-crudo { color: #fde68a; background: #78350f; }
-.medida-tipo.tipo-otro { color: #e2e8f0; background: #334155; }
-.medidas-movil p { margin: 0; font-size: 12px; color: #94a3b8; }
-.menu-cliente-toggle:focus-visible, .medida-movil-chip:focus-visible { outline: 2px solid #67e8f9; outline-offset: 2px; }
+.menu-medida-fondo { position: fixed; inset: 0; z-index: 10001; }
+.menu-medida {
+    position: fixed;
+    width: min(234px, 100vw - 16px);
+    max-height: min(100px, 100vh - 16px);
+    overflow: auto;
+    padding: 8px;
+    border: 1px solid var(--cian);
+    border-radius: 8px;
+    background: var(--panel);
+    box-shadow: 0 6px 16px #0009;
+}
+.menu-medida-titulo { color: var(--texto); font-weight: 700; padding: 0 4px 6px; overflow-wrap: anywhere; }
+.menu-medida-boton { width: 100%; }
+.menu-medida-nada { color: var(--texto-suave); font-size: 14px; padding: 4px; }
+
+/* Un solo ancho de referencia para las tarjetas, incluso al plegar la barra lateral. */
+.productos-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-start;
+    padding: var(--espacio);
+    container: productos / inline-size;
+}
 .productos-container > .fuera-medida-movil { display: none; }
+.productos-container > .producto {
+    position: relative;
+    flex: 1 1 max(270px, (100% - 36px) / 4, var(--ancho-crudo, 0px));
+    max-width: min(100%, max(470px, var(--ancho-crudo, 0px)));
+    min-width: 0;
+    padding: 10px;
+    border: 2px solid var(--contorno, var(--borde));
+    border-radius: 9px;
+    background: var(--panel);
+    color: var(--texto);
+    box-shadow: var(--sombra);
+}
+.productos-container.captura-individual > .producto:not(.crudo) { flex-basis: 100%; max-width: none; }
+.productos-container ::v-deep input:not([type="checkbox"]),
+.productos-container ::v-deep select {
+    min-width: 0;
+    min-height: var(--alto-control);
+    padding: var(--espacio-campo, 5px 8px);
+    color-scheme: dark;
+    color: var(--texto);
+    background-color: var(--campo);
+    border: 1px solid var(--linea-campo);
+    border-radius: 5px;
+    box-shadow: inset 0 2px 0 #050b20;
+    font-size: var(--tamano-campo, 16px);
+    font-weight: 700;
+    line-height: 1.25;
+}
+.productos-container ::v-deep input::placeholder { color: #aab9d9; font-size: 14px; font-weight: 400; opacity: 1; }
+.cliente-grupo ::v-deep :focus-visible { outline: 3px solid var(--oro); outline-offset: 2px; }
+.cliente-grupo ::v-deep :disabled { cursor: not-allowed; opacity: .67; }
+.cliente-grupo ::v-deep button,
+.cliente-grupo ::v-deep input,
+.cliente-grupo ::v-deep select { scroll-margin-top: 135px; scroll-margin-bottom: 88px; }
+@media (hover: hover) {
+    .cliente-grupo ::v-deep button:hover:not(:disabled) { border-color: #eef5ff; filter: brightness(1.13); }
+}
+@media (max-width: 900px) {
+    .cliente-header { position: relative; flex-direction: column; align-items: stretch; gap: 6px; }
+    .cliente-info, .cliente-header-controls { flex-basis: auto; }
+    .cliente-header-controls, .ajustes-cliente { justify-content: flex-start; }
+}
+@media (pointer: coarse), (max-width: 768px) {
+    .cliente-grupo { --alto-control: 44px; }
+    .btn-pedido-mini { min-height: 44px; }
+}
 @media (max-width: 768px) {
-    .cliente-grupo .cliente-header { position: relative; top: auto; gap: 10px; padding: 12px; }
-    .cliente-info { width: 100%; }
-    .cliente-info h3 { margin: 0; font-size: 18px; }
-    .cliente-totales { margin: 8px 0 0; gap: 6px; font-size: 12px; }
-    .cliente-totales span { padding: 5px 8px; }
-    .menu-cliente-toggle { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; gap: 7px; min-height: 44px; padding: 8px 12px; border: 1px solid rgba(148,163,184,.22); border-radius: 10px; color: #dbeafe; background: rgba(148,163,184,.08); font-size: 13px; }
+    .cliente-grupo { --espacio: 8px; }
+    .cliente-totales { font-size: 13px; }
+    .cliente-header-controls .btn, .ajustes-cliente > div { flex: 1 1 128px; }
+    .ajustes-cliente > div { min-height: 44px; }
+    .cliente-header-controls .btn { min-height: 50px; }
+    .menu-cliente-toggle { display: inline-flex; align-self: flex-start; }
     .cliente-grupo:not(.menu-cliente-abierto) .cliente-header-controls { display: none; }
-    .medidas-movil { margin: 10px 0; }
-    .medidas-movil-lista { flex-wrap: nowrap; overflow-x: auto; padding: 2px 2px 8px; }
+    .medidas-movil-lista { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 8px; }
+    .botones-agregar button { flex: 1 1 124px; }
+    .productos-container > .producto { padding: 8px; }
+}
+@media (max-width: 580px) {
+    .productos-container > .producto { max-width: 100%; }
+    .botones-agregar button { padding-inline: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .loader-inline { animation: none; }
 }
 </style>
