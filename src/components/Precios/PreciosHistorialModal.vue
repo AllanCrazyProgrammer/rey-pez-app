@@ -5,21 +5,23 @@
       type="button"
       @click="abrirModal"
       class="precio-historial-btn"
-      :class="{ 'precio-historial-btn--compact': compact }"
+      v-color-cliente="clienteActual"
+      :class="{ 'precio-historial-btn--compact': compact, 'rp-cliente': clienteActual }"
     >
       <i class="nav-icon">💰</i>
       <span>{{ compact ? 'Precios' : (clienteActual ? `Precios de Venta - ${obtenerNombreCliente(clienteActual)}` : 'Precios de Venta') }}</span>
     </button>
 
     <!-- Modal -->
-    <div v-if="showModal" v-portal-body class="modal-overlay" @click.self="showModal = false">
-      <div ref="modalContent" class="modal-content" @scroll="sincronizarPosicionDialogos">
+    <div v-if="showModal" v-portal-body ref="overlay" class="modal-overlay" @keydown.esc.stop="cerrarDialogoActivo" @keydown.tab="mantenerFoco" @click.self="showModal = false">
+      <div class="modal-content" role="dialog" aria-modal="true" aria-label="Precios de venta"
+        :inert="showHistorialModal || showEditarPrecioModal || showConfirmacionModal ? '' : null">
         <div class="modal-header">
           <h2>
             <i class="header-icon">📊</i>
-            {{ clienteActual ? `Precios de Venta - ${obtenerNombreCliente(clienteActual)}` : 'Precios de Venta' }}
+            <span v-color-cliente="clienteActual" :class="{ 'rp-cliente rp-etiqueta': clienteActual }">{{ clienteActual ? `Precios de Venta - ${obtenerNombreCliente(clienteActual)}` : 'Precios de Venta' }}</span>
           </h2>
-          <button @click="showModal = false" class="close-btn">
+          <button @click="showModal = false" class="close-btn" aria-label="Cerrar precios">
             <i class="close-icon">✕</i>
           </button>
         </div>
@@ -34,7 +36,7 @@
           </div>
           <div class="form-group">
             <div class="input-wrapper">
-              <input v-model="newPrice.producto" type="text" placeholder="Producto/Medida" list="productos" class="form-input">
+              <input v-model="newPrice.producto" type="text" aria-label="Producto o medida" placeholder="Producto/Medida" list="productos" class="form-input">
               <datalist id="productos">
                 <option v-for="producto in preciosActuales" :key="producto.id" :value="producto.producto"></option>
               </datalist>
@@ -43,7 +45,7 @@
                 <i class="precio-icon">💰</i>
                 <span class="precio-texto">Precio actual: </span>
                 <span class="precio-valor">${{ formatNumber(precioActualMostrar.precio) }}</span>
-                <span v-if="precioActualMostrar.clienteId" class="precio-cliente">
+                <span v-if="precioActualMostrar.clienteId" v-color-cliente="precioActualMostrar.clienteId" class="precio-cliente rp-cliente rp-etiqueta">
                   ({{ obtenerNombreCliente(precioActualMostrar.clienteId) }})
                 </span>
                 <span v-else class="precio-general">(General)</span>
@@ -52,11 +54,11 @@
             </div>
             
             <div class="input-wrapper">
-              <input v-model.number="newPrice.precio" type="number" placeholder="Precio" class="form-input">
+              <input v-model.number="newPrice.precio" aria-label="Precio" type="number" placeholder="Precio" class="form-input">
             </div>
             
             <div class="input-wrapper">
-              <input v-model="newPrice.fecha" type="date" class="form-input">
+              <input v-model="newPrice.fecha" aria-label="Fecha del precio" type="date" class="form-input">
             </div>
             
             <!-- Nuevo campo para seleccionar cliente específico -->
@@ -76,9 +78,10 @@
                   v-for="cliente in clientes" 
                   :key="cliente.id" 
                   @click="seleccionarCliente(cliente.id)"
-                  class="cliente-btn"
+                  class="cliente-btn rp-cliente rp-selector"
+                  :aria-pressed="newPrice.clienteId === cliente.id ? 'true' : 'false'"
                   :class="{'cliente-seleccionado': newPrice.clienteId === cliente.id}"
-                  :style="{ '--cliente-color': cliente.color }">
+                  v-color-cliente="cliente.id">
                   {{ cliente.nombre }}
                 </button>
               </div>
@@ -100,7 +103,8 @@
           <div class="cliente-filtro-botones">
             <button 
               @click="filtroCliente = ''" 
-              class="cliente-filtro-btn"
+              class="cliente-filtro-btn rp-selector"
+              :aria-pressed="filtroCliente === '' ? 'true' : 'false'"
               :class="{'cliente-filtro-seleccionado': filtroCliente === ''}">
               <i class="filter-all-icon">🌐</i>
               Todos
@@ -109,9 +113,10 @@
               v-for="cliente in clientes" 
               :key="cliente.id" 
               @click="filtroCliente = cliente.id"
-              class="cliente-filtro-btn"
+              class="cliente-filtro-btn rp-cliente rp-selector"
+              :aria-pressed="filtroCliente === cliente.id ? 'true' : 'false'"
               :class="{'cliente-filtro-seleccionado': filtroCliente === cliente.id}"
-              :style="{ '--cliente-color': cliente.color }">
+              v-color-cliente="cliente.id">
               {{ cliente.nombre }}
             </button>
           </div>
@@ -124,7 +129,7 @@
           title="Precio por kg por defecto para Ozuna cuando la línea es maquila (Venta desmarcada). Equivale al $ del encabezado del producto."
         >
           <div class="maquila-ozuna-row">
-            <span class="maquila-ozuna-title">Maquila Ozuna</span>
+            <span v-color-cliente="'ozuna'" class="maquila-ozuna-title rp-cliente rp-etiqueta">Maquila Ozuna</span>
             <span class="maquila-ozuna-now" aria-live="polite">
               ${{ formatNumber(precioMaquilaOzunaVigente) }}
               <span
@@ -183,7 +188,7 @@
                 :key="producto.id" 
                 class="product-card" 
                 :class="{'precio-especifico': producto.clienteId}"
-                :style="producto.clienteId ? { '--border-color': obtenerColorCliente(producto.clienteId), '--bg-color': obtenerColorClienteConOpacidad(producto.clienteId) } : {}">
+                v-color-cliente="producto.clienteId">
                 <div class="product-header">
                   <h4 class="product-name">{{ producto.producto }}</h4>
                   <div class="product-actions">
@@ -201,7 +206,7 @@
                     <i class="date-icon">📅</i>
                     Desde: {{ formatDate(producto.fecha) }}
                   </p>
-                  <p v-if="producto.clienteId" class="cliente-especifico-tag" :style="{ '--tag-color': obtenerColorCliente(producto.clienteId) }">
+                  <p v-if="producto.clienteId" class="cliente-especifico-tag rp-cliente" v-color-cliente="producto.clienteId">
                     <i class="client-icon">👤</i>
                     Cliente: {{ obtenerNombreCliente(producto.clienteId) }}
                   </p>
@@ -215,16 +220,20 @@
           </div>
         </div>
 
+      </div>
+
+      <!-- Fuera del área desplazable para conservar la posición de la lista. -->
+      <div class="dialogos-precios">
         <!-- Modal de historial -->
         <div v-if="showHistorialModal" class="historial-modal-overlay" @click.self="showHistorialModal = false">
-          <div class="historial-modal">
+          <div class="historial-modal" role="dialog" aria-modal="true" aria-label="Historial de precios">
             <div class="historial-content">
               <div class="historial-header">
                 <h3>
                   <i class="historial-icon">📈</i>
                   Historial de Precios - {{ productoSeleccionado?.producto }}
                 </h3>
-                <button @click="showHistorialModal = false" class="close-btn">
+                <button @click="showHistorialModal = false" class="close-btn" aria-label="Cerrar historial">
                   <i class="close-icon">✕</i>
                 </button>
               </div>
@@ -246,8 +255,8 @@
                       <td class="client-cell">
                         <span 
                           v-if="precio.clienteId" 
-                          class="cliente-especifico-tag"
-                          :style="{ '--tag-color': obtenerColorCliente(precio.clienteId) }">
+                          class="cliente-especifico-tag rp-cliente"
+                          v-color-cliente="precio.clienteId">
                           <i class="client-icon">👤</i>
                           {{ obtenerNombreCliente(precio.clienteId) }}
                         </span>
@@ -327,10 +336,9 @@
           v-if="showConfirmacionModal"
           class="confirmacion-modal-overlay"
           :class="{ 'confirmacion-modal-overlay--junto-editor': showEditarPrecioModal }"
-          :style="showEditarPrecioModal ? { top: `${editorModalTop}px` } : null"
           @click.self="cancelarConfirmacion"
         >
-          <div class="confirmacion-modal-content">
+          <div class="confirmacion-modal-content" role="dialog" aria-modal="true" aria-label="Confirmar cambios de precio">
             <div class="confirmacion-header">
               <h3>
                 <i class="warning-icon">⚠️</i>
@@ -353,8 +361,8 @@
                   class="cliente-afectado">
                   <div class="cliente-info">
                     <span 
-                      class="cliente-tag"
-                      :style="{ '--tag-color': obtenerColorCliente(precioEspecifico.clienteId) }">
+                      class="cliente-tag rp-cliente"
+                      v-color-cliente="precioEspecifico.clienteId">
                       <i class="client-icon">👤</i>
                       {{ obtenerNombreCliente(precioEspecifico.clienteId) }}
                     </span>
@@ -421,18 +429,11 @@
           :precio="precioEnEdicion"
           :clientes="clientes"
           :guardando="guardandoEdicionPrecio"
-          :top-offset="editorModalTop"
           :con-panel-lateral="showConfirmacionModal"
           @close="cerrarEditorPrecio"
           @save="guardarEdicionPrecio"
         />
       </div>
-      
-      <!-- Botón flotante de cerrar siempre visible -->
-      <button @click="showModal = false" class="floating-close-btn" title="Cerrar modal">
-        <i class="floating-close-icon">❌</i>
-        <span class="floating-close-text">Cerrar</span>
-      </button>
     </div>
   </div>
 </template>
@@ -511,7 +512,6 @@ export default {
       showHistorialModal: false,
       showConfirmacionModal: false,
       showEditarPrecioModal: false,
-      editorModalTop: 24,
       preciosActuales: [],
       historialPrecios: [],
       productoSeleccionado: null,
@@ -526,11 +526,11 @@ export default {
       itemsPorPagina: 10,
       categorias: ['Camarón S/C', 'Camarón C/C', 'Otros'],
       clientes: [
-        { id: 'joselito', nombre: 'Joselito', color: '#2196F3' },
-        { id: 'catarro', nombre: 'Catarro', color: '#d32f2f' },
-        { id: 'otilio', nombre: 'Otilio', color: '#FFD700' },
-        { id: 'ozuna', nombre: 'Ozuna', color: '#07711e' },
-        { id: 'veronica', nombre: 'Verónica', color: '#e67e22' }
+        { id: 'joselito', nombre: 'Joselito' },
+        { id: 'catarro', nombre: 'Catarro' },
+        { id: 'otilio', nombre: 'Otilio' },
+        { id: 'ozuna', nombre: 'Ozuna' },
+        { id: 'veronica', nombre: 'Verónica' }
       ],
       filtroCliente: '',
       newPrice: crearNuevoPrecio(),
@@ -645,6 +645,33 @@ export default {
     }
   },
   methods: {
+    cerrarDialogoActivo() {
+      if (this.showConfirmacionModal) this.cancelarConfirmacion();
+      else if (this.showEditarPrecioModal) this.cerrarEditorPrecio();
+      else if (this.showHistorialModal) this.showHistorialModal = false;
+      else this.showModal = false;
+    },
+    mantenerFoco(event) {
+      const dialogo = event.target.closest('[role="dialog"]');
+      if (!dialogo) return;
+      const controles = Array.from(dialogo.querySelectorAll('button, input, select, textarea, a[href]'))
+        .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+      if (controles.length && event.target === controles[event.shiftKey ? 0 : controles.length - 1]) {
+        event.preventDefault();
+        controles[event.shiftKey ? controles.length - 1 : 0].focus();
+      }
+    },
+    enfocarDialogo(abierto, selector) {
+      if (!this._origenDialogo) this._origenDialogo = new Map();
+      if (abierto) this._origenDialogo.set(selector, document.activeElement);
+      this.$nextTick(() => {
+        const control = abierto
+          ? this.$refs.overlay?.querySelector(selector + ' button:not(:disabled)')
+          : this._origenDialogo.get(selector);
+        if (!abierto) this._origenDialogo.delete(selector);
+        control?.focus({ preventScroll: true });
+      });
+    },
     formatNumber,
     formatDate,
     actualizarBloqueoScrollPagina(abierto) {
@@ -795,24 +822,8 @@ export default {
       }
     },
     obtenerNombreCliente(clienteId) {
-      const cliente = this.clientes.find(c => c.id === clienteId);
+      const cliente = this.clientes.find(c => c.id === (clienteId === 'otilioIndependiente' ? 'otilio' : clienteId));
       return cliente ? cliente.nombre : 'Cliente desconocido';
-    },
-    obtenerColorCliente(clienteId) {
-      const cliente = this.clientes.find(c => c.id === clienteId);
-      return cliente ? cliente.color : '#2196F3';
-    },
-    obtenerColorClienteConOpacidad(clienteId) {
-      const cliente = this.clientes.find(c => c.id === clienteId);
-      if (!cliente) return 'rgba(33, 150, 243, 0.1)';
-      
-      // Convertir color hexadecimal a rgba con opacidad
-      let hex = cliente.color.replace('#', '');
-      let r = parseInt(hex.substring(0, 2), 16);
-      let g = parseInt(hex.substring(2, 4), 16);
-      let b = parseInt(hex.substring(4, 6), 16);
-      
-      return `rgba(${r}, ${g}, ${b}, 0.15)`;
     },
     seleccionarCliente(clienteId) {
       this.newPrice.clienteId = clienteId;
@@ -828,9 +839,6 @@ export default {
       return formulario;
     },
     abrirEditorPrecio(producto) {
-      const modalContent = this.$refs.modalContent;
-      this.editorModalTop = modalContent ? modalContent.scrollTop + 24 : 24;
-
       this.precioEnEdicion = {
         id: producto.id,
         producto: producto.producto,
@@ -839,14 +847,6 @@ export default {
         clienteId: producto.clienteId || ''
       };
       this.showEditarPrecioModal = true;
-    },
-    sincronizarPosicionDialogos() {
-      if (!this.showEditarPrecioModal) {
-        return;
-      }
-
-      const modalContent = this.$refs.modalContent;
-      this.editorModalTop = modalContent ? modalContent.scrollTop + 24 : 24;
     },
     cerrarEditorPrecio() {
       if (this.guardandoEdicionPrecio) {
@@ -1307,7 +1307,14 @@ export default {
   watch: {
     showModal(abierto) {
       this.actualizarBloqueoScrollPagina(abierto);
+      this.$nextTick(() => {
+        const boton = abierto ? this.$refs.overlay?.querySelector('.modal-header .close-btn') : this.$el.querySelector('.precio-historial-btn');
+        boton?.focus({ preventScroll: true });
+      });
     },
+    showHistorialModal(abierto) { this.enfocarDialogo(abierto, '.historial-modal'); },
+    showEditarPrecioModal(abierto) { this.enfocarDialogo(abierto, '.editor-modal'); },
+    showConfirmacionModal(abierto) { this.enfocarDialogo(abierto, '.confirmacion-modal-content'); },
 
     // Observar cambios en clienteActual para actualizar el filtro
     clienteActual: {
@@ -1453,8 +1460,8 @@ export default {
 }
 
 .modal-content {
-  background-color: white;
-  padding: 20px;
+  padding: 0 20px 20px;
+  scroll-padding: 95px 0 12px;
   border-radius: 8px;
   width: min(1100px, 100%);
   max-width: 1100px;
@@ -1468,36 +1475,48 @@ export default {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.2);
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.7));
+  background: var(--rp-panel);
+  color: var(--rp-texto);
+  color-scheme: dark;
   font-size: 1.1rem;
   font-family: 'Inter', 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
   position: relative;
 }
 
 .modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 8px 0 var(--rp-panel), -8px 0 var(--rp-panel);
+  background: var(--rp-panel);
+  padding-top: 12px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 20px;
   padding-bottom: 15px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--rp-borde);
 }
 
 .modal-header h2 {
-  color: #2c3e50;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--rp-texto);
 }
 
 .close-btn {
+  min-width: 44px;
+  min-height: 44px;
   background: none;
   border: none;
   font-size: 24px;
   cursor: pointer;
-  color: #666;
+  color: var(--rp-suave);
   transition: color 0.3s;
 }
 
 .close-btn:hover {
-  color: #333;
+  color: var(--rp-texto);
 }
 
 .header-icon {
@@ -1514,12 +1533,12 @@ export default {
   align-items: center;
   margin-bottom: 15px;
   padding-bottom: 10px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--rp-borde);
 }
 
 .form-header h3 {
   margin: 0;
-  color: #333;
+  color: var(--rp-texto);
   font-size: 1.25em;
   display: flex;
   align-items: center;
@@ -1543,13 +1562,16 @@ export default {
 }
 
 .form-group .form-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   padding: 12px 16px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--rp-borde);
   border-radius: 8px;
   font-size: 1.05em;
   transition: border-color 0.3s, box-shadow 0.3s;
-  background-color: #f9f9f9;
-  color: #333;
+  background-color: var(--rp-tinta);
+  color: var(--rp-texto);
 }
 
 .form-group .form-input:focus {
@@ -1565,7 +1587,7 @@ export default {
   margin: 10px 0;
   width: 100%;
   padding: 10px 0;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--rp-borde);
 }
 
 .checkbox-wrapper {
@@ -1573,7 +1595,7 @@ export default {
   align-items: center;
   cursor: pointer;
   font-size: 1em;
-  color: #555;
+  color: var(--rp-suave);
   position: relative;
 }
 
@@ -1626,12 +1648,12 @@ export default {
   width: 100%;
   margin: 10px 0;
   padding: 10px 0;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--rp-borde);
 }
 
 .selector-label {
   font-size: 1em;
-  color: #555;
+  color: var(--rp-suave);
   margin-bottom: 8px;
   display: block;
 }
@@ -1645,7 +1667,7 @@ export default {
 .cliente-btn {
   padding: 12px 18px;
   border: none;
-  border-radius: 20px;
+  border-radius: 7px;
   cursor: pointer;
   color: white;
   font-weight: 600;
@@ -1659,35 +1681,20 @@ export default {
   justify-content: center;
   gap: 6px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-  background-color: var(--cliente-color, #2196F3);
 }
 
-.cliente-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-}
-
-.cliente-seleccionado {
-  transform: scale(1.05);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
-}
-
-.cliente-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-}
-
-.cliente-seleccionado {
-  transform: scale(1.05);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+#app .precio-historial-btn.rp-cliente {
+  border-color: var(--cliente-color);
+  box-shadow: inset 0 2px #ffffff45, inset 0 -3px #080e232b, var(--rp-sombra);
+  letter-spacing: normal;
 }
 
 .filter-section {
   margin-bottom: 30px;
   padding: 20px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(248, 249, 250, 0.9));
+  background: var(--rp-alto);
   border-radius: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--rp-borde);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
@@ -1695,7 +1702,7 @@ export default {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #333;
+  color: var(--rp-texto);
   font-size: 1.1em;
   margin-bottom: 15px;
   font-weight: 600;
@@ -1703,7 +1710,7 @@ export default {
 
 .filter-icon {
   font-size: 1.3em;
-  color: #2196F3;
+  color: var(--rp-texto);
 }
 
 .cliente-filtro-botones {
@@ -1715,7 +1722,7 @@ export default {
 .cliente-filtro-btn {
   padding: 12px 18px;
   border: none;
-  border-radius: 20px;
+  border-radius: 7px;
   cursor: pointer;
   color: white;
   font-weight: 600;
@@ -1729,22 +1736,15 @@ export default {
   justify-content: center;
   gap: 6px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-  background-color: var(--cliente-color, #607D8B);
 }
 
-.cliente-filtro-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
-
-.cliente-filtro-seleccionado {
-  transform: scale(1.05);
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-  background: linear-gradient(135deg, var(--cliente-color, #607D8B), rgba(0, 0, 0, 0.1));
+.cliente-filtro-btn:hover, .cliente-btn:hover {
+  outline: 2px solid var(--rp-texto);
+  outline-offset: 2px;
 }
 
 .cliente-filtro-btn:first-child {
-  background: linear-gradient(135deg, #607D8B, #455A64);
+  background: var(--rp-control);
 }
 
 .filter-all-icon {
@@ -1755,8 +1755,8 @@ export default {
   margin-bottom: 16px;
   padding: 8px 10px;
   border-radius: 6px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  background: rgba(248, 250, 248, 0.95);
+  border: 1px solid var(--rp-borde);
+  background: var(--rp-alto);
 }
 
 .maquila-ozuna-row {
@@ -1769,31 +1769,31 @@ export default {
 .maquila-ozuna-title {
   font-size: 0.82rem;
   font-weight: 600;
-  color: #5a6b5f;
+  color: var(--rp-texto);
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
 .maquila-ozuna-now {
   font-size: 0.82rem;
-  color: #07711e;
+  color: var(--rp-menta);
   font-weight: 700;
   white-space: nowrap;
 }
 
 .maquila-ozuna-hint {
   cursor: help;
-  color: #9e9e9e;
+  color: var(--rp-suave);
   font-weight: 400;
   margin-left: 1px;
 }
 
 .maquila-ozuna-input-num,
 .maquila-ozuna-input-date {
-  border: 1px solid #cfd8dc;
+  border: 1px solid var(--rp-borde);
   border-radius: 6px;
-  background: #fff;
-  color: #333;
+  background: var(--rp-tinta);
+  color: var(--rp-texto);
 }
 
 .maquila-ozuna-input-num:focus,
@@ -1824,13 +1824,13 @@ export default {
   cursor: pointer;
   font-size: 0.82rem;
   font-weight: 600;
-  background: #fff;
-  color: #07711e;
+  background: var(--rp-tinta);
+  color: var(--rp-menta);
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .maquila-ozuna-guardar:hover:not(:disabled) {
-  background: rgba(7, 113, 30, 0.08);
+  background: var(--rp-control);
   border-color: rgba(7, 113, 30, 0.7);
 }
 
@@ -1860,8 +1860,8 @@ export default {
 }
 
 .add-btn {
-  background: linear-gradient(135deg, #4CAF50, #388E3C);
-  color: white;
+  background: var(--rp-menta);
+  color: var(--rp-tinta);
   border: none;
   padding: 12px 22px;
   border-radius: 8px;
@@ -1877,7 +1877,7 @@ export default {
 }
 
 .add-btn:hover {
-  background: linear-gradient(135deg, #388E3C, #2E7D32);
+  background: #8afae5;
   transform: translateY(-2px);
   box-shadow: 0 6px 15px rgba(76, 175, 80, 0.4);
 }
@@ -1901,7 +1901,7 @@ export default {
 }
 
 .product-card {
-  background-color: #f5f5f5;
+  background-color: var(--rp-tinta);
   padding: 15px;
   border-radius: 8px;
   text-align: center;
@@ -1920,7 +1920,8 @@ export default {
 }
 
 .precio-especifico {
-  border: 2px solid;
+  border: 2px solid var(--cliente-color);
+  background: color-mix(in srgb, var(--cliente-color) 10%, var(--rp-tinta));
 }
 
 .product-header {
@@ -1936,7 +1937,7 @@ export default {
 
 .product-name {
   margin: 0;
-  color: #333;
+  color: var(--rp-texto);
   font-size: 1.2em;
   flex-grow: 1;
   text-align: left;
@@ -1995,20 +1996,18 @@ export default {
 .price {
   font-size: 1.35em;
   font-weight: bold;
-  color: #4CAF50;
+  color: var(--rp-menta);
   margin: 5px 0;
 }
 
 .date {
   font-size: 1em;
-  color: #666;
+  color: var(--rp-suave);
   margin: 5px 0;
 }
 
 .cliente-especifico-tag {
   font-size: 0.9em;
-  background-color: var(--tag-color, #2196F3);
-  color: white;
   padding: 4px 10px;
   border-radius: 12px;
   display: inline-flex;
@@ -2026,14 +2025,21 @@ export default {
 .date-icon, .count-icon {
   font-size: 0.9em;
   margin-right: 4px;
-  color: #666;
+  color: var(--rp-suave);
 }
 
 .historial-count {
   font-size: 0.9em;
-  color: #666;
+  color: var(--rp-suave);
   margin: 5px 0;
   font-style: italic;
+}
+
+.dialogos-precios {
+  display: contents;
+  font-family: var(--rp-fuente);
+  color: var(--rp-texto);
+  color-scheme: dark;
 }
 
 .historial-modal-overlay {
@@ -2051,7 +2057,7 @@ export default {
 }
 
 .historial-modal {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(248, 249, 250, 0.95));
+  background: var(--rp-alto);
   border-radius: 16px;
   width: 90%;
   max-width: 800px;
@@ -2063,27 +2069,11 @@ export default {
 }
 
 .historial-content {
-  padding: 25px;
+  padding: clamp(12px, 3vw, 25px);
+  overscroll-behavior: contain;
+  box-sizing: border-box;
   overflow-y: auto;
   max-height: 85vh;
-}
-
-.producto-card {
-  border-color: var(--border-color, transparent);
-  background-color: var(--bg-color, #f5f5f5);
-}
-
-.cliente-tag {
-  background-color: var(--tag-color, #2196F3);
-  color: white;
-  padding: 6px 12px;
-  border-radius: 15px;
-  font-size: 0.85em;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
 }
 
 .table-wrapper {
@@ -2096,7 +2086,7 @@ export default {
 .historial-table {
   width: 100%;
   border-collapse: collapse;
-  background-color: white;
+  background-color: var(--rp-tinta);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -2104,16 +2094,16 @@ export default {
 .historial-table th,
 .historial-table td {
   padding: 16px 14px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--rp-borde);
   text-align: left;
 }
 
 .historial-table th {
-  background: linear-gradient(135deg, #f8f9fa, #e9ecef);
+  background: var(--rp-control);
   font-weight: 600;
-  color: #495057;
+  color: var(--rp-texto);
   font-size: 1em;
-  border-bottom: 2px solid #dee2e6;
+  border-bottom: 2px solid var(--rp-borde);
 }
 
 .historial-row:hover {
@@ -2129,12 +2119,12 @@ export default {
 
 .date-cell, .price-cell, .client-cell, .change-cell {
   font-size: 1em;
-  color: #495057;
+  color: var(--rp-texto);
 }
 
 .price-cell {
   font-weight: 600;
-  color: #28a745;
+  color: var(--rp-menta);
 }
 
 .client-cell {
@@ -2168,7 +2158,7 @@ export default {
   align-items: center;
   margin-bottom: 20px;
   padding-bottom: 15px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--rp-borde);
 }
 
 .historial-icon {
@@ -2178,18 +2168,18 @@ export default {
 
 .historial-count {
   font-size: 0.8em;
-  color: #666;
+  color: var(--rp-suave);
   margin: 5px 0;
   font-style: italic;
 }
 
 .precio-subio {
-  color: #f44336;
+  color: var(--rp-rojo);
   font-weight: bold;
 }
 
 .precio-bajo {
-  color: #4CAF50;
+  color: var(--rp-menta);
   font-weight: bold;
 }
 
@@ -2206,7 +2196,7 @@ export default {
 .delete-btn {
   background: none;
   border: none;
-  color: #f44336;
+  color: var(--rp-rojo);
   cursor: pointer;
   padding: 5px;
   font-size: 20px;
@@ -2218,7 +2208,7 @@ export default {
 }
 
 .delete-btn:hover {
-  color: #d32f2f;
+  color: var(--rp-rojo);
   box-shadow: 0 3px 10px rgba(244, 67, 54, 0.3);
 }
 
@@ -2233,11 +2223,11 @@ export default {
   align-items: center;
   margin: 15px 0;
   padding: 10px;
-  background-color: #f8f9fa;
+  background-color: var(--rp-tinta);
   border-radius: 5px;
   font-size: 1em;
-  color: #666;
-  border: 1px solid #eee;
+  color: var(--rp-suave);
+  border: 1px solid var(--rp-borde);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
@@ -2246,7 +2236,7 @@ export default {
   align-items: center;
   gap: 5px;
   font-size: 1em;
-  color: #555;
+  color: var(--rp-suave);
 }
 
 .info-icon {
@@ -2262,15 +2252,15 @@ export default {
 .items-per-page label {
   font-weight: 500;
   font-size: 1em;
-  color: #555;
+  color: var(--rp-suave);
 }
 
 .items-per-page select {
   padding: 8px 12px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--rp-borde);
   border-radius: 6px;
-  background-color: #f9f9f9;
-  color: #333;
+  background-color: var(--rp-tinta);
+  color: var(--rp-texto);
   font-size: 1em;
   cursor: pointer;
   transition: border-color 0.3s;
@@ -2289,9 +2279,9 @@ export default {
   gap: 5px;
   margin-top: 20px;
   padding: 15px;
-  background-color: #f8f9fa;
+  background-color: var(--rp-tinta);
   border-radius: 8px;
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--rp-borde);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
@@ -2302,9 +2292,9 @@ export default {
 }
 
 .pagination-btn {
-  background-color: #fff;
-  color: #007bff;
-  border: 1px solid #dee2e6;
+  background-color: var(--rp-control);
+  color: var(--rp-texto);
+  border: 1px solid var(--rp-borde);
   padding: 10px 14px;
   border-radius: 4px;
   cursor: pointer;
@@ -2321,13 +2311,13 @@ export default {
 
 .pagination-btn:hover:not(:disabled),
 .pagination-number:hover:not(.active) {
-  background-color: #e9ecef;
+  background-color: var(--rp-control);
   border-color: #adb5bd;
 }
 
 .pagination-btn:disabled {
-  background-color: #f8f9fa;
-  color: #6c757d;
+  background-color: var(--rp-tinta);
+  color: var(--rp-suave);
   cursor: not-allowed;
   border-color: #dee2e6;
 }
@@ -2345,10 +2335,10 @@ export default {
 /* Responsive Design Mejorado */
 @media (max-width: 768px) {
   .modal-content {
-    width: 95%;
-    padding: 20px;
-    margin: 10px;
-    max-height: 95vh;
+    width: 100%;
+    padding: 0 12px 12px;
+    margin: 0;
+    max-height: 100%;
     overflow-y: auto;
   }
   
@@ -2358,7 +2348,8 @@ export default {
   }
   
   .form-group .input-wrapper {
-    min-width: 100%;
+    min-width: 0;
+    width: 100%;
   }
   
   .products-grid {
@@ -2373,13 +2364,16 @@ export default {
   }
   
   .cliente-botones, .cliente-filtro-botones {
-    flex-direction: column;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
-  
+  .cliente-botones > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .cliente-btn, .cliente-filtro-btn {
-    min-width: 100%;
-    padding: 12px 16px;
+    min-width: 0;
+    padding: 9px 3px;
+    font-size: .91rem;
+    gap: 2px;
   }
   
   .filter-section {
@@ -2389,18 +2383,6 @@ export default {
   .categoria-section {
     padding: 10px;
   }
-  
-  .floating-close-btn {
-    bottom: 20px;
-    right: 20px;
-    padding: 10px 16px;
-    font-size: 0.85em;
-    min-width: 90px;
-  }
-  
-  .floating-close-text {
-    display: none;
-  }
 }
 
 @media (max-width: 480px) {
@@ -2408,9 +2390,11 @@ export default {
     font-size: 1rem;
   }
   
-  .modal-header h2 {
-    font-size: 1.2em;
-  }
+  .modal-header h2 { font-size: 1.1em; }
+  .modal-header .header-icon { display: none; }
+  .historial-content { padding: 12px; }
+  .historial-header h3 { font-size: 1rem; }
+  .filter-section { padding: 12px; }
   
   .form-header h3 {
     font-size: 1em;
@@ -2518,36 +2502,19 @@ export default {
     width: 100%;
     padding: 12px 20px;
   }
-  
-  .floating-close-btn {
-    bottom: 15px;
-    right: 15px;
-    padding: 12px;
-    min-width: 55px;
-    border-radius: 50%;
-    font-size: 0.8em;
-  }
-  
-  .floating-close-text {
-    display: none;
-  }
-  
-  .floating-close-icon {
-    font-size: 1.3em;
-  }
 }
 
 .categoria-section {
   margin-bottom: 30px;
   padding: 15px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.8), rgba(248, 249, 250, 0.8));
+  background: var(--rp-alto);
   border-radius: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--rp-borde);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
 .categoria-title {
-  color: #333;
+  color: var(--rp-texto);
   font-size: 1.2em;
   margin-bottom: 15px;
   padding: 10px 0;
@@ -2555,14 +2522,14 @@ export default {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: linear-gradient(90deg, rgba(76, 175, 80, 0.1), transparent);
+  background: transparent;
   padding-left: 15px;
   border-radius: 8px;
 }
 
 .categoria-icon {
   font-size: 1.3em;
-  color: #4CAF50;
+  color: var(--rp-menta);
 }
 
 .products-grid {
@@ -2575,12 +2542,12 @@ export default {
 .prices-header {
   margin-bottom: 20px;
   padding: 15px 0;
-  border-bottom: 2px solid #eee;
+  border-bottom: 2px solid var(--rp-borde);
 }
 
 .prices-header h3 {
   margin: 0;
-  color: #333;
+  color: var(--rp-texto);
   font-size: 1.3em;
   display: flex;
   align-items: center;
@@ -2589,7 +2556,7 @@ export default {
 
 .prices-icon {
   font-size: 1.4em;
-  color: #4CAF50;
+  color: var(--rp-menta);
 }
 
 .confirmacion-modal-overlay {
@@ -2606,7 +2573,10 @@ export default {
 }
 
 .confirmacion-modal-content {
-  background-color: white;
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  box-sizing: border-box;
+  overscroll-behavior: contain;
   padding: 25px;
   border-radius: 10px;
   width: 90%;
@@ -2615,13 +2585,15 @@ export default {
   box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.2);
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.7));
+  background: var(--rp-panel);
+  color: var(--rp-texto);
+  color-scheme: dark;
 }
 
 /* Cuando la confirmación nace desde "Editar precio actual", ambos diálogos
    comparten la misma altura y cada uno ocupa un lado del modal de precios. */
 .confirmacion-modal-overlay--junto-editor {
-  position: absolute;
+  position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
@@ -2649,9 +2621,9 @@ export default {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 20px;
-  color: #333;
+  color: var(--rp-texto);
   padding-bottom: 15px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--rp-borde);
 }
 
 .warning-icon {
@@ -2667,15 +2639,15 @@ export default {
 
 .confirmacion-mensaje {
   font-size: 1.1em;
-  color: #555;
+  color: var(--rp-suave);
   margin-bottom: 15px;
 }
 
 .clientes-afectados {
-  border: 1px solid #eee;
+  border: 1px solid var(--rp-borde);
   border-radius: 8px;
   padding: 15px;
-  background-color: #f9f9f9;
+  background-color: var(--rp-tinta);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
@@ -2707,8 +2679,7 @@ export default {
   display: inline-block;
   min-width: 120px;
   text-align: center;
-  background-color: #2196F3;
-  box-shadow: 0 2px 6px rgba(33, 150, 243, 0.2);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
 }
 
 .precio-info {
@@ -2717,23 +2688,23 @@ export default {
   align-items: flex-start;
   gap: 5px;
   font-size: 0.9em;
-  color: #666;
+  color: var(--rp-suave);
 }
 
 .precio-actual, .precio-nuevo {
   font-weight: 500;
-  color: #333;
+  color: var(--rp-texto);
 }
 
 .decision-opciones {
   margin-top: 15px;
   padding-top: 15px;
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--rp-borde);
 }
 
 .decision-label {
   font-size: 0.9em;
-  color: #555;
+  color: var(--rp-suave);
   margin-bottom: 8px;
   display: block;
 }
@@ -2750,7 +2721,7 @@ export default {
   gap: 10px;
   cursor: pointer;
   font-size: 0.9em;
-  color: #333;
+  color: var(--rp-texto);
 }
 
 .radio-option input[type="radio"] {
@@ -2788,16 +2759,16 @@ export default {
 }
 
 .radio-text.mantener {
-  color: #4CAF50;
+  color: var(--rp-menta);
 }
 
 .radio-text.sobreescribir {
-  color: #f44336;
+  color: var(--rp-rojo);
 }
 
 .decision-label {
   font-size: 0.9em;
-  color: #555;
+  color: var(--rp-suave);
   margin-bottom: 8px;
   display: block;
 }
@@ -2808,7 +2779,7 @@ export default {
   gap: 15px;
   margin-top: 20px;
   padding-top: 15px;
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--rp-borde);
 }
 
 .btn-cancelar, .btn-confirmar {
@@ -2827,22 +2798,22 @@ export default {
 }
 
 .btn-cancelar {
-  background-color: #e0e0e0;
-  color: #333;
+  background-color: var(--rp-control);
+  color: var(--rp-texto);
 }
 
 .btn-cancelar:hover {
-  background-color: #d0d0d0;
+  background-color: var(--rp-control);
 }
 
 .btn-confirmar {
-  background: linear-gradient(135deg, #4CAF50, #388E3C);
-  color: white;
+  background: var(--rp-menta);
+  color: var(--rp-tinta);
   box-shadow: 0 4px 10px rgba(76, 175, 80, 0.3);
 }
 
 .btn-confirmar:hover {
-  background: linear-gradient(135deg, #388E3C, #2E7D32);
+  background: #8afae5;
   transform: translateY(-2px);
   box-shadow: 0 6px 15px rgba(76, 175, 80, 0.4);
 }
@@ -2872,68 +2843,12 @@ export default {
 
 .overwrite-icon {
   font-size: 1.1em;
-  color: #f44336;
+  color: var(--rp-rojo);
 }
 
 .keep-icon {
   font-size: 1.1em;
-  color: #4CAF50;
-}
-
-/* Botón Flotante de Cerrar */
-.floating-close-btn {
-  position: fixed;
-  bottom: 30px;
-  right: 30px;
-  background: linear-gradient(135deg, #dc3545, #c82333);
-  color: white;
-  border: none;
-  padding: 12px 20px;
-  border-radius: 50px;
-  cursor: pointer;
-  font-size: 0.9em;
-  font-weight: 600;
-  transition: all 0.3s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  box-shadow: 0 6px 20px rgba(220, 53, 69, 0.4);
-  z-index: 9999;
-  backdrop-filter: blur(10px);
-  border: 2px solid rgba(255, 255, 255, 0.2);
-  min-width: 100px;
-  pointer-events: auto;
-}
-
-.floating-close-btn:hover {
-  background: linear-gradient(135deg, #c82333, #bd2130);
-  transform: translateY(-3px) scale(1.05);
-  box-shadow: 0 8px 25px rgba(220, 53, 69, 0.5);
-}
-
-.floating-close-btn:active {
-  transform: translateY(-1px) scale(1.02);
-  box-shadow: 0 4px 15px rgba(220, 53, 69, 0.4);
-}
-
-.floating-close-icon {
-  font-size: 1em;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
-  color: #ffffff;
-}
-
-.floating-close-text {
-  font-weight: 600;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-/* Asegurar que el botón flotante esté siempre visible */
-.modal-overlay .floating-close-btn {
-  position: fixed !important;
-  z-index: 99999 !important;
-  visibility: visible !important;
-  opacity: 1 !important;
+  color: var(--rp-menta);
 }
 
 /* Estilos para el indicador de precio actual */
@@ -2944,7 +2859,7 @@ export default {
   border: 2px solid #4CAF50;
   border-radius: 12px;
   font-size: 0.9em;
-  color: #2E7D32;
+  color: var(--rp-menta);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2968,19 +2883,19 @@ export default {
 
 .precio-actual-indicator .precio-icon {
   font-size: 1.1em;
-  color: #4CAF50;
+  color: var(--rp-menta);
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.1));
 }
 
 .precio-actual-indicator .precio-texto {
   font-weight: 600;
-  color: #1B5E20;
+  color: var(--rp-texto);
 }
 
 .precio-actual-indicator .precio-valor {
   font-weight: 700;
   font-size: 1.1em;
-  color: #2E7D32;
+  color: var(--rp-menta);
   background: rgba(76, 175, 80, 0.2);
   padding: 2px 8px;
   border-radius: 6px;
@@ -2989,8 +2904,6 @@ export default {
 
 .precio-actual-indicator .precio-cliente {
   font-weight: 600;
-  color: #1565C0;
-  background: rgba(33, 150, 243, 0.1);
   padding: 2px 6px;
   border-radius: 4px;
   font-size: 0.85em;
@@ -2998,7 +2911,7 @@ export default {
 
 .precio-actual-indicator .precio-general {
   font-weight: 600;
-  color: #424242;
+  color: var(--rp-texto);
   background: rgba(96, 125, 139, 0.1);
   padding: 2px 6px;
   border-radius: 4px;
@@ -3007,7 +2920,7 @@ export default {
 
 .precio-actual-indicator .precio-fecha {
   font-size: 0.8em;
-  color: #616161;
+  color: var(--rp-suave);
   font-style: italic;
   margin-left: auto;
 }
@@ -3049,5 +2962,17 @@ export default {
     font-size: 0.8em;
     padding: 1px 4px;
   }
+}
+.modal-overlay :is(input, select, button):focus-visible {
+  outline: 3px solid var(--rp-oro);
+  outline-offset: 3px;
+}
+
+.modal-content input::placeholder { color: var(--rp-suave); }
+.modal-content :is(.cliente-btn, .cliente-filtro-btn) { min-height: 44px; }
+.modal-content .rp-selector[aria-pressed=true] { box-shadow: 0 0 0 2px var(--rp-tinta), 0 0 0 4px white; }
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay * { animation: none; transition: none; }
 }
 </style>

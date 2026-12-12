@@ -1,5 +1,5 @@
 <template>
-  <div class="allan-page" :class="{ 'modal-open': modalActivo }">
+  <div v-color-cliente="'allan'" class="rp-cuenta allan-page" :class="{ 'modal-open': modalActivo }">
     <div class="bg-grid" aria-hidden="true"></div>
     <div class="scanlines" aria-hidden="true"></div>
 

@@ -36,6 +36,7 @@ import "bootstrap/dist/css/bootstrap.css";
 import "bootstrap-vue/dist/bootstrap-vue.css";
 import "./styles/bootstrap-vue-bs5.css";
 import "./styles/puerto.css";
+import { aplicarColorCliente } from './directives/colorCliente';
 
 // Import Font Awesome
 import '@fortawesome/fontawesome-free/css/all.css';
@@ -61,6 +62,8 @@ document.documentElement.classList.toggle('desktop-app', Boolean(window.desktop)
 [ModalPlugin, ToastPlugin, LayoutPlugin, ButtonPlugin, FormGroupPlugin, FormInputPlugin, FormTextareaPlugin]
   .forEach(plugin => Vue.use(plugin));
 Vue.use(PiniaVuePlugin);
+
+Vue.directive('color-cliente', aplicarColorCliente);
 
 const pinia = createPinia();
 

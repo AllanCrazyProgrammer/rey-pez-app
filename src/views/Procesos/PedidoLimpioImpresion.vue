@@ -2,8 +2,9 @@
   <div class="impresion-container">
     <h2>Vista previa de impresión - Pedido de Camarón Limpio</h2>
     <div class="scale-control">
-      <label>Escala del contenido:</label>
-      <input 
+      <label for="escala-contenido">Escala del contenido:</label>
+      <input
+        id="escala-contenido"
         type="range" 
         v-model="contentScale" 
         min="0.5" 
@@ -127,7 +128,7 @@
 
     <div id="pdfPreview" class="pdf-preview">
       <div class="preview-page">
-        <h3 class="cliente-header otilio-header">Otilio</h3>
+        <h3 v-color-cliente="'otilio'" class="cliente-header rp-cliente otilio-header">Otilio</h3>
         <table class="preview-table">
           <thead>
             <tr>
@@ -139,12 +140,12 @@
           </thead>
           <tbody>
             <tr v-for="(item, index) in (pedidoOtilio || [])" :key="'otilio-'+index">
-              <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('otilio', index, item.completado)" class="pedido-checkbox"></td>
+              <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('otilio', index, item.completado)" class="pedido-checkbox" :aria-label="'Preparado · ' + 'Otilio' + ', fila ' + (index + 1)"></td>
               <td>{{ item.kilos }}<i v-if="item.esTara" class="tara-marca">T</i></td>
               <td :class="{ 'text-orange': esMedidaMacuil(item.medida) }">
                 <span class="medida-sombreada" :style="estiloMedida(item.medida)">{{ item.medida }}</span>
                 <span v-if="item.etiqueta" class="etiqueta-tag" :style="estiloEtiquetaItem(item)">{{ textoEtiquetaItem(item) }}</span>
-                <span v-if="item.proveedor" class="proveedor-tag">{{ item.proveedor }}</span>
+                <span v-if="item.proveedor" class="proveedor-tag" v-color-cliente.proveedor="item.proveedor">{{ item.proveedor }}</span>
               </td>
               <td :class="{ 
                 'text-blue': item.tipo === 'C/H20', 
@@ -171,7 +172,7 @@
       <div class="preview-page">
         <!-- Joselito -->
         <div class="cliente-seccion" :class="{ compacto: pedidoJoselito && pedidoJoselito.length >= 5 }">
-          <h4 class="cliente-header joselito-header" :class="{ compacto: pedidoJoselito && pedidoJoselito.length >= 5 }">Joselito</h4>
+          <h4 v-color-cliente="'joselito'" class="cliente-header rp-cliente joselito-header" :class="{ compacto: pedidoJoselito && pedidoJoselito.length >= 5 }">Joselito</h4>
           <table class="preview-table" :class="{ compacto: pedidoJoselito && pedidoJoselito.length >= 5 }">
             <thead>
               <tr>
@@ -183,12 +184,12 @@
             </thead>
             <tbody>
               <tr v-for="(item, index) in (pedidoJoselito || [])" :key="'joselito-'+index">
-                <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('joselito', index, item.completado)" class="pedido-checkbox"></td>
+                <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('joselito', index, item.completado)" class="pedido-checkbox" :aria-label="'Preparado · ' + 'Joselito' + ', fila ' + (index + 1)"></td>
                 <td>{{ item.kilos }}<i v-if="item.esTara" class="tara-marca">T</i></td>
                 <td :class="{ 'text-orange': esMedidaMacuil(item.medida) }">
                   <span class="medida-sombreada" :style="estiloMedida(item.medida)">{{ item.medida }}</span>
                   <span v-if="item.etiqueta" class="etiqueta-tag" :style="estiloEtiquetaItem(item)">{{ textoEtiquetaItem(item) }}</span>
-                  <span v-if="item.proveedor" class="proveedor-tag">{{ item.proveedor }}</span>
+                  <span v-if="item.proveedor" class="proveedor-tag" v-color-cliente.proveedor="item.proveedor">{{ item.proveedor }}</span>
                 </td>
                 <td :class="{
                   'text-blue': item.tipo === 'C/H20',
@@ -213,7 +214,7 @@
 
         <!-- Lorena -->
         <div class="cliente-seccion" :class="{ compacto: pedidoLorena && pedidoLorena.length >= 5 }">
-          <h4 class="cliente-header lorena-header" :class="{ compacto: pedidoLorena && pedidoLorena.length >= 5 }">Lorena</h4>
+          <h4 v-color-cliente="'lorena'" class="cliente-header rp-cliente lorena-header" :class="{ compacto: pedidoLorena && pedidoLorena.length >= 5 }">Lorena</h4>
           <table class="preview-table" :class="{ compacto: pedidoLorena && pedidoLorena.length >= 5 }">
             <thead>
               <tr>
@@ -225,12 +226,12 @@
             </thead>
             <tbody>
               <tr v-for="(item, index) in (pedidoLorena || [])" :key="'lorena-'+index">
-                <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('lorena', index, item.completado)" class="pedido-checkbox"></td>
+                <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('lorena', index, item.completado)" class="pedido-checkbox" :aria-label="'Preparado · ' + 'Lorena' + ', fila ' + (index + 1)"></td>
                 <td>{{ item.kilos }}<i v-if="item.esTara" class="tara-marca">T</i></td>
                 <td :class="{ 'text-orange': esMedidaMacuil(item.medida) }">
                   <span class="medida-sombreada" :style="estiloMedida(item.medida)">{{ item.medida }}</span>
                   <span v-if="item.etiqueta" class="etiqueta-tag" :style="estiloEtiquetaItem(item)">{{ textoEtiquetaItem(item) }}</span>
-                  <span v-if="item.proveedor" class="proveedor-tag">{{ item.proveedor }}</span>
+                  <span v-if="item.proveedor" class="proveedor-tag" v-color-cliente.proveedor="item.proveedor">{{ item.proveedor }}</span>
                 </td>
                 <td :class="{ 
                   'text-blue': item.tipo === 'C/H20', 
@@ -256,7 +257,7 @@
         <div class="bottom-section">
           <!-- Catarro -->
           <div class="bottom-cliente">
-            <h4 class="cliente-header catarro-header">Catarro</h4>
+            <h4 v-color-cliente="'catarro'" class="cliente-header rp-cliente catarro-header">Catarro</h4>
             <table class="preview-table">
               <thead>
                 <tr>
@@ -268,12 +269,12 @@
               </thead>
               <tbody>
                 <tr v-for="(item, index) in (pedidoCatarro || [])" :key="'catarro-'+index">
-                  <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('catarro', index, item.completado)" class="pedido-checkbox"></td>
+                  <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('catarro', index, item.completado)" class="pedido-checkbox" :aria-label="'Preparado · ' + 'Catarro' + ', fila ' + (index + 1)"></td>
                   <td>{{ item.kilos }}<i v-if="item.esTara" class="tara-marca">T</i></td>
                   <td :class="{ 'text-orange': esMedidaMacuil(item.medida) }">
                     <span class="medida-sombreada" :style="estiloMedida(item.medida)">{{ item.medida }}</span>
                     <span v-if="item.etiqueta" class="etiqueta-tag" :style="estiloEtiquetaItem(item)">{{ textoEtiquetaItem(item) }}</span>
-                    <span v-if="item.proveedor" class="proveedor-tag">{{ item.proveedor }}</span>
+                    <span v-if="item.proveedor" class="proveedor-tag" v-color-cliente.proveedor="item.proveedor">{{ item.proveedor }}</span>
                   </td>
                   <td :class="{ 
                     'text-blue': item.tipo === 'C/H20' || item.tipo === '.7 y .3', 
@@ -298,7 +299,7 @@
 
           <!-- Ozuna -->
           <div class="bottom-cliente">
-            <h4 class="cliente-header ozuna-header">Ozuna</h4>
+            <h4 v-color-cliente="'ozuna'" class="cliente-header rp-cliente ozuna-header">Ozuna</h4>
             <table class="preview-table">
               <thead>
                 <tr>
@@ -310,12 +311,12 @@
               </thead>
               <tbody>
                 <tr v-for="(item, index) in (pedidoOzuna || [])" :key="'ozuna-'+index">
-                  <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('ozuna', index, item.completado)" class="pedido-checkbox"></td>
+                  <td><input type="checkbox" v-model="item.completado" @change="actualizarCompletado('ozuna', index, item.completado)" class="pedido-checkbox" :aria-label="'Preparado · ' + 'Ozuna' + ', fila ' + (index + 1)"></td>
                   <td>{{ item.kilos }}<i v-if="item.esTara" class="tara-marca">T</i></td>
                   <td :class="{ 'text-orange': esMedidaMacuil(item.medida) }">
                     <span class="medida-sombreada" :style="estiloMedida(item.medida)">{{ item.medida }}</span>
                     <span v-if="item.etiqueta" class="etiqueta-tag" :style="estiloEtiquetaItem(item)">{{ textoEtiquetaItem(item) }}</span>
-                    <span v-if="item.proveedor" class="proveedor-tag">{{ item.proveedor }}</span>
+                    <span v-if="item.proveedor" class="proveedor-tag" v-color-cliente.proveedor="item.proveedor">{{ item.proveedor }}</span>
                   </td>
                   <td :class="{ 
                     'text-blue': item.tipo === 'C/H20' || item.tipo === '.7 y .3', 
@@ -343,7 +344,7 @@
       <!-- Clientes Temporales -->
       <div v-if="clientesTemporales && Object.keys(clientesTemporales).length > 0" class="preview-page">
         <div v-for="(cliente, id) in clientesTemporales" :key="id" class="cliente-seccion temporal">
-          <h3 class="cliente-header temporal-header">{{ cliente.nombre }}</h3>
+          <h3 v-color-cliente="cliente" class="cliente-header rp-cliente temporal-header">{{ cliente.nombre }}</h3>
           <table class="preview-table">
             <thead>
               <tr>
@@ -355,12 +356,12 @@
             </thead>
             <tbody>
               <tr v-for="(item, index) in (cliente.pedidos || [])" :key="'temp-'+id+'-'+index">
-                <td><input type="checkbox" v-model="item.completado" class="pedido-checkbox"></td>
+                <td><input type="checkbox" v-model="item.completado" class="pedido-checkbox" :aria-label="'Preparado · ' + cliente.nombre + ', fila ' + (index + 1)"></td>
                 <td>{{ item.kilos }}<i v-if="item.esTara" class="tara-marca">T</i></td>
                 <td :class="{ 'text-orange': esMedidaMacuil(item.medida) }">
                   <span class="medida-sombreada" :style="estiloMedida(item.medida)">{{ item.medida }}</span>
                   <span v-if="item.etiqueta" class="etiqueta-tag" :style="estiloEtiquetaItem(item)">{{ textoEtiquetaItem(item) }}</span>
-                  <span v-if="item.proveedor" class="proveedor-tag">{{ item.proveedor }}</span>
+                  <span v-if="item.proveedor" class="proveedor-tag" v-color-cliente.proveedor="item.proveedor">{{ item.proveedor }}</span>
                 </td>
                 <td :class="{ 
                   'text-blue': item.tipo === 'C/H20', 
@@ -528,7 +529,7 @@
                   <td colspan="4">Sin salidas de clientes registradas hoy.</td>
                 </tr>
                 <tr v-for="item in resumenSacadaHoy.salidasClientes" :key="item.key">
-                  <td>{{ item.medida }} ({{ item.proveedor }})</td>
+                  <td>{{ item.medida }} (<span v-color-cliente.proveedor="item.proveedor">{{ item.proveedor }}</span>)</td>
                   <td>{{ formatDecimal(item.total) }}</td>
                   <td>
                     <input
@@ -566,7 +567,7 @@
                   <td colspan="5">Sin salidas de maquila registradas hoy.</td>
                 </tr>
                 <tr v-for="fila in resumenSacadaHoy.salidasMaquilas" :key="fila.key">
-                  <td>{{ fila.maquila }}</td>
+                  <td><span v-color-cliente.proveedor="fila.maquila">{{ fila.maquila }}</span></td>
                   <td>{{ fila.medida }}</td>
                   <td>{{ formatDecimal(fila.total) }}</td>
                   <td>
@@ -682,6 +683,7 @@ import {
   calcularKilosItemPedidoLimpio,
   calcularTotalesClientePedidoLimpio
 } from '@/utils/calculosPedidoLimpio'
+import { colorCliente, tintaCliente } from '@/constants/coloresClientes'
 import { db } from '@/firebase'
 import { useUIStore } from '@/stores/ui'
 import { doc, getDoc, updateDoc, collection, getDocs, query, where } from 'firebase/firestore'
@@ -1538,7 +1540,7 @@ export default {
       return {
         table: {
           widths: ['*'],
-          body: [[{ ...contenido, fillColor: color }]]
+          body: [[{ ...contenido, fillColor: color, color: tintaCliente(color) }]]
         },
         layout: {
           hLineWidth: () => 0,
@@ -1685,7 +1687,7 @@ export default {
                 alignment: 'right'
               }
             ]
-          }, '#FFEB3B', [0, 0, 0, 10 * escala]),
+          }, colorCliente('otilio'), [0, 0, 0, 10 * escala]),
           this.generarTablaCliente(this.pedidoOtilio, fontSizeBase.tabla)
         ];
         content.push(...seccionOtilio);
@@ -1704,7 +1706,7 @@ export default {
             text: 'JOSELITO',
             style: 'clienteHeader',
             fontSize: fontSizeBase.joselito
-          }, '#2196F3', [0, 0, 0, necesitaCompacto ? 0.5 : 0]),
+          }, colorCliente('joselito'), [0, 0, 0, necesitaCompacto ? 0.5 : 0]),
           this.generarTablaCliente(this.pedidoJoselito, fontSizeBase.tablaJoselito),
           { text: '', margin: [0, espaciadoReducido, 0, 0] }
         );
@@ -1716,7 +1718,7 @@ export default {
             text: 'LORENA',
             style: 'clienteHeader',
             fontSize: fontSizeBase.inferior
-          }, '#e67e22', [0, 0, 0, necesitaCompacto ? 1 : 0]),
+          }, colorCliente('lorena'), [0, 0, 0, necesitaCompacto ? 1 : 0]),
           this.generarTablaCliente(this.pedidoLorena, fontSizeBase.tablaJoselito),
           { text: '', margin: [0, espaciadoReducido, 0, 0] }
         );
@@ -1730,7 +1732,7 @@ export default {
               text: 'CATARRO',
               style: 'clienteHeader',
               fontSize: fontSizeBase.inferior
-            }, '#FF5252', [0, 0, 0, necesitaCompacto ? 1 : 0]),
+            }, colorCliente('catarro'), [0, 0, 0, necesitaCompacto ? 1 : 0]),
             this.generarTablaClienteReducido(this.pedidoCatarro, fontSizeBase.tablaJoselito)
           ],
           width: tieneCatarro && tieneOzuna ? '47%' : '*'
@@ -1761,7 +1763,7 @@ export default {
               text: 'OZUNA',
               style: 'clienteHeader',
               fontSize: fontSizeBase.inferior
-            }, '#4CAF50', [0, 0, 0, necesitaCompacto ? 1 : 0]),
+            }, colorCliente('ozuna'), [0, 0, 0, necesitaCompacto ? 1 : 0]),
             this.generarTablaClienteReducido(this.pedidoOzuna, fontSizeBase.tablaJoselito)
           ],
           width: tieneCatarro && tieneOzuna ? '47%' : '*'
@@ -1788,7 +1790,7 @@ export default {
               text: cliente.nombre.toUpperCase(),
               style: 'clienteHeader',
               fontSize: 36
-            }, '#95a5a6', [0, 0, 0, 10]),
+            }, colorCliente(cliente), [0, 0, 0, 10]),
             tabla,
             { text: '', margin: [0, 20, 0, 20] }
           );
@@ -2361,6 +2363,7 @@ export default {
   align-items: center;
   gap: 10px;
   margin-bottom: 20px;
+  color: #17233a;
   background-color: #f5f5f5;
   padding: 10px;
   border-radius: 8px;
@@ -2415,6 +2418,7 @@ export default {
 
 .buttons-container {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 20px;
 }
@@ -2814,7 +2818,11 @@ export default {
   margin-left: 5%;
 }
 
+/* La tabla es papel blanco aunque se abra desde el editor oscuro. */
 .preview-table {
+  color: #10182c;
+  color-scheme: light;
+  background-color: #fff;
   width: 100%;
   border-collapse: collapse;
   margin-top: 5px;
@@ -2935,37 +2943,24 @@ h4 {
   font-size: 0.9em;
 }
 
-.otilio-header {
-  background-color: #FFEB3B; /* Amarillo */
-}
-
-h4.cliente-header.catarro-header {
-  background-color: #FF5252; /* Rojo */
-}
-
-h4.cliente-header.joselito-header {
-  background-color: #2196F3; /* Azul */
-}
-
-h4.cliente-header.lorena-header {
-  background-color: #e67e22; /* Naranja */
-}
-
-h4.cliente-header.ozuna-header {
-  background-color: #4CAF50; /* Verde */
-}
-
-/* Asegurar contraste y legibilidad */
-.cliente-header {
-  text-shadow: 1px 1px 1px rgba(255, 255, 255, 0.5);
-  font-weight: bold;
-}
-
-@media print {
-  .cliente-header {
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+@media screen {
+  .impresion-container > .scale-control {
+    background: var(--rp-panel);
+    color: var(--rp-texto);
+    border: 1px solid var(--rp-borde);
   }
+  .scale-control .scale-value { color: var(--rp-menta); }
+  .scale-control .scale-slider { background: var(--rp-linea); }
+  .scale-control .scale-slider::-webkit-slider-thumb { background: var(--rp-menta); }
+  .scale-control .scale-slider::-moz-range-thumb { background: var(--rp-menta); }
+  .impresion-container > .pdf-preview { border-color: var(--rp-borde); border-radius: 9px; }
+  .buttons-container :is(.btn-menu, .btn-volver, .btn-sacada, .btn-crudos) {
+    background: var(--rp-control);
+    border: 1px solid var(--rp-linea);
+    font-weight: 700;
+    box-shadow: var(--rp-sombra);
+  }
+  .buttons-container button:hover { border-color: var(--rp-oro); }
 }
 
 /* Responsive para tablets y móviles */
@@ -3173,14 +3168,6 @@ h4.cliente-header.ozuna-header {
   border: 2px solid #95a5a6;
 }
 
-.temporal-header {
-  background-color: #95a5a6;
-  color: white;
-  padding: 10px;
-  border-radius: 6px;
-  margin-bottom: 15px;
-}
-
 @media print {
   .cliente-seccion.temporal {
     page-break-inside: avoid;
@@ -3189,12 +3176,7 @@ h4.cliente-header.ozuna-header {
     print-color-adjust: exact;
   }
 
-  .temporal-header {
-    background-color: #95a5a6 !important;
-    color: white !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
+
 }
 
 .preview-table th {
@@ -3289,7 +3271,7 @@ h4.cliente-header.ozuna-header {
   max-width: 80px;
   padding: 6px 8px;
   font-size: 16px;
-  border: 2px solid #4CAF50;
+  border: 2px solid #237436;
   border-radius: 4px;
   color: #4CAF50;
   text-align: center;
@@ -3752,7 +3734,7 @@ h4.cliente-header.ozuna-header {
 }
 
 .text-orange {
-  color: #e67e22;
+  color: #a64a00;
 }
 
 /* Estilos para los checkboxes */
@@ -3760,7 +3742,7 @@ h4.cliente-header.ozuna-header {
   width: 20px;
   height: 20px;
   cursor: pointer;
-  border: 2px solid #4CAF50;
+  border: 2px solid #237436;
   border-radius: 4px;
   appearance: none;
   -webkit-appearance: none;
@@ -3772,7 +3754,7 @@ h4.cliente-header.ozuna-header {
 }
 
 .pedido-checkbox:checked {
-  background-color: #4CAF50;
+  background-color: #237436;
   position: relative;
 }
 
@@ -3823,11 +3805,7 @@ h4.cliente-header.ozuna-header {
 .total-kilos-cliente {
   font-weight: bold;
   font-size: 1.3em;
-  color: #2c3e50;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: #263b6a;
 }
 
 @media print {

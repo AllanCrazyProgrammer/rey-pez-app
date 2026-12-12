@@ -1,3 +1,4 @@
+import { textoClientePDF } from '../../constants/coloresClientes';
 import { crearPdfConFuentesLocales, configurarPdfMake, estilosPdf, layoutTablaConTotal, configuracionDocumento } from './config';
 import { loadImageAsBase64, formatearFecha } from './formatters';
 
@@ -234,7 +235,7 @@ export const generarReporteCuentasVeronica = async ({ fechaInicio, fechaFin, reg
           ,
           {
             stack: [
-              { text: 'Resumen de Cuentas y Abonos', style: 'tituloPrincipal', alignment: 'center' },
+              { text: 'Resumen de Cuentas y Abonos', style: 'tituloPrincipal', ...textoClientePDF('veronica'), alignment: 'center' },
               { text: `Periodo: ${fechaInicioTexto} - ${fechaFinTexto}`, style: 'subTitulo', alignment: 'center' }
             ]
           },

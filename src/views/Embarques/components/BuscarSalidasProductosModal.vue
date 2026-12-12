@@ -98,7 +98,10 @@
             </div>
             <div v-for="(det, idx) in item.detalles" :key="det.embarqueId + '-' + idx" class="detalle-row">
               <time :datetime="det.fechaYMD || null" class="detalle-fecha">{{ det.fechaTexto }}</time>
-              <span class="detalle-clientes">{{ det.clientesTexto }}</span>
+              <span class="detalle-clientes">
+                <span v-for="cliente in det.clientes" :key="cliente" v-color-cliente="cliente" class="rp-cliente rp-etiqueta">{{ cliente }}</span>
+                <template v-if="!det.clientes">{{ det.clientesTexto }}</template>
+              </span>
               <span class="detalle-kilos">{{ formatearNumero(det.kilosEmbarcados) }} kg</span>
               <span v-if="det.kilosCrudo > 0" class="detalle-crudo-tag">Crudo {{ formatearNumero(det.kilosCrudo) }} kg</span>
             </div>
@@ -344,7 +347,7 @@ export default {
             embarqueId: embarque.id,
             fechaTexto,
             fechaYMD,
-            clientesTexto: Array.from(info.clientes).join(', '),
+            clientes: Array.from(info.clientes),
             kilosEmbarcados: info.kilosEmbarcados,
             kilosCrudo: kilosCrudoMedida
           });

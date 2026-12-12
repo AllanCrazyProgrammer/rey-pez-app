@@ -4,9 +4,11 @@ import { createPinia, PiniaVuePlugin } from 'pinia';
 import App from './InventariosApp.vue';
 import router from './router';
 import { useAuthStore } from '@/stores/auth';
+import { aplicarColorCliente } from '@/directives/colorCliente';
 import { iniciarActualizacionesAndroid } from './arranqueActualizacion';
 
 Vue.use(PiniaVuePlugin);
+Vue.directive('color-cliente', aplicarColorCliente);
 Vue.config.productionTip = false;
 const pinia = createPinia();
 new Vue({ pinia, router, render: h => h(App) }).$mount('#app');

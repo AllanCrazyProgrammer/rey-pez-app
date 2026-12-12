@@ -13,7 +13,7 @@ function load(file, mocks = {}) {
   const requireMock = name => {
     if (name in mocks) return mocks[name];
     if (name.endsWith('.vue') || name === '@/firebase' || name === '@/stores/ui' || name === 'firebase/firestore') return {};
-    if (name.startsWith('@/utils/')) return load(`src/${name.slice(2)}.js`, mocks);
+    if (name.startsWith('@/utils/') || name.startsWith('@/constants/')) return load(`src/${name.slice(2)}.js`, mocks);
     // imports relativos dentro de un módulo de src (p. ej. formatters.js → ./dateUtils)
     if (name.startsWith('./') || name.startsWith('../')) {
       const rel = path.join(path.dirname(file), name);
@@ -26,7 +26,9 @@ function load(file, mocks = {}) {
   return module.exports;
 }
 const colors = load('src/utils/coloresMedidas.js');
-const print = load('src/views/Procesos/PedidoLimpioImpresion.vue').default;
+// El trabajador de PDF.js requiere import.meta.url en el navegador. Aquí se
+// comprueba el documento antes de rasterizarlo, sin cargar ese trabajador.
+const print = load('src/views/Procesos/PedidoLimpioImpresion.vue', { '@/utils/pdf/previewPdf': {} }).default;
 const nombresCatalogo = ['26/30', '31/35', '36/40', '41/50', '51/60', '61/70', '71/90', '91/110', 'Cristal', 'Golfo', 'Granja desc', 'Piojo', 'Robalo', 'Saladero', 'Salmu', 'Salmureado', 'roca'];
 function context(component, extra = {}) {
   const vm = { $set: (obj, key, value) => { obj[key] = value; }, $delete: (obj, key) => { delete obj[key]; }, $emit() {}, ...extra };
@@ -194,6 +196,31 @@ test('ambos formatos del PDF sombrean solo la medida y conservan etiquetas, nota
   const result = await crearPreviewPedidoLimpio({ content: [tables[0], { text: 'Compacto', pageBreak: 'before' }, tables[1]] });
   assert.equal(result.pageCount, 2);
   assert.ok(result.blob.size > 1000);
+});
+
+test('el PDF de limpios conserva los colores de las cabeceras con y sin resaltado de medidas', () => {
+  const items = [{ kilos: 211, medida: '16/20', tipo: 's/h20' }];
+  const vm = context(print, {
+    contentScale: 1, fecha: '2026-12-12', medidasCatalogo: [], etiquetasPedido: [], etiquetasColoresPedido: {},
+    pedidoOtilio: items, pedidoCatarro: items, pedidoJoselito: items, pedidoOzuna: items, pedidoLorena: items,
+    clientesTemporales: { extra: { nombre: 'Extra', color: '#162342', pedidos: items } }
+  });
+  for (const resaltar of [true, false]) {
+    vm.resaltarMedidas = resaltar;
+    const encabezados = {};
+    JSON.stringify(vm.construirDefinicionPDF().content, (key, value) => {
+      if (value?.fillColor) {
+        const nombre = value.text || value.columns?.[0].text;
+        encabezados[nombre] = [value.fillColor, value.color];
+      }
+      return value;
+    });
+    assert.deepEqual(encabezados, {
+      OTILIO: ['#ffeb3b', '#000000'], CATARRO: ['#ff5252', '#000000'],
+      JOSELITO: ['#2196f3', '#000000'], OZUNA: ['#4caf50', '#000000'],
+      LORENA: ['#e67e22', '#000000'], EXTRA: ['#162342', '#ffffff']
+    });
+  }
 });
 
 test('generar la vista PDF espera los colores del catálogo y no continúa si no puede cargarlos', async () => {

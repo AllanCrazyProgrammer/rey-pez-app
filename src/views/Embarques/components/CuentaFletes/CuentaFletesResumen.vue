@@ -23,13 +23,13 @@
 
     <div class="clientes-grid">
       <article class="cliente-card">
-        <h3>Joselito</h3>
+        <h3 v-color-cliente="'joselito'" class="rp-cliente rp-etiqueta">Joselito</h3>
         <p><span>Limpio</span><strong>{{ resumen.totalTarasLimpioJoselito }}</strong></p>
         <p><span>Crudo</span><strong>{{ resumen.totalTarasCrudoJoselito }}</strong></p>
         <p><span>Total de taras</span><strong>{{ resumen.totalTarasLimpioJoselito + resumen.totalTarasCrudoJoselito }}</strong></p>
       </article>
       <article class="cliente-card">
-        <h3>Lorena</h3>
+        <h3 v-color-cliente="'lorena'" class="rp-cliente rp-etiqueta">Lorena</h3>
         <p><span>Limpio</span><strong>{{ resumen.totalTarasLimpioVeronica }}</strong></p>
         <p><span>Crudo</span><strong>{{ resumen.totalTarasCrudoVeronica }}</strong></p>
         <p><span>Total de taras</span><strong>{{ resumen.totalTarasLimpioVeronica + resumen.totalTarasCrudoVeronica }}</strong></p>

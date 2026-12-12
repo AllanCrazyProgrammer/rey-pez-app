@@ -30,8 +30,8 @@
           <div class="cheque-pendiente-info">
             <div class="cheque-pendiente-fecha">
               {{ formatearFechaCorta(obtenerFechaTransaccion(cheque)) }}
-              <span class="cheque-pendiente-cliente">
-                · {{ obtenerClienteTexto(cheque.cliente) }}
+              <span v-color-cliente="cheque.cliente" class="cheque-pendiente-cliente rp-cliente rp-etiqueta">
+                {{ obtenerClienteTexto(cheque.cliente) }}
               </span>
             </div>
             <div class="cheque-pendiente-monto">

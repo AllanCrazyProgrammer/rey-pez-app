@@ -50,7 +50,7 @@
     transform: skewX(-18deg);
     background: linear-gradient(90deg, #ff8945 20%, transparent 20% 38%, #ffb93d 38% 58%, transparent 58% 76%, #ffdb58 76%);
   }
-  #app .rp-hoja:not(.rp-movimientos) :is(h2,h3,h4) {
+  #app .rp-hoja:not(.rp-movimientos) :is(h2,h3,h4):where(:not(.rp-cliente)) {
     font-family: var(--rp-fuente);
     color: var(--rp-texto);
     font-weight: 780;
@@ -71,8 +71,8 @@
   }
 
   /* Formularios, filtros, pestañas y acciones. Se mantienen los selectores de color. */
-  #app .rp-hoja:not(.rp-movimientos) :is(select,textarea,input:not([type=radio],[type=checkbox],[type=color],[type=range],[type=file],[type=image],[type=button],[type=submit])),
-  #app .rey-puerto :is(.modal-content,.modal-agenda,.stock-dialogo,.granja-dialogo,.modal-saldo,.detalle-crudo-dialogo) :is(input:not([type=radio],[type=checkbox],[type=color],[type=range]),textarea,select) {
+  #app .rp-hoja:not(.rp-movimientos) :is(select:where(:not(.rp-cliente)),textarea,input:not([type=radio],[type=checkbox],[type=color],[type=range],[type=file],[type=image],[type=button],[type=submit])),
+  #app .rey-puerto :is(.modal-content,.modal-agenda,.stock-dialogo,.granja-dialogo,.modal-saldo,.detalle-crudo-dialogo) :is(input:not([type=radio],[type=checkbox],[type=color],[type=range]),textarea,select:where(:not(.rp-cliente))) {
     color-scheme: dark;
     color: var(--rp-texto);
     background-color: var(--rp-tinta);
@@ -127,7 +127,7 @@
     text-shadow: none;
     box-shadow: none;
   }
-  #app .rp-hoja :is(button.active,button.activo,button.activa,button.selected,.pestana.activa,[role=tab][aria-selected=true],.btn-tipo.active,.vista-tab-btn.active,.tab-button.active) {
+  #app .rp-hoja :is(button.active,button.activo,button.activa,button.selected,.pestana.activa,[role=tab][aria-selected=true],.btn-tipo.active,.vista-tab-btn.active,.tab-button.active):where(:not(.rp-cliente)) {
     background: #133c47;
     border-color: #44d7bb;
     color: var(--rp-menta);
@@ -153,7 +153,7 @@
     color: var(--rp-texto); background: var(--rp-panel); border-color: var(--rp-borde);
   }
   #app .rp-hoja :is(th,td) { border-color: var(--rp-borde); font-variant-numeric: tabular-nums; }
-  #app .rp-hoja th:not([style*="background"],[class*="cliente-"]) { background: var(--rp-alto); color: var(--rp-texto); font-family: var(--rp-fuente); text-shadow: none; }
+  #app .rp-hoja th:not([style*="background"],[class*="cliente-"],.rp-cliente,.preview-table th) { background: var(--rp-alto); color: var(--rp-texto); font-family: var(--rp-fuente); text-shadow: none; }
   #app .rp-hoja :is(.table,.tabla,.tabla-venta,.tabla-principal,.tabla-saldo,.tabla-taras,.table-container,.tabla-container,.medidas-summary,.maria-page table,.resumen-table,.historial-table) td:not([style*="background"]) {
     background-color: var(--rp-panel); color: var(--rp-texto);
   }
@@ -198,8 +198,12 @@
   #app .rey-puerto :is(.groups-grid .item-row, .totales-globales .total-card, .fecha-pill, .groups-count) {
     background: var(--rp-panel); color: var(--rp-texto); border-color: var(--rp-borde); box-shadow: none;
   }
-  #app .rey-puerto :is(.granja-lista label.marcada, .grupo-card.grupo-card--ozuna, .total-card.total-card--highlight) {
+  #app .rey-puerto :is(.granja-lista label.marcada, .total-card.total-card--highlight) {
     color: var(--rp-menta); background: #153d47; border-color: var(--rp-menta);
+  }
+  #app .rey-puerto .groups-grid .grupo-card.grupo-card--ozuna {
+    border-color: var(--cliente-color);
+    background: color-mix(in srgb, var(--cliente-color) 12%, var(--rp-panel));
   }
   #app .rey-puerto :is(.granja-medida small, .granja-kilos small, .detalle-crudo-header p,
     .detalle-crudo-dialogo dt, .modal-body .filtro-item small, .top-measure-help, .modal-subtitle span,

@@ -10,6 +10,7 @@
 </template>
 
 <script>
+import { celdaCliente } from '@/constants/coloresClientes';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -132,8 +133,12 @@ export default {
           columnStyles,
           didParseCell: (data) => {
             if (data.section === 'body') {
-              const color = data.row.raw?.color || [51, 51, 51];
-              data.cell.styles.textColor = color;
+              const cliente = data.row.raw?.clienteKey;
+              data.cell.styles.textColor = '#152344';
+              if (data.column.dataKey === 'clienteLabel' && cliente && cliente !== 'total') {
+                const estilo = cliente === 'mexico' ? { fillColor: '#3760b0', textColor: '#ffffff' } : celdaCliente(cliente);
+                Object.assign(data.cell.styles, estilo);
+              }
               data.cell.styles.fontStyle = 'bold';
             }
           }
@@ -167,15 +172,6 @@ export default {
         mexico: 'México'
       };
 
-      const mapaColores = {
-        otilio: [243, 156, 18],
-        joselito: [52, 152, 219],
-        catarro: [231, 76, 60],
-        ozuna: [39, 174, 96],
-        veronica: [205, 98, 10],
-        mexico: [55, 96, 176]
-      };
-
       const filas = Object.entries(this.clientesAgrupados || {})
         .filter(([, lista]) => Array.isArray(lista) && lista.length)
         .map(([cliente, lista]) => {
@@ -194,8 +190,7 @@ export default {
             total: `$${this.formatearNumero(total)}`,
             efectivo: `$${this.formatearNumero(efectivo)}`,
             cheques: this.hayCheques ? `$${this.formatearNumero(cheques)}` : '',
-            cuentas: `$${this.formatearNumero(cuentas)}`,
-            color: mapaColores[cliente] || [51, 51, 51]
+            cuentas: `$${this.formatearNumero(cuentas)}`
           };
         });
 
@@ -206,8 +201,7 @@ export default {
         total: `$${this.formatearNumero(this.totalDia)}`,
         efectivo: `$${this.formatearNumero(this.montoEfectivo)}`,
         cheques: this.hayCheques ? `$${this.formatearNumero(this.montoCheque)}` : '',
-        cuentas: `$${this.formatearNumero(this.montoCuentas)}`,
-        color: [0, 0, 0]
+        cuentas: `$${this.formatearNumero(this.montoCuentas)}`
       });
 
       return filas;

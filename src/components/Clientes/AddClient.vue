@@ -22,7 +22,7 @@
       </div>
       <ul>
         <li v-for="client in clients" :key="client.id">
-          {{ client.name }}
+          <span v-color-cliente="client.name" class="rp-cliente rp-etiqueta">{{ client.name }}</span>
           <button @click="deleteClient(client.id)">Eliminar</button>
         </li>
       </ul>

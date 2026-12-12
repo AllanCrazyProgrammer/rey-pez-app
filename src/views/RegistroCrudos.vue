@@ -46,9 +46,9 @@
         <h3>Entradas de Crudos</h3>
         <div class="form-section">
           <div class="input-group">
-            <select aria-label="Proveedor de entrada" v-model="newEntrada.proveedor" required @change="resetProductoEntrada">
+            <select aria-label="Proveedor de entrada" v-model="newEntrada.proveedor" v-color-cliente.proveedor="newEntrada.proveedor" required @change="resetProductoEntrada">
               <option value="">Seleccionar Proveedor</option>
-              <option v-for="proveedor in proveedoresCrudos" :key="proveedor.id" :value="proveedor.nombre">
+              <option v-for="proveedor in proveedoresCrudos" :key="proveedor.id" :value="proveedor.nombre" v-color-cliente.proveedor="proveedor.nombre">
                 {{ proveedor.nombre }}
               </option>
               <option value="__nuevo__">+ Nuevo Proveedor</option>
@@ -133,7 +133,7 @@
         <ul class="list">
           <li v-for="(entrada, index) in entradas" :key="'entrada-' + index">
             <div class="item-info">
-              <strong>{{ entrada.proveedor }}</strong> - {{ entrada.producto }}
+              <strong><span v-color-cliente.proveedor="entrada.proveedor">{{ entrada.proveedor }}</span></strong> - {{ entrada.producto }}
               <span v-if="entrada.piezas" class="total-info"> - Pcz: {{ entrada.piezas }}</span>
               <span v-if="entrada.precio" class="precio-info"> (${{ formatearPrecio(entrada.precio) }}/kg)</span>
               : {{ formatNumber(entrada.kilos) }} kg
@@ -153,16 +153,16 @@
         <h3>Salidas de Crudos</h3>
         <div class="form-section">
           <div class="input-group">
-            <select aria-label="Proveedor de salida" v-model="newSalida.proveedor" required @change="resetProductoSalida">
+            <select aria-label="Proveedor de salida" v-model="newSalida.proveedor" v-color-cliente.proveedor="newSalida.proveedor" required @change="resetProductoSalida">
               <option value="">Seleccionar Proveedor</option>
-              <option v-for="proveedor in proveedoresDisponibles" :key="proveedor" :value="proveedor">
+              <option v-for="proveedor in proveedoresDisponibles" :key="proveedor" :value="proveedor" v-color-cliente.proveedor="proveedor">
                 {{ proveedor }}
               </option>
             </select>
           </div>
           
           <div v-if="newSalida.proveedor" class="productos-disponibles">
-            <h4>Productos Disponibles - {{ newSalida.proveedor }}</h4>
+            <h4>Productos Disponibles - <span v-color-cliente.proveedor="newSalida.proveedor">{{ newSalida.proveedor }}</span></h4>
             <div v-if="productosDelProveedorSeleccionado.length === 0" class="no-productos">
               No hay productos disponibles para este proveedor.
             </div>
@@ -243,7 +243,7 @@
         <ul class="list">
           <li v-for="{ salida, indice } in salidasFiltradas" :key="'salida-' + indice" class="salida-item">
             <div class="item-info">
-              <strong>{{ salida.proveedor }}</strong> - {{ salida.producto }}: {{ formatNumber(salida.kilos) }} kg
+              <strong><span v-color-cliente.proveedor="salida.proveedor">{{ salida.proveedor }}</span></strong> - {{ salida.producto }}: {{ formatNumber(salida.kilos) }} kg
               <span v-if="salida.cuartoFrio" class="total-info"> - Cuarto: {{ salida.cuartoFrio }}</span>
               <span class="destino-badge" :class="{ 'sin-destino': !etiquetaDestino(salida) }">
                 {{ etiquetaDestino(salida) || 'Sin destino' }}
@@ -332,7 +332,7 @@
               <ul>
                 <li v-for="item in comparacion.desglose" :key="item.clave">
                   {{ item.nombre }}: {{ formatNumber(item.kilos) }} kg
-                  <span v-if="item.clientes.length" class="clientes-info">({{ item.clientes.join(', ') }})</span>
+                  <span v-if="item.clientes.length" class="clientes-info"><span v-for="cliente in item.clientes" :key="cliente" v-color-cliente="cliente" class="rp-cliente rp-etiqueta">{{ cliente }}</span></span>
                 </li>
               </ul>
             </div>
@@ -362,7 +362,7 @@
       <div class="modal-content">
         <h3>Editar Entrada</h3>
         <div v-if="entradaEditIndex !== null" class="modal-info">
-          <p><strong>Proveedor:</strong> {{ entradas[entradaEditIndex].proveedor }}</p>
+          <p><strong>Proveedor:</strong> <span v-color-cliente.proveedor="entradas[entradaEditIndex].proveedor">{{ entradas[entradaEditIndex].proveedor }}</span></p>
           <p><strong>Producto:</strong> {{ entradas[entradaEditIndex].producto }}</p>
         </div>
         <div class="modal-form">

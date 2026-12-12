@@ -123,7 +123,8 @@
         <ClienteProductos :editores-colaboracion="editoresEmbarque"
           v-for="(clienteProductos, clienteId) in productosPorCliente" 
           :key="clienteId"
-          :cliente-id="clienteId" 
+          :cliente-id="clienteId"
+          v-color-cliente="fichaColorCliente(clienteId)"
           :productos="clienteProductos" 
           :crudos="clienteCrudos[clienteId] || []"
           :clientes-juntar-medidas="clientesJuntarMedidas" 
@@ -542,6 +543,7 @@ export default {
           resultado.push({
             id: clienteId.toString(),
             nombre: this.obtenerNombreCliente(clienteId),
+            color: this.fichaColorCliente(clienteId).color,
             medidas: medidasUnicas
           });
         }
@@ -1265,6 +1267,12 @@ export default {
       this.medidasConfiguracion = medidas;
       this.guardarMedidasConfiguracion();
       this.cerrarModalConfiguracionMedidas();
+    },
+
+    fichaColorCliente(clienteId) {
+      return this.clientesDisponibles.find(cliente => String(cliente.id) === String(clienteId))
+        || this.clientesPersonalizados.find(cliente => String(cliente.id) === String(clienteId))
+        || { id: clienteId, nombre: this.obtenerNombreCliente(clienteId) };
     },
 
     // Métodos para modal de pedido del cliente

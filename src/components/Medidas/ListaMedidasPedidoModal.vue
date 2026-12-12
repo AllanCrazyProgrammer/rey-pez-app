@@ -70,6 +70,7 @@
         <div
           v-for="(grupo, groupIndex) in grupos"
           :key="grupo.id"
+          v-color-cliente="'ozuna'"
           class="grupo-card"
           :class="{ 'grupo-card--ozuna': grupo.ozuna }"
         >
@@ -114,7 +115,7 @@
             </div>
             <label class="ozuna-label" :title="grupo.ozuna ? 'Ozuna' : 'Marcar como Ozuna'">
               <input type="checkbox" v-model="grupo.ozuna" class="ozuna-checkbox" />
-              <span class="ozuna-text">Ozuna</span>
+              <span class="ozuna-text rp-cliente rp-etiqueta">Ozuna</span>
             </label>
           </div>
 
@@ -1305,8 +1306,8 @@ export default {
   align-items: center;
   gap: 2px;
   padding: 4px 8px;
-  background: #ecfdf5;
-  border: 1px solid #bbf7d0;
+  background: var(--rp-tinta);
+  border: 1px solid var(--rp-borde);
   border-radius: 9px;
   cursor: pointer;
   user-select: none;
@@ -1317,7 +1318,7 @@ export default {
   width: 18px;
   height: 18px;
   cursor: pointer;
-  accent-color: #059669;
+  accent-color: var(--cliente-color);
 }
 
 .ozuna-text {

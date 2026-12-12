@@ -13,6 +13,8 @@
 // Al final, el resumen del día: Limpios / Maquila / Crudos / Total.
 // Usa los datos ya calculados por la pantalla (no recalcula ganancias).
 
+import { esNombreCliente, textoClientePDF } from '../../../constants/coloresClientes';
+
 const TINTA = '#1f2a44';
 const GRIS = '#6b7785';
 const VERDE = '#1b7f3b';
@@ -163,6 +165,11 @@ const enRenglon = (nodo) => ({ columns: [nodo, { width: '*', text: '', fontSize:
 
 const anchoOvalo = (texto, fontSize, holgura = 22) => Math.max(holgura + 12, Math.ceil(texto.length * fontSize * 0.62) + holgura);
 
+function nombreConColor(nombre) {
+  if (!esNombreCliente(nombre)) return { text: nombre, color: GRIS };
+  return { text: nombre, ...textoClientePDF(nombre) };
+}
+
 function columnaKilos({ vendidos, refri, total, principal = null }, { sinPrecio = 0, clientesSinPrecio = [] } = {}) {
   const body = vendidos.map(f => {
     const valor = f.bolsas && f.factorBolsa
@@ -172,7 +179,7 @@ function columnaKilos({ vendidos, refri, total, principal = null }, { sinPrecio 
         ]
       : [{ text: kilosTexto(f.kilos), fontSize: 11, color: TINTA }];
     return [
-      { text: f.cliente || '', fontSize: 8, color: GRIS, noWrap: true, margin: [0, 2, 0, 0] },
+      { ...nombreConColor(f.cliente || ''), fontSize: 8, noWrap: true, margin: [0, 2, 0, 0] },
       { text: valor, alignment: 'right', noWrap: true },
       // Precio de cada cliente en verde, sin óvalo.
       { text: num(f.precio) > 0 ? precioTexto(f.precio) : '', fontSize: 9, bold: true, color: VERDE, noWrap: true, margin: [5, 2, 0, 0] }
@@ -205,7 +212,7 @@ function columnaKilos({ vendidos, refri, total, principal = null }, { sinPrecio 
   ]);
   refri.forEach(f => {
     body.push([
-      { text: f.cliente || 'refri', fontSize: 8, color: GRIS, italics: true, noWrap: true },
+      { ...nombreConColor(f.cliente || 'refri'), fontSize: 8, italics: true, noWrap: true },
       { text: kilosTexto(f.kilos), fontSize: 9, color: GRIS, italics: true, alignment: 'right' },
       { text: 'no cuenta', fontSize: 7, color: GRIS, italics: true, noWrap: true, margin: [0, 1, 0, 0] }
     ]);
@@ -214,7 +221,7 @@ function columnaKilos({ vendidos, refri, total, principal = null }, { sinPrecio 
     body.push([
       { text: 'sin precio', fontSize: 8, color: ROJO, noWrap: true },
       { text: kilosTexto(sinPrecio), fontSize: 9, color: ROJO, alignment: 'right' },
-      { text: (clientesSinPrecio || []).join(', '), fontSize: 7, color: ROJO }
+      { text: (clientesSinPrecio || []).flatMap((nombre, i) => i ? [', ', nombreConColor(nombre)] : [nombreConColor(nombre)]), fontSize: 7, color: ROJO }
     ]);
   }
   const filaTotal = vendidos.length; // índice del renglón del total

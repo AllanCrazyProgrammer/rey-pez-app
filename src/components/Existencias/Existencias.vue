@@ -175,7 +175,7 @@
             <!-- Mostrar cada proveedor por separado -->
             <div v-for="(proveedorData, proveedor) in datos.proveedores" :key="proveedor" class="proveedor-section">
               <h3 class="proveedor-header">
-                {{ proveedor }}
+                <span v-color-cliente.proveedor="proveedor">{{ proveedor }}</span>
                 <span v-if="tienePrecio && proveedorData.precioPromedio" class="precio-promedio-proveedor">
                   - Promedio: ${{ proveedorData.precioPromedio.toFixed(2) }}
                 </span>
@@ -203,7 +203,7 @@
                     <td class="kilos-cell"><button type="button" class="kilos-movimientos" @click="abrirMovimientos(medidaKey, medida.medida)" :aria-label="'Ver entradas y salidas de ' + medida.medida">{{ formatNumber(medida.kilos) }}</button></td>
                   </tr>
                   <tr class="subtotal-row">
-                    <td><strong>Total {{ proveedor }}</strong></td>
+                    <td><strong>Total <span v-color-cliente.proveedor="proveedor">{{ proveedor }}</span></strong></td>
                     <td v-if="tienePrecio"></td>
                     <td v-if="tieneCuarto(proveedorData.items)"></td>
                     <td class="kilos-cell">
@@ -253,7 +253,7 @@
             </thead>
             <tbody>
               <tr v-for="(item, idx) in items" :key="`${cuartoKey}-${idx}-${item.medida}-${item.proveedor}`">
-                <td>{{ item.proveedor }}</td>
+                <td><span v-color-cliente.proveedor="item.proveedor">{{ item.proveedor }}</span></td>
                 <td><button type="button" class="medida-alerta-button" @click="abrirAlertaLote(item, item.proveedor)" :aria-label="'Configurar mínimo del lote ' + item.medida + ' del ' + (item.fechaEntrada ? formatearFecha(item.fechaEntrada) : 'sin fecha')">{{ item.medida }}</button><span v-if="esGranja(item.proveedor, item.medida)" class="tag-granja" title="Granja">🌱</span></td>
                 <td v-if="tienePrecio" class="precio-cell">{{ item.precio ? `$${item.precio}` : '-' }}</td>
                 <td class="kilos-cell">{{ formatNumber(item.kilos) }}</td>
@@ -308,7 +308,7 @@
               </thead>
               <tbody>
                 <tr v-for="(salida, salidaIdx) in salidasProveedoresDiaSiguiente" :key="`${salida.proveedor}-${salida.medida}-${salida.precio || 'sin-precio'}-${salidaIdx}`">
-                  <td>{{ salida.proveedor }}</td>
+                  <td><span v-color-cliente.proveedor="salida.proveedor">{{ salida.proveedor }}</span></td>
                   <td>{{ salida.medida }}</td>
                   <td v-if="tienePrecio" class="precio-cell">{{ salida.precio ? `$${salida.precio}` : '-' }}</td>
                   <td class="kilos-cell">{{ formatNumber(salida.kilos) }}</td>
@@ -330,7 +330,7 @@
               </thead>
               <tbody>
                 <tr v-for="(salida, salidaIdx) in salidasMaquilasDiaSiguiente" :key="`${salida.proveedor}-${salida.medida}-${salida.precio || 'sin-precio'}-${salidaIdx}`">
-                  <td>{{ salida.proveedor }}</td>
+                  <td><span v-color-cliente.proveedor="salida.proveedor">{{ salida.proveedor }}</span></td>
                   <td>{{ salida.medida }}</td>
                   <td v-if="tienePrecio" class="precio-cell">{{ salida.precio ? `$${salida.precio}` : '-' }}</td>
                   <td class="kilos-cell">{{ formatNumber(salida.kilos) }}</td>

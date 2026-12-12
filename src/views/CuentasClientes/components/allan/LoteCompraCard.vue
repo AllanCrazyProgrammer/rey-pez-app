@@ -89,7 +89,7 @@
         <div v-else class="movement-list">
           <div v-for="venta in lote.ventas" :key="venta.segmentoId || venta.id" class="movement-row">
             <div>
-              <strong>{{ venta.cliente }}</strong>
+              <strong v-color-cliente="venta.cliente" class="rp-cliente rp-etiqueta">{{ venta.cliente }}</strong>
               <small>{{ formatDate(venta.fecha) }} · {{ formatNumber(venta.kilosCrudo) }} kg crudo → {{ formatNumber(venta.kilos) }} kg vendidos</small>
               <small>{{ formatMoney(venta.totalVenta) }}/kg vendido</small>
               <small v-if="venta.notas">{{ venta.notas }}</small>

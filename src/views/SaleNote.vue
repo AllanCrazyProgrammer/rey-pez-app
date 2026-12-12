@@ -34,8 +34,8 @@
       <div class="form-row">
         <div>
           <label for="client">Cliente:</label>
-          <select v-model="client" required>
-            <option v-for="client in clients" :key="client.id" :value="client.name">
+          <select id="client" v-model="client" v-color-cliente="client" :class="{ 'rp-cliente': client }" required>
+            <option v-for="client in clients" :key="client.id" :value="client.name" v-color-cliente="client.name" class="rp-cliente">
               {{ client.name }}
             </option>
           </select>
@@ -109,7 +109,7 @@
       <div ref="printSection" class="print-section nota-venta-print-root">
         <div class="folio-date">
           <p><strong>Folio:</strong> {{ formattedFolio }}</p>
-          <p v-if="client"><strong>Cliente:</strong> {{ client }}</p>
+          <p v-if="client"><strong>Cliente:</strong> <span v-color-cliente="client" class="rp-cliente rp-etiqueta">{{ client }}</span></p>
           <p><strong>Fecha de Creación:</strong> {{ formatDate(currentDate) }}</p>
         </div>
         <div v-if="observaciones" class="observaciones-resumen">

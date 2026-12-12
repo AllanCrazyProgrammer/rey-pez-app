@@ -12,6 +12,7 @@ const leer = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const parsed = compiler.parseComponent(leer('src/views/Procesos/PedidoCrudosImpresion.vue'))
 assert.deepEqual(compiler.compile(parsed.template.content).errors, [])
 const modulos = {
+  '@/constants/coloresClientes': cjs(leer('src/constants/coloresClientes.js')),
   '@/utils/pedidosCrudoEscalaImpresion': leer('src/utils/pedidosCrudoEscalaImpresion.js'),
   '@/utils/pedidosCrudoTotales': leer('src/utils/pedidosCrudoTotales.js'),
   '@/utils/barcosPorMedida': cjs(leer('src/utils/barcosPorMedida.js'))
@@ -44,12 +45,26 @@ const html = `<!doctype html><html><body><div id="app"></div><script>${fs.readFi
     await w.Vue.nextTick()
     const escala = () => d.querySelector('.escala-impresion')
     assert(d.querySelector('#pdfPreview .preview-table'), 'La tabla principal debe verse')
+    const colores = { '8a': '#2196f3', Otilio: '#ffeb3b', Veronica: '#e67e22' }
+    const verificarClientes = selector => {
+      const celdas = [...d.querySelectorAll(selector)].filter(td => td.textContent.trim() in colores)
+      assert.equal(celdas.length, 3)
+      for (const td of celdas) {
+        const nombre = td.textContent.trim()
+        const muestra = d.createElement('span')
+        muestra.style.backgroundColor = colores[nombre]
+        assert.equal(td.style.backgroundColor, muestra.style.backgroundColor, nombre)
+        assert.equal(td.style.color, 'rgb(0, 0, 0)')
+      }
+    }
+    verificarClientes('#pdfPreview tbody tr td:first-child')
     assert.equal(escala(), null, 'La escala no debe mostrarse junto a la tabla (duplicado)')
     assert.equal(d.querySelectorAll('table').length, 1, 'Solo una tabla en la página')
     const btn = [...d.querySelectorAll('.buttons-container button')].find(b => b.textContent.includes('Generar PDF'))
     btn.click(); await w.Vue.nextTick()
     assert.equal(w.descargas.length, 0, 'Generar PDF primero abre la escala, no descarga')
     assert(escala(), 'La escala se abre al presionar Generar PDF')
+    verificarClientes('.hoja-impresion tbody tr td:first-child')
     assert(d.querySelector('.modal-escala input[type=range]') && d.querySelector('.modal-escala .hoja-impresion'), 'Slider y hoja dentro del modal')
     // Cancelar cierra sin descargar
     d.querySelector('.btn-cancelar-escala').click(); await w.Vue.nextTick()
@@ -65,6 +80,12 @@ const html = `<!doctype html><html><body><div id="app"></div><script>${fs.readFi
     d.querySelector('.btn-confirmar-pdf').click(); await w.Vue.nextTick()
     assert.equal(w.descargas.length, 1)
     assert.equal(w.descargas[0].nombre, 'Ped-crudos-2026-10-23.pdf')
+    const tabla = w.descargas[0].doc.content.find(n => n.table).table
+    for (const [cliente, fondo] of Object.entries(colores)) {
+      const fila = tabla.body.find(([celda]) => celda.text === cliente)
+      assert.equal(fila[0].fillColor, fondo)
+      assert.equal(fila[0].color, '#000000')
+    }
     assert.equal(w.app.escala, 0.7)
     const esperado = reales => reales.parametrosTabla(0.7, 3).fontSize
     assert.equal(w.descargas[0].doc.defaultStyle.fontSize, esperado(require('../src/utils/pedidosCrudoEscalaImpresion')), 'El PDF usa la escala elegida')

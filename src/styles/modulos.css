@@ -43,9 +43,10 @@
     color: var(--rp-texto);
     box-shadow: none;
   }
-  #app .rp-hoja :is(.action-card:hover, .quick-supplier-card:hover, .room-card:hover, .cuenta-item:hover) {
+  #app .rp-hoja :is(.action-card:hover, .quick-supplier-card:hover, .room-card:hover) {
     border-color: var(--rp-oro);
   }
+  #app .rp-hoja .cuenta-item:hover { border-color: var(--cliente-color, var(--rp-oro)); }
   #app .rp-hoja :is(.no-dia-seleccionado p, .header-section p, .room-empty, .room-meta,
     .saldo-label, .saldo-detalle, .stat-label, .button-text p, .total-label, .nota-pendiente-hint,
     .debug-suggestions li, .no-datos-container p, .tripulantes-section p, .input-help, .sin-costo,
@@ -83,7 +84,8 @@
   #app .rp-hoja .pesadas-grid :is(th.active-column, .add-column-cell button) { color: var(--rp-oro); background: var(--rp-control); }
   #app .rp-hoja .pesadas-grid input:focus { outline: 2px solid var(--rp-menta); outline-offset: -2px; }
   #app .rp-hoja .pesadas-button.pesadas-button-peligro { background: #922a47; color: white; }
-  #app .rp-hoja .fila-totales td { background: var(--rp-alto); color: var(--rp-menta); }
+  #app .rp-hoja .fila-totales td { background: var(--rp-alto); color: var(--rp-texto); }
+  #app .rp-hoja .fila-total-kilos td { background: #163847; color: var(--rp-menta); }
   #app .rp-hoja .kilos-info { padding: 12px; }
   #app .rp-hoja .category-cta { color: var(--rp-menta); background: none; border: 0; box-shadow: none; }
   #app .rp-hoja .button-content > i { color: var(--rp-lila); }
@@ -115,7 +117,26 @@
   #app .cuentas-mexico-container :is(.btn-whatsapp, .btn-guardar) {
     background: var(--rp-menta); color: var(--rp-tinta); min-height: 44px; font-weight: 750; border-radius: 6px;
   }
-  #app .rp-hoja :is(.cuenta-item, .resumen-cuentas-pendientes, .total-deuda, .estado-cuenta) { border-left: 3px solid var(--rp-lila); }
+  #app .rp-hoja :is(.cuenta-item, .resumen-cuentas-pendientes, .total-deuda, .estado-cuenta) { border-left: 4px solid var(--cliente-color, var(--rp-lila)); }
+  #app .rp-hoja.rp-cuenta :is(.loading, .no-records) { color: var(--rp-suave); }
+  #app .rp-hoja.rp-cuenta :is(h1:not(.rp-portada h1), .header > h2) {
+    width: fit-content;
+    max-width: 100%;
+    padding: .22em .55em .25em;
+    border-radius: 6px;
+    background: var(--cliente-color);
+    color: var(--cliente-tinta);
+    box-shadow: inset 0 2px #ffffff45, inset 0 -3px #080e232b;
+  }
+  #app .rp-hoja.rp-cuenta h1:not(.rp-portada h1)::before {
+    background: linear-gradient(90deg, currentColor 20%, transparent 20% 38%, currentColor 38% 58%, transparent 58% 76%, currentColor 76%);
+  }
+  #app .rp-hoja.rp-cuenta :is(.action-button.new-cuenta-btn, .pestanas-cuenta button.activa) {
+    background: var(--cliente-color);
+    color: var(--cliente-tinta);
+    border-color: var(--cliente-color);
+    box-shadow: inset 0 2px #ffffff45, inset 0 -3px #080e232b, var(--rp-sombra);
+  }
   #app .rp-hoja.cuenta-cliente-container .back-button-container {
     background: var(--rp-fondo); border: 0; box-shadow: none;
   }
@@ -222,8 +243,6 @@
     color: var(--rp-tinta); background: var(--rp-oro);
   }
   #app .rp-hoja .btn-accion span { color: inherit; }
-  #app .rp-hoja :is(.cliente-seccion .btn-agregar, .tabla-pedidos td[class^="cliente-"]) { color: #060b19; }
-  #app .rp-hoja .tabla-pedidos td.cliente-catarro { background-color: #ff877f; }
   #app .rp-hoja.taras-page .panel { min-width: 0; }
   #app .rp-hoja .tabla-wrapper { max-width: 100%; overflow-x: auto; }
   #app .rp-hoja .tabs-bar { flex-wrap: wrap; gap: 8px; border: none; }

@@ -55,9 +55,9 @@
             <option value="proveedor">Tipo · Proveedor</option>
             <option value="maquila">Tipo · Maquila</option>
           </select>
-          <select aria-label="Proveedor de salida" v-model="newSalida.proveedor" required>
+          <select aria-label="Proveedor de salida" v-model="newSalida.proveedor" v-color-cliente.proveedor="newSalida.proveedor" required>
             <option value="">{{ newSalida.tipo === 'maquila' ? 'Maquila' : 'Proveedor' }}</option>
-            <option v-for="prov in filteredProveedoresSalida" :key="prov.id" :value="prov.nombre">
+            <option v-for="prov in filteredProveedoresSalida" :key="prov.id" :value="prov.nombre" v-color-cliente.proveedor="prov.nombre">
               {{ prov.nombre }}
             </option>
           </select>
@@ -107,7 +107,7 @@
         <ul class="list">
           <li v-for="(salida, index) in salidas" :key="'salida-' + index">
             <span>
-              {{ salida.tipo === 'maquila' ? 'Maquila' : 'Proveedor' }}: {{ salida.proveedor }} - <span class="medida-highlight">{{ salida.medida }}{{ salida.precio ? ` ($${salida.precio})` : '' }}</span>: <span class="kilos-highlight">{{ formatNumber(salida.kilos) }} kg</span>
+              {{ salida.tipo === 'maquila' ? 'Maquila' : 'Proveedor' }}: <span v-color-cliente.proveedor="salida.proveedor">{{ salida.proveedor }}</span> - <span class="medida-highlight">{{ salida.medida }}{{ salida.precio ? ` ($${salida.precio})` : '' }}</span>: <span class="kilos-highlight">{{ formatNumber(salida.kilos) }} kg</span>
               <template v-if="salida.cuartoFrio"> - Cuarto: {{ salida.cuartoFrio }}</template>
             </span>
             <div class="action-buttons">
@@ -126,9 +126,9 @@
             <option value="proveedor">Tipo · Proveedor</option>
             <option value="maquila">Tipo · Maquila</option>
           </select>
-          <select aria-label="Proveedor de entrada" v-model="newEntrada.proveedor" required>
+          <select aria-label="Proveedor de entrada" v-model="newEntrada.proveedor" v-color-cliente.proveedor="newEntrada.proveedor" required>
             <option value="">{{ newEntrada.tipo === 'maquila' ? 'Maquila' : 'Proveedor' }}</option>
-            <option v-for="prov in filteredProveedoresEntrada" :key="prov.id" :value="prov.nombre">
+            <option v-for="prov in filteredProveedoresEntrada" :key="prov.id" :value="prov.nombre" v-color-cliente.proveedor="prov.nombre">
               {{ prov.nombre }}
             </option>
           </select>
@@ -183,7 +183,7 @@
         <ul class="list">
           <li v-for="(entrada, index) in entradas" :key="'entrada-' + index">
             <span>
-              {{ entrada.tipo === 'maquila' ? 'Maquila' : 'Proveedor' }}: {{ entrada.proveedor }} - {{ entrada.medida }}{{ entrada.precio ? ` ($${entrada.precio})` : '' }}: {{ formatNumber(entrada.kilos) }} kg
+              {{ entrada.tipo === 'maquila' ? 'Maquila' : 'Proveedor' }}: <span v-color-cliente.proveedor="entrada.proveedor">{{ entrada.proveedor }}</span> - {{ entrada.medida }}{{ entrada.precio ? ` ($${entrada.precio})` : '' }}: {{ formatNumber(entrada.kilos) }} kg
               <template v-if="entrada.cuartoFrio"> - Cuarto: {{ entrada.cuartoFrio }}</template>
             </span>
             <div class="action-buttons">
@@ -238,7 +238,7 @@
         </thead>
         <tbody>
           <tr v-for="item in salidasProveedoresPorMedida" :key="item.key">
-            <td>{{ item.medida }} ({{ item.proveedor }})</td>
+            <td>{{ item.medida }} (<span v-color-cliente.proveedor="item.proveedor">{{ item.proveedor }}</span>)</td>
             <td>{{ formatNumber(item.total) }}</td>
             <td>{{ formatNumber(getCajasDesdeKilos(item.total)) }}</td>
             <td class="check-column">
@@ -266,7 +266,7 @@
         </thead>
         <tbody>
           <tr v-for="fila in salidasMaquilasFlat" :key="fila.key">
-            <td>{{ fila.maquila }}</td>
+            <td><span v-color-cliente.proveedor="fila.maquila">{{ fila.maquila }}</span></td>
             <td>{{ fila.medida }}</td>
             <td>{{ formatNumber(fila.total) }}</td>
             <td>{{ formatNumber(getCajasDesdeKilos(fila.total)) }}</td>
@@ -392,7 +392,7 @@
       <div class="modal-content">
         <h3>Editar Entrada</h3>
         <div v-if="entradaEditIndex !== null" class="modal-info">
-          <p><strong>Proveedor:</strong> {{ entradas[entradaEditIndex].proveedor }}</p>
+          <p><strong>Proveedor:</strong> <span v-color-cliente.proveedor="entradas[entradaEditIndex].proveedor">{{ entradas[entradaEditIndex].proveedor }}</span></p>
           <p><strong>Medida:</strong> {{ entradas[entradaEditIndex].medida }}</p>
         </div>
         <div class="modal-form">

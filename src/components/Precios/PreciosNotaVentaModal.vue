@@ -66,7 +66,9 @@
               v-for="c in clientesParaChips"
               :key="c.key"
               type="button"
-              class="chip"
+              v-color-cliente="c.nombre"
+              class="chip rp-cliente rp-selector"
+              :aria-pressed="newPrice.clienteNombre === c.nombre ? 'true' : 'false'"
               :class="{ activo: newPrice.clienteNombre === c.nombre }"
               @click="newPrice.clienteNombre = c.nombre"
             >
@@ -75,7 +77,7 @@
           </div>
 
           <p v-if="clienteNombreNota" class="hint-nota">
-            Cliente seleccionado en la nota: <strong>{{ clienteNombreNota }}</strong>.
+            Cliente seleccionado en la nota: <strong v-color-cliente="clienteNombreNota" class="rp-cliente rp-etiqueta">{{ clienteNombreNota }}</strong>.
             Si guardas un precio específico para ese mismo nombre, se usará al sugerir el precio por kilo.
           </p>
 
@@ -94,7 +96,7 @@
               <span class="fila-monto">${{ formatNum(item.precio) }}</span>
               <span class="fila-meta">
                 <span class="fila-meta-bloque">
-                  <span class="badge" :class="item.clienteNombre ? 'badge-cliente' : 'badge-general'">
+                  <span class="badge" v-color-cliente="item.clienteNombre" :class="item.clienteNombre ? 'badge-cliente rp-cliente' : 'badge-general'">
                     {{ item.clienteNombre || 'General' }}
                   </span>
                   <button
@@ -129,7 +131,7 @@
         </header>
         <p class="historial-subtitulo">
           {{ historialFilaActiva.producto }}
-          <span class="historial-sub-badge" :class="historialFilaActiva.esCliente ? 'badge-cliente' : 'badge-general'">
+          <span class="historial-sub-badge" v-color-cliente="historialFilaActiva.etiquetaCliente" :class="historialFilaActiva.esCliente ? 'badge-cliente rp-cliente' : 'badge-general'">
             {{ historialFilaActiva.etiquetaCliente }}
           </span>
         </p>
@@ -152,7 +154,7 @@
               <tr v-for="row in historialFilaActiva.filas" :key="row.id">
                 <td data-label="Fecha">{{ formatFecha(row.fecha) }}</td>
                 <td data-label="Cliente">
-                  <span class="badge-hist" :class="row.clienteEtiqueta ? 'badge-cliente' : 'badge-general'">
+                  <span class="badge-hist" v-color-cliente="row.clienteEtiqueta" :class="row.clienteEtiqueta ? 'badge-cliente rp-cliente' : 'badge-general'">
                     {{ row.clienteEtiqueta || 'General' }}
                   </span>
                 </td>

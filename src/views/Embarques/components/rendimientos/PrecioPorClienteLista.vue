@@ -12,7 +12,7 @@
     @click="$emit('editar-precio', detalle)"
     @keydown.enter.prevent="$emit('editar-precio', detalle)"
   >
-    <span class="cliente-nombre">{{ detalle.cliente }}:</span>
+    <span v-color-cliente="detalle.cliente" class="cliente-nombre rp-cliente rp-etiqueta">{{ detalle.cliente }}:</span>
     <span class="cliente-kilos">
       {{ formatearNumero(detalle.totalEmbarcado) }}kg
       <small v-if="detalle.nombrePdf" class="cliente-medida-pdf" title="Nombre de la medida en la nota de cliente (PDF)">{{ detalle.nombrePdf }}</small>

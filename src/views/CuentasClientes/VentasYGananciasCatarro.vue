@@ -1,5 +1,5 @@
 <template>
-  <div class="ventas-ganancias-catarro">
+  <div v-color-cliente="'catarro'" class="rp-cuenta ventas-ganancias-catarro">
     <div class="header">
       <button class="back-button" @click="volverAlMenu">Volver</button>
       <h2>Análisis de Ventas y Ganancias - Catarro</h2>

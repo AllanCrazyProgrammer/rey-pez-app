@@ -7,7 +7,7 @@
         <header class="modal-pedido-header">
           <div>
             <time :datetime="fechaEmbarque">{{ fechaEmbarque }}</time>
-            <h2 id="titulo-pedido-cliente">Pedidos de {{ nombreCliente }}</h2>
+            <h2 id="titulo-pedido-cliente">Pedidos de <span v-color-cliente="nombreCliente" class="rp-cliente rp-etiqueta">{{ nombreCliente }}</span></h2>
           </div>
           <button type="button" class="btn-cerrar-modal" aria-label="Cerrar pedidos del cliente" @click="cerrarModal">
             <i class="fas fa-times" aria-hidden="true"></i>

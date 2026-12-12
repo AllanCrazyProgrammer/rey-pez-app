@@ -1,5 +1,5 @@
 <template>
-  <div class="cuenta-cliente-container" :class="{ 'cuenta-catarro-ui': clienteId === 'catarro', 'cuenta-lorena-ui': clienteId === 'veronica', 'cuenta-moderna-ui': ['catarro', 'veronica'].includes(clienteId), 'mostrando-ganancias': clienteId === 'veronica' && pestanaCuenta === 'ganancias' }">
+  <div v-color-cliente="clienteId" class="rp-cuenta cuenta-cliente-container" :class="{ 'cuenta-catarro-ui': clienteId === 'catarro', 'cuenta-lorena-ui': clienteId === 'veronica', 'cuenta-moderna-ui': ['catarro', 'veronica'].includes(clienteId), 'mostrando-ganancias': clienteId === 'veronica' && pestanaCuenta === 'ganancias' }">
     <div v-if="isSaving && !showSaveMessage" class="auto-save-indicator">
       <span class="save-dot"></span> Guardando...
     </div>
@@ -495,6 +495,7 @@ import {
   otilioIndependienteCuentas,
 } from '@/services/cuentas.service';
 import { CLIENTES_CONFIG } from '@/constants/clientesConfig';
+import { colorCliente, tintaCliente } from '@/constants/coloresClientes';
 import { crearPdfCuentaCliente } from '@/utils/pdf/cuentaCliente';
 import { entregarPdf } from '@/utils/pdf/delivery';
 
@@ -1728,6 +1729,7 @@ export default {
     },
 
     crearHtmlImpresion({ ganancias = null } = {}) {
+      const fondo = colorCliente(this.clienteId);
       const esCatarro = this.clienteId === 'catarro';
       const escapar = valor => String(valor == null ? '' : valor).replace(/[&<>"']/g,
         caracter => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[caracter]));
@@ -1742,11 +1744,11 @@ export default {
         ${this.abonos.map(a => `<tr class="abono"><td>${escapar(a.descripcion)} (Abono)</td><td>-$${this.formatNumber(a.monto)}</td></tr>`).join('')}`;
       const html = `<html lang="es"><head><meta charset="utf-8"><title>${escapar(this.config.titulo)} - ${escapar(this.fechaFormateada)}</title>
         <style>body{font-family:Arial,sans-serif;font-size:14pt;max-width:800px;margin:0 auto;padding:15px;text-align:center}
-        h1{font-size:22pt}h2{font-size:18pt;margin-top:20px}table{width:100%;border-collapse:collapse;margin-bottom:20px}
+        h1{font-size:22pt;background:${fondo};color:${tintaCliente(fondo)};print-color-adjust:exact;-webkit-print-color-adjust:exact}h2{font-size:18pt;margin-top:20px}table{width:100%;border-collapse:collapse;margin-bottom:20px}
         th,td{border:1px solid #ddd;padding:8px 10px;text-align:left}th{background-color:#f2f2f2;font-weight:bold}
         .total{font-weight:bold}.highlight{background-color:#e8f5e9;font-weight:bold}
         .cuenta-catarro{color:#243047;font-size:11pt;print-color-adjust:exact;-webkit-print-color-adjust:exact}
-        .cuenta-catarro h1{font-size:21pt;color:#a91f27;margin:8px 0 24px}
+        .cuenta-catarro h1{font-size:21pt;margin:8px 0 24px}
         .cuenta-catarro h2{font-size:15pt;color:#a91f27;background:#fff1f2;border-left:6px solid #a91f27;padding:8px 12px;text-align:left;margin:20px 0 10px;break-after:avoid}
         .cuenta-catarro table{border:3px solid #a91f27}
         .cuenta-catarro th{background:#a91f27;color:#fff}
@@ -1830,7 +1832,7 @@ export default {
       if (this.generandoPdf) return;
       this.generandoPdf = true;
       try {
-        const bytes = await crearPdfCuentaCliente(this.crearHtmlImpresion());
+        const bytes = await crearPdfCuentaCliente(this.crearHtmlImpresion(), this.clienteId);
         await entregarPdf(null, `Cuenta-Catarro-${this.fechaSeleccionada}.pdf`, 'download', bytes);
       } catch (error) {
         this.showMessage(error.message || 'No se pudo generar el PDF. Intenta de nuevo.', 6000);

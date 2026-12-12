@@ -1,3 +1,4 @@
+import { colorFichaCliente, tintaCliente } from '../constants/coloresClientes';
 import { paginaCuentaOzunaPdf } from './ozunaCuentaNota';
 //Generador de Notas de Venta Pdf
 
@@ -429,41 +430,6 @@ export async function generarNotaVentaPDF(embarque, clientesDisponibles, cliente
           color: 'black',
           fillColor: '#ecf0f1'
         },
-        clienteJoselito: {
-          color: '#FFFFFF',
-          background: '#0000FF',
-          padding: [2, 2, 2, 2]
-        },
-        clienteCatarro: {
-          color: '#FFFFFF',
-          background: '#FF0000',
-          padding: [2, 2, 2, 2]
-        },
-        clienteOtilio: {
-          color: '#000000',
-          background: '#FFD700',
-          padding: [2, 2, 2, 2]
-        },
-        clienteOzuna: {
-          color: '#FFFFFF',
-          background: '#008000',
-          padding: [2, 2, 2, 2]
-        },
-        clienteElizabeth: {
-          color: '#FFFFFF',
-          background: '#9b59b6',
-          padding: [2, 2, 2, 2]
-        },
-        clienteLorena: {
-          color: '#FFFFFF',
-          background: '#e67e22',
-          padding: [2, 2, 2, 2]
-        },
-        clienteOtro: {
-          color: '#000000',
-          background: '#808080',
-          padding: [2, 2, 2, 2]
-        },
         medidaHeader: {
           fontSize: 24,
           bold: true,
@@ -709,7 +675,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
 
   for (const [clienteId, productos] of Object.entries(productosPorCliente)) {
     const nombreCliente = obtenerNombreCliente(clienteId, clientesDisponibles);
-    const estiloCliente = obtenerEstiloCliente(nombreCliente);
+    const estiloCliente = estiloParaNota(clienteId, nombreCliente, clientesDisponibles);
     let productosAgrupadosParaTotales = [];
     
     // Verificar si este cliente específico tiene activada la opción de juntar medidas
@@ -751,7 +717,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
     contenido.push(
       { 
         text: `Cliente: ${nombreCliente}`, 
-        style: ['subheader', estiloCliente],
+        ...estiloCliente.encabezado,
         margin: [0, 5, 0, 5]
       }
     );
@@ -856,7 +822,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
         contenido.push(
           { 
             text: 'Limpio:', 
-            style: ['subheader', estiloCliente],
+            ...estiloCliente.encabezado,
             margin: [0, 5, 0, 5]
           },
           generarTablaProductos(productosAgrupados, estiloCliente, nombreCliente, aplicarReglaOtilioCliente, sumarKgCatarroCliente, incluirPreciosCliente, cuentaEnPdfCliente),
@@ -906,7 +872,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
         contenido.push(
           { 
             text: 'Crudos:', 
-            style: ['subheader', estiloCliente],
+            ...estiloCliente.encabezado,
             margin: [0, 5, 0, 5]
           },
           generarTablaCrudos(crudosConPrecios, estiloCliente, incluirPreciosCliente, cuentaEnPdfCliente, multiplicadorLorenaGdeCc),
@@ -1309,8 +1275,8 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
       layout: {
         hLineWidth: function(i, node) { return (i === 0 || i === node.table.body.length) ? 2 : 1; },
         vLineWidth: function(i, node) { return (i === 0 || i === node.table.widths.length) ? 2 : 1; },
-        hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
-        vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
+        hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? estiloCliente.encabezado.background : 'black'; },
+        vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? estiloCliente.encabezado.background : 'black'; },
       }
     };
   }
@@ -1583,8 +1549,8 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
       layout: {
         hLineWidth: function(i, node) { return (i === 0 || i === node.table.body.length) ? 2 : 1; },
         vLineWidth: function(i, node) { return (i === 0 || i === node.table.widths.length) ? 2 : 1; },
-        hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
-        vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
+        hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? estiloCliente.encabezado.background : 'black'; },
+        vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? estiloCliente.encabezado.background : 'black'; },
       }
     };
   }
@@ -1635,15 +1601,15 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
     layout: {
       hLineWidth: function(i, node) { return (i === 0 || i === node.table.body.length) ? 2 : 1; },
       vLineWidth: function(i, node) { return (i === 0 || i === node.table.widths.length) ? 2 : 1; },
-      hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
-      vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
+      hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? estiloCliente.encabezado.background : 'black'; },
+      vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? estiloCliente.encabezado.background : 'black'; },
     }
   };
 }
 
 function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false, cuentaEnPdfCliente = false, multiplicadorLorenaGdeCc = 20) {
   // Obtener el nombre del cliente a partir del estilo
-  const nombreCliente = obtenerNombreClienteDesdeEstilo(estiloCliente);
+  const nombreCliente = obtenerNombreClienteDesdeEstilo(estiloCliente.clave);
   
   // Crear una estructura temporal para almacenar los items filtrados
   const itemsFiltrados = [];
@@ -1876,8 +1842,8 @@ function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false
     layout: {
       hLineWidth: function(i, node) { return (i === 0 || i === node.table.body.length) ? 2 : 1; },
       vLineWidth: function(i, node) { return (i === 0 || i === node.table.widths.length) ? 2 : 1; },
-      hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
-      vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
+      hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? estiloCliente.encabezado.background : 'black'; },
+      vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? estiloCliente.encabezado.background : 'black'; },
     }
   };
 }
@@ -1894,8 +1860,8 @@ function generarTablaVacia(estiloCliente) {
     layout: {
       hLineWidth: function(i, node) { return (i === 0 || i === node.table.body.length) ? 2 : 1; },
       vLineWidth: function(i, node) { return (i === 0 || i === node.table.widths.length) ? 2 : 1; },
-      hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
-      vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
+      hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? estiloCliente.encabezado.background : 'black'; },
+      vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? estiloCliente.encabezado.background : 'black'; },
     }
   };
 }
@@ -2116,17 +2082,15 @@ function combinarTarasBolsas(taras, bolsas) {
     .join(' ');
 }
 
-function obtenerColorBorde(estiloCliente) {
-  const colores = {
-    clienteJoselito: '#0000FF',
-    clienteCatarro: '#FF0000',
-    clienteOtilio: '#FFD700',
-    clienteOzuna: '#008000',
-    clienteElizabeth: '#9b59b6',
-    clienteLorena: '#e67e22',
-    clienteOtro: '#808080'
+function estiloParaNota(id, nombre, clientes) {
+  // La clave original también determina el cálculo de crudos. El color
+  // procede de la ficha, incluso cuando el nombre para notas es diferente.
+  const clave = obtenerEstiloCliente(nombre);
+  const background = colorFichaCliente(id, clave === 'clienteOtro' ? nombre : clave.replace(/^cliente/, ''), clientes);
+  return {
+    clave,
+    encabezado: { style: 'subheader', color: tintaCliente(background), background, padding: [2, 2, 2, 2] }
   };
-  return colores[estiloCliente] || '#000000';
 }
 
 function loadImageAsBase64(url) {
@@ -2351,36 +2315,6 @@ export async function generarNotaVentaSinPreciosPDF(embarque, clientesDisponible
           color: 'black',
           fillColor: '#ecf0f1'
         },
-        clienteJoselito: {
-          color: '#FFFFFF',
-          background: '#0000FF',
-          padding: [2, 2, 2, 2]
-        },
-        clienteCatarro: {
-          color: '#FFFFFF',
-          background: '#FF0000',
-          padding: [2, 2, 2, 2]
-        },
-        clienteOtilio: {
-          color: '#000000',
-          background: '#FFD700',
-          padding: [2, 2, 2, 2]
-        },
-        clienteOzuna: {
-          color: '#FFFFFF',
-          background: '#008000',
-          padding: [2, 2, 2, 2]
-        },
-        clienteElizabeth: {
-          color: '#FFFFFF',
-          background: '#9b59b6',
-          padding: [2, 2, 2, 2]
-        },
-        clienteOtro: {
-          color: '#000000',
-          background: '#808080',
-          padding: [2, 2, 2, 2]
-        },
         medidaHeader: {
           fontSize: 24,
           bold: true,
@@ -2548,7 +2482,7 @@ async function generarContenidoClientesSinPrecios(embarque, clientesDisponibles,
 
   Object.entries(productosPorCliente).forEach(([clienteId, productos]) => {
     const nombreCliente = obtenerNombreCliente(clienteId, clientesDisponibles);
-    const estiloCliente = obtenerEstiloCliente(nombreCliente);
+    const estiloCliente = estiloParaNota(clienteId, nombreCliente, clientesDisponibles);
     
     // Verificar si este cliente específico tiene activada la opción de juntar medidas
     const debeJuntarMedidas = clientesJuntarMedidas && clientesJuntarMedidas[clienteId];
@@ -2590,7 +2524,7 @@ async function generarContenidoClientesSinPrecios(embarque, clientesDisponibles,
     contenido.push(
       { 
         text: `Cliente: ${nombreCliente}`, 
-        style: ['subheader', estiloCliente],
+        ...estiloCliente.encabezado,
         margin: [0, 5, 0, 5]
       }
     );
@@ -2675,7 +2609,7 @@ async function generarContenidoClientesSinPrecios(embarque, clientesDisponibles,
         contenido.push(
           { 
             text: 'Limpio:', 
-            style: ['subheader', estiloCliente],
+            ...estiloCliente.encabezado,
             margin: [0, 5, 0, 5]
           },
           generarTablaProductosSinPrecios(productosAgrupados, estiloCliente, nombreCliente, aplicarReglaOtilioCliente, sumarKgCatarroCliente, incluirPreciosCliente, cuentaEnPdfCliente),
@@ -2705,7 +2639,7 @@ async function generarContenidoClientesSinPrecios(embarque, clientesDisponibles,
         contenido.push(
           { 
             text: 'Crudos:', 
-            style: ['subheader', estiloCliente],
+            ...estiloCliente.encabezado,
             margin: [0, 5, 0, 5]
           },
           generarTablaCrudos(embarque.clienteCrudos[clienteId], estiloCliente, false, false, multiplicadorLorenaGdeCc),
@@ -2829,8 +2763,8 @@ function generarTablaProductosSinPrecios(productos, estiloCliente, nombreCliente
       layout: {
         hLineWidth: function(i, node) { return (i === 0 || i === node.table.body.length) ? 2 : 1; },
         vLineWidth: function(i, node) { return (i === 0 || i === node.table.widths.length) ? 2 : 1; },
-        hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
-        vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
+        hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? estiloCliente.encabezado.background : 'black'; },
+        vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? estiloCliente.encabezado.background : 'black'; },
       }
     };
   }
@@ -2935,8 +2869,8 @@ function generarTablaProductosSinPrecios(productos, estiloCliente, nombreCliente
       layout: {
         hLineWidth: function(i, node) { return (i === 0 || i === node.table.body.length) ? 2 : 1; },
         vLineWidth: function(i, node) { return (i === 0 || i === node.table.widths.length) ? 2 : 1; },
-        hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
-        vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
+        hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? estiloCliente.encabezado.background : 'black'; },
+        vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? estiloCliente.encabezado.background : 'black'; },
       }
     };
   }
@@ -2963,15 +2897,15 @@ function generarTablaProductosSinPrecios(productos, estiloCliente, nombreCliente
     layout: {
       hLineWidth: function(i, node) { return (i === 0 || i === node.table.body.length) ? 2 : 1; },
       vLineWidth: function(i, node) { return (i === 0 || i === node.table.widths.length) ? 2 : 1; },
-      hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
-      vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
+      hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? estiloCliente.encabezado.background : 'black'; },
+      vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? estiloCliente.encabezado.background : 'black'; },
     }
   };
 }
 
 function generarTablaCrudosSinPrecios(crudos, estiloCliente) {
   // Obtener el nombre del cliente a partir del estilo
-  const nombreCliente = obtenerNombreClienteDesdeEstilo(estiloCliente);
+  const nombreCliente = obtenerNombreClienteDesdeEstilo(estiloCliente.clave);
   
   // Filtrar items que tengan kilos reales
   const crudosFiltrados = crudos.map(crudo => {
@@ -2996,8 +2930,8 @@ function generarTablaCrudosSinPrecios(crudos, estiloCliente) {
       layout: {
         hLineWidth: function(i, node) { return (i === 0 || i === node.table.body.length) ? 2 : 1; },
         vLineWidth: function(i, node) { return (i === 0 || i === node.table.widths.length) ? 2 : 1; },
-        hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
-        vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
+        hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? estiloCliente.encabezado.background : 'black'; },
+        vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? estiloCliente.encabezado.background : 'black'; },
       }
     };
   }
@@ -3053,8 +2987,8 @@ function generarTablaCrudosSinPrecios(crudos, estiloCliente) {
       layout: {
         hLineWidth: function(i, node) { return (i === 0 || i === node.table.body.length) ? 2 : 1; },
         vLineWidth: function(i, node) { return (i === 0 || i === node.table.widths.length) ? 2 : 1; },
-        hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
-        vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
+        hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? estiloCliente.encabezado.background : 'black'; },
+        vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? estiloCliente.encabezado.background : 'black'; },
       }
     };
   }
@@ -3071,8 +3005,8 @@ function generarTablaCrudosSinPrecios(crudos, estiloCliente) {
     layout: {
       hLineWidth: function(i, node) { return (i === 0 || i === node.table.body.length) ? 2 : 1; },
       vLineWidth: function(i, node) { return (i === 0 || i === node.table.widths.length) ? 2 : 1; },
-      hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
-      vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? obtenerColorBorde(estiloCliente) : 'black'; },
+      hLineColor: function(i, node) { return (i === 0 || i === node.table.body.length) ? estiloCliente.encabezado.background : 'black'; },
+      vLineColor: function(i, node) { return (i === 0 || i === node.table.widths.length) ? estiloCliente.encabezado.background : 'black'; },
     }
   };
 }

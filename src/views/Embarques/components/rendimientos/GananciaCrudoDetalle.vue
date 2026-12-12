@@ -4,7 +4,7 @@
   <div class="crudo-bloque crudo-bloque-venta">
     <div class="crudo-bloque-titulo">Venta</div>
     <div v-for="fila in filas" :key="fila.clave" class="crudo-fila">
-      <span class="crudo-fila-cliente">{{ fila.cliente }}</span>
+      <span v-color-cliente="fila.cliente" class="crudo-fila-cliente rp-cliente rp-etiqueta">{{ fila.cliente }}</span>
       <span class="crudo-fila-cuenta">
         <template v-if="!fila.precio"><span class="crudo-sin-precio">⚠️ sin precio</span></template>
         <template v-else-if="fila.kilos > 0">{{ formatearNumero(fila.kilos) }} kg × ${{ formatearPrecioVenta(fila.precio) }}</template>
@@ -20,7 +20,7 @@
     </div>
     <p v-if="ganancia.kilosSinPrecio > 0" class="aviso-sin-precio aviso-kilos-sin-precio">
       ⚠️ {{ formatearNumero(ganancia.kilosSinPrecio) }} kg sin precio no entran en la ganancia
-      ({{ ganancia.clientesSinPrecio.join(', ') }}): ni en la venta ni en el costo.
+      (<span v-for="cliente in ganancia.clientesSinPrecio" :key="cliente" v-color-cliente="cliente" class="rp-cliente rp-etiqueta">{{ cliente }}</span>): ni en la venta ni en el costo.
     </p>
   </div>
 
@@ -108,7 +108,7 @@
         <span>
           A ${{ formatearPrecioVenta(e.precio) }}
           <small v-if="e.cargoTara !== null && e.cargoTara !== undefined" class="crudo-estimado-flete">
-            {{ e.clientes.join(', ') }} · flete {{ dineroDecimalesConSigno(e.cargoTara) }}
+            <span v-for="cliente in e.clientes" :key="cliente" v-color-cliente="cliente" class="rp-cliente rp-etiqueta">{{ cliente }}</span> · flete {{ dineroDecimalesConSigno(e.cargoTara) }}
           </small>
         </span>
         <strong>{{ dineroDecimalesConSigno(e.porKg) }}/kg</strong>

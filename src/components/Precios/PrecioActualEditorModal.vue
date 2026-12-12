@@ -3,16 +3,15 @@
     v-if="visible && precio"
     class="editor-overlay"
     :class="{ 'editor-overlay--con-panel-lateral': conPanelLateral }"
-    :style="{ top: `${topOffset}px` }"
     @click.self="$emit('close')"
   >
-    <div class="editor-modal">
+    <div class="editor-modal" role="dialog" aria-modal="true" aria-label="Editar precio actual" :inert="conPanelLateral ? '' : null">
       <div class="editor-header">
         <div>
           <h3>Editar precio actual</h3>
           <p class="editor-subtitle">Actualiza el precio vigente de la medida seleccionada.</p>
         </div>
-        <button class="close-btn" type="button" @click="$emit('close')" :disabled="guardando">
+        <button class="close-btn" type="button" aria-label="Cerrar editor" @click="$emit('close')" :disabled="guardando">
           ✕
         </button>
       </div>
@@ -53,9 +52,10 @@
                 v-for="cliente in clientes"
                 :key="cliente.id"
                 type="button"
-                class="cliente-btn"
+                class="cliente-btn rp-cliente rp-selector"
                 :class="{ 'cliente-btn--activo': clientesSeleccionados.includes(cliente.id) }"
-                :style="{ '--cliente-color': cliente.color }"
+                v-color-cliente="cliente"
+                :aria-pressed="clientesSeleccionados.includes(cliente.id) ? 'true' : 'false'"
                 :disabled="guardando"
                 @click="toggleCliente(cliente.id)"
               >
@@ -125,10 +125,6 @@ export default {
     guardando: {
       type: Boolean,
       default: false
-    },
-    topOffset: {
-      type: Number,
-      default: 24
     },
     conPanelLateral: {
       type: Boolean,
@@ -224,13 +220,14 @@ export default {
 
 <style scoped>
 .editor-overlay {
-  position: absolute;
+  position: fixed;
+  top: 0;
   left: 0;
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.55);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
   z-index: 1003;
   padding: 20px;
@@ -238,6 +235,7 @@ export default {
 }
 
 .editor-overlay--con-panel-lateral {
+  align-items: flex-start;
   justify-content: flex-start;
 }
 
@@ -247,10 +245,14 @@ export default {
 
 .editor-modal {
   width: min(100%, 480px);
-  background: #fff;
+  background: var(--rp-panel);
+  color-scheme: dark;
+  color: var(--rp-texto);
   border-radius: 16px;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
-  overflow: hidden;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .editor-header {
@@ -264,19 +266,19 @@ export default {
 
 .editor-header h3 {
   margin: 0;
-  color: #2c3e50;
+  color: var(--rp-texto);
 }
 
 .editor-subtitle {
   margin: 6px 0 0;
-  color: #666;
+  color: var(--rp-suave);
   font-size: 0.95rem;
 }
 
 .close-btn {
   border: none;
   background: transparent;
-  color: #666;
+  color: var(--rp-suave);
   font-size: 1.4rem;
   cursor: pointer;
 }
@@ -291,12 +293,12 @@ export default {
 .summary-item {
   padding: 14px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #f7f9fb, #eef2f6);
+  background: var(--rp-alto);
   border: 1px solid #e4e8ed;
 }
 
 .summary-item strong {
-  color: #000;
+  color: var(--rp-texto);
 }
 
 .summary-item--alcance {
@@ -305,7 +307,7 @@ export default {
 
 .summary-label {
   display: block;
-  color: #6b7280;
+  color: var(--rp-suave);
   font-size: 0.85rem;
   margin-bottom: 6px;
 }
@@ -322,7 +324,7 @@ export default {
   align-items: center;
   gap: 8px;
   font-size: 0.9rem;
-  color: #374151;
+  color: var(--rp-texto);
   cursor: pointer;
 }
 
@@ -333,7 +335,7 @@ export default {
 .alcance-todos-label {
   display: block;
   margin-top: 4px;
-  color: #000;
+  color: var(--rp-texto);
 }
 
 .cliente-selector {
@@ -343,7 +345,7 @@ export default {
 .cliente-selector-hint {
   margin: 0 0 8px;
   font-size: 0.85rem;
-  color: #6b7280;
+  color: var(--rp-suave);
   font-weight: 500;
 }
 
@@ -356,25 +358,15 @@ export default {
 .cliente-btn {
   padding: 8px 14px;
   border: 2px solid transparent;
-  border-radius: 20px;
+  border-radius: 7px;
   cursor: pointer;
   color: #fff;
   font-weight: 600;
   font-size: 0.85rem;
-  background-color: var(--cliente-color, #2196f3);
-  opacity: 0.65;
-  transition: opacity 0.2s, transform 0.2s, box-shadow 0.2s;
 }
 
 .cliente-btn:hover:not(:disabled) {
-  opacity: 0.85;
-  transform: translateY(-1px);
-}
-
-.cliente-btn--activo {
-  opacity: 1;
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--cliente-color, #2196f3);
-  transform: scale(1.03);
+  border-color: currentColor;
 }
 
 .cliente-btn:disabled {
@@ -384,7 +376,7 @@ export default {
 .alcance-resumen {
   margin: 10px 0 0;
   font-size: 0.85rem;
-  color: #1f2937;
+  color: var(--rp-texto);
   font-weight: 600;
 }
 
@@ -397,18 +389,18 @@ export default {
   flex-direction: column;
   gap: 8px;
   margin-bottom: 16px;
-  color: #374151;
+  color: var(--rp-texto);
   font-weight: 600;
 }
 
 .form-field input {
   width: 100%;
   padding: 12px 14px;
-  border: 1px solid #d6dbe2;
+  border: 1px solid var(--rp-linea);
   border-radius: 10px;
-  background: #f9fafb;
+  background: var(--rp-tinta);
   font-size: 1rem;
-  color: #1f2937;
+  color: var(--rp-texto);
 }
 
 .form-field input:focus {
@@ -435,13 +427,13 @@ export default {
 }
 
 .secondary-btn {
-  background: #e5e7eb;
-  color: #374151;
+  background: var(--rp-control);
+  color: var(--rp-texto);
 }
 
 .primary-btn {
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: #fff;
+  background: var(--rp-oro);
+  color: var(--rp-tinta);
   box-shadow: 0 8px 18px rgba(217, 119, 6, 0.25);
 }
 

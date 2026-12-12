@@ -17,8 +17,8 @@
         </span>
 
         <!-- Precio específico de un cliente -->
-        <span v-else-if="ganancia.esEspecifico"
-              class="precio-especifico-badge"
+        <span v-else-if="ganancia.esEspecifico" v-color-cliente="ganancia.clienteEspecifico"
+              class="precio-especifico-badge rp-cliente"
               :title="`Precio propio de ${ganancia.clienteEspecifico}`">
           📌 {{ ganancia.clienteEspecifico }}
         </span>
@@ -104,10 +104,10 @@
           v-if="editable"
           :key="'sp-' + clienteSinPrecio"
           type="button"
-          class="btn-cliente-sin-precio"
+          v-color-cliente="clienteSinPrecio" class="btn-cliente-sin-precio rp-cliente"
           @click="$emit('editar-precio', { cliente: clienteSinPrecio, precioVenta: null, origen: null })"
         >✏️ {{ clienteSinPrecio }}</button>
-        <span v-else :key="'sp-' + clienteSinPrecio">{{ clienteSinPrecio }} </span>
+        <span v-else :key="'sp-' + clienteSinPrecio" v-color-cliente="clienteSinPrecio" class="rp-cliente rp-etiqueta">{{ clienteSinPrecio }} </span>
       </template>
     </p>
     <p v-if="medidaAsignada" class="nota-medida-precio">

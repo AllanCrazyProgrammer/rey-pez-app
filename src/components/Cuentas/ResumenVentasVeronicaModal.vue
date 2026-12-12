@@ -7,7 +7,7 @@
     <div v-if="showModal" class="modal-overlay" @click.self="cerrarModal">
       <div class="modal-content">
         <div class="modal-header">
-          <h2>Resumen de Ventas a Veronica</h2>
+          <h2>Resumen de Ventas a <span v-color-cliente="'veronica'" class="rp-cliente rp-etiqueta">Verónica</span></h2>
           <button @click="cerrarModal" class="btn-cerrar-modal">×</button>
         </div>
 

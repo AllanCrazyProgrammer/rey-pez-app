@@ -1,5 +1,5 @@
 <template>
-  <div class="ventas-ganancias-veronica">
+  <div v-color-cliente="'veronica'" class="rp-cuenta ventas-ganancias-veronica">
     <div class="header">
       <button class="back-button" @click="volverAlMenu">Volver</button>
       <h2>Análisis de Ventas y Ganancias - Veronica</h2>

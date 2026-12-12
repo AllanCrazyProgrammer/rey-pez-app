@@ -16,9 +16,9 @@
         :key="'predefinido-' + cliente.id"
         type="button"
         @click="seleccionarCliente(cliente.id.toString())"
-        class="btn-nota-cliente"
+        class="rp-cliente btn-nota-cliente"
         :class="{ 'activo': clienteActivoLocal === cliente.id.toString() }"
-        :style="{ '--cliente-color': cliente.color, '--cliente-text': cliente.textColor }"
+        v-color-cliente="cliente"
         :title="cliente.nombre"
         :aria-label="cliente.nombre"
         :aria-pressed="clienteActivoLocal === cliente.id.toString() ? 'true' : 'false'"
@@ -32,9 +32,9 @@
         :key="'personalizado-' + cliente.id"
         type="button"
         @click="seleccionarCliente(cliente.id.toString())"
-        class="btn-nota-cliente cliente-personalizado"
+        class="rp-cliente btn-nota-cliente cliente-personalizado"
         :class="{ 'activo': clienteActivoLocal === cliente.id.toString() }"
-        :style="{ '--cliente-color': obtenerColorCliente(cliente.nombre), '--cliente-text': obtenerColorTextoCliente(cliente.nombre) }"
+        v-color-cliente="cliente"
         :title="cliente.nombre"
         :aria-label="cliente.nombre"
         :aria-pressed="clienteActivoLocal === cliente.id.toString() ? 'true' : 'false'"
@@ -141,24 +141,6 @@ export default {
     },
     mostrarModalNuevoCliente() {
       this.$emit('mostrar-modal-nuevo-cliente');
-    },
-    obtenerColorCliente(nombreCliente) {
-      // Lógica para obtener color del cliente según el nombre
-      const colores = {
-        'Joselito': '#3498db',
-        'Catarro': '#e74c3c',
-        'Otilio': '#f1c40f',
-        'Ozuna': '#2ecc71',
-        'Canelo': '#9b59b6'
-      };
-      return colores[nombreCliente] || '#95a5a6'; // Color por defecto
-    },
-    obtenerColorTextoCliente(nombreCliente) {
-      // Lógica para obtener color del texto según el nombre del cliente
-      const coloresTexto = {
-        'Otilio': 'black'
-      };
-      return coloresTexto[nombreCliente] || 'white'; // Color por defecto
     },
     calcularTarasLimpio() {
       return this.embarque.productos.reduce((total, producto) => {
@@ -447,19 +429,22 @@ export default {
   text-transform: uppercase;
 }
 .cliente-boton-contenido { overflow-wrap: anywhere; }
-.sidebar-clientes .activo,
-.sidebar-clientes .activo:hover {
-  background: #303c64;
-  border-color: var(--oro);
-  box-shadow: inset 3px 0 var(--oro), 0 2px #050615;
+.sidebar-clientes .btn-nota-cliente {
+  border-color: transparent;
+  box-shadow: inset 0 2px #ffffff45, inset 0 -3px #080e2333, 0 2px #050615;
 }
+.sidebar-clientes .btn-nota-cliente:hover { border-color: white; }
+.sidebar-clientes .btn-nota-cliente.activo {
+  box-shadow: 0 0 0 2px var(--bg-profundo), 0 0 0 4px white, inset 0 -3px #080e2333;
+}
+.sidebar-clientes .btn-nota-cliente:focus-visible { outline: 3px dashed var(--cliente-tinta); outline-offset: -5px; }
 .activo::after {
   content: '';
   margin-left: auto;
   width: 0;
   height: 0;
   border-block: 6px solid transparent;
-  border-left: 7px solid var(--oro);
+  border-left: 7px solid currentColor;
 }
 .sidebar-clientes .btn-agregar-cliente {
   justify-content: center;
@@ -547,14 +532,17 @@ export default {
   }
   .sidebar-clientes button { min-height: 48px; }
   .sidebar-clientes .btn-agregar-cliente { width: 48px; }
-  .sidebar-clientes .activo { box-shadow: inset 0 -3px var(--oro), 0 2px #050615; }
+  .btn-nota-cliente:not(.activo) .cliente-emblema { display: none; }
   .cliente-emblema {
-    flex-basis: 10px;
-    min-height: 10px;
-    background: var(--cliente-color);
-    border: 1px solid #ffffff77;
-    border-radius: 2px;
+    flex-basis: 8px;
+    min-height: 14px;
+    color: inherit;
+    background: transparent;
+    border: solid currentColor;
+    border-width: 0 3px 3px 0;
+    border-radius: 0;
     font-size: 0;
+    transform: rotate(45deg);
   }
 }
 </style>

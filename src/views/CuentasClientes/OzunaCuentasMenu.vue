@@ -1,5 +1,5 @@
 <template>
-  <div class="ozuna-cuentas-menu-container">
+  <div v-color-cliente="'ozuna'" class="rp-cuenta ozuna-cuentas-menu-container">
     <h1>Menú de Cuentas Ozuna</h1>
     
     <div class="actions-container">
@@ -106,7 +106,7 @@
       <p v-else-if="!isLoading && cuentas.length > 0 && marcaCuadreCargada" class="cuadre-ayuda">
         Usa "Cuadré aquí" en el último día que cuadraste con los apuntes.
       </p>
-      <div v-if="isLoading" class="loading">Cargando registros...</div>
+      <div v-if="isLoading" class="loading" role="status">Cargando registros...</div>
       <div v-else-if="cuentas.length === 0" class="no-records">
         No hay registros de cuentas.
       </div>

@@ -1,5 +1,5 @@
 <template>
-  <div class="cuentas-ozuna-container">
+  <div v-color-cliente="'ozuna'" class="rp-cuenta cuentas-ozuna-container">
     <div class="back-button-container">
       <BackButton to="/cuentas-ozuna" />
     </div>
@@ -11,7 +11,7 @@
     </div>
     
     <div class="fecha-actual">
-      <input type="date" v-model="fechaSeleccionada">
+      <input type="date" v-model="fechaSeleccionada" aria-label="Fecha de la cuenta">
       <span>{{ fechaFormateada }}</span>
     </div>
 
@@ -25,44 +25,46 @@
       </div>
     </div>
 
-    <table class="tabla-principal">
-      <thead>
-        <tr>
-          <th>Kilos</th>
-          <th>Medida</th>
-          <th>Costo</th>
-          <th>Total</th>
-          <th>Acciones</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="(item, index) in items" :key="index">
-          <td @click="editarItem(index, 'kilos')">
-            <span v-if="!item.editando || item.campoEditando !== 'kilos'">{{ formatNumber(item.kilos) }}</span>
-            <input v-else v-model.number="item.kilos" type="number" @blur="finalizarEdicion(index)">
-          </td>
-          <td @click="editarItem(index, 'medida')">
-            <span v-if="!item.editando || item.campoEditando !== 'medida'">{{ getMedidaDisplay(item) }}</span>
-            <input v-else v-model="item.medida" type="text" @blur="finalizarEdicion(index)">
-          </td>
-          <td @click="editarItem(index, 'costo')">
-            <span v-if="!item.editando || item.campoEditando !== 'costo'">${{ formatNumber(item.costo) }}</span>
-            <input v-else v-model.number="item.costo" type="number" @blur="finalizarEdicion(index)">
-          </td>
-          <td>${{ formatNumber(item.total) }}</td>
-          <td class="action-column">
-            <button @click="removeItem(index)" class="delete-btn">Eliminar</button>
-          </td>
-        </tr>
-      </tbody>
-      <tfoot>
-        <tr>
-          <td colspan="3"></td>
-          <td>${{ formatNumber(totalGeneral) }}</td>
-          <td></td>
-        </tr>
-      </tfoot>
-    </table>
+    <div class="detalle-ozuna" role="region" aria-label="Detalle de venta de Ozuna" tabindex="0">
+      <table class="tabla-principal">
+        <thead>
+          <tr>
+            <th>Kilos</th>
+            <th>Medida</th>
+            <th>Costo</th>
+            <th>Total</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(item, index) in items" :key="index">
+            <td @click="editarItem(index, 'kilos')">
+              <span v-if="!item.editando || item.campoEditando !== 'kilos'">{{ formatNumber(item.kilos) }}</span>
+              <input v-else v-model.number="item.kilos" type="number" @blur="finalizarEdicion(index)">
+            </td>
+            <td @click="editarItem(index, 'medida')">
+              <span v-if="!item.editando || item.campoEditando !== 'medida'">{{ getMedidaDisplay(item) }}</span>
+              <input v-else v-model="item.medida" type="text" @blur="finalizarEdicion(index)">
+            </td>
+            <td @click="editarItem(index, 'costo')">
+              <span v-if="!item.editando || item.campoEditando !== 'costo'">${{ formatNumber(item.costo) }}</span>
+              <input v-else v-model.number="item.costo" type="number" @blur="finalizarEdicion(index)">
+            </td>
+            <td>${{ formatNumber(item.total) }}</td>
+            <td class="action-column">
+              <button @click="removeItem(index)" class="delete-btn">Eliminar</button>
+            </td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="3"></td>
+            <td>${{ formatNumber(totalGeneral) }}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
 
     <h2>Saldo pendiente</h2>
     <div class="saldo-pendiente">
@@ -131,6 +133,7 @@
 
 <script>
 import { db } from '@/firebase';
+import { CLIENTE_COLORS, tintaCliente } from '@/constants/coloresClientes';
 import { collection, addDoc, doc, getDoc, updateDoc, query, where, getDocs, orderBy } from 'firebase/firestore';
 import BackButton from '@/components/layout/BackButton.vue';
 import PreciosClienteButton from '@/components/Precios/PreciosClienteButton.vue';
@@ -423,7 +426,13 @@ export default {
                 padding: 20px;
                 text-align: center;
               }
-              h1 { font-size: 30pt; margin-bottom: 20px; }
+              h1 {
+                font-size: 30pt;
+                margin-bottom: 20px;
+                background: ${CLIENTE_COLORS.OZUNA};
+                color: ${tintaCliente(CLIENTE_COLORS.OZUNA)};
+                print-color-adjust: exact;
+              }
               h2 { font-size: 27pt; margin-top: 30px; margin-bottom: 15px; }
               table {
                 width: 100%;
@@ -567,20 +576,19 @@ export default {
   margin-bottom: 20px;
   font-weight: bold;
   display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   justify-content: flex-end;
   align-items: center;
 }
 
 .fecha-actual input[type="date"] {
-  margin-right: 10px;
   padding: 5px;
   border: 1px solid #ddd;
   border-radius: 4px;
 }
 
 .fecha-actual span {
-  min-width: 200px;
-  text-align: left;
   color: #fff;
 }
 
@@ -592,6 +600,25 @@ export default {
   display: flex;
   gap: 10px;
   margin-bottom: 10px;
+}
+
+.input-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.detalle-ozuna {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-bottom: 20px;
+}
+
+.detalle-ozuna .tabla-principal {
+  margin-bottom: 0;
+}
+
+.tabla-saldo td:first-child {
+  overflow-wrap: anywhere;
 }
 
 input {
@@ -663,6 +690,8 @@ th {
 
 .button-container {
   display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   justify-content: space-between;
   margin-top: 20px;
 }
@@ -694,6 +723,11 @@ th {
 }
 
 @media (max-width: 600px) {
+  .fecha-actual {
+    justify-content: center;
+    text-align: center;
+  }
+
   .input-row {
     flex-direction: column;
   }
@@ -707,19 +741,6 @@ th {
     display: none;
   }
 
-  .tabla-principal tr {
-    position: relative;
-  }
-
-  .tabla-principal tr::after {
-    content: '⋮';
-    position: absolute;
-    right: 10px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 20px;
-    color: #666;
-  }
 }
 
 @media (min-width: 601px) {

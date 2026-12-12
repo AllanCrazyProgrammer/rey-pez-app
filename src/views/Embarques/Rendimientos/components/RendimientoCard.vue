@@ -110,8 +110,8 @@
                   📊 Promedio
                 </span>
                 
-                <span v-else-if="gananciaCalculada.esEspecifico" 
-                      class="precio-especifico-badge"
+                <span v-else-if="gananciaCalculada.esEspecifico" v-color-cliente="gananciaCalculada.clienteEspecifico"
+                      class="precio-especifico-badge rp-cliente"
                       :title="`Precio específico más reciente para ${gananciaCalculada.clienteEspecifico}`">
                   📌 {{ gananciaCalculada.clienteEspecifico }}
                 </span>

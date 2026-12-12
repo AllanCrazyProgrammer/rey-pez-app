@@ -42,7 +42,7 @@
         <details>
           <summary>
             <div class="summary-main">
-              <span class="client-name">{{ entry.client }}</span>
+              <span v-color-cliente="entry.client" class="client-name rp-cliente rp-etiqueta">{{ entry.client }}</span>
               <span class="client-debt">Debe: {{ entry.debt | currency }}</span>
               <span v-if="entry.balance > 0" class="balance-favor">
                 Saldo a favor: {{ entry.balance | currency }}
@@ -96,7 +96,7 @@
 
     <div v-if="showModal" class="modal" @click.self="closeModal">
       <div class="modal-content">
-        <h2>Realizar abono para {{ selectedClient }}</h2>
+        <h2>Realizar abono para <span v-color-cliente="selectedClient" class="rp-cliente rp-etiqueta">{{ selectedClient }}</span></h2>
         <p class="modal-help">El monto se aplica a las notas más antiguas primero.</p>
         <div class="abono-preview">
           <p><strong>Debe actualmente:</strong> {{ selectedClientDebt | currency }}</p>
@@ -125,7 +125,7 @@
 
     <div v-if="showAbonosHistoryModal" class="modal" @click.self="closeAbonosHistoryModal">
       <div class="modal-content modal-wide">
-        <h2>Historial de abonos de {{ selectedClient }}</h2>
+        <h2>Historial de abonos de <span v-color-cliente="selectedClient" class="rp-cliente rp-etiqueta">{{ selectedClient }}</span></h2>
         <table class="abonos-history-table">
           <thead>
             <tr>

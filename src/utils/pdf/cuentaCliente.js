@@ -1,8 +1,9 @@
+import { colorCliente, tintaCliente } from '@/constants/coloresClientes';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 // Leer las tablas del mismo HTML de impresión conserva conceptos, importes y colores.
-export async function crearPdfCuentaCliente(html) {
+export async function crearPdfCuentaCliente(html, clienteId = 'catarro') {
   const iframe = document.createElement('iframe');
   iframe.title = 'Preparando PDF de la cuenta';
   iframe.setAttribute('aria-hidden', 'true');
@@ -23,8 +24,11 @@ export async function crearPdfCuentaCliente(html) {
     pdf.setProperties({ title: contenido.title, author: 'Rey Pez' });
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(20);
-    pdf.setTextColor(rojo);
+    const fondo = colorCliente(clienteId);
     const titulo = pdf.splitTextToSize(contenido.querySelector('h1').textContent, ancho - margen * 2);
+    pdf.setFillColor(fondo);
+    pdf.rect(margen, margen - 2, ancho - margen * 2, titulo.length * 24 + 3, 'F');
+    pdf.setTextColor(tintaCliente(fondo));
     pdf.text(titulo, ancho / 2, margen + 17, { align: 'center' });
     let y = margen + titulo.length * 24 + 18;
 

@@ -20,7 +20,7 @@
       <div
         v-for="cliente in clientes"
         :key="cliente.id"
-        class="cliente-item"
+        v-color-cliente="cliente" class="cliente-item"
       >
         <label class="cliente-check">
           <input
@@ -30,7 +30,7 @@
             @change="emitirSeleccion"
           />
           <div class="cliente-detalle">
-            <span class="nombre">{{ cliente.nombre }}</span>
+            <span class="nombre rp-cliente rp-etiqueta">{{ cliente.nombre }}</span>
             <small
               v-if="cliente.medidas?.length"
               class="medidas"
@@ -261,6 +261,7 @@ export default {
 }
 
 .cliente-check {
+  accent-color: var(--cliente-color);
   display: flex;
   gap: 10px;
   align-items: center;

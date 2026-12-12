@@ -112,6 +112,7 @@ import '@fontsource/roboto/400.css'
 import '@fontsource/roboto/500.css'
 import { HOJA, ESCALA_MIN, parametrosTabla, escalaMaximaQueCabe, escalaAutoAjuste, normalizarEscala, leerEscalaGuardada, guardarEscala, anchosTabla, construirDocumentoPedidoCrudos } from '@/utils/pedidosCrudoEscalaImpresion'
 import { calcularTotalesPedidosCrudo } from '@/utils/pedidosCrudoTotales'
+import { colorCliente, tintaCliente } from '@/constants/coloresClientes'
 import { db } from '@/firebase'
 import { doc, getDoc, updateDoc, FieldPath } from 'firebase/firestore'
 import { crearPdfConFuentesLocales } from '@/utils/pdf/config'
@@ -307,19 +308,9 @@ export default {
       if (!fila || typeof fila !== 'object') return ''
       return fila[columna.toLowerCase()] || ''
     },
-    obtenerColorCliente(cliente) {
-      const colores = {
-        '8a': '#3498db',
-        'catarro': '#e74c3c',
-        'otilio': '#f1c40f',
-        'ozuna': '#2ecc71',
-        'veronica': '#ff8c00'
-      }
-      return colores[cliente.toLowerCase()] || '#000000'
-    },
+    obtenerColorCliente: colorCliente,
     obtenerColorTextoCliente(cliente) {
-      const clientesTextoNegro = ['otilio', 'veronica'];
-      return clientesTextoNegro.includes(cliente.toLowerCase()) ? '#000000' : '#FFFFFF'
+      return tintaCliente(colorCliente(cliente))
     },
     obtenerDiaSemana(fecha) {
       const dias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -441,7 +432,7 @@ export default {
 .modal-escala .escala-impresion { box-sizing: border-box; width: 100%; max-width: 900px; margin: auto 0; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
 .modal-acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .modal-acciones button { flex: 1 1 140px; min-height: 44px; font-size: 1em; }
-.escala-impresion .btn-cancelar-escala { background: #95a5a6; }
+.escala-impresion .btn-cancelar-escala { background: #485b73; }
 .escala-impresion { min-width: 0; margin-top: 12px; padding: 12px; background: #fff; color: #2c3e50; border: 1px solid #ddd; border-radius: 6px; }
 .escala-impresion h3 { margin: 0 0 6px; font-size: 18px; }
 .escala-impresion label { font-weight: bold; }
@@ -511,12 +502,12 @@ export default {
 }
 
 .btn-volver {
-  background-color: #95a5a6;
+  background-color: #374b6a;
   color: white;
 }
 
 .btn-volver:hover {
-  background-color: #7f8c8d;
+  background-color: #485b73;
 }
 
 .icon {
@@ -524,6 +515,8 @@ export default {
 }
 
 .pdf-preview {
+  color-scheme: light;
+  color: #10182c;
   margin-top: 20px;
   border: 1px solid #ddd;
   padding: 20px;
@@ -568,6 +561,14 @@ export default {
   background-color: #f2f2f2;
   font-weight: bold;
   font-size: 18px;
+}
+
+.preview-table td:first-child {
+  font-weight: 800;
+  position: sticky;
+  left: 0;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 
 .preview-table td {

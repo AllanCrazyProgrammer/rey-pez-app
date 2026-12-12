@@ -15,8 +15,8 @@
           <tr role="row">
             <th scope="col" role="columnheader">Fecha</th>
             <th scope="col" role="columnheader">Tipo</th>
-            <th scope="col" role="columnheader">Joselito <small>Limpio / Crudo</small></th>
-            <th scope="col" role="columnheader">Lorena <small>Limpio / Crudo</small></th>
+            <th scope="col" role="columnheader" v-color-cliente="'joselito'" class="rp-cliente">Joselito <small>Limpio / Crudo</small></th>
+            <th scope="col" role="columnheader" v-color-cliente="'lorena'" class="rp-cliente">Lorena <small>Limpio / Crudo</small></th>
             <th scope="col" role="columnheader">Taras</th>
             <th scope="col" role="columnheader" class="importe">Monto</th>
             <th scope="col" role="columnheader" class="importe">Saldo</th>
@@ -39,11 +39,11 @@
             </td>
             <template v-else>
               <td role="cell" class="cliente">
-                <span class="nombre-campo" aria-hidden="true">Joselito · Limpio / Crudo</span>
+                <span v-color-cliente="'joselito'" class="nombre-campo rp-cliente" aria-hidden="true">Joselito · Limpio / Crudo</span>
                 {{ item.tarasLimpioJoselito }} / {{ item.tarasCrudoJoselito }}
               </td>
               <td role="cell" class="cliente">
-                <span class="nombre-campo" aria-hidden="true">Lorena · Limpio / Crudo</span>
+                <span v-color-cliente="'lorena'" class="nombre-campo rp-cliente" aria-hidden="true">Lorena · Limpio / Crudo</span>
                 {{ item.tarasLimpioVeronica || 0 }} / {{ item.tarasCrudoVeronica || 0 }}
               </td>
               <td role="cell" class="taras">
@@ -189,6 +189,8 @@ tbody .abono { background: #132c3d; }
 .fecha { font-weight: 650; overflow-wrap: normal; }
 .fecha, thead th:first-child { text-align: left; padding-left: 16px; }
 .nombre-campo { display: none; }
+th.rp-cliente small { color: inherit; }
+.nombre-campo.rp-cliente { padding: 3px 6px; border-radius: 4px; }
 .descripcion { text-align: left; max-width: 220px; color: var(--suave); }
 .importe { text-align: right; }
 td.importe { font-weight: 700; }

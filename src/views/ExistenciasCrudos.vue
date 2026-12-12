@@ -46,14 +46,14 @@
       </p>
       <div v-if="!isLoadingExistencias && Object.keys(existenciasFiltradasPorCuarto).length > 0" class="existencias-grid">
         <div v-for="(productos, proveedor) in existenciasFiltradasPorCuarto" :key="proveedor" class="proveedor-card">
-          <h3>{{ proveedor }}</h3>
+          <h3><span v-color-cliente.proveedor="proveedor">{{ proveedor }}</span></h3>
           <div class="crudos-tarjetas-movil" :aria-label="`Productos de ${proveedor}`">
             <button v-for="producto in productos" v-if="tieneKilosVisibles(producto.kilos)" :key="producto.clave"
               type="button" class="crudo-tarjeta" :class="{ 'crudo-otilio': esDeOtilio(proveedor, producto) }" aria-haspopup="dialog"
               :aria-label="`Ver detalle de ${producto.nombre}, ${proveedor}, ${formatNumber(producto.kilos)} kg`"
               @click="abrirDetalleCrudo(producto, proveedor, productos, $event.currentTarget)">
               <span class="crudo-tarjeta-cuarto">{{ producto.cuarto || 's/c' }}</span>
-              <span class="crudo-tarjeta-nombre">{{ producto.nombre }}</span>
+              <span v-color-cliente="'otilio'" class="crudo-tarjeta-nombre" :class="{ 'rp-cliente rp-etiqueta': esDeOtilio(proveedor, producto) }">{{ producto.nombre }}</span>
               <span class="crudo-tarjeta-kilos">{{ formatNumber(producto.kilos) }} <small>kg</small></span>
               <span class="crudo-tarjeta-detalle">Ver detalle <span aria-hidden="true">↗</span></span>
             </button>
@@ -74,7 +74,8 @@
                 :class="{ 'fila-otilio': esDeOtilio(proveedor, producto) }">
                 <td data-label="Medida" class="medida-cell">
                   <button
-                    class="medida-button"
+                    class="medida-button" v-color-cliente="'otilio'"
+                    :class="{ 'rp-cliente rp-etiqueta': esDeOtilio(proveedor, producto) }"
                     @click="abrirModalHistorialProducto(producto)"
                     :title="`Ver historial de ${producto.nombre}`"
                   >
@@ -103,7 +104,7 @@
             </tbody>
           </table>
           <div class="total-proveedor">
-            <div><strong>Total {{ proveedor }}: {{ formatNumber(calcularTotalProveedor(productos)) }} kg</strong></div>
+            <div><strong>Total <span v-color-cliente.proveedor="proveedor">{{ proveedor }}</span>: {{ formatNumber(calcularTotalProveedor(productos)) }} kg</strong></div>
             <div v-if="tienePreciosValidos(productos)"><strong>Valor Total: ${{ formatearValor(calcularTotalValorProveedor(productos)) }}</strong></div>
           </div>
         </div>
@@ -119,7 +120,7 @@
           <button class="close-button" aria-label="Cerrar" @click="cerrarModalDesgloseCuartos">&times;</button>
         </div>
         <div class="modal-body">
-          <p><strong>{{ modalDesgloseCuartos.producto?.proveedor }}</strong> · {{ modalDesgloseCuartos.producto?.nombre }}</p>
+          <p><strong><span v-color-cliente.proveedor="modalDesgloseCuartos.producto?.proveedor">{{ modalDesgloseCuartos.producto?.proveedor }}</span></strong> · {{ modalDesgloseCuartos.producto?.nombre }}</p>
           <table class="productos-table">
             <thead><tr><th>Cuarto</th><th>Kilos</th><th v-if="!soloInventario">Taras</th><th></th></tr></thead>
             <tbody>
@@ -146,7 +147,7 @@
           <button class="close-button" aria-label="Cerrar" @click="cerrarModalCambioCuarto">&times;</button>
         </div>
         <div class="modal-body">
-          <p><strong>Proveedor:</strong> {{ modalCambioCuarto.producto?.proveedor }}</p>
+          <p><strong>Proveedor:</strong> <span v-color-cliente.proveedor="modalCambioCuarto.producto?.proveedor">{{ modalCambioCuarto.producto?.proveedor }}</span></p>
           <p><strong>Producto:</strong> {{ modalCambioCuarto.producto?.nombre }}</p>
           <label class="cuarto-label">
             Nuevo cuarto:
@@ -187,7 +188,7 @@
           <button class="close-button" aria-label="Cerrar" @click="cerrarModalHistorial">&times;</button>
         </div>
         <div class="modal-body">
-          <p><strong>Proveedor:</strong> {{ modalHistorial.producto?.proveedor }}</p>
+          <p><strong>Proveedor:</strong> <span v-color-cliente.proveedor="modalHistorial.producto?.proveedor">{{ modalHistorial.producto?.proveedor }}</span></p>
           <p><strong>Producto:</strong> {{ modalHistorial.producto?.nombre }}</p>
           <p><strong>Existencia actual:</strong> {{ formatNumber(modalHistorial.producto?.kilos || 0) }} kg</p>
           <div v-if="modalHistorial.movimientos.length === 0" class="no-records">
@@ -301,6 +302,7 @@ import EntradasPorProveedorModal from '@/components/Existencias/EntradasPorProve
 import RegistroCrudos from './RegistroCrudos.vue';
 import { formatNumber, formatearFechaHora, formatearPrecio } from '@/utils/formatters';
 import { useUIStore } from '@/stores/ui';
+import { CLIENTE_COLORS } from '@/constants/coloresClientes';
 import { esCrudoDeOtilio, agruparLotesPorMedida } from '@/utils/existenciasCrudosVista';
 
 export default {
@@ -1002,7 +1004,7 @@ export default {
             background-color: #f8f9fa;
           }
           tr.fila-otilio td {
-            background-color: #fff176;
+            background-color: ${CLIENTE_COLORS.OTILIO};
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
           }

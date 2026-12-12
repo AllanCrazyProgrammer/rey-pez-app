@@ -5,12 +5,13 @@
       <div
         v-for="(grupo, idx) in grupos"
         :key="`mpc-${idx}-${grupo.medidaPedido}`"
+        v-color-cliente="'ozuna'"
         class="medidas-hoy-card"
         :class="{ 'medidas-hoy-card--ozuna': grupo.ozuna }"
       >
         <div class="medidas-hoy-card-head">
           <span class="medidas-hoy-pedido-label">{{ idx + 1 }}) {{ grupo.medidaPedido }}</span>
-          <span v-if="grupo.ozuna" class="medidas-hoy-ozuna">Ozuna</span>
+          <span v-if="grupo.ozuna" class="medidas-hoy-ozuna rp-cliente">Ozuna</span>
         </div>
         <ul class="medidas-hoy-items">
           <li v-for="(item, i) in grupo.items" :key="i">
@@ -120,7 +121,7 @@ export default {
 
 .medidas-hoy-card--ozuna {
   background: #ecfdf5;
-  border-color: #a7f3d0;
+  border-color: var(--cliente-color);
 }
 
 .medidas-hoy-card-head {
@@ -144,8 +145,6 @@ export default {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #047857;
-  background: #d1fae5;
   padding: 4px 8px;
   border-radius: 999px;
 }

@@ -1,5 +1,6 @@
 import '../../src/styles/puerto.css';
 import Vue from 'vue';
+import { aplicarColorCliente } from '../../src/directives/colorCliente';
 import { createPinia, PiniaVuePlugin } from 'pinia';
 import App from '../../src/mobile/InventariosApp.vue';
 import router from '../../src/mobile/router';
@@ -8,5 +9,6 @@ window.__mostrarFechaPrueba = mostrarFecha;
 window.__fechaSiguientePrueba = fechaSiguiente;
 window.__fechaRegistroPrueba = fechaRegistro;
 Vue.use(PiniaVuePlugin);
+Vue.directive('color-cliente', aplicarColorCliente);
 Vue.config.productionTip = false;
 new Vue({ pinia: createPinia(), router, render: h => h(App) }).$mount('#app');

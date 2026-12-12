@@ -1,6 +1,6 @@
 <template>
     <section class="cliente-grupo" :aria-label="nombreCliente || 'Cliente desconocido'"
-        :class="{ 'menu-cliente-abierto': menuClienteAbierto }" :style="{ '--cliente-color': clienteVisualColor }"
+        :class="{ 'menu-cliente-abierto': menuClienteAbierto }"
         v-show="clienteActivo === clienteId || clienteActivo === null"
         @keydown.enter="$event.target.tagName === 'BUTTON' && $event.stopPropagation()">
         <div class="cliente-header sticky-header" :data-cliente="nombreCliente">
@@ -11,7 +11,7 @@
                         <path fill="#0b1024" d="M6 3h4v1h1v4h-1v1H6V8H5V4h1zM5 10h6v1h2v3H3v-3h2z"/>
                         <path fill="white" opacity=".6" d="M2 1h12v1H2zM1 2h1v5H1z"/>
                     </svg>
-                    <span class="cliente-nombre" :tabindex="embarqueBloqueado ? null : 0"
+                    <span class="cliente-nombre rp-cliente rp-etiqueta" :tabindex="embarqueBloqueado ? null : 0"
                         title="Clic derecho, pulsación larga o Intro para cambiar el nombre"
                         @keydown.enter.stop.prevent="!embarqueBloqueado && pedirCambiarNombreCliente()"
                         @contextmenu.prevent="abrirMenuCliente($event)"
@@ -387,17 +387,6 @@ export default {
         medidaMovilSeleccionada() {
             return this.opcionesMedidasMovil.find(o => o.clave === this.medidaMovilActiva) || null;
         },
-        clienteVisualColor() {
-            const nombre = (this.nombreCliente || '').toLowerCase();
-            if (nombre.includes('joselito')) return '#3498db';
-            if (nombre.includes('catarro')) return '#e74c3c';
-            if (nombre.includes('otilio')) return '#f1c40f';
-            if (nombre.includes('ozuna')) return '#2ecc71';
-            if (nombre.includes('veronica') || nombre.includes('lorena')) return '#e67e22';
-            if (nombre.includes('canelo')) return '#7e3a99';
-            return '#95a5a6';
-        },
-
         // Verificar si el cliente es Joselito
         esClienteJoselito() {
             return this.nombreCliente && this.nombreCliente.toLowerCase().includes('joselito');
@@ -713,7 +702,6 @@ export default {
     width: 32px;
     flex: none;
     color: var(--cliente-color);
-    color: color-mix(in srgb, var(--cliente-color) 80%, white);
 }
 .cliente-totales {
     display: flex;

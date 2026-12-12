@@ -1,3 +1,5 @@
+import { colorCliente, colorFichaCliente, tintaCliente } from '../constants/coloresClientes';
+
 // Función para identificar si un cliente es Verónica/Lorena
 function esClienteVeronica(clienteId, clientesPersonalizados = []) {
   // Verificar si es el ID 5 (Verónica predefinida)
@@ -21,35 +23,6 @@ function esClienteVeronica(clienteId, clientesPersonalizados = []) {
   return false;
 }
 
-// Agregar esta función al inicio del archivo, antes de generarResumenLimpios
-function getClienteColor(clienteId, clientesPersonalizados = []) {
-  // Primero verificar si es un cliente personalizado para detectar Verónica/Lorena
-  if (Array.isArray(clientesPersonalizados) && clientesPersonalizados.length > 0) {
-    const clienteEncontrado = clientesPersonalizados.find(cliente => 
-      cliente.id?.toString() === clienteId.toString() || 
-      cliente.clienteId?.toString() === clienteId.toString()
-    );
-
-    if (clienteEncontrado) {
-      const nombre = (clienteEncontrado.nombre || clienteEncontrado.nombreCliente || '').toLowerCase();
-      if (nombre.includes('veronica') || nombre.includes('lorena')) {
-        return '#e67e22'; // Naranja para Verónica/Lorena
-      }
-    }
-  }
-
-  // Colores predefinidos para cada cliente
-  const colores = {
-    '1': '#3498db', // Joselito (azul)
-    '2': '#e74c3c', // Catarro (rojo)
-    '3': '#f1c40f', // Otilio (amarillo)
-    '4': '#2ecc71', // Ozuna (verde)
-    'veronica': '#e67e22', // Verónica (naranja)
-    'lorena': '#e67e22'    // Lorena (naranja)
-  };
-  return colores[clienteId] || '#95a5a6'; // Color gris por defecto
-}
-
 // Total de taras de limpios del embarque (mismo criterio que el resumen:
 // se omiten los clientes con 0 kilos)
 export function calcularTotalTarasLimpios(productosPorCliente) {
@@ -59,7 +32,8 @@ export function calcularTotalTarasLimpios(productosPorCliente) {
   }, 0);
 }
 
-export function generarResumenLimpios(productosPorCliente, clienteColors, escala = 100, clientesPersonalizados = []) {
+// Conserva la posición de la escala y las fichas para quienes ya llaman a esta función.
+export function generarResumenLimpios(productosPorCliente, _clienteColors, escala = 100, clientesPersonalizados = []) {
   const factorEscala = escala / 100;
   const contenido = [
     { text: '', pageBreak: 'before' }
@@ -98,6 +72,7 @@ export function generarResumenLimpios(productosPorCliente, clienteColors, escala
     for (let j = 0; j < 3 && (i + j) < clientesExtra.length; j++) {
       const [clienteId, productos] = clientesExtra[i + j];
       const nombreCliente = obtenerNombreCliente(clienteId, clientesPersonalizados);
+      const fondoCliente = colorFichaCliente(clienteId, nombreCliente, clientesPersonalizados);
       const tarasCliente = calcularTotalTaras(productos);
       const kilosCliente = calcularTotalKilos(productos);
       totalTarasGlobal += tarasCliente;
@@ -120,13 +95,13 @@ export function generarResumenLimpios(productosPorCliente, clienteColors, escala
                         w: rectWidth * 0.8,
                         h: rectHeight,
                         r: 8,
-                        color: getClienteColor(clienteId, clientesPersonalizados)
+                        color: fondoCliente
                       }
                     ]
                   },
                   {
                     text: nombreCliente,
-                    color: 'white',
+                    color: tintaCliente(fondoCliente),
                     fontSize: 11 * factorEscala,
                     relativePosition: { x: 10, y: -20 }
                   }
@@ -136,7 +111,7 @@ export function generarResumenLimpios(productosPorCliente, clienteColors, escala
                 text: `${tarasCliente}T|${formatearKilos(kilosCliente)}Kg`,
                 style: 'total',
                 alignment: 'right',
-                color: getClienteColor(clienteId, clientesPersonalizados),
+                color: '#152344',
                 fontSize: 11 * factorEscala
               }
             ],
@@ -202,6 +177,7 @@ export function generarResumenLimpios(productosPorCliente, clienteColors, escala
   // Procesar clientes predefinidos de manera vertical
   clientesPredefinidos.forEach(([clienteId, productos]) => {
     const nombreCliente = obtenerNombreCliente(clienteId, clientesPersonalizados);
+    const fondoCliente = colorFichaCliente(clienteId, nombreCliente, clientesPersonalizados);
     const tarasCliente = calcularTotalTaras(productos);
     const kilosCliente = calcularTotalKilos(productos);
     
@@ -242,13 +218,13 @@ export function generarResumenLimpios(productosPorCliente, clienteColors, escala
                   w: rectWidth,
                   h: rectHeight,
                   r: 8,
-                  color: getClienteColor(clienteId, clientesPersonalizados)
+                  color: fondoCliente
                 }
               ]
             },
             {
               text: nombreCliente,
-              color: 'white',
+              color: tintaCliente(fondoCliente),
               fontSize: fontSize * factorEscala,
               relativePosition: { x: 10, y: -20 }
             }
@@ -258,7 +234,7 @@ export function generarResumenLimpios(productosPorCliente, clienteColors, escala
           text: `Total: ${tarasCliente}T | ${formatearKilos(kilosCliente)}Kg`,
           style: 'total',
           alignment: 'right',
-          color: getClienteColor(clienteId, clientesPersonalizados),
+          color: '#152344',
           fontSize: fontSize * factorEscala
         }
       ],
@@ -390,9 +366,9 @@ function generarTextoMedida(producto, clienteId = null) {
   // Verificar si es maquila de Ozuna (clienteId = '4' y no es venta)
   const esMaquilaOzuna = clienteId === '4' && !producto.esVenta;
   
-  // Si es maquila de Ozuna, agregar "maquila" con fondo verde y letras blancas al inicio
+  // Si es maquila de Ozuna, agregar "maquila" con el color de Ozuna al inicio
   if (esMaquilaOzuna) {
-    resultadoTexto.push({ text: 'maquila\n', background: '#2ecc71', color: 'white', bold: true });
+    resultadoTexto.push({ text: 'maquila\n', background: colorCliente('ozuna'), color: '#000000', bold: true });
   }
   
   // Si es tipo c/h20, crear un array con elementos coloreados

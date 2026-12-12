@@ -5,6 +5,7 @@
  * Los datos los arma `prepararDatosCuentaOzuna` (EmbarqueCuentasService); aquí solo
  * se decide si crear, reusar o actualizar y se arma la página del PDF.
  */
+import { textoClientePDF } from '../constants/coloresClientes';
 import { formatNumber } from './formatters';
 
 export const OZUNA_CLIENTE_ID = '4';
@@ -173,7 +174,7 @@ export function paginaCuentaOzunaPdf(cuenta) {
   const $ = (v) => `$${formatNumber(v)}`;
   const fila = (a, b, bold) => [{ text: a, bold }, { text: b, bold }];
   return [
-    { text: `Cuentas Ozuna - ${fechaLarga(cuenta.fecha)}`, fontSize: 26, bold: true, alignment: 'center', margin: [0, 0, 0, 12] },
+    { text: `Cuentas Ozuna - ${fechaLarga(cuenta.fecha)}`, ...textoClientePDF('ozuna'), fontSize: 26, bold: true, alignment: 'center', margin: [0, 0, 0, 12] },
     { text: 'Detalles de la cuenta', fontSize: 22, bold: true, margin: [0, 6, 0, 6] },
     {
       table: {

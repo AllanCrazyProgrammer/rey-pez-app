@@ -48,6 +48,8 @@
         <label for="cliente-select">Cliente</label>
         <select
           id="cliente-select"
+          v-color-cliente="clientes.find(c => String(c.id) === clienteSeleccionadoId)"
+          :class="{ 'rp-cliente': clienteSeleccionadoId }"
           class="form-control"
           :value="clienteSeleccionadoId"
           @change="onClienteChange($event.target.value)"
@@ -56,6 +58,8 @@
           <option value="" disabled>Selecciona un cliente</option>
           <option
             v-for="cliente in clientes"
+            v-color-cliente="cliente"
+            class="rp-cliente"
             :key="cliente.id"
             :value="cliente.id"
           >

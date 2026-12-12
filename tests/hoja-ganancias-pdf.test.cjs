@@ -1,21 +1,9 @@
 // Hoja "Análisis de ganancia" del PDF de Rendimientos (src/utils/pdf/generators/hojaGanancias.js).
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const { transformSync } = require('@babel/core')
-
-const root = path.resolve(__dirname, '..')
-function cargarModulo (file) {
-  const code = transformSync(fs.readFileSync(path.join(root, file), 'utf8'), {
-    configFile: false, babelrc: false, plugins: ['@babel/plugin-transform-modules-commonjs']
-  }).code
-  const module = { exports: {} }
-  new Function('require', 'module', 'exports', code)(() => ({}), module, module.exports)
-  return module.exports
-}
-const h = cargarModulo('src/utils/pdf/generators/hojaGanancias.js')
-const g = cargarModulo('src/utils/gananciasRendimientos.js')
+const { loadSource } = require('../scripts/helpers/embarques-source.cjs')
+const h = loadSource('src/utils/pdf/generators/hojaGanancias.js')
+const g = loadSource('src/utils/gananciasRendimientos.js')
 
 function renderizar (contenido) {
   const PdfPrinter = require('pdfmake')
@@ -98,6 +86,7 @@ test('hoja: medidas ocultas fuera, resumen con limpios + maquila + crudos', () =
   const celdas = tabla.body.flat()
   // 71/90 + maquila + crudo + resumen (41/50 oculta)
   assert.equal(celdas.length, 4)
+  assert.match(JSON.stringify(celdas[0]), /"text":"Catarro","background":"#ff5252","color":"#000000"/)
   assert.equal(celdas[3].border.every(b => b === false), true, 'el resumen no lleva recuadro')
   assert.match(JSON.stringify(celdas[3]), /\$18,441/)
 })
@@ -129,16 +118,7 @@ test('el PDF se genera de verdad con pdfmake (7 recuadros en máximo 2 hojas)', 
 })
 
 test('página 1: usa el rendimiento de la pantalla (refri del día anterior, total sin decimales)', () => {
-  const compilar = (file, requerir) => {
-    const code = transformSync(fs.readFileSync(path.join(root, file), 'utf8'), {
-      configFile: false, babelrc: false, plugins: ['@babel/plugin-transform-modules-commonjs']
-    }).code
-    const module = { exports: {} }
-    new Function('require', 'module', 'exports', code)(requerir, module, module.exports)
-    return module.exports
-  }
-  const formatters = compilar('src/utils/pdf/formatters.js', () => ({}))
-  const { generarTablaRendimientos } = compilar('src/utils/pdf/generators/rendimientos.js', id => (id === '../formatters' ? formatters : { layoutTabla: {} }))
+  const { generarTablaRendimientos } = loadSource('src/utils/pdf/generators/rendimientos.js', { '../config': { layoutTabla: {} } })
   const tabla = generarTablaRendimientos([
     { medida: '51/60 tirado', kilosCrudos: 200, totalEmbarcado: 158.7, rendimiento: 200 / 158, costoFinal: 172, incluyeCostoFinal: true },
     { medida: '71/90 refri', kilosCrudos: 0, totalEmbarcado: 310, rendimiento: 1.17, costoFinal: 139, incluyeCostoFinal: true },

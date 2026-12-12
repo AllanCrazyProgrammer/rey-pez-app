@@ -139,3 +139,51 @@
 @media (prefers-reduced-motion: reduce) {
   .rey-puerto *, .rey-puerto *::before, .rey-puerto *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* v-color-cliente define las dos variables en el elemento o en su grupo.
+   La identidad también se mantiene en la hoja de impresión. */
+:is(body, #app) .rp-cliente, #app .rp-hoja .rp-cliente {
+  background: var(--cliente-color);
+  color: var(--cliente-tinta);
+  text-shadow: none;
+  font-weight: 800;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.rp-cliente.rp-etiqueta {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  padding: .15em .5em;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+/* Los cuadros de precios se montan directamente en body. */
+.rp-cliente[aria-pressed=true].rp-selector {
+  box-shadow: 0 0 0 2px white, 0 0 0 4px #111933;
+}
+
+.rp-selector[aria-pressed=true]::before {
+  content: "✓";
+  margin-right: .25em;
+}
+
+.rp-selector:focus-visible {
+  outline: 2px dashed currentColor;
+  outline-offset: -5px;
+}
+
+#app select.rp-cliente {
+  color-scheme: light;
+  font-weight: 750;
+}
+
+#app select.rp-cliente option:not(.rp-cliente) {
+  background: var(--rp-tinta);
+  color: var(--rp-texto);
+}
+
+.rp-etiqueta + .rp-etiqueta { margin-inline-start: .3em; }

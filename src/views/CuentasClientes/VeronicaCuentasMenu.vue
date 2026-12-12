@@ -1,5 +1,5 @@
 <template>
-  <div class="veronica-cuentas-menu-container">
+  <div v-color-cliente="'veronica'" class="rp-cuenta veronica-cuentas-menu-container">
     <router-link to="/cuentas-mexico" class="action-button menu-regresar">
       <span aria-hidden="true">←</span> Cuentas México
     </router-link>
