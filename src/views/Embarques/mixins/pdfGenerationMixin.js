@@ -179,7 +179,8 @@ export default {
         embarqueData,
         this.productosPorCliente,
         this.obtenerNombreCliente,
-        this.clientesDisponibles,
+        // El selector deduplica por nombre, pero cada embarque puede tener otro ID para el mismo cliente.
+        [...this.clientesDisponibles, ...(this.clientesPersonalizados || [])],
         escala,
         { returnForDrive: true }
       );

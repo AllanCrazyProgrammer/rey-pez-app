@@ -81,6 +81,9 @@ test('los encabezados del resumen de limpios conservan la escala, el fondo y la 
   const encabezados = contenido => {
     const resultados = {};
     JSON.stringify(contenido, (key, value) => {
+      if (value?.fillColor && value.text) {
+        resultados[value.text] = { fondo: value.fillColor, tinta: value.color, tamano: value.fontSize };
+      }
       if (value?.stack?.[0]?.canvas?.[0]?.type === 'rect' && value.stack[1]?.text) {
         const [rect, texto] = value.stack;
         resultados[texto.text] = { fondo: rect.canvas[0].color, tinta: texto.color, tamano: texto.fontSize };
@@ -96,4 +99,18 @@ test('los encabezados del resumen de limpios conservan la escala, el fondo y la 
   assert.equal(normal[ficha.nombre].fondo, ficha.color);
   assert.equal(normal[ficha.nombre].tinta, '#ffffff');
   assert.equal(mitad[ficha.nombre].tamano, normal[ficha.nombre].tamano / 2);
+});
+
+test('el resumen de limpios identifica a Refri por el producto aunque el selector conserve otro ID', () => {
+  const id = '81773d05-151b-40d6-ae7d-97479ab08000';
+  const producto = { clienteId: id, kilos: [86], taras: [3], restarTaras: true, medida: '71/90', tipo: 's/h20', precio: 165 };
+  const generar = nombreCliente => generarResumenLimpios(
+    { [id]: [{ ...producto, nombreCliente }] }, {}, 100, [{ id: 'anterior', nombre: 'Refri' }]
+  );
+  const resumen = generar('Refri');
+  const [nombre, total] = resumen[1].columns[0].stack[0].table.body[0];
+  assert.equal(nombre.text, 'Refri');
+  assert.equal(total.text, '3T\n77.0Kg');
+  assert.doesNotMatch(JSON.stringify(resumen), new RegExp(id));
+  assert.equal(generar()[1].columns[0].stack[0].table.body[0][0].text, 'Sin nombre');
 });

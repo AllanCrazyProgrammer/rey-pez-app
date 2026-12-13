@@ -71,7 +71,8 @@ export function generarResumenLimpios(productosPorCliente, _clienteColors, escal
     // Procesar hasta tres clientes por fila
     for (let j = 0; j < 3 && (i + j) < clientesExtra.length; j++) {
       const [clienteId, productos] = clientesExtra[i + j];
-      const nombreCliente = obtenerNombreCliente(clienteId, clientesPersonalizados);
+      const nombreGuardado = productos.find(p => p.nombreCliente?.trim())?.nombreCliente;
+      const nombreCliente = nombreGuardado?.trim() || obtenerNombreCliente(clienteId, clientesPersonalizados);
       const fondoCliente = colorFichaCliente(clienteId, nombreCliente, clientesPersonalizados);
       const tarasCliente = calcularTotalTaras(productos);
       const kilosCliente = calcularTotalKilos(productos);
@@ -80,41 +81,28 @@ export function generarResumenLimpios(productosPorCliente, _clienteColors, escal
 
       columnas.push({
         stack: [
-          // Header del cliente
+          // La fila crece con el nombre y reserva espacio para el total y las medidas.
           {
-            columns: [
-              {
-                width: 'auto',
-                stack: [
-                  {
-                    canvas: [
-                      {
-                        type: 'rect',
-                        x: 0,
-                        y: 0,
-                        w: rectWidth * 0.8,
-                        h: rectHeight,
-                        r: 8,
-                        color: fondoCliente
-                      }
-                    ]
-                  },
-                  {
-                    text: nombreCliente,
-                    color: tintaCliente(fondoCliente),
-                    fontSize: 11 * factorEscala,
-                    relativePosition: { x: 10, y: -20 }
-                  }
-                ]
-              },
-              {
-                text: `${tarasCliente}T|${formatearKilos(kilosCliente)}Kg`,
-                style: 'total',
-                alignment: 'right',
-                color: '#152344',
-                fontSize: 11 * factorEscala
-              }
-            ],
+            table: {
+              widths: ['*', 'auto'],
+              body: [[
+                {
+                  text: nombreCliente,
+                  fillColor: fondoCliente,
+                  color: tintaCliente(fondoCliente),
+                  fontSize: 11 * factorEscala,
+                  margin: [4, 4, 4, 4]
+                },
+                {
+                  text: `${tarasCliente}T\n${formatearKilos(kilosCliente)}Kg`,
+                  style: 'total',
+                  alignment: 'right',
+                  color: '#152344',
+                  fontSize: 11 * factorEscala
+                }
+              ]]
+            },
+            layout: 'noBorders',
             margin: [0, 3, 0, 3]
           },
           // Productos del cliente
@@ -342,7 +330,7 @@ function obtenerNombreCliente(clienteId, clientesPersonalizados = []) {
       if (typeof nombre === 'string' && nombre.toLowerCase().includes('lorena')) {
         return 'Lorena-D22';
       }
-      return nombre;
+      if (nombre?.trim()) return nombre.trim();
     }
   }
 
@@ -355,7 +343,7 @@ function obtenerNombreCliente(clienteId, clientesPersonalizados = []) {
     '5': 'Lorena-D22'  // Verónica se muestra como Lorena-D22
   };
 
-  return nombres[clienteIdStr] || `Cliente ${clienteIdStr}`;
+  return nombres[clienteIdStr] || 'Sin nombre';
 }
 
 // Funciones auxiliares
