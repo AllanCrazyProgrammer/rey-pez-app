@@ -123,3 +123,23 @@ test('el estado de guardado distingue cambios pendientes, envío, error y descon
   assert.match(estado.call({online:true,error:'falló'}),/reintentando/);
   assert.equal(estado.call({online:true}),'Sin cambios pendientes');
 });
+
+test('el guardado compacto actualiza la cabecera sin abrir la barra de edición', () => {
+  const { guardado } = vueOptions('src/views/Embarques/components/HeaderEmbarque.vue', ['computed']).computed;
+  const { mostrarAvisosCaptura } = vueOptions('src/views/Embarques/NuevoEmbarque.vue', ['computed']).computed;
+  const base = { embarqueId: 'e1', redDisponible: true, estadoPresencia: 'conectado', colaboradoresVisibles: [] };
+  for (const [cambios, texto] of [
+    [{}, 'Guardado'],
+    [{ hasPendingChanges: true }, 'Pendiente'],
+    [{ hasPendingChanges: true, subiendoEnVivo: true }, 'Guardando…'],
+    [{ isSyncing: true }, 'Guardando…'],
+    [{ errorSincronizacion: 'Error' }, 'Reintentando'],
+    [{ redDisponible: false, hasPendingChanges: true }, 'Sin conexión'],
+    [{ embarqueId: 'nuevo' }, 'Sin guardar'],
+  ]) {
+    const estado = { ...base, ...cambios };
+    assert.equal(guardado.call({ ...estado, online: estado.redDisponible, isSyncing: estado.isSyncing || estado.subiendoEnVivo }).texto, texto);
+    assert.equal(mostrarAvisosCaptura.call(estado), false);
+  }
+  assert.equal(mostrarAvisosCaptura.call({ ...base, colaboradoresVisibles: [{}] }), true);
+});

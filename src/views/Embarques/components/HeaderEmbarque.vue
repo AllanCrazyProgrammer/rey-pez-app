@@ -16,6 +16,12 @@
           <span v-if="bascula.conectada || bascula.conectando || bascula.puedeReconectar" class="estado-bascula">
             <i class="fas fa-weight-scale" aria-hidden="true"></i> {{ textoBascula }}
           </span>
+          <span class="estado-guardado" role="status" aria-atomic="true"
+            :title="guardado.detalle || guardado.texto"
+            :class="{ 'estado-guardado--alerta': !online || errorSincronizacion || hasPendingChanges }">
+            <i class="fas fa-fw" :class="guardado.icono" aria-hidden="true"></i>
+            {{ guardado.texto }}
+          </span>
         </div>
       </div>
 
@@ -216,6 +222,8 @@ export default {
       type: String,
       default: ''
     },
+    online: { type: Boolean, default: true },
+    errorSincronizacion: { type: String, default: '' },
     hasPendingChanges: {
       type: Boolean,
       default: false
@@ -232,6 +240,17 @@ export default {
     };
   },
   computed: {
+    guardado() {
+      if (!this.online) return {
+        texto: 'Sin conexión', icono: 'fa-unlink',
+        detalle: this.hasPendingChanges ? 'Sin conexión · cambios pendientes en este equipo' : 'Sin conexión'
+      };
+      if (this.errorSincronizacion) return { texto: 'Reintentando', icono: 'fa-exclamation-triangle' };
+      if (this.isSyncing) return { texto: 'Guardando…', icono: 'fa-sync-alt' };
+      if (this.hasPendingChanges) return { texto: 'Pendiente', icono: 'fa-clock' };
+      if (!this.embarqueId || this.embarqueId === 'nuevo') return { texto: 'Sin guardar', icono: 'fa-file' };
+      return { texto: 'Guardado', icono: 'fa-check-circle' };
+    },
     fechaResumen() {
       const fecha = /^\d{4}-\d{2}-\d{2}$/.test(this.embarque.fecha || '')
         ? new Date(this.embarque.fecha + 'T12:00:00Z') : null;
@@ -384,6 +403,19 @@ export default {
 .resumen-embarque time { font-variant-numeric: tabular-nums; }
 .resumen-embarque span { overflow-wrap: anywhere; }
 .resumen-embarque .estado-bascula { color: #8af5de; }
+/* Reservar siempre el mismo espacio evita que el guardado mueva la captura. */
+.resumen-embarque .estado-guardado {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  width: 9em;
+  flex: none;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: #8af5de;
+}
+.resumen-embarque .estado-guardado i { color: inherit; }
+.resumen-embarque .estado-guardado--alerta { color: var(--oro); }
 .botones,
 .botones-accion {
   gap: 7px;

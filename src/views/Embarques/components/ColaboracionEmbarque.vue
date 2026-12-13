@@ -1,8 +1,10 @@
 <template>
   <section class="colaboracion-embarque" aria-label="Colaboración del embarque">
     <div class="colaboracion-estado" :class="{ 'colaboracion-atencion': pendientes || subiendo || !online || error }" role="status">
-      <span class="colaboracion-punto" :class="{ pendiente: pendientes, offline: !online }" aria-hidden="true"></span>
-      <span>{{ estadoGuardado }}</span>
+      <template v-if="mostrarGuardado">
+        <span class="colaboracion-punto" :class="{ pendiente: pendientes, offline: !online }" aria-hidden="true"></span>
+        <span>{{ estadoGuardado }}</span>
+      </template>
       <span v-if="online && presencia !== 'conectado'" class="colaboracion-aviso">{{ estadoPresencia }}</span>
     </div>
     <div v-if="editores.length" class="colaboracion-personas" aria-label="Personas en este embarque">
@@ -18,6 +20,7 @@
 <script>
 export default {
   props: {
+    mostrarGuardado: { type: Boolean, default: true },
     editores: { type: Array, default: () => [] }, userId: { type: String, default: '' },
     pendientes: Boolean, subiendo: Boolean, online: Boolean,
     error: { type: String, default: '' }, presencia: { type: String, default: 'conectando' },

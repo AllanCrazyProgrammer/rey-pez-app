@@ -28,6 +28,8 @@
         :embarque-id="embarqueId"
         :has-pending-changes="hasPendingChanges"
         :is-syncing="isSyncing || subiendoEnVivo"
+        :online="redDisponible"
+        :error-sincronizacion="errorSincronizacion"
         :sonidos-activados="sonidosActivados"
         @toggle-sonidos="alternarSonidosEmbarque"
         @sync-manual="sincronizarConNube"
@@ -99,7 +101,8 @@
       <p v-if="mensajeHistorial" role="status" class="alert alert-info">{{ mensajeHistorial }}</p>
       <div v-show="panelAbierto || mostrarAvisosCaptura" class="barra-edicion">
         <ColaboracionEmbarque v-if="embarqueId && embarqueId !== 'nuevo'" :editores="colaboradoresVisibles" :user-id="authStore.userId || ''"
-          :pendientes="hasPendingChanges" :subiendo="subiendoEnVivo" :online="redDisponible"
+          :mostrar-guardado="panelAbierto"
+          :pendientes="hasPendingChanges" :subiendo="isSyncing || subiendoEnVivo" :online="redDisponible"
           :error="errorSincronizacion" :presencia="estadoPresencia" />
         <div v-show="panelAbierto" id="embarque-historial" class="botones-undo-redo" role="group" aria-label="Historial de cambios">
           <button
@@ -493,8 +496,7 @@ export default {
   computed: {
     mostrarAvisosCaptura() {
       return this.embarqueId && this.embarqueId !== 'nuevo' && (
-        this.hasPendingChanges || this.subiendoEnVivo || !this.redDisponible ||
-        this.errorSincronizacion || this.estadoPresencia !== 'conectado' || this.colaboradoresVisibles.length > 0
+        (this.redDisponible && this.estadoPresencia !== 'conectado') || this.colaboradoresVisibles.length > 0
       );
     },
     clientesDisponibles() {
