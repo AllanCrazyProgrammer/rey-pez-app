@@ -27,24 +27,19 @@
                         'disabled': embarqueBloqueado,
                         'tiene-nombre-alternativo': producto.nombreAlternativoPDF
                     }">
-                        <template v-if="producto.tipo === 'c/h20'">
-                            {{ producto.nombreAlternativoPDF || producto.medida || 'Sin Medida' }}
-                            <span class="ch20-text">c/h20</span>
-                            <span v-if="producto.nombreAlternativoPDF" class="pdf-identidad"
-                                title="Nombre personalizado para PDF y medida original">
-                                <span class="pdf-badge">PDF</span>
-                                <span class="medida-original">{{ producto.medida }}</span>
-                            </span>
-                        </template>
-                        <template v-else>
-                            {{ producto.nombreAlternativoPDF || producto.medida || 'Sin Medida' }}
-                            - {{ obtenerTipoProducto }}
-                            <span v-if="producto.nombreAlternativoPDF" class="pdf-identidad"
-                                title="Nombre personalizado para PDF y medida original">
-                                <span class="pdf-badge">PDF</span>
-                                <span class="medida-original">{{ producto.medida }}</span>
-                            </span>
-                        </template>
+                        <span class="medida-identidad">
+                            <span>{{ producto.nombreAlternativoPDF || producto.medida || 'Sin Medida' }}</span>
+                            <span class="medida-tipo" :class="{
+                                'tipo-c-h20': producto.tipo === 'c/h20',
+                                'tipo-s-h20': producto.tipo === 's/h20',
+                                'tipo-otro': producto.tipo === 'otro'
+                            }">{{ obtenerTipoProducto }}</span>
+                        </span>
+                        <span v-if="producto.nombreAlternativoPDF" class="pdf-identidad"
+                            title="Nombre personalizado para PDF y medida original">
+                            <span class="pdf-badge">PDF</span>
+                            <span class="medida-original">{{ producto.medida }}</span>
+                        </span>
                         <i v-if="!embarqueBloqueado" class="fas fa-pen" aria-hidden="true"></i>
                     </button>
                 </h3>
@@ -1245,7 +1240,23 @@ export default {
     overflow-wrap: anywhere;
 }
 .medida-texto i { position: absolute; right: 6px; top: 10px; font-size: 12px; color: var(--texto-suave); }
-.medida-texto .ch20-text { color: #90d6ff; }
+/* La columna de captura cambia de ancho al colocar Pesadas y Reporte a su lado. */
+.captura-individual .medida-texto-container { container-type: inline-size; }
+.captura-individual .medida-texto {
+    font-size: 2.5rem;
+    font-size: clamp(2rem, 13cqi, 4rem);
+    line-height: 1.1;
+    padding-block: 8px;
+}
+.captura-individual .medida-identidad {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .08em .28em;
+}
+.medida-tipo.tipo-c-h20 { color: #90d6ff; }
+.captura-individual .medida-tipo { color: var(--tipo, var(--texto)); }
+.productos-container:not(.captura-individual) .medida-tipo:not(.tipo-c-h20)::before { content: "- "; }
 .medida-texto.tiene-nombre-alternativo { border-color: var(--oro); }
 .pdf-identidad { display: block; margin-top: 5px; color: var(--texto-suave); font: 14px var(--mono); }
 .pdf-badge { padding: 0 4px; border-radius: 3px; color: var(--oro); border: 1px solid; }
