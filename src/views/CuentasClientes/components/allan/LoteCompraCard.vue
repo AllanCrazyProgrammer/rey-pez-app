@@ -1,515 +1,257 @@
 <template>
-  <article class="lot-card" :class="{ exhausted: lote.agotado }">
+  <article class="lot-card" :class="{ exhausted: lote.agotado, 'with-debt': lote.agotado && lote.deuda }">
     <header class="lot-header">
       <div class="supplier-block">
-        <div class="supplier-icon"><i class="fas fa-truck"></i></div>
-        <div>
-          <div class="lot-meta">
-            <span>{{ formatDate(lote.fecha) }}</span>
-            <span>LOTE #{{ lote.folio }}</span>
-          </div>
-          <h3>{{ lote.proveedor }}</h3>
-          <p>{{ lote.producto }}</p>
-        </div>
+        <div class="lot-meta">{{ fecha(lote.fecha) }} · Lote #{{ lote.folio }}</div>
+        <h3>{{ lote.proveedor }}</h3>
+        <p>{{ lote.producto }}</p>
       </div>
-      <span class="status-badge" :class="lote.agotado ? 'closed' : 'open'">
-        {{ lote.agotado ? 'Agotado' : 'Con existencia' }}
-      </span>
+      <span class="status-badge">{{ estadoLote }}</span>
     </header>
 
     <div class="purchase-strip">
-      <span>Compra: <strong>{{ formatNumber(lote.kilos) }} kg</strong></span>
-      <span>A <strong>{{ formatMoney(lote.precio) }}/kg</strong></span>
-      <span>Total: <strong>{{ formatMoney(lote.totalCompra) }}</strong></span>
+      <span>Compra de <strong>{{ numero(lote.kilos) }} kg</strong>
+        <template v-if="!lote.sinPrecio"> a <strong>{{ dinero(lote.precio) }}/kg</strong></template>
+      </span>
+      <strong>{{ lote.sinPrecio ? 'Falta precio' : dinero(lote.totalCompra) }}</strong>
     </div>
 
     <div class="stock-block">
       <div class="stock-heading">
         <span>Existencia del lote</span>
-        <strong>{{ formatNumber(lote.kilosInventario) }} de {{ formatNumber(lote.kilos) }} kg</strong>
+        <strong>{{ numero(lote.kilosInventario) }} de {{ numero(lote.kilos) }} kg</strong>
       </div>
       <div class="progress-track" aria-hidden="true">
         <span :style="{ width: lote.porcentajeExistencia + '%' }"></span>
       </div>
+      <small>{{ numero(lote.kilosCrudoUtilizados) }} kg de crudo utilizados · {{ numero(lote.kilosVendidos) }} kg vendidos</small>
     </div>
 
-    <div class="metrics-grid">
-      <div>
-        <span>Crudo utilizado</span>
-        <strong>{{ formatNumber(lote.kilosCrudoUtilizados) }} kg</strong>
-        <small>{{ formatNumber(lote.kilosVendidos) }} kg vendidos</small>
-      </div>
-      <div>
-        <span>Ingresos</span>
-        <strong>{{ formatMoney(lote.ingresos) }}</strong>
-      </div>
-      <div class="profit" :class="{ negative: lote.utilidad < 0 }">
-        <span>Utilidad</span>
-        <strong>{{ formatMoney(lote.utilidad) }}</strong>
-      </div>
-      <div class="debt">
-        <span>Debo</span>
-        <strong>{{ formatMoney(lote.deuda) }}</strong>
-      </div>
-    </div>
+    <dl class="metrics-grid">
+      <div><dt>Ventas</dt><dd>{{ dinero(lote.ingresos) }}</dd></div>
+      <div><dt>Costo vendido</dt><dd>{{ dinero(lote.costoVendido) }}</dd></div>
+      <div><dt>Por pagar</dt><dd :class="{ debt: lote.deuda }">{{ dinero(lote.deuda) }}</dd></div>
+      <div><dt>Utilidad bruta</dt><dd :class="{ negative: lote.utilidad < 0 }">{{ dinero(lote.utilidad) }}</dd></div>
+      <div><dt>Gastos pagados</dt><dd>{{ dinero(lote.totalGastos) }}</dd></div>
+      <div><dt>Utilidad neta</dt><dd :class="lote.neta < 0 ? 'negative' : 'profit'">{{ dinero(lote.neta) }}</dd></div>
+    </dl>
 
-    <p v-if="lote.notas" class="lot-notes"><i class="fas fa-sticky-note"></i> {{ lote.notas }}</p>
+    <p v-if="lote.notas" class="lot-notes"><i class="fas fa-sticky-note" aria-hidden="true"></i> {{ lote.notas }}</p>
 
     <div class="primary-actions">
-      <button
-        class="button sale"
-        type="button"
-        :disabled="lote.agotado"
-        @click="$emit('registrar-venta', lote)"
-      >
-        <i class="fas fa-plus"></i> Registrar venta
+      <button type="button" class="sale" :disabled="guardando || lote.agotado || lote.sinPrecio" @click="$emit('registrar-venta', lote)">
+        <i class="fas fa-plus" aria-hidden="true"></i> Registrar venta
       </button>
-      <button
-        class="button payment"
-        type="button"
-        :disabled="lote.deuda <= 0"
-        @click="$emit('registrar-abono', lote)"
-      >
-        <i class="fas fa-wallet"></i> Registrar abono
+      <button type="button" class="payment" :disabled="guardando || lote.deuda <= 0" @click="$emit('registrar-abono', lote)">
+        <i class="fas fa-wallet" aria-hidden="true"></i> Registrar abono
       </button>
-      <button class="button details" type="button" @click="expanded = !expanded">
-        <i :class="expanded ? 'fas fa-chevron-up' : 'fas fa-list-ul'"></i>
+      <button type="button" class="expense" :disabled="guardando" @click="$emit('registrar-gasto', lote)">
+        <i class="fas fa-receipt" aria-hidden="true"></i> Registrar gasto
+      </button>
+      <button type="button" class="details" :aria-expanded="expanded ? 'true' : 'false'" @click="expanded = !expanded">
         {{ expanded ? 'Ocultar movimientos' : 'Ver movimientos' }}
-        <span class="movement-count">{{ lote.ventas.length + lote.abonos.length }}</span>
+        <span class="movement-count">{{ lote.ventas.length + pagos + lote.gastos.length }}</span>
+        <i :class="expanded ? 'fas fa-chevron-up' : 'fas fa-chevron-down'" aria-hidden="true"></i>
       </button>
     </div>
 
     <div v-if="expanded" class="movements-panel">
       <section class="movement-section">
-        <div class="section-heading">
-          <h4>Ventas de este lote</h4>
-          <span>{{ lote.ventas.length }}</span>
-        </div>
-        <p v-if="!lote.ventas.length" class="empty-row">Todavía no hay ventas en esta compra.</p>
-        <div v-else class="movement-list">
-          <div v-for="venta in lote.ventas" :key="venta.segmentoId || venta.id" class="movement-row">
-            <div>
-              <strong v-color-cliente="venta.cliente" class="rp-cliente rp-etiqueta">{{ venta.cliente }}</strong>
-              <small>{{ formatDate(venta.fecha) }} · {{ formatNumber(venta.kilosCrudo) }} kg crudo → {{ formatNumber(venta.kilos) }} kg vendidos</small>
-              <small>{{ formatMoney(venta.totalVenta) }}/kg vendido</small>
-              <small v-if="venta.notas">{{ venta.notas }}</small>
-            </div>
-            <div class="movement-amount">
-              <strong>{{ formatMoney(venta.kilos * venta.totalVenta) }}</strong>
-              <button
-                v-if="!venta.asignacionHistorica"
-                class="edit-movement"
-                type="button"
-                title="Editar venta"
-                @click="$emit('editar-venta', { venta, lote })"
-              >
-                <i class="fas fa-pen"></i>
-              </button>
-              <button type="button" title="Eliminar venta" @click="$emit('eliminar-movimiento', { tipo: 'venta', id: venta.id })">
-                <i class="fas fa-trash-alt"></i>
-              </button>
-            </div>
+        <h4>Ventas de este lote ({{ lote.ventas.length }})</h4>
+        <p v-if="!lote.ventas.length">Todavía no hay ventas.</p>
+        <div v-for="venta in lote.ventas" :key="venta.segmentoId || venta.id" class="movement-row">
+          <div class="movement-heading">
+            <strong v-color-cliente="venta.cliente" class="rp-cliente rp-etiqueta">{{ venta.cliente }}</strong>
+            <strong>{{ dinero(venta.importe) }}</strong>
           </div>
+          <small>{{ fecha(venta.fecha) }} · {{ numero(venta.kilosCrudo) }} kg de crudo → {{ numero(venta.kilos) }} kg vendidos a {{ dinero(venta.totalVenta) }}/kg</small>
+          <small v-if="venta.notas">{{ venta.notas }}</small>
+          <span v-if="venta.asignacionHistorica" class="legacy">Asignación histórica. Consulta la venta completa en Cobranza.</span>
+          <template v-else>
+            <span v-if="!venta.cobranzaConfirmada" class="legacy">Cobro por confirmar</span>
+            <span v-else-if="venta.saldo < 0" class="negative">Cobro en exceso de {{ dinero(-venta.saldo) }}</span>
+            <span v-else-if="venta.saldo > 0" class="debt">
+              <template v-if="venta.cobrado">Cobrado {{ dinero(venta.cobrado) }} · </template>Por cobrar {{ dinero(venta.saldo) }}
+            </span>
+            <span v-else class="profit">{{ venta.importe ? 'Cobrada' : 'Sin importe' }}</span>
+            <div class="movement-actions">
+              <button v-if="venta.saldo > 0" type="button" class="sale" :disabled="guardando" @click="$emit('cobrar', venta)">
+                {{ venta.cobranzaConfirmada ? 'Registrar cobro' : 'Revisar cobro' }}
+              </button>
+              <button type="button" class="edit-movement" :disabled="guardando" @click="$emit('editar-venta', { venta, lote })">
+                Editar venta
+              </button>
+              <button type="button" class="remove" :disabled="guardando" @click="$emit('eliminar-movimiento', { tipo: 'venta', id: venta.id })">
+                Eliminar venta
+              </button>
+            </div>
+          </template>
         </div>
       </section>
 
       <section class="movement-section payments-section">
-        <div class="section-heading">
-          <h4>Pagos de esta compra</h4>
-          <span>{{ lote.abonos.length + (lote.pagadoInicial > 0 ? 1 : 0) }}</span>
-        </div>
+        <h4>Pagos de esta compra ({{ pagos }})</h4>
+        <p v-if="!pagos">Todavía no hay pagos.</p>
         <div v-if="lote.pagadoInicial > 0" class="movement-row initial-payment">
-          <div>
+          <div class="movement-heading">
             <strong>Pago al comprar</strong>
-            <small>{{ formatDate(lote.fecha) }}</small>
+            <strong>{{ dinero(lote.pagadoInicial) }}</strong>
           </div>
-          <strong>{{ formatMoney(lote.pagadoInicial) }}</strong>
+          <small>{{ fecha(lote.fecha) }}</small>
         </div>
-        <p v-if="!lote.abonos.length && lote.pagadoInicial <= 0" class="empty-row">Todavía no hay abonos a esta compra.</p>
-        <div class="movement-list">
-          <div v-for="abono in lote.abonos" :key="abono.id" class="movement-row">
-            <div>
-              <strong>{{ abono.metodo || 'Abono' }}</strong>
-              <small>{{ formatDate(abono.fecha) }}<template v-if="abono.notas"> · {{ abono.notas }}</template></small>
-            </div>
-            <div class="movement-amount">
-              <strong>{{ formatMoney(abono.monto) }}</strong>
-              <button type="button" title="Eliminar abono" @click="$emit('eliminar-movimiento', { tipo: 'abono', id: abono.id })">
-                <i class="fas fa-trash-alt"></i>
-              </button>
-            </div>
+        <div v-for="abono in lote.abonos" :key="abono.id" class="movement-row">
+          <div class="movement-heading">
+            <strong>{{ abono.metodo || 'Abono' }}</strong>
+            <strong>{{ dinero(abono.monto) }}</strong>
+          </div>
+          <div class="movement-footer">
+            <small>{{ fecha(abono.fecha) }}<template v-if="abono.notas"> · {{ abono.notas }}</template></small>
+            <button type="button" class="remove" :disabled="guardando" @click="$emit('eliminar-movimiento', { tipo: 'abono', id: abono.id })">
+              Eliminar abono
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="movement-section expenses-section">
+        <h4>Gastos pagados ({{ lote.gastos.length }})</h4>
+        <p v-if="!lote.gastos.length">Todavía no hay gastos.</p>
+        <div v-for="gasto in lote.gastos" :key="gasto.id" class="movement-row">
+          <div class="movement-heading">
+            <strong>{{ gasto.concepto }}</strong>
+            <strong>{{ dinero(gasto.monto) }}</strong>
+          </div>
+          <div class="movement-footer">
+            <small>{{ [fecha(gasto.fecha), gasto.metodo, gasto.notas].filter(Boolean).join(' · ') }}</small>
+            <button type="button" class="remove" :disabled="guardando" @click="$emit('quitar-gasto', { lote, gasto })">
+              Quitar gasto
+            </button>
           </div>
         </div>
       </section>
 
       <div class="danger-zone">
-        <button class="edit-lot" type="button" @click="$emit('editar-lote', lote)">
-          <i class="fas fa-pen"></i> Editar datos de la compra
-        </button>
-        <button type="button" @click="$emit('eliminar-lote', lote)">
-          <i class="fas fa-trash-alt"></i> Eliminar compra
-        </button>
+        <button type="button" class="edit-lot" :disabled="guardando" @click="$emit('editar-lote', lote)">Editar compra</button>
+        <button type="button" class="remove" :disabled="guardando" @click="$emit('eliminar-lote', lote)">Eliminar compra</button>
       </div>
     </div>
   </article>
 </template>
 
 <script>
-import { formatearMoneda, formatearNumeroMx } from '@/utils/formatters';
+import { formatearFechaCorta, formatearMoneda, formatearNumeroMx } from '@/utils/formatters';
+
 export default {
   name: 'LoteCompraCard',
   props: {
-    lote: {
-      type: Object,
-      required: true
-    }
+    lote: { type: Object, required: true },
+    guardando: Boolean
   },
   data() {
     return { expanded: false };
   },
-  methods: {
-    formatMoney: formatearMoneda,
-    formatNumber: formatearNumeroMx,
-    formatDate(value) {
-      if (!value) return 'Sin fecha';
-      const parts = String(value).split('-');
-      if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-      return value;
+  computed: {
+    pagos() {
+      return this.lote.abonos.length + (this.lote.pagadoInicial > 0 ? 1 : 0);
+    },
+    estadoLote() {
+      if (!this.lote.agotado) return 'Con existencia';
+      return this.lote.deuda > 0 ? 'Agotado con deuda' : 'Agotado';
     }
+  },
+  methods: {
+    dinero: formatearMoneda,
+    numero: formatearNumeroMx,
+    fecha: valor => formatearFechaCorta(valor) || 'Sin fecha'
   }
 };
 </script>
 
 <style scoped>
 .lot-card {
-  overflow: hidden;
-  border: 1px solid var(--border-soft);
-  border-left: 4px solid var(--accent);
-  background: var(--surface);
-  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.2);
-}
-
-.lot-card.exhausted {
-  border-left-color: var(--text-dim);
-}
-
-.lot-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px 20px 14px;
-}
-
-.supplier-block {
-  display: flex;
+  --estado: var(--rp-menta);
+  --espacio: 16px;
+  align-self: start;
   min-width: 0;
-  align-items: center;
-  gap: 13px;
+  border: 1px solid var(--rp-borde);
+  border-left: 4px solid var(--estado);
+  border-radius: 9px;
+  background: var(--rp-panel);
+  color: var(--rp-suave);
+  font: .94rem/1.4 var(--rp-fuente);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
-
-.supplier-icon {
-  display: grid;
-  flex: 0 0 43px;
-  width: 43px;
-  height: 43px;
-  place-items: center;
-  border: 1px solid rgba(179, 136, 255, 0.45);
-  background: rgba(179, 136, 255, 0.08);
-  color: var(--accent);
-}
-
-.lot-meta {
+.lot-card.exhausted { --estado: var(--rp-suave); }
+.lot-card.with-debt { --estado: var(--rp-rojo); }
+h3, h4, p, dl, dd { margin: 0; }
+h3, h4, dd, strong:not(.rp-cliente) { color: var(--rp-texto); }
+h3 { font-size: 1.26rem; }
+h4 { font-size: 1rem; margin-bottom: 8px; }
+small, .lot-meta, dt { font-size: .89rem; }
+.lot-header, .purchase-strip, .stock-heading, .movement-heading, .movement-actions, .movement-footer, .danger-zone {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  color: var(--text-dim);
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.66rem;
-  letter-spacing: 0.08em;
-}
-
-.lot-meta span + span::before {
-  margin-right: 8px;
-  content: '•';
-}
-
-.supplier-block h3 {
-  margin: 3px 0 0;
-  color: var(--text-main);
-  font-size: 1.75rem;
-  line-height: 1;
-}
-
-.supplier-block p {
-  margin: 4px 0 0;
-  color: var(--accent-soft);
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.78rem;
-}
-
-.status-badge {
-  flex: 0 0 auto;
-  padding: 6px 9px;
-  border: 1px solid currentColor;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.65rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.status-badge.open { color: var(--success); background: rgba(97, 255, 154, 0.06); }
-.status-badge.closed { color: var(--text-dim); background: rgba(255, 255, 255, 0.03); }
-
-.purchase-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px 20px;
-  padding: 10px 20px;
-  border-top: 1px solid var(--border-soft);
-  border-bottom: 1px solid var(--border-soft);
-  background: rgba(0, 0, 0, 0.18);
-  color: var(--text-muted);
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.76rem;
-}
-
-.purchase-strip strong { color: var(--text-main); font-weight: 400; }
-
-.stock-block {
-  padding: 16px 20px 10px;
-}
-
-.stock-heading {
-  display: flex;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 7px;
-  color: var(--text-muted);
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.73rem;
+  align-items: center;
+  gap: 6px 10px;
 }
-
-.stock-heading strong { color: var(--accent); font-weight: 400; }
-
-.progress-track {
-  height: 7px;
-  border: 1px solid rgba(179, 136, 255, 0.25);
-  background: rgba(0, 0, 0, 0.35);
-}
-
-.progress-track span {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #7c4dff, var(--accent));
-  box-shadow: 0 0 12px rgba(179, 136, 255, 0.5);
-  transition: width 0.25s ease;
-}
-
+.lot-header { padding: var(--espacio); background: var(--rp-alto); border-radius: 8px 8px 0 0; }
+.supplier-block { min-width: 0; }
+.status-badge { color: var(--estado); border: 1px solid; border-radius: 6px; padding: 4px 8px; font-weight: 700; }
+.purchase-strip { padding: 10px var(--espacio); border-block: 1px solid var(--rp-borde); }
+.stock-block { padding: 12px var(--espacio); }
+.stock-heading strong, .legacy { color: var(--rp-lila); }
+.progress-track { margin: 6px 0; height: 7px; background: var(--rp-control); border-radius: 6px; }
+.progress-track span { display: block; height: 100%; border-radius: inherit; background: var(--rp-lila); }
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 7px 20px 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 var(--espacio) var(--espacio);
 }
-
-.metrics-grid > div {
-  min-width: 0;
-  padding: 7px 12px;
-  border-left: 1px solid var(--border-soft);
-}
-
-.metrics-grid > div:first-child { border-left: 0; padding-left: 0; }
-
-.metrics-grid span,
-.metrics-grid strong,
-.metrics-grid small {
-  display: block;
-}
-
-.metrics-grid span {
-  color: var(--text-dim);
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.64rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.metrics-grid strong {
-  overflow: hidden;
-  margin-top: 4px;
-  color: var(--text-main);
-  font-size: 1.25rem;
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.metrics-grid small {
-  overflow: hidden;
-  margin-top: 2px;
-  color: var(--accent-soft);
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.58rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.metrics-grid .profit strong { color: var(--success); }
-.metrics-grid .profit.negative strong { color: var(--danger); }
-.metrics-grid .debt strong { color: var(--amber); }
-
-.lot-notes {
-  margin: 0 20px 14px;
-  color: var(--text-muted);
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.72rem;
-}
-
-.lot-notes i { margin-right: 5px; color: var(--amber); }
-
+dd { font-size: 1.08rem; font-weight: 750; }
+.profit { color: var(--rp-menta); }
+.debt { color: var(--rp-oro); }
+.negative, .remove { color: var(--rp-rojo); }
+.lot-notes { margin: 0 var(--espacio) 12px; }
 .primary-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: var(--espacio);
+  border-top: 1px solid var(--rp-borde);
   gap: 8px;
-  padding: 12px 20px 18px;
-  border-top: 1px solid var(--border-soft);
 }
-
-.button {
-  min-height: 38px;
-  border: 1px solid currentColor;
-  background: transparent;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.72rem;
-  cursor: pointer;
-  transition: background 0.15s ease, transform 0.15s ease;
+button {
+  min-width: 0; min-height: 42px; padding: 8px 10px;
+  border: 1px solid var(--rp-linea); border-radius: 6px;
+  background: var(--rp-control); color: var(--rp-texto);
+  font: 700 .91rem/1.35 var(--rp-fuente); cursor: pointer;
 }
-
-.button:hover:not(:disabled) { transform: translateY(-1px); }
-.button:disabled { opacity: 0.35; cursor: not-allowed; }
-.button i { margin-right: 5px; }
-.button.sale { color: var(--cyan); }
-.button.sale:hover:not(:disabled) { background: rgba(79, 195, 255, 0.08); }
-.button.payment { color: var(--amber); }
-.button.payment:hover:not(:disabled) { background: rgba(255, 193, 7, 0.08); }
-.button.details { color: var(--text-muted); }
-.button.details:hover { background: rgba(255, 255, 255, 0.04); }
-
-.movement-count {
-  display: inline-grid;
-  min-width: 18px;
-  height: 18px;
-  margin-left: 4px;
-  place-items: center;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  font-size: 0.64rem;
+button:disabled { opacity: .55; cursor: not-allowed; }
+button:enabled:hover, button:focus-visible { outline: 2px solid var(--rp-texto); outline-offset: 2px; }
+.sale { color: var(--rp-panel); background: var(--rp-menta); }
+.payment { color: var(--rp-oro); }
+.expense { color: var(--rp-lila); }
+.movement-count { margin-inline: 4px; color: var(--rp-menta); }
+.movements-panel { padding: 0 var(--espacio) var(--espacio); border-top: 1px solid var(--rp-borde); }
+.movement-section { margin-top: 16px; }
+.movement-row { display: grid; gap: 6px; padding: 12px; border-radius: 6px; background: var(--rp-tinta); }
+.movement-row + .movement-row { margin-top: 8px; }
+.movement-actions { justify-content: flex-start; }
+.movement-footer small { flex: 1 1 9rem; }
+.danger-zone { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--rp-linea); }
+.remove { background: transparent; }
+@media (max-width: 600px) {
+  .lot-card { --espacio: 12px; }
+  .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .movement-actions button { flex: 1 1 8rem; }
 }
-
-.movements-panel {
-  padding: 0 20px 18px;
-  border-top: 1px solid var(--border-soft);
-  background: rgba(0, 0, 0, 0.13);
-}
-
-.movement-section { padding-top: 16px; }
-
-.section-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 7px;
-}
-
-.section-heading h4 {
-  margin: 0;
-  color: var(--accent-soft);
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.72rem;
-  font-weight: 400;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.section-heading span {
-  color: var(--text-dim);
-  font-size: 1rem;
-}
-
-.movement-list { display: grid; gap: 5px; }
-
-.movement-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 11px;
-  border: 1px solid var(--border-soft);
-  background: rgba(0, 0, 0, 0.2);
-}
-
-.movement-row > div:first-child { min-width: 0; }
-.movement-row strong { color: var(--text-main); font-size: 1rem; font-weight: 400; }
-.movement-row small { display: block; color: var(--text-dim); font-family: 'Share Tech Mono', monospace; font-size: 0.66rem; }
-.initial-payment > strong,
-.payments-section .movement-amount > strong { color: var(--amber); }
-
-.movement-amount {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 9px;
-}
-
-.movement-amount button,
-.danger-zone button {
-  border: 0;
-  background: transparent;
-  color: var(--danger);
-  cursor: pointer;
-}
-
-.movement-amount .edit-movement {
-  color: var(--cyan);
-}
-
-.empty-row {
-  margin: 0;
-  padding: 12px;
-  border: 1px dashed var(--border-soft);
-  color: var(--text-dim);
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.7rem;
-  text-align: center;
-}
-
-.danger-zone {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px dashed rgba(255, 107, 107, 0.2);
-  text-align: right;
-}
-
-.danger-zone button { font-family: 'Share Tech Mono', monospace; font-size: 0.68rem; }
-.danger-zone .edit-lot { color: var(--cyan); }
-
-@media (max-width: 680px) {
-  .lot-header { align-items: flex-start; padding: 16px; }
-  .supplier-icon { display: none; }
-  .purchase-strip,
-  .stock-block,
-  .metrics-grid,
-  .primary-actions,
-  .movements-panel { padding-left: 16px; padding-right: 16px; }
-  .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 0; }
-  .metrics-grid > div:nth-child(3) { border-left: 0; padding-left: 0; }
-  .primary-actions { grid-template-columns: 1fr 1fr; }
-  .button.details { grid-column: 1 / -1; }
-  .status-badge { font-size: 0; padding: 5px; }
-  .status-badge::after { content: ''; display: block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-  .movement-row { align-items: flex-start; }
+@media (max-width: 420px) {
+  .primary-actions, .metrics-grid { grid-template-columns: minmax(0, 1fr); }
+  .metrics-grid { gap: 5px; }
+  .metrics-grid > div { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; }
+  .metrics-grid dd { font-size: 1rem; }
+  .danger-zone button { flex: 1 1 8rem; }
 }
 </style>
