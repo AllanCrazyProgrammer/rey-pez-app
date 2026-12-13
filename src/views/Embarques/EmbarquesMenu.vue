@@ -1,7 +1,7 @@
 <template>
   <main class="embarques-menu puerto-embarques">
     <div class="puerto-interior">
-      <PortadaEmbarques />
+      <PortadaEmbarques animada />
       <nav class="menu-options" aria-label="Herramientas de embarques">
         <button
           type="button"
