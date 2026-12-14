@@ -161,3 +161,22 @@ export function analizarCuentasAllan({ entradas = [], ventas = [], abonos = [], 
   };
   return { lotes, ventas: originales.reverse(), ventasSinLote, resumen, movimientos: libros, avisos };
 }
+
+export function agruparProveedoresAllan(lotes, todos = false) {
+  const grupos = new Map();
+  for (const lote of lotes) {
+    if (!todos && lote.deuda <= 0) continue;
+    const nombre = lote.proveedor.trim().replace(/\s+/g, ' ');
+    const clave = nombre.toLocaleLowerCase('es');
+    if (!grupos.has(clave)) grupos.set(clave, { clave, nombre, lotes: [] });
+    grupos.get(clave).lotes.push(lote);
+  }
+  return Array.from(grupos.values(), ({ clave, nombre, lotes }) => ({
+    clave,
+    nombre,
+    lotes: lotes.sort((a, b) => Number(!a.deuda) - Number(!b.deuda) || a.fecha.localeCompare(b.fecha)),
+    compras: suma(lotes, 'totalCompra'),
+    pagado: suma(lotes, 'totalAbonos'),
+    deuda: suma(lotes, 'deuda')
+  })).sort((a, b) => b.deuda - a.deuda || a.nombre.localeCompare(b.nombre, 'es'));
+}

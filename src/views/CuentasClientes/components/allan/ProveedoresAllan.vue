@@ -86,6 +86,7 @@
 </template>
 
 <script>
+import { agruparProveedoresAllan } from '@/utils/cuentasAllan';
 import { formatearFechaCorta, formatearMoneda } from '@/utils/formatters';
 
 const sumar = (lotes, campo) =>
@@ -109,22 +110,7 @@ export default {
       return sumar(this.lotes.filter(lote => lote.agotado), 'deuda');
     },
     proveedores() {
-      const grupos = new Map();
-      for (const lote of this.lotes) {
-        if (!this.todos && lote.deuda <= 0) continue;
-        const nombre = lote.proveedor.trim().replace(/\s+/g, ' ');
-        const clave = nombre.toLocaleLowerCase('es');
-        if (!grupos.has(clave)) grupos.set(clave, { clave, nombre, lotes: [] });
-        grupos.get(clave).lotes.push(lote);
-      }
-      return Array.from(grupos.values(), ({ clave, nombre, lotes }) => ({
-        clave,
-        nombre,
-        lotes: lotes.sort((a, b) => Number(!a.deuda) - Number(!b.deuda) || a.fecha.localeCompare(b.fecha)),
-        compras: sumar(lotes, 'totalCompra'),
-        pagado: sumar(lotes, 'totalAbonos'),
-        deuda: sumar(lotes, 'deuda')
-      })).sort((a, b) => b.deuda - a.deuda || a.nombre.localeCompare(b.nombre, 'es'));
+      return agruparProveedoresAllan(this.lotes, this.todos);
     }
   },
   methods: {

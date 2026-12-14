@@ -122,7 +122,7 @@ const routes = [
     meta: { public: true },
   },
   {
-    // Menú rápido: solo es inicio en la APK de Android (el guard lo redirige ahí).
+    // Accesos adicionales disponibles desde Inicio en Android.
     path: '/menu-rapido',
     name: 'MenuRapido',
     component: MenuRapido
@@ -590,20 +590,6 @@ router.beforeEach((to, from, next) => {
     if (process.env.NODE_ENV === 'development') {
       next();
       return;
-    }
-
-    // APK Android: después de iniciar sesión, el inicio es el menú rápido.
-    // En web y escritorio el inicio sigue siendo el home de siempre.
-    if (to.path === '/' && process.env.VUE_APP_TARGET === 'android') {
-      try {
-        const user = JSON.parse(localStorage.getItem('user') || 'null');
-        if (user && user.username) {
-          next('/menu-rapido');
-          return;
-        }
-      } catch (e) {
-        // Si no se puede leer la sesión, se sigue al home público.
-      }
     }
 
     // Home es de acceso libre para que la calculadora pueda usarse sin

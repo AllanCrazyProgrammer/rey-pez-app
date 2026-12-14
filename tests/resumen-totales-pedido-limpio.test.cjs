@@ -64,8 +64,8 @@ test('reutiliza las conversiones de agua, rendimiento, taras y Sellado', () => {
   assert.deepEqual(resumen(pedido({
     otilio: [item(2, { esTara: true, tipo: '1.4' }), item(10, { tipo: 'C/H20', agua: 0.7 })],
     ozuna: [item(2, { esTara: true, nota: 'Sellado', esMaquila: true }), item(2, { esTara: true, tipo: 'C/H20', esMaquila: true })]
-  // Desde #179 las taras de Ozuna cuentan 25 kg: Sellado 2×25 = 50 y C/H20 2×25×0.65 = 32.5.
-  })), { venta: 63, maquila: 82.5, total: 145.5, tieneMaquila: true })
+  // Sellado 2×25 = 50. Con agua cada tara lleva 30 bolsas, 2×30×0.65 = 39.
+  })), { venta: 63, maquila: 89, total: 152, tieneMaquila: true })
 })
 
 test('conserva decimales y el total coincide con la suma de las dos cantidades mostradas', () => {

@@ -334,7 +334,8 @@ export default {
   data() {
     return {
       registros: null, cargando: false, guardando: false, errorCarga: '', hoy: hoyLocal(),
-      seccion: 'lotes', filtro: 'abiertos', busqueda: '',
+      seccion: this.$route.query.seccion === 'proveedores' ? 'proveedores' : 'lotes',
+      filtro: 'abiertos', busqueda: '',
       modalActivo: '', loteSeleccionado: null, ventaSeleccionada: null,
       compraForm: {}, ventaForm: {}, movimiento: {}, kilosVendidosEditados: false
     };

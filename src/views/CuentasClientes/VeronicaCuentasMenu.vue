@@ -302,6 +302,7 @@ import moment from 'moment';
 import DatePicker from 'vue2-datepicker';
 import 'vue2-datepicker/index.css';
 import { formatNumber, formatearFecha as formatDate } from '@/utils/formatters';
+import { movimientoLorena, acumularSaldoLorena } from '@/utils/saldoLorena';
 import { normalizarFechaValor } from '@/utils/dateUtils';
 
 export default {
@@ -555,12 +556,7 @@ export default {
           const cuentasActualizadas = querySnapshot.docs.map((doc) => {
             const data = doc.data();
             const fechaNormalizada = this.normalizarFechaValor(data.fecha);
-            const totalCobros = (data.cobros || []).reduce((sum, cobro) => 
-              sum + (parseFloat(cobro.monto) || 0), 0);
-            const totalAbonos = (data.abonos || []).reduce((sum, abono) =>
-              sum + (parseFloat(abono.monto) || 0), 0);
-            const ajusteManual = parseFloat(data.ajusteManual) || 0;
-            const totalDiaActual = (data.totalGeneralVenta || 0) - totalCobros - totalAbonos + ajusteManual;
+            const { totalCobros, totalAbonos, ajusteManual, totalDia } = movimientoLorena(data);
             const saldoPersistido = typeof data.nuevoSaldoAcumulado === 'number'
               ? data.nuevoSaldoAcumulado
               : null;
@@ -572,8 +568,9 @@ export default {
               saldoHoy: data.totalGeneralVenta || 0,
               totalCobros,
               totalAbonos,
+              totalDia,
               totalNota: data.nuevoSaldoAcumulado || 0,
-              estadoPagado: saldoPersistido !== null ? saldoPersistido <= 0.01 : totalDiaActual <= 0.01,
+              estadoPagado: saldoPersistido !== null ? saldoPersistido <= 0.01 : totalDia <= 0.01,
               nuevoSaldoAcumulado: data.nuevoSaldoAcumulado || 0,
               saldoAcumuladoAnterior: data.saldoAcumuladoAnterior || 0,
               cobros: data.cobros || [],
@@ -599,14 +596,13 @@ export default {
 
           for (let i = 0; i < cuentasOrdenadas.length; i++) {
             const cuenta = cuentasOrdenadas[i];
-            const totalDia = cuenta.saldoHoy - cuenta.totalCobros - cuenta.totalAbonos + (cuenta.ajusteManual || 0);
+            const { totalDia } = cuenta;
             const saldoAnterior = i === 0 ? 0 : saldoAcumulado;
-            saldoAcumulado += totalDia;
-            const estadoPagado = saldoAcumulado <= TOLERANCIA;
-            const saldoNormalizado = estadoPagado ? 0 : saldoAcumulado;
+            saldoAcumulado = acumularSaldoLorena(saldoAnterior, totalDia);
+            const estadoPagado = saldoAcumulado === 0;
 
             const cambioSaldoAnterior = Math.abs((cuenta.saldoAcumuladoAnterior || 0) - saldoAnterior) > TOLERANCIA;
-            const cambioSaldoNuevo = Math.abs((cuenta.nuevoSaldoAcumulado || 0) - saldoNormalizado) > TOLERANCIA;
+            const cambioSaldoNuevo = Math.abs((cuenta.nuevoSaldoAcumulado || 0) - saldoAcumulado) > TOLERANCIA;
             const cambioEstado = cuenta.estadoPagado !== estadoPagado;
             
             if (cambioSaldoAnterior || cambioSaldoNuevo || cambioEstado) {
@@ -614,24 +610,20 @@ export default {
                 id: cuenta.id,
                 updates: {
                   saldoAcumuladoAnterior: saldoAnterior,
-                  nuevoSaldoAcumulado: saldoNormalizado,
+                  nuevoSaldoAcumulado: saldoAcumulado,
                   estadoPagado: estadoPagado
                 }
               });
             }
 
-            cuenta.totalNota = saldoNormalizado;
+            cuenta.totalNota = saldoAcumulado;
             cuenta.saldoAcumuladoAnterior = saldoAnterior;
             cuenta.estadoPagado = estadoPagado;
-            cuenta.nuevoSaldoAcumulado = saldoNormalizado;
+            cuenta.nuevoSaldoAcumulado = saldoAcumulado;
             cuenta.saldoNegativoDetectado = totalDia < -TOLERANCIA;
             cuenta.montoNegativoDetectado = cuenta.saldoNegativoDetectado
               ? Math.round(Math.abs(totalDia) * 100) / 100
               : 0;
-
-            if (saldoAcumulado <= TOLERANCIA) {
-              saldoAcumulado = 0;
-            }
           }
 
           const fechasConNota = new Set(cuentasOrdenadas.map(c => this.normalizarFechaValor(c.fecha)));

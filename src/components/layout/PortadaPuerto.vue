@@ -1,5 +1,6 @@
 <template>
   <header class="rp-portada" :class="['rp-' + fondo, { 'rp-compacta': compacta }]">
+    <slot name="paisaje" />
     <div v-if="detalle" class="rp-detalle">{{ detalle }}</div>
     <h1 :aria-label="titulo" :style="{ maxWidth: ancho + 'px' }">
       <svg v-if="trazos" preserveAspectRatio="xMinYMid meet" aria-hidden="true" :viewBox="'0 0 ' + ancho / 4 + ' 24'">
