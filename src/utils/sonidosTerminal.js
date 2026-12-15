@@ -1,30 +1,48 @@
 // Terminal retro electrónica: bips cortos al escribir y dos notas ascendentes
 // para confirmar botones y Enter. No requiere archivos ni red.
-export function crearSonidosTerminal() {
+export function crearSonidosTerminal(sintetizar = null) {
   let contexto = null;
   let salida = null;
   let cerrado = false;
   let habilitado = true;
   let ultimoSonido = -Infinity;
-  const muestras = {};
+  let ganancia = 0.22;
+  const muestras = new Map();
+  const activas = new Set();
+
+  function liberarContexto() {
+    detener();
+    muestras.clear();
+    const anterior = contexto;
+    contexto = null;
+    salida = null;
+    if (anterior && anterior.state !== 'closed') {
+      try { anterior.close()?.catch(() => {}); } catch { /* Audio no disponible. */ }
+    }
+  }
 
   function preparar() {
     if (cerrado || !habilitado) return null;
     try {
+      if (contexto?.state === 'closed') liberarContexto();
       if (!contexto) {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         if (!AudioContext) return null;
         contexto = new AudioContext();
         salida = contexto.createGain();
-        salida.gain.value = 0.22;
+        salida.gain.value = ganancia;
         salida.connect(contexto.destination);
       }
       if (contexto.state === 'suspended' || contexto.state === 'interrupted') {
-        contexto.resume().catch(() => {});
+        const anterior = contexto;
+        contexto.resume()?.catch(() => {
+          if (contexto === anterior && contexto.state !== 'running') liberarContexto();
+        });
       }
       return contexto;
     } catch (error) {
       // El audio es opcional: nunca debe interrumpir la edición del embarque.
+      liberarContexto();
       return null;
     }
   }
@@ -41,10 +59,10 @@ export function crearSonidosTerminal() {
     const codigoTecla = identidadTecla.codePointAt(0) || 0;
     // Las teclas ASCII ocupan posiciones únicas dentro del mismo registro.
     const frecuenciaTecla = 640 + ((codigoTecla * 17) % 113) * 6.1;
-    const duracion = esApertura ? 4.65 : (esMisionCumplida ? 1.25 : (esExplosion ? 0.62 : (esNavegacion ? 0.07 : (esBoton ? 0.13 : (esBorrado ? 0.075 : 0.038)))));
+    const duracion = esApertura ? 0.85 : (esMisionCumplida ? 1.25 : (esExplosion ? 0.62 : (esNavegacion ? 0.07 : (esBoton ? 0.13 : (esBorrado ? 0.075 : 0.038)))));
     const buffer = contexto.createBuffer(1, Math.ceil(contexto.sampleRate * duracion), contexto.sampleRate);
     const datos = buffer.getChannelData(0);
-    const iniciosPing = [0.12, 1.18, 2.38, 3.55, 4.18];
+    const iniciosPing = [0.02, 0.155, 0.29, 0.425, 0.56];
     const frecuenciasPing = [523.25, 659.25, 783.99, 880, 1046.5];
     let ruidoExplosionSuave = 0;
     for (let i = 0; i < datos.length; i++) {
@@ -54,7 +72,7 @@ export function crearSonidosTerminal() {
         // Firma de apertura: pulso grave de sonar, barrido acuático y cinco
         // confirmaciones ascendentes. Todo se sintetiza localmente.
         const entrada = Math.min(1, t / 0.045);
-        const salidaLenta = Math.max(0, Math.min(1, (duracion - t) / 0.42));
+        const salidaLenta = Math.max(0, Math.min(1, (duracion - t) / 0.16));
         const frecuenciaBase = 72 + (t / duracion) * 34;
         const pulsoProfundo = Math.sin(2 * Math.PI * frecuenciaBase * t) * 0.09;
         const corriente = Math.sin(2 * Math.PI * (138 + Math.sin(t * 2.4) * 12) * t) * 0.025;
@@ -159,35 +177,87 @@ export function crearSonidosTerminal() {
     return buffer;
   }
 
-  function reproducir(tipo = 'tecla') {
+  function muestra(tipo, tema) {
+    const clave = tema + '/' + tipo;
+    if (!muestras.has(clave)) {
+      const buffer = sintetizar?.(contexto, tipo, tema) || crearMuestra(tipo);
+      // La captura admite texto libre, incluso teclados con cientos de símbolos.
+      if (muestras.size >= 96) muestras.delete(muestras.keys().next().value);
+      muestras.set(clave, buffer);
+    }
+    return muestras.get(clave);
+  }
+
+  function detener() {
+    for (const fuente of activas) {
+      // También finaliza una muestra si el dispositivo deniega reanudar el audio.
+      const finalizar = fuente.onended;
+      fuente.onended = null;
+      try { fuente.stop(); } catch { /* Contexto interrumpido por el dispositivo. */ }
+      finalizar();
+    }
+    ultimoSonido = -Infinity;
+  }
+
+  function emitir(buffer, inicio, alTerminar) {
+    const fuente = contexto.createBufferSource();
+    fuente.buffer = buffer;
+    fuente.connect(salida);
+    fuente.onended = () => {
+      if (!activas.delete(fuente)) return;
+      fuente.disconnect?.();
+      alTerminar?.();
+    };
+    fuente.start(inicio);
+    activas.add(fuente);
+  }
+
+  function reproducir(tipo = 'tecla', tema = 'default', alTerminar) {
     const audio = preparar();
-    if (!audio) return;
+    if (!audio) return false;
     try {
-      // Evita acumular sonidos cuando se repiten eventos muy rápidamente.
-      if (audio.currentTime - ultimoSonido < 0.025) return;
-      ultimoSonido = audio.currentTime;
-      // Cada acción conserva el tono estable de una terminal electrónica.
-      if (!muestras[tipo]) muestras[tipo] = crearMuestra(tipo);
-      const fuente = audio.createBufferSource();
-      fuente.buffer = muestras[tipo];
-      fuente.connect(salida);
-      fuente.onended = () => fuente.disconnect();
-      fuente.start();
-    } catch (error) {
-      // Navegadores sin audio disponible siguen funcionando normalmente.
+      if (tipo === 'muestra') {
+        // La prueba usa exactamente los mismos sonidos y posiciones del reloj
+        // de audio. Al silenciar o cerrar se cancelan también las notas futuras.
+        detener();
+        const secuencia = [
+          [0, 'apertura'], [1.04, 'tecla:1'], [1.16, 'tecla:2'], [1.3, 'borrar'],
+          [1.5, 'navegacion'], [1.73, 'boton'], [2.1, 'explosion'], [2.86, 'mision-cumplida']
+        ];
+        const buffers = secuencia.map(([t, nombre]) => [t, muestra(nombre, tema)]);
+        const inicio = audio.currentTime;
+        buffers.forEach(([t, buffer], i) => emitir(buffer, inicio + t, i === buffers.length - 1 ? alTerminar : null));
+      } else {
+        if (audio.currentTime - ultimoSonido < 0.025 || activas.size >= 8) return false;
+        const buffer = muestra(tipo, tema);
+        ultimoSonido = audio.currentTime;
+        emitir(buffer, ultimoSonido, alTerminar);
+      }
+      return true;
+    } catch {
+      // El audio es opcional y nunca debe impedir la edición del embarque.
+      detener();
+      return false;
     }
   }
 
   return {
     preparar,
     reproducir,
+    detener,
+    volumen(porcentaje) {
+      if (!Number.isFinite(porcentaje)) return;
+      ganancia = 0.22 * Math.max(0, Math.min(100, porcentaje)) / 70;
+      if (salida && habilitado) salida.gain.value = ganancia;
+    },
     habilitar(valor) {
       habilitado = valor;
-      if (salida) salida.gain.value = valor ? 0.22 : 0;
+      if (!valor) detener();
+      if (salida) salida.gain.value = valor ? ganancia : 0;
     },
     cerrar() {
       cerrado = true;
-      if (contexto && contexto.state !== 'closed') contexto.close().catch(() => {});
+      liberarContexto();
     }
   };
 }

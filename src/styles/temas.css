@@ -1,4 +1,5 @@
 @import './temas-embarques.css';
+@import './efectos-tema.css';
 
 /* La ausencia de data-tema conserva la apariencia original de Puerto.
    Las variables de pantalla no llegan a las hojas de impresión. */

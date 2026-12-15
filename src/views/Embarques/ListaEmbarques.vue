@@ -33,7 +33,7 @@
         <div v-else-if="!embarques.length" class="aviso" role="status">
           <img src="@/assets/embarques/barco.svg" alt="" width="64" height="64">
           Aún no hay embarques registrados
-          <button type="button" @click="$router.push({ name: 'NuevoEmbarque', params: { id: 'nuevo' } })">
+          <button type="button" @click="nuevoEmbarque">
             <i class="fas fa-plus" aria-hidden="true"></i> Crear primer embarque
           </button>
         </div>
@@ -141,7 +141,7 @@ import { generarNotaVentaPDF } from '@/utils/pdfGenerator';
 import { embarqueTieneContenidoOperativoDoc } from '@/utils/embarqueContenido';
 import PortadaEmbarques from './components/PortadaEmbarques.vue';
 import TarjetaEmbarque from './components/TarjetaEmbarque.vue';
-import { crearSonidosTerminal } from '@/utils/sonidosTerminal';
+import { useTemaStore } from '@/stores/tema';
 import AperturaEmbarqueLoader from './components/AperturaEmbarqueLoader.vue';
 
 export default {
@@ -185,11 +185,11 @@ export default {
       temporizadoresApertura: [],
       navegacionAperturaEnCurso: false,
       overflowBodyAnterior: '',
-      bloqueoScrollAperturaActivo: false,
-      sonidoAperturaActivo: true
+      bloqueoScrollAperturaActivo: false
     };
   },
   computed: {
+    sonidoAperturaActivo() { return useTemaStore().sonidos; },
     totalPaginas() {
       return Math.max(1, Math.ceil(this.embarques.length / this.porPagina));
     },
@@ -627,6 +627,8 @@ export default {
     editarEmbarque(embarqueId) {
       if (this.abriendoEmbarque || this.navegacionAperturaEnCurso) return;
 
+      if (!embarqueId) return;
+      useTemaStore().sonar('apertura');
       this.embarqueSeleccionado = { id: embarqueId };
       this.completarAperturaEmbarque();
     },
@@ -641,21 +643,9 @@ export default {
       this.temporizadoresApertura = [];
     },
 
-    reproducirSonidoApertura(reduceMotion = false) {
-      let sonidosActivados = true;
-      try {
-        sonidosActivados = localStorage.getItem('embarque:sonidos-terminal') !== 'false';
-      } catch (error) {
-        // Si el almacenamiento está bloqueado, se conserva el sonido por defecto.
-      }
-
-      this.sonidoAperturaActivo = sonidosActivados;
-      if (!sonidosActivados) return;
-      if (this._sonidosApertura) this._sonidosApertura.cerrar();
-      this._sonidosApertura = crearSonidosTerminal();
-      this._sonidosApertura.habilitar(true);
-      this._sonidosApertura.preparar();
-      this._sonidosApertura.reproducir(reduceMotion ? 'boton' : 'apertura');
+    nuevoEmbarque() {
+      useTemaStore().sonar('apertura');
+      this.$router.push({ name: 'NuevoEmbarque', params: { id: 'nuevo' } });
     },
 
     restaurarScrollTrasApertura() {
@@ -1197,7 +1187,6 @@ export default {
 
     this.limpiarTemporizadoresApertura();
     this.restaurarScrollTrasApertura();
-    if (this._sonidosApertura) this._sonidosApertura.cerrar();
   }
 };
 </script>

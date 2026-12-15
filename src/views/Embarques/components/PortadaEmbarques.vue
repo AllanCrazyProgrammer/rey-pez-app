@@ -4,6 +4,7 @@
       <img src="@/assets/embarques/puerto.webp" alt="" @load.once="iniciarAnimacion">
       <canvas v-if="animada" ref="puerto"></canvas>
     </div>
+    <AmbienteTema />
     <div class="conexion" role="status" :class="{ 'sin-red': !conexion.online }">
       <i class="fas" :class="conexion.online ? 'fa-signal' : 'fa-cloud-arrow-down'" aria-hidden="true"></i>
       {{ conexion.online ? 'En línea' : 'Sin conexión' }}
@@ -13,7 +14,7 @@
       <template v-else>Embarques</template>
     </h1>
     <div class="portada-acciones">
-      <button type="button" class="btn-nuevo-embarque" @click="$router.push({ name: 'NuevoEmbarque', params: { id: 'nuevo' } })">
+      <button type="button" class="btn-nuevo-embarque" @click="nuevoEmbarque">
         <i class="fas fa-plus" aria-hidden="true"></i> Nuevo embarque
       </button>
       <router-link v-if="mostrarMenu" :to="{ name: 'EmbarquesMenu' }" class="btn-menu">
@@ -24,18 +25,24 @@
 </template>
 
 <script>
+import AmbienteTema from '@/components/layout/AmbienteTema.vue'
 import { estadoOffline } from '@/services/EmbarquesSync'
 import { useTemaStore } from '@/stores/tema'
 import { animarPuerto } from './animarPuerto'
 
 export default {
   name: 'PortadaEmbarques',
+  components: { AmbienteTema },
   props: { mostrarMenu: Boolean, animada: Boolean },
   data: () => ({ conexion: estadoOffline }),
   computed: {
     clasico() { return useTemaStore().esPredeterminado }
   },
   methods: {
+    nuevoEmbarque() {
+      useTemaStore().sonar('apertura')
+      this.$router.push({ name: 'NuevoEmbarque', params: { id: 'nuevo' } })
+    },
     iniciarAnimacion({ target }) {
       if (this.animada) this.detenerAnimacion = animarPuerto(this.$refs.puerto, target)
     }

@@ -1,0 +1,91 @@
+/* Solo las superficies de la interfaz. Las fichas del cliente, sus textos,
+   los estados de error y las hojas de impresión conservan sus estilos. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  .con-efectos {
+    --entrada-titulo: rp-flotar .62s ease-out;
+    --gesto-icono: rp-boya .55s ease-in-out;
+    --trazo: linear-gradient(90deg, transparent, #65ffed 25% 75%, transparent);
+    --dibujar: rp-onda .4s ease-out;
+    --textura: repeating-radial-gradient(circle at 78% 130%, transparent 0 19px, #61ffe34a 20px, transparent 21px 29px);
+  }
+  [data-tema="manga"] .con-efectos {
+    --entrada-titulo: rp-vineta .39s steps(5);
+    --gesto-icono: rp-rasgo .33s steps(4);
+    --trazo: linear-gradient(100deg, transparent 2%, #eb412e 2% 71%, transparent 71% 73%, #eb412e 73% 93%, transparent 93%);
+    --dibujar: rp-tinta .25s steps(5);
+    --textura: repeating-linear-gradient(118deg, transparent 0 9px, #18140e73 9px 13px),
+      radial-gradient(#faf2d781 1px, transparent 1.2px) 0 0 / 5px 5px;
+  }
+  [data-tema="vaporwave"] .con-efectos {
+    --entrada-titulo: rp-sintonia .62s ease-out;
+    --gesto-icono: rp-orbita .55s ease-in-out;
+    --trazo: linear-gradient(90deg, transparent, #ff92db 20% 42%, #fff5ec 50%, #64fff5 58% 80%, transparent);
+    --dibujar: rp-reflejo .48s ease-out;
+    --textura: repeating-linear-gradient(0deg, transparent 0 10px, #ff8ce08c 10px 11px),
+      repeating-linear-gradient(116deg, transparent 0 22px, #7dfff98f 22px 23px);
+  }
+
+  #app.con-efectos :is(.rp-portada, .puerto-embarques .portada, .titulo-embarque) h1 {
+    animation: var(--entrada-titulo);
+    transform-origin: left center;
+  }
+  #app.con-efectos .header-hero { position: relative; isolation: isolate; }
+  #app.con-efectos .header-hero::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    z-index: -1; background: var(--textura); opacity: .55;
+    mask-image: linear-gradient(90deg, #0004, #0001 28%, black 66%, #0003);
+  }
+  #app.con-efectos :is(.rp-acciones > a, .rp-acciones > button, .rp-opcion, .embarques-menu .menu-options button) {
+    position: relative;
+  }
+  #app.con-efectos :is(.rp-acciones > a, .rp-acciones > button, .rp-opcion, .embarques-menu .menu-options button):is(:hover,:focus-visible):not(:disabled,.rp-cliente)::before,
+  #app.con-efectos .producto .input-group:focus-within:not(:has([aria-invalid="true"]))::after {
+    content: ''; position: absolute; pointer-events: none;
+    bottom: 0; height: 3px; left: 5%; right: 5%; background: var(--trazo);
+    animation: var(--dibujar);
+  }
+  #app.con-efectos .producto .input-group:focus-within::after {
+    z-index: 5; height: 2px; left: 4px; right: 4px; bottom: -1px;
+  }
+  #app.con-efectos :is(.rp-acciones > a, .rp-acciones > button, .rp-opcion,
+    .embarques-menu .menu-options button, .rp-boton, .header-embarque button,
+    .barra-puerto button, .btn-configuracion, .embarque-card .acciones button):is(:hover,:focus-visible):not(:disabled,.rp-cliente)
+    > :is(img, i):not(.fa-spin),
+  #app.con-efectos .sidebar-clientes .btn-nota-cliente.activo .cliente-emblema {
+    animation: var(--gesto-icono);
+  }
+
+  @keyframes rp-flotar {
+    0% { transform: translateY(7px); opacity: .65; }
+    60% { transform: translateY(-3px); }
+  }
+  @keyframes rp-vineta {
+    0% { transform: translateX(-12px) skewX(-8deg); clip-path: polygon(0 0, 20% 0, 0 100%, 0 100%); }
+    75% { transform: translateX(3px) skewX(-2deg); clip-path: polygon(-8% -20%, 128% -20%, 112% 130%, -8% 130%); }
+  }
+  @keyframes rp-sintonia {
+    0% { opacity: .45; text-shadow: -9px 0 #ff70bb, 11px 0 #77f8f4; transform: translateY(-4px); }
+    50% { opacity: 1; text-shadow: 4px 1px #ff70bb, -5px 2px #77f8f4; }
+  }
+  @keyframes rp-boya {
+    28% { transform: translateY(-3px) rotate(-9deg); }
+    66% { transform: translateY(1px) rotate(6deg); }
+  }
+  @keyframes rp-rasgo {
+    20% { transform: translateX(-2px) skewX(8deg); }
+    51% { transform: scale(1.16) rotate(-7deg); }
+    78% { transform: scale(.95) rotate(2deg); }
+  }
+  @keyframes rp-orbita {
+    45% { transform: translateY(-4px) scale(1.1); filter: drop-shadow(2px 3px #f46fb9) drop-shadow(-2px -1px #3ed7da); }
+  }
+  @keyframes rp-onda { from { transform: scaleX(0); } }
+  @keyframes rp-tinta {
+    from { clip-path: polygon(0 0, 4% 0, 0 100%, 0 100%); }
+    to { clip-path: polygon(0 0, 104% 0, 100% 100%, 0 100%); }
+  }
+  @keyframes rp-reflejo {
+    from { opacity: 0; transform: translateY(-5px) scaleX(.72); }
+    58% { opacity: 1; transform: translateY(0) scaleX(1.08); }
+  }
+}

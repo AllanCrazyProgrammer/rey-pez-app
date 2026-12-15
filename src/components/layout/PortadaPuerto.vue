@@ -1,6 +1,7 @@
 <template>
   <header class="rp-portada" :class="['rp-' + fondo, { 'rp-compacta': compacta }]">
     <slot name="paisaje" />
+    <AmbienteTema />
     <div v-if="detalle" class="rp-detalle">{{ detalle }}</div>
     <h1 :aria-label="titulo" :style="clasico ? { maxWidth: ancho + 'px' } : null">
       <svg v-if="clasico && trazos" preserveAspectRatio="xMinYMid meet" aria-hidden="true" :viewBox="'0 0 ' + ancho / 4 + ' 24'">
@@ -29,6 +30,7 @@
 </template>
 
 <script>
+import AmbienteTema from './AmbienteTema.vue';
 import { useTemaStore } from '@/stores/tema';
 
 // Letras de la marquesina de embarques, en una cuadrícula de 11 × 14.
@@ -60,6 +62,7 @@ const letras = {
 };
 export default {
   name: 'PortadaPuerto',
+  components: { AmbienteTema },
   props: {
     titulo: { type: String, required: true },
     detalle: String,
@@ -88,6 +91,8 @@ export default {
 
 <style scoped>
 .rp-portada {
+  position: relative;
+  isolation: isolate;
   --escena: url('~@/assets/embarques/puerto.webp');
   display: flex;
   flex-direction: column;

@@ -55,8 +55,8 @@
           class="btn-sonidos"
           data-toggle-sonidos
           :aria-pressed="sonidosActivados ? 'true' : 'false'"
-          aria-label="Sonidos de terminal retro electrónica"
-          :title="sonidosActivados ? 'Silenciar terminal retro electrónica' : 'Activar terminal retro electrónica'"
+          :aria-label="'Sonidos del embarque · ' + nombreSonidos"
+          :title="(sonidosActivados ? 'Silenciar ' : 'Activar ') + nombreSonidos"
           @click="$emit('toggle-sonidos')"
         >
           <i :class="['fas', sonidosActivados ? 'fa-volume-up' : 'fa-volume-mute']" aria-hidden="true"></i>
@@ -194,6 +194,7 @@ export default {
   props: {
     expandido: Boolean,
     editoresColaboracion: { type: Array, default: () => [] },
+    nombreSonidos: { type: String, default: 'Terminal y sonar' },
     sonidosActivados: {
       type: Boolean,
       default: true

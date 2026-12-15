@@ -110,7 +110,7 @@ export default {
 .portada-inicio > .rp-portada { position: relative; isolation: isolate; }
 @media (prefers-reduced-motion: no-preference) {
   .home-container { isolation: isolate; }
-  .home-container::before {
+  #app.con-efectos .home-container::before {
     content: ''; position: absolute; inset: -32px -6vw; pointer-events: none; z-index: -1;
     background: radial-gradient(ellipse at 30% 20%, #24799929, transparent 53%),
       radial-gradient(ellipse at 75% 74%, #664cb22b, transparent 52%);

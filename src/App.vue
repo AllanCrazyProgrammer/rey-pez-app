@@ -1,5 +1,5 @@
 <template>
-  <div id="app" :class="{ 'app--pesadas': !mostrarFooter, 'app--embarques': esEmbarques }">
+  <div id="app" :class="{ 'con-efectos': efectosActivos, 'app--pesadas': !mostrarFooter, 'app--embarques': esEmbarques }">
     <Navbar v-if="!esArcade" @open-offline-options="abrirOpcionesOffline" @abrir-temas="$refs.temas.abrir()" />
     <div class="content-wrapper" :class="{ 'content-wrapper--pesadas': !mostrarFooter, 'content-wrapper--arcade': esArcade, 'rey-puerto': !esArcade && !usaMarcoEmbarques }">
       <router-view ref="activeView" :class="{ 'rp-hoja': usaHojaPuerto }"
@@ -7,6 +7,7 @@
     </div>
     <Footer v-if="mostrarFooter && !esArcade" />
     <ConfiguracionTema ref="temas" />
+    <EfectoPulsacion v-if="efectosActivos && !esArcade" />
 
     <DriveBackupNotice @open-settings="abrirOpcionesOffline" />
     <PdfPreview />
@@ -45,7 +46,8 @@ import EmbarquesOfflineStatus from './components/layout/EmbarquesOfflineStatus.v
 import Navbar from "./components/layout/NavBar.vue";
 import ConfiguracionTema from './components/layout/ConfiguracionTema.vue';
 import Footer from './components/layout/Footer.vue';
-import { CLAVE_TEMA, useTemaStore } from './stores/tema';
+import EfectoPulsacion from './components/layout/EfectoPulsacion.vue';
+import { CLAVES_TEMA, useTemaStore } from './stores/tema';
 import { useAuthStore } from './stores/auth';
 import { useUIStore } from './stores/ui';
 
@@ -54,6 +56,7 @@ export default {
   components: {
     Navbar,
     ConfiguracionTema,
+    EfectoPulsacion,
     DriveBackupNotice,
     PdfPreview,
     WebUpdateNotice,
@@ -65,7 +68,13 @@ export default {
   watch: { '$route'() { this.$refs.offlineDialog?.close(); } },
   methods: {
     sincronizarTema(evento) {
-      if (evento.key === CLAVE_TEMA || evento.key === null) useTemaStore().cargar();
+      if (CLAVES_TEMA.includes(evento.key) || evento.key === null) useTemaStore().cargar();
+    },
+    actualizarMovimiento() {
+      useTemaStore().movimientoReducido = Boolean(this._movimiento?.matches);
+    },
+    detenerAudioOculto() {
+      if (document.hidden) useTemaStore().detenerSonidos();
     },
     cerrarNotificacion(id) { useUIStore().dismissNotification(id); },
     async abrirOpcionesOffline() {
@@ -84,6 +93,7 @@ export default {
     }
   },
   computed: {
+    efectosActivos() { return useTemaStore().efectosActivos; },
     // En la APK manda la fuente de Android (mismo canal que usaba Inventarios); en escritorio
     // la de Electron; en web no hay fuente instalada y se usa el aviso de WebUpdateNotice.
     fuenteActiva() { return this.fuenteAndroid || this.fuenteActualizacion; },
@@ -112,18 +122,27 @@ export default {
   },
   created() {
     useTemaStore().cargar();
+    this._movimiento = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    this.actualizarMovimiento();
     // Inicializar el store de autenticación al cargar la aplicación
     const authStore = useAuthStore();
     authStore.checkAuth();
   },
   beforeDestroy() {
     window.removeEventListener('storage', this.sincronizarTema);
+    document.removeEventListener('visibilitychange', this.detenerAudioOculto);
+    if (this._movimiento?.removeEventListener) this._movimiento.removeEventListener('change', this.actualizarMovimiento);
+    else this._movimiento?.removeListener?.(this.actualizarMovimiento);
+    useTemaStore().cerrarAudio();
     document.removeEventListener('wheel', this._onNumberWheel);
     if (this._removeDesktopClose) this._removeDesktopClose();
     if (this._autoAplicador) this._autoAplicador.detener();
   },
   mounted() {
     window.addEventListener('storage', this.sincronizarTema);
+    document.addEventListener('visibilitychange', this.detenerAudioOculto);
+    if (this._movimiento?.addEventListener) this._movimiento.addEventListener('change', this.actualizarMovimiento);
+    else this._movimiento?.addListener?.(this.actualizarMovimiento);
     // En la APK, cargar la fuente de actualizaciones de Android para el aviso (el arranque del
     // actualizador en sí lo hace main.js). La importación es diferida para no meter el plugin
     // de Capacitor en la web ni en escritorio.

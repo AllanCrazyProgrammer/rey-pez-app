@@ -46,6 +46,49 @@ function memoria(inicial = {}) {
   };
 }
 
+test('el editor distingue las acciones y omite eventos sintéticos, contraseñas y controles de sonido', t => {
+  const dom = new JSDOM(`
+    <input class="kilo-input"><input type="password"><textarea readonly></textarea>
+    <button data-sonido="explosion"><i></i></button><button data-sonido="mision-cumplida"></button>
+    <button disabled></button><button data-toggle-sonidos></button>
+    <dialog id="configuracion-tema"><input><button></button></dialog>
+  `);
+  t.after(() => dom.window.close());
+  const señales = [];
+  const store = {
+    sonidos: true, tema: { sonido: 'Pincel, cuerdas y taiko' },
+    prepararAudio() {}, sonar: tipo => señales.push(tipo),
+    alternarSonidos() { this.sonidos = !this.sonidos; }
+  };
+  const { embarqueSonidosMixin: mixin } = loadSource('src/views/Embarques/mixins/embarqueSonidosMixin.js', {
+    '@/stores/tema': { useTemaStore: () => store }
+  });
+  const editor = { ...mixin.methods, get sonidosActivados() { return mixin.computed.sonidosActivados(); } };
+  const gesto = (selector, datos = {}) => ({
+    target: dom.window.document.querySelector(selector), isTrusted: true, ...datos
+  });
+  editor.sonarEscrituraEmbarque(gesto('.kilo-input', { data: '5' }));
+  editor.sonarEscrituraEmbarque(gesto('.kilo-input', { inputType: 'deleteContentBackward' }));
+  editor.sonarEscrituraEmbarque(gesto('.kilo-input', { inputType: 'insertFromPaste', data: '123' }));
+  for (const key of ['Tab', 'Escape', 'Enter']) editor.prepararTecladoEmbarque(gesto('.kilo-input', { key }));
+  editor.sonarBotonEmbarque(gesto('i'));
+  editor.sonarBotonEmbarque(gesto('[data-sonido="mision-cumplida"]'));
+  assert.deepEqual(señales, ['tecla:5', 'borrar', 'tecla:insertFromPaste', 'navegacion', 'navegacion',
+    'boton', 'explosion', 'mision-cumplida']);
+  señales.length = 0;
+  for (const selector of ['[type=password]', 'textarea', 'dialog input']) {
+    editor.sonarEscrituraEmbarque(gesto(selector, { data: 'x' }));
+  }
+  for (const selector of ['[disabled]', '[data-toggle-sonidos]', 'dialog button']) {
+    editor.sonarBotonEmbarque(gesto(selector));
+  }
+  editor.sonarEscrituraEmbarque(gesto('.kilo-input', { isTrusted: false, data: '5' }));
+  editor.alternarSonidosEmbarque();
+  editor.sonarBotonEmbarque(gesto('i'));
+  editor.sonarEscrituraEmbarque(gesto('.kilo-input', { data: '3' }));
+  assert.deepEqual(señales, []);
+});
+
 test('solo acepta hex y lo aplica como variables, nunca el texto crudo', () => {
   assert.equal(normalizarHex('#AbC'), '#aabbcc');
   assert.equal(normalizarHex('  #38D9FF '), '#38d9ff');

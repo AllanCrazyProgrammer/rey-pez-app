@@ -1,3 +1,6 @@
+import { watch } from 'vue'
+import { useTemaStore } from '@/stores/tema'
+
 // Coordenadas de la ilustración puerto.webp. El navegador recorta la escena
 // completa con el mismo object-fit que la portada estática.
 const ANCHO = 2172
@@ -142,7 +145,7 @@ function espuma(ctx, t, x, y, lado) {
 
 export function animarPuerto(canvas, imagen) {
   if (!window.IntersectionObserver || imagen.naturalWidth !== ANCHO || imagen.naturalHeight !== ALTO) return
-  const movimientoReducido = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const tema = useTemaStore()
   const ctx = canvas.getContext('2d')
   if (!ctx) return
 
@@ -162,8 +165,8 @@ export function animarPuerto(canvas, imagen) {
   }
   const actualizar = () => {
     cancelAnimationFrame(cuadro)
-    canvas.hidden = movimientoReducido.matches
-    if (!visible || movimientoReducido.matches) return
+    canvas.hidden = !tema.efectosActivos || !tema.esPredeterminado
+    if (!visible || canvas.hidden) return
     if (!pintar) {
       canvas.width = ANCHO
       canvas.height = ALTO
@@ -176,10 +179,10 @@ export function animarPuerto(canvas, imagen) {
     actualizar()
   })
   observador.observe(imagen)
-  movimientoReducido.addEventListener('change', actualizar)
+  const dejarTema = watch(() => tema.efectosActivos && tema.esPredeterminado, actualizar)
   return () => {
     cancelAnimationFrame(cuadro)
     observador.disconnect()
-    movimientoReducido.removeEventListener('change', actualizar)
+    dejarTema()
   }
 }

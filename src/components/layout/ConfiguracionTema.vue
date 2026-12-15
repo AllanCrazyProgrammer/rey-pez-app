@@ -1,7 +1,7 @@
 <template>
   <dialog id="configuracion-tema" ref="dialogo" class="configuracion-tema"
-    aria-labelledby="titulo-temas" @click.self="cerrar" @keydown.stop>
-    <div class="contenido-temas">
+    aria-labelledby="titulo-temas" @click.self="cerrar" @close="alCerrar" @keydown.stop>
+    <div class="contenido-temas" :class="{ animado: preferencia.efectosActivos }">
       <header>
         <div>
           <p class="seccion"><i class="fas fa-gear" aria-hidden="true"></i> Configuración</p>
@@ -17,7 +17,9 @@
           <input type="radio" name="tema-app" :value="tema.id" :checked="preferencia.actual === tema.id"
             @change="preferencia.elegir(tema.id)">
           <span class="tarjeta-tema" :class="'muestra-' + tema.id">
-            <span class="ilustracion" aria-hidden="true"></span>
+            <span class="ilustracion" aria-hidden="true">
+              <AmbienteTema v-if="abierto && preferencia.actual === tema.id" :tema="tema.id" />
+            </span>
             <span class="nombre">
               {{ tema.nombre }}
               <span class="marca" aria-hidden="true"><i class="fas fa-check"></i></span>
@@ -26,10 +28,48 @@
         </label>
       </fieldset>
 
+      <section class="preferencias" aria-label="Efectos del tema">
+        <div class="ajuste">
+          <i class="icono-ajuste fas fa-wand-magic-sparkles" aria-hidden="true"></i>
+          <div class="etiqueta">
+            <strong id="titulo-efectos">Efectos visuales</strong>
+            <small id="detalle-efectos">{{ preferencia.movimientoReducido ? 'Movimiento reducido por el dispositivo' : preferencia.tema.efecto }}</small>
+          </div>
+          <button type="button" class="interruptor" role="switch" aria-labelledby="titulo-efectos"
+            aria-describedby="detalle-efectos" :aria-checked="String(preferencia.efectosActivos)"
+            :disabled="preferencia.movimientoReducido" @click="preferencia.alternarEfectos()"></button>
+        </div>
+        <div class="ajuste">
+          <i class="icono-ajuste fas" :class="preferencia.sonidos ? 'fa-volume-high' : 'fa-volume-xmark'" aria-hidden="true"></i>
+          <div class="etiqueta">
+            <strong id="titulo-sonidos">Sonidos del embarque</strong>
+            <small id="detalle-sonidos">{{ preferencia.tema.sonido }}</small>
+          </div>
+          <button type="button" class="interruptor" role="switch" aria-labelledby="titulo-sonidos"
+            aria-describedby="detalle-sonidos" :aria-checked="String(preferencia.sonidos)"
+            @click="preferencia.alternarSonidos()"></button>
+        </div>
+        <div class="reproductor">
+          <button type="button" class="prueba" :class="{ sonando: preferencia.probando }"
+            :disabled="!preferencia.sonidos" @click="probar">
+            <i class="fas" :class="preferencia.probando ? 'fa-stop' : 'fa-play'" aria-hidden="true"></i>
+            {{ preferencia.probando ? 'Detener' : 'Probar sonido' }}
+            <span class="niveles" aria-hidden="true"><i v-for="i in 5" :key="i"></i></span>
+          </button>
+          <label class="volumen">
+            <span>Volumen</span>
+            <input type="range" min="5" max="100" step="5" aria-label="Volumen del embarque"
+              :disabled="!preferencia.sonidos" :value="preferencia.volumen"
+              :aria-valuetext="preferencia.volumen + '%'" @input="preferencia.ajustarVolumen($event.target.value)">
+            <b>{{ preferencia.sonidos ? preferencia.volumen : 0 }}%</b>
+          </label>
+        </div>
+        <p v-if="sinAudio" role="alert">El dispositivo no pudo reproducir la muestra.</p>
+      </section>
       <footer>
         <p role="status">
           <i class="fas" :class="preferencia.soloSesion ? 'fa-circle-info' : 'fa-check'" aria-hidden="true"></i>
-          {{ preferencia.soloSesion ? 'El tema solo se aplicará durante esta sesión.' : 'El tema se guarda en este dispositivo.' }}
+          {{ preferencia.soloSesion ? 'Los ajustes solo se aplicarán durante esta sesión.' : 'Tus ajustes se guardan en este dispositivo.' }}
         </p>
         <button type="button" class="rp-boton rp-principal" @click="cerrar">Listo</button>
       </footer>
@@ -38,11 +78,13 @@
 </template>
 
 <script>
+import AmbienteTema from './AmbienteTema.vue';
 import { TEMAS, useTemaStore } from '@/stores/tema';
 
 export default {
   name: 'ConfiguracionTema',
-  data: () => ({ temas: TEMAS }),
+  components: { AmbienteTema },
+  data: () => ({ temas: TEMAS, abierto: false, sinAudio: false }),
   computed: {
     preferencia() { return useTemaStore(); }
   },
@@ -52,10 +94,20 @@ export default {
   methods: {
     abrir() {
       const dialogo = this.$refs.dialogo;
+      this.abierto = true;
       dialogo.showModal();
       dialogo.querySelector('input:checked').focus();
     },
-    cerrar() { this.$refs.dialogo.close(); }
+    cerrar() { this.$refs.dialogo.close(); },
+    alCerrar() {
+      this.abierto = false;
+      this.sinAudio = false;
+      if (this.preferencia.probando) this.preferencia.detenerSonidos();
+    },
+    probar() {
+      if (this.preferencia.probando) this.preferencia.detenerSonidos();
+      else this.sinAudio = !this.preferencia.sonar('muestra');
+    }
   }
 };
 </script>
@@ -96,12 +148,12 @@ fieldset {
   grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px;
 }
 .opcion { position: relative; display: block; margin: 0; cursor: pointer; }
-.opcion input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.opcion input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .tarjeta-tema {
   display: block; border: 2px solid var(--rp-borde); border-radius: var(--rp-radio, 11px);
   overflow: hidden; background: var(--rp-tinta); color: var(--rp-texto);
 }
-.ilustracion { display: block; height: 142px; background: center / cover; }
+.ilustracion { display: block; position: relative; isolation: isolate; overflow: hidden; height: 142px; background: center / cover; }
 .muestra-default .ilustracion { background-image: url('~@/assets/embarques/puerto.webp'); background-position: 91% 50%; }
 .muestra-manga .ilustracion { background-image: var(--rp-arte-manga); background-position: 75% 50%; }
 .muestra-vaporwave .ilustracion { background-image: var(--rp-arte-vaporwave); background-position: 82% 50%; }
@@ -115,8 +167,61 @@ fieldset {
 .opcion input:checked + .tarjeta-tema { border-color: var(--rp-oro); color: var(--rp-oro); background: var(--rp-alto); }
 input:checked + .tarjeta-tema .marca { color: var(--rp-tinta); background: var(--rp-oro); border-color: var(--rp-oro); }
 input:checked + .tarjeta-tema .marca i { visibility: visible; }
-input:focus-visible + .tarjeta-tema, button:focus-visible { outline: 3px solid var(--rp-menta); outline-offset: 4px; }
+input:focus-visible + .tarjeta-tema, button:focus-visible, .volumen input:focus-visible { outline: 3px solid var(--rp-menta); outline-offset: 4px; }
 footer .rp-boton { min-width: 104px; }
+.preferencias {
+  padding: 0 16px 14px; margin-bottom: 20px; border: 1px solid var(--rp-borde);
+  border-radius: var(--rp-radio, 11px); background: var(--rp-tinta);
+}
+.ajuste, .reproductor, .volumen, .prueba, .niveles { display: flex; align-items: center; }
+.ajuste { gap: 14px; padding: 12px 0; }
+.ajuste + .ajuste { border-top: 1px solid var(--rp-borde); }
+.icono-ajuste { width: 24px; text-align: center; color: var(--rp-menta); }
+.etiqueta { flex: 1; line-height: 1.28; font-size: .95rem; }
+.etiqueta small { display: block; margin-top: 3px; font-size: .86rem; color: var(--rp-suave); }
+.interruptor {
+  position: relative; display: grid; align-items: center; flex: none;
+  width: 48px; height: 44px; padding: 0; background: transparent; border: 0;
+}
+.interruptor::before, .interruptor::after { content: ''; border-radius: 20px; }
+.interruptor::before { height: 26px; background: var(--rp-control); border: 1px solid var(--rp-linea); }
+.interruptor::after { position: absolute; left: 4px; height: 18px; width: 18px; background: var(--rp-texto); }
+.interruptor[aria-checked="true"]::before { background: var(--rp-menta); border-color: transparent; }
+.interruptor[aria-checked="true"]::after { transform: translateX(22px); background: var(--rp-tinta); }
+.animado .interruptor::after { transition: transform .16s ease; }
+.preferencias button:enabled, .volumen input:enabled { cursor: pointer; }
+.preferencias :disabled { opacity: .52; }
+.reproductor { gap: clamp(14px, 4vw, 34px); padding-inline-start: 38px; }
+.prueba {
+  flex: none; justify-content: center; gap: 10px; min-height: 44px; width: 174px;
+  padding: 6px 10px; font-weight: 700; font-size: .88rem;
+  border-radius: var(--rp-radio, 7px); background: var(--rp-alto);
+  border: 1px solid var(--rp-linea); color: var(--rp-texto);
+}
+.prueba:hover:enabled, .prueba.sonando { border-color: var(--rp-menta); color: var(--rp-menta); }
+.prueba .fas { font-size: .78rem; color: var(--rp-menta); }
+.niveles { gap: 2px; height: 20px; }
+.niveles i { width: 2px; height: 16px; background: var(--rp-menta); transform: scaleY(.35); }
+.niveles i:nth-child(2n) { transform: scaleY(.67); }
+.niveles i:nth-child(3) { transform: none; }
+.animado .sonando .niveles i { animation: amplitud .38s ease-in-out infinite alternate; }
+.animado .sonando .niveles i:nth-child(2n) { animation-delay: -.22s; }
+.animado .sonando .niveles i:nth-child(3n) { animation-delay: -.47s; }
+@keyframes amplitud { from { transform: scaleY(.24); } to { transform: scaleY(1.2); } }
+.volumen { flex: 1; min-width: 0; gap: 12px; color: var(--rp-suave); font-size: .87rem; margin: 0; }
+.volumen input { accent-color: var(--rp-menta); height: 44px; flex: 1; min-width: 0; width: 100%; }
+.volumen b { min-width: 4ch; text-align: end; font-variant-numeric: tabular-nums; color: var(--rp-texto); }
+.preferencias p { margin-top: 8px; color: var(--rp-rojo); }
+@media (max-width: 560px) {
+  .preferencias { margin-bottom: 14px; padding: 0 12px 10px; }
+  .ajuste { gap: 10px; padding: 9px 0; }
+  .etiqueta { font-size: .89rem; }
+  .etiqueta small { font-size: .8rem; }
+  .icono-ajuste, .niveles, .volumen span { display: none; }
+  .reproductor { gap: 12px; padding: 0; }
+  .prueba { width: 132px; gap: 7px; font-size: .81rem; padding-inline: 5px; }
+  .volumen { gap: 5px; }
+}
 @media (max-width: 710px) {
   fieldset { grid-template-columns: 1fr; gap: 10px; margin: 20px 0; }
   .tarjeta-tema { display: flex; align-items: center; }
@@ -130,6 +235,21 @@ footer .rp-boton { min-width: 104px; }
 @media (max-width: 360px) {
   .ilustracion { width: 29%; }
   .nombre { font-size: .85rem; padding-inline: 7px; }
+  .contenido-temas { padding: 12px; }
+  h2 { font-size: 1.1rem; }
+  .reproductor { gap: 8px; }
+  .preferencias { padding-inline: 9px; }
+}
+@media (max-width: 710px) and (max-height: 740px) {
+  .contenido-temas { padding-block: 12px; }
+  fieldset { gap: 7px; margin-block: 12px; }
+  .ilustracion { height: clamp(48px, 8.6dvh, 65px); }
+  .ajuste { padding-block: 5px; }
+  .preferencias { margin-bottom: 12px; padding-bottom: 6px; }
+  footer { flex-direction: row; align-items: center; gap: 10px; }
+  footer p { font-size: .8rem; line-height: 1.35; }
+  footer p i { display: none; }
+  footer .rp-boton { min-width: 86px; }
 }
 @media (min-width: 480px) and (max-height: 480px) {
   .contenido-temas { padding: 14px; }

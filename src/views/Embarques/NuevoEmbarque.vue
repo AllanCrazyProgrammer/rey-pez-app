@@ -32,6 +32,7 @@
         :online="redDisponible"
         :error-sincronizacion="errorSincronizacion"
         :sonidos-activados="sonidosActivados"
+        :nombre-sonidos="nombreSonidosEmbarque"
         @toggle-sonidos="alternarSonidosEmbarque"
         @sync-manual="sincronizarConNube"
         @volver="volverAEmbarquesMenu" 
