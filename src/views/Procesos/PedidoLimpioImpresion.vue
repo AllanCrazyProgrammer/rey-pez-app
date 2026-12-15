@@ -3558,6 +3558,13 @@ h4 {
   border-radius: 8px;
   padding: 12px;
   background: #fff;
+  color: #10182c;
+  color-scheme: light;
+}
+
+/* El editor aplica el color del tema directamente a los títulos. */
+.resumen-dia-panel > h4 {
+  --rp-texto: #2c3e50;
 }
 
 .resumen-dia-total {
@@ -3567,6 +3574,7 @@ h4 {
 
 .resumen-dia-table {
   width: 100%;
+  color: inherit;
   border-collapse: collapse;
   margin-top: 8px;
   margin-bottom: 14px;
