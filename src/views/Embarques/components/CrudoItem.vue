@@ -1,97 +1,80 @@
 <template>
-    <div class="producto crudo" :class="{'crudo-ozuna': isClienteOzuna}" :style="{ '--ancho-crudo': anchoCrudo }">
-        <h3 class="crudo-header">
-            Crudos
-            <span v-if="isClienteOzuna">Venta</span>
-        </h3>
-
-        <div class="crudo-items">
-            <div v-for="(item, itemIndex) in crudoData.items || []" :key="item.id" class="crudo-item" :class="{ 'fuera-medida-movil': itemMovilActivo && item.id !== itemMovilActivo }"
-                :data-es-venta="item.esVenta">
-                <div class="crudo-talla-container">
-                    <button @click="abrirModalPrecio(item)" class="btn-precio" title="Precio" :aria-label="'Precio de ' + (item.talla || 'crudo')" :class="{ 'tiene-precio': item.precio }"
-                        :disabled="embarqueBloqueado">
-                        $
-                    </button>
-                    <div class="talla-referencia" :style="{ width: anchoTalla(item.talla) + 'px' }">
-                        <PedidoReferencia compacto
-                            :pedido-referencia="pedidoReferenciaCrudos && item.talla ? (pedidoReferenciaCrudos[item.talla] || item.pedidoReferencia) : item.pedidoReferencia"
-                            :total-taras="totalTarasPorTalla[item.talla] || 0"
-                        />
-                        <select :value="item.talla" v-campo-colaborativo="presenciaCampo(item, 'talla')" class="form-control talla-select" aria-label="Talla" @change="seleccionarTalla(item, $event)"
-                            :disabled="embarqueBloqueado">
-                            <option value="">Elige talla</option>
-                            <option v-for="talla in tallasDisponibles" :key="talla" :value="talla">
-                                {{ talla === 'Gde c/ Extra' ? 'Gde c/ Extra c/c' : talla }}
-                            </option>
-                            <option value="__otra_medida__">Otra medida…</option>
-                        </select>
-                    </div>
-
-                    <!-- Checkbox de venta para Ozuna -->
-                    <div v-if="isClienteOzuna" class="venta-checkbox-container" style="display: none;">
-                        <input type="checkbox" v-model="item.esVenta" v-campo-colaborativo="presenciaCampo(item, 'esVenta')" class="form-check-input venta-checkbox"
-                            :id="'ventaCrudo-' + crudoIndex + '-' + itemIndex" :disabled="embarqueBloqueado" @change="actualizarCrudo">
-                        <label :for="'ventaCrudo-' + crudoIndex + '-' + itemIndex">Venta</label>
-                    </div>
-
-                    <input type="text" v-model="item.barco" v-campo-colaborativo="presenciaCampo(item, 'barco')" class="form-control barco-input" placeholder="Barco" aria-label="Barco"
-                        :style="{ width: anchoBarco(item.barco) + 'px' }" :title="item.barco || 'Barco'"
-                        :disabled="embarqueBloqueado" @input="actualizarCrudo">
+    <div v-if="visible" class="crudo">
+        <div v-for="(item, itemIndex) in crudoData.items || []" :key="item.id"
+            class="crudo-item" :data-item-id="item.id" @focusin="$emit('enfocar', item.id)">
+            <div class="talla-campo">
+                <div class="etiqueta">
+                    Talla
+                    <PedidoReferencia compacto :pedido-referencia="{ taras: celda(item).pedido }"
+                        :total-taras="celda(item).taras" />
                 </div>
-
-                <span v-if="item.precio" class="precio-tag precio-crudo">${{ item.precio }}</span>
-
-                <div v-if="itemEditandoMedida === item" class="medida-personalizada">
-                    <label :for="'medida-crudo-' + clienteId + '-' + crudoIndex + '-' + itemIndex">Nombre de la medida</label>
-                    <input :id="'medida-crudo-' + clienteId + '-' + crudoIndex + '-' + itemIndex"
-                        ref="nombreMedidaInput" v-model="nombreMedida" v-campo-colaborativo="presenciaCampo(item, 'talla')" type="text" class="form-control"
-                        placeholder="Escribe el nombre" :disabled="embarqueBloqueado"
-                        @keydown.enter.prevent="guardarMedidaPersonalizada(item)"
-                        @keydown.esc.prevent="cancelarMedidaPersonalizada">
-                    <div class="medida-acciones">
-                        <button type="button" class="btn agregar-crudo-item"
-                            :disabled="embarqueBloqueado || !nombreMedida.trim() || nombreMedida.trim() === '__otra_medida__'"
-                            @click="guardarMedidaPersonalizada(item)">Usar medida</button>
-                        <button type="button" class="btn" @click="cancelarMedidaPersonalizada">Cancelar</button>
-                    </div>
-                </div>
-
-                <div class="crudo-taras-container">
-                    <div class="taras-wrapper">
-                        <input type="text" v-model="item.taras" v-campo-colaborativo="presenciaCampo(item, 'taras')" class="form-control taras-input" placeholder="Taras" aria-label="Taras"
-                            @input="actualizarCrudo" :disabled="embarqueBloqueado">
-                        <input v-if="item.mostrarSobrante" type="text" v-model="item.sobrante" v-campo-colaborativo="presenciaCampo(item, 'sobrante')"
-                            class="form-control taras-input" placeholder="Sbrte" aria-label="Sobrante" @input="actualizarCrudo"
-                            :disabled="embarqueBloqueado">
-                        <input v-if="item.mostrarSobrante2" type="text" v-model="item.sobrante2" v-campo-colaborativo="presenciaCampo(item, 'sobrante2')"
-                            class="form-control taras-input" placeholder="Sbrte 2" aria-label="Segundo sobrante" @input="actualizarCrudo"
-                            :disabled="embarqueBloqueado">
-                    </div>
-                    <div class="buttons-wrapper">
-                        <button type="button" @click="eliminarCrudoItem(itemIndex)"
-                            class="btn btn-danger btn-sm eliminar-crudo-item" aria-label="Eliminar talla" title="Eliminar talla" :disabled="embarqueBloqueado">-</button>
-                        <button type="button" @click="toggleSobrante(itemIndex)"
-                            class="btn btn-success btn-sm agregar-sobrante" aria-label="Sobrante" title="Sobrante" :disabled="embarqueBloqueado">+</button>
-                    </div>
-                </div>
+                <select :value="item.talla || item.medida || ''" v-campo-colaborativo="presenciaCampo(item, 'talla')"
+                    class="form-control talla-select" aria-label="Talla" @change="seleccionarTalla(item, $event)"
+                    :disabled="embarqueBloqueado">
+                    <option value="">Elige talla</option>
+                    <option v-for="talla in tallasDisponibles" :key="talla" :value="talla">
+                        {{ talla === 'Gde c/ Extra' ? 'Gde c/ Extra c/c' : talla }}
+                    </option>
+                    <option value="__otra_medida__">Otra medida…</option>
+                </select>
+            </div>
+            <label class="barco-campo">Barco
+                <input type="text" v-model="item.barco" v-campo-colaborativo="presenciaCampo(item, 'barco')"
+                    class="form-control barco-input" placeholder="Barco" :title="item.barco || 'Barco'"
+                    :disabled="embarqueBloqueado" @input="actualizarCrudo">
+            </label>
+            <div class="precio-campo">
+                Precio
+                <button type="button" @click="abrirModalPrecio(item)" class="btn-precio"
+                    :aria-label="'Precio de ' + (item.talla || 'crudo')" :class="{ 'tiene-precio': item.precio != null }"
+                    :disabled="embarqueBloqueado">${{ item.precio }}</button>
+            </div>
+            <div class="taras-wrapper">
+                <label>Taras
+                    <input type="text" v-model="item.taras" v-campo-colaborativo="presenciaCampo(item, 'taras')"
+                        class="form-control taras-input" placeholder="Ej. 5-19" @input="actualizarCrudo" :disabled="embarqueBloqueado">
+                </label>
+                <label v-if="item.mostrarSobrante">Sobrante
+                    <input type="text" v-model="item.sobrante" v-campo-colaborativo="presenciaCampo(item, 'sobrante')"
+                        class="form-control" placeholder="Ej. 1-10" @input="actualizarCrudo" :disabled="embarqueBloqueado">
+                </label>
+                <label v-if="item.mostrarSobrante2">Sobrante 2
+                    <input type="text" v-model="item.sobrante2" v-campo-colaborativo="presenciaCampo(item, 'sobrante2')"
+                        class="form-control" placeholder="Ej. 1-10" @input="actualizarCrudo" :disabled="embarqueBloqueado">
+                </label>
+            </div>
+            <div class="botones-talla">
+                <button type="button" @click="toggleSobrante(itemIndex)" class="agregar-sobrante"
+                    :aria-label="item.mostrarSobrante2 ? 'Quitar sobrantes' : 'Agregar sobrante'"
+                    :title="item.mostrarSobrante2 ? 'Quitar sobrantes' : 'Agregar sobrante'" :disabled="embarqueBloqueado">
+                    {{ item.mostrarSobrante2 ? '↺' : '+' }}
+                </button>
+                <button type="button" @click="eliminarCrudoItem(itemIndex)" class="eliminar-crudo-item"
+                    aria-label="Eliminar talla" title="Eliminar talla" :disabled="embarqueBloqueado">−</button>
+            </div>
+            <div v-if="itemEditandoMedida === item" class="medida-personalizada">
+                <input ref="nombreMedidaInput" v-model="nombreMedida" v-campo-colaborativo="presenciaCampo(item, 'talla')"
+                    type="text" class="form-control" aria-label="Nombre de la medida"
+                    placeholder="Nombre de la medida" :disabled="embarqueBloqueado"
+                    @keydown.enter.prevent="guardarMedidaPersonalizada(item)"
+                    @keydown.esc.prevent.stop="cancelarMedidaPersonalizada">
+                <button type="button" :disabled="embarqueBloqueado || !nombreMedida.trim() || nombreMedida.trim() === '__otra_medida__'"
+                    @click="guardarMedidaPersonalizada(item)">Usar medida</button>
+                <button type="button" @click="cancelarMedidaPersonalizada">Cancelar</button>
             </div>
         </div>
-
         <div class="crudo-footer">
-            <button type="button" @click="agregarCrudoItem" class="btn btn-primary btn-sm agregar-crudo-item"
-                :disabled="embarqueBloqueado">+ Agregar talla/taras</button>
-            <button type="button" @click="eliminarCrudo" class="btn btn-danger btn-sm eliminar-crudo"
-                :disabled="embarqueBloqueado">Eliminar crudo</button>
-            <div class="total-crudos">Total de taras: {{ calcularTotalCrudos }}</div>
+            <button type="button" @click="$emit('agregar-crudo-item')" :disabled="embarqueBloqueado">+ Agregar talla/taras</button>
+            <span v-if="variosGrupos">Crudo {{ crudoIndex + 1 }} · {{ calcularTotalCrudos }} T</span>
+            <button type="button" @click="eliminarCrudo" class="eliminar-crudo" :disabled="embarqueBloqueado">Eliminar crudo</button>
         </div>
     </div>
 </template>
 
 <script>
-import { tarasCrudoPorTalla } from '@/utils/embarquePedidoEstado';
+import { claveCrudo, TALLAS_CRUDO } from '@/utils/embarqueCrudos';
+import { totalesCrudo } from '@/utils/embarqueTotales';
 import campoColaborativo from '@/directives/campoColaborativo';
-import { nuevoIdEdicion } from '@/utils/embarqueColaboracion';
 import PedidoReferencia from './PedidoReferencia.vue';
 import { obtenerDetallePrecioParaMedida, normalizarMedida } from '@/utils/preciosHistoricos';
 import { normalizarFechaISO, obtenerFechaActualISO } from '@/utils/dateUtils';
@@ -103,7 +86,9 @@ export default {
         PedidoReferencia
     },
     props: {
-        itemMovilActivo: { type: String, default: null },
+        visible: Boolean,
+        variosGrupos: Boolean,
+        resumen: { type: Map, default: () => new Map() },
         editoresColaboracion: { type: Array, default: () => [] },
         crudo: {
             type: Object,
@@ -132,19 +117,14 @@ export default {
         nombreCliente: {
             type: String,
             default: ''
-        },
-        pedidoReferenciaCrudos: {
-            type: Object,
-            default: null
         }
     },
 
     emits: [
         'update:crudo',
         'eliminar-crudo',
-        'eliminar-crudo-item',
+        'enfocar',
         'agregar-crudo-item',
-        'toggle-sobrante',
         'mostrar-modal-precio'
     ],
 
@@ -153,9 +133,7 @@ export default {
             crudoData: this.crudo || { items: [] },
             itemEditandoMedida: null,
             nombreMedida: '',
-            tallasBase: ['Med c/c', 'Med-Esp c/c', 'Lag gde c/c', 'Med-Gde c/c',
-                'Gde c/c', 'Extra c/c', 'Chico c/c', 'Gde c/ Extra', 'Jumbo c/c',
-                'Linea', 'Acamaya', 'Cam s/c', 'Rechazo']
+            tallasBase: TALLAS_CRUDO
         };
     },
 
@@ -164,18 +142,16 @@ export default {
             handler(newVal) {
                 this.crudoData = newVal || { items: [] };
                 
-                // Si es cliente Ozuna, forzar esVenta=true para todos los items
-                if (this.isClienteOzuna && this.crudoData.items) {
-                    this.crudoData.items.forEach(item => {
-                        if (item) {
-                            this.$set(item, 'esVenta', true);
-                        }
-                    });
-                }
                 // Reintentar asignación de precios cuando cambie el objeto crudo
                 this.asignarPrecioAutomaticoCrudo();
             },
             immediate: true
+        },
+        visible(visible) {
+            if (!visible) this.cancelarMedidaPersonalizada();
+        },
+        embarqueBloqueado(bloqueado) {
+            if (!bloqueado) this.asignarPrecioAutomaticoCrudo();
         },
         'crudo.items.length'(cantidad, cantidadAnterior) {
             // El esqueleto añade filas al bloque existente sin cambiar su prop.
@@ -200,67 +176,25 @@ export default {
     },
 
     computed: {
-        anchoCrudo() {
-            const anchos = (this.crudoData.items || []).map(item =>
-                this.anchoTalla(item.talla) + this.anchoBarco(item.barco));
-            return `${90 + Math.max(160, ...anchos)}px`;
-        },
         tallasDisponibles() {
             return [...new Set([...this.tallasBase,
-                ...(this.crudoData.items || []).map(item => item.talla).filter(Boolean)])];
+                ...(this.crudoData.items || []).map(item => item.talla || item.medida).filter(Boolean)])];
         },
-
         calcularTotalCrudos() {
-            if (!this.crudoData || !this.crudoData.items || !Array.isArray(this.crudoData.items)) {
-                return 0;
-            }
-            return this.crudoData.items.reduce((total, item) => {
-                let taras = this.extraerNumero(item.taras);
-                let sobrante = this.extraerNumero(item.sobrante);
-                let sobrante2 = this.extraerNumero(item.sobrante2);
-                return total + taras + sobrante + sobrante2;
-            }, 0);
+            return totalesCrudo([this.crudoData]).taras;
         },
-
-        // Verificar si el cliente es Ozuna
         isClienteOzuna() {
-            return this.clienteId === '4' || this.clienteId === 4 || 
-                   (this.$parent && this.$parent.nombreCliente && 
-                    this.$parent.nombreCliente.toLowerCase().includes('ozuna'));
-        },
-
-        // Suma de taras (+ sobrante) por talla para todos los items del crudo
-        totalTarasPorTalla() { return tarasCrudoPorTalla(this.crudoData.items); }
+            return String(this.clienteId) === '4' || this.nombreCliente.toLowerCase().includes('ozuna');
+        }
     },
 
     methods: {
+        celda(item) {
+            return this.resumen.get(claveCrudo(item.talla || item.medida)) || {};
+        },
         presenciaCampo(item, campo) {
             return { campo: { tipo: 'crudo', crudoId: this.crudo.id, itemId: item.id, campo }, editores: this.editoresColaboracion };
         },
-        medirTextoCampo(texto) {
-            // Medir los glifos evita crecer antes de que se agote el espacio del campo.
-            const canvas = document.createElement('canvas');
-            const context = canvas.getContext('2d');
-            const familia = getComputedStyle(this.$el || document.body).fontFamily;
-            context.font = `700 14px ${familia}`;
-            return Math.ceil(context.measureText(texto).width);
-        },
-
-        anchoTalla(talla) {
-            const etiqueta = talla === 'Gde c/ Extra' ? 'Gde c/ Extra c/c' : (talla || 'Elige talla');
-            return Math.max(96, this.medirTextoCampo(etiqueta) + 32);
-        },
-
-        anchoBarco(nombre) {
-            return Math.max(64, this.medirTextoCampo(nombre || 'Barco') + 22);
-        },
-
-        extraerNumero(valor) {
-            if (!valor) return 0;
-            const match = valor.toString().match(/^(\d+)/);
-            return match ? parseInt(match[1]) : 0;
-        },
-
         actualizarCrudo() {
             this.$emit('update:crudo', this.crudoData);
         },
@@ -273,7 +207,7 @@ export default {
             if (this.embarqueBloqueado) return;
             const talla = event.target.value;
             if (talla === '__otra_medida__') {
-                event.target.value = item.talla || '';
+                event.target.value = item.talla || item.medida || '';
                 this.itemEditandoMedida = item;
                 this.nombreMedida = this.tallasBase.includes(item.talla) ? '' : (item.talla || '');
                 this.$nextTick(() => {
@@ -303,7 +237,9 @@ export default {
         },
 
         onTallaCrudoChange(item) {
-            // Sincronizar medida con la talla seleccionada siempre
+            // Al mover una fila no trasladar a otra talla el pedido de la anterior.
+            const pedido = this.resumen.get(claveCrudo(item.talla))?.pedido;
+            this.$set(item, 'pedidoReferencia', pedido ? { taras: pedido } : null);
             this.$set(item, 'medida', item.talla);
             // Permitir nueva asignación automática si se cambió la talla
             if (item.precioBorradoManualmente) {
@@ -313,35 +249,10 @@ export default {
             this.actualizarCrudo();
         },
 
-        agregarCrudoItem() {
-            // Agregar nuevo elemento vacío al array
-            if (!this.crudoData.items) {
-                this.crudoData.items = [];
-            }
-            
-            const nuevoItem = {
-                id: nuevoIdEdicion(),
-                talla: '',
-                barco: '',
-                taras: '',
-                sobrante: '',
-                sobrante2: '',
-                precio: null,
-                mostrarSobrante: false,
-                mostrarSobrante2: false,
-                esVenta: this.isClienteOzuna, // Auto-establecer esVenta a true para Ozuna
-                pedidoReferencia: null
-            };
-            
-            this.crudoData.items.push(nuevoItem);
-            
-            // Actualizar el componente padre
-            this.actualizarCrudo();
-        },
-
         eliminarCrudoItem(itemIndex) {
-            // Eliminar el elemento del array
+            if (this.embarqueBloqueado) return;
             if (this.crudoData.items && this.crudoData.items.length > itemIndex) {
+                if (this.itemEditandoMedida === this.crudoData.items[itemIndex]) this.cancelarMedidaPersonalizada();
                 this.crudoData.items.splice(itemIndex, 1);
                 
                 // Actualizar el componente padre
@@ -350,12 +261,14 @@ export default {
         },
 
         eliminarCrudo() {
+            if (this.embarqueBloqueado) return;
+            if (this.crudoData.items?.length && !window.confirm('¿Eliminar este bloque de crudos de ' + this.nombreCliente + ' con todas sus tallas?')) return;
             this.$emit('eliminar-crudo', this.crudoIndex, this.clienteId);
         },
 
         toggleSobrante(itemIndex) {
             // Permite hasta 2 sobrantes por item, ciclando 0 -> 1 -> 2 -> 0
-            if (!this.crudoData.items || this.crudoData.items.length <= itemIndex) return;
+            if (this.embarqueBloqueado || !this.crudoData.items || this.crudoData.items.length <= itemIndex) return;
 
             const item = this.crudoData.items[itemIndex];
             const nivel = (item.mostrarSobrante ? 1 : 0) + (item.mostrarSobrante2 ? 1 : 0);
@@ -389,9 +302,10 @@ export default {
             const fechaParaPrecios = this.fechaEmbarque ? normalizarFechaISO(this.fechaEmbarque) : obtenerFechaActualISO();
 
             const aplicar = (item) => {
-                if (!item) return;
+                if (!item || this.embarqueBloqueado) return;
+                if (this.isClienteOzuna && !item.esVenta) this.$set(item, 'esVenta', true);
                 const medida = item.medida || item.talla || '';
-                if (!medida) return;
+                if (!medida || (!itemRef && !this.preciosActuales?.length)) return;
                 if (item.precioBorradoManualmente) return;
 
                 const esManualMismaMedida = item.precioOrigen === 'manual' &&
@@ -426,126 +340,81 @@ export default {
 </script>
 
 <style scoped>
-.crudo { container: crudo / inline-size; }
-.crudo-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 0 10px;
-    padding: 4px 8px;
-    border-left: 5px solid var(--violeta);
-    background: linear-gradient(100deg, var(--panel-claro), transparent);
-    color: var(--texto);
-    font-size: 19px;
-    font-style: italic;
-    font-weight: 900;
-    text-transform: uppercase;
+.crudo + .crudo { border-top: 2px solid var(--borde); margin-top: 12px; }
+.crudo-item {
+    display: grid;
+    grid-template-columns: minmax(175px, 1fr) 1.4fr minmax(80px, auto) 1.5fr auto;
+    gap: 10px;
+    align-items: end;
+    padding: 8px;
+    border: 1px solid transparent;
+    border-radius: 7px;
 }
-.crudo-header span {
-    margin-left: auto;
-    padding: 2px 5px;
-    border-radius: 4px;
-    color: var(--listo);
-    font: 14px var(--mono);
-    background: #163c3e;
-}
-.crudo-items, .crudo-item, .talla-referencia, .medida-personalizada {
+.crudo-item:focus-within { background: var(--panel-claro); border-color: var(--violeta); }
+.crudo-item > div, .crudo-item label { min-width: 0; margin: 0; }
+.crudo-item label, .precio-campo, .etiqueta {
     display: flex;
     flex-direction: column;
+    gap: 5px;
+    color: var(--texto-suave);
+    font: 650 14px/1.2 system-ui, sans-serif;
+}
+.crudo-item .etiqueta { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+.crudo .form-control {
+    width: 100%;
     min-width: 0;
-    gap: 8px;
-}
-.crudo-item {
-    padding: 7px;
-    border: 1px solid var(--borde);
-    border-radius: 7px;
-    background: #121a36;
-}
-.crudo-item:focus-within { border-color: var(--violeta); }
-.crudo-item[data-es-venta="true"] { border-left: 4px solid var(--listo); }
-.crudo-talla-container, .crudo-taras-container, .buttons-wrapper {
-    display: flex;
-    align-items: flex-end;
-    gap: 6px;
-}
-
-/* Mantener talla y barco juntos con los anchos medidos para el texto de cada fila. */
-.talla-referencia { flex: 1 1 auto; gap: 4px; }
-.barco-input { flex: 1 2 auto; }
-.talla-select, .barco-input {
-    --tamano-campo: 14px;
-    --espacio-campo: 5px;
-    max-width: 100%;
-}
-.talla-select, .taras-input { width: 100%; }
-.precio-tag {
-    align-self: flex-start;
-    padding: 2px 7px;
-    border-radius: 4px;
-    color: #91ffd8;
-    background: #123943;
-    font-size: 15px;
-    font-weight: 700;
-}
-.medida-personalizada { border-top: 1px solid var(--borde); padding-top: 8px; }
-.medida-personalizada label { margin: 0; font-size: 14px; color: var(--etiqueta); }
-.medida-acciones {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-}
-.crudo-taras-container { align-items: flex-start; }
-.taras-wrapper {
-    display: grid;
-    flex: 1;
-    gap: 6px;
-    min-width: 0;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 80px), 1fr));
-}
-.crudo .btn, .btn-precio {
-    min-height: var(--alto-control);
-    padding: 5px 8px;
-    border: 1px solid var(--linea-campo);
-    border-radius: 5px;
-    background: var(--panel-claro);
+    height: 44px;
+    padding: 6px 9px;
+    border: 1px solid #7386b3;
+    border-radius: 6px;
+    background: var(--bg-profundo);
     color: var(--texto);
-    box-shadow: var(--sombra);
-    font-size: 14px;
+    color-scheme: dark;
+    font: 700 16px/1.25 system-ui, sans-serif;
+}
+.crudo .form-control::placeholder { color: #aab9d9; font-weight: 400; }
+.crudo .talla-select { appearance: auto; }
+.taras-wrapper { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.crudo .taras-input { font-size: 18px; }
+.botones-talla, .crudo-footer, .medida-personalizada { display: flex; align-items: center; gap: 7px; }
+.medida-personalizada { grid-column: 1 / -1; flex-wrap: wrap; }
+.medida-personalizada input { flex: 1 1 180px; }
+.crudo button {
+    min-height: 44px;
+    border-radius: 6px;
+    padding: 6px 12px;
     font-weight: 700;
-    line-height: 1.25;
+    line-height: 1.2;
+    border: 1px solid #9075d2;
+    color: #e5d9ff;
+    background: #372957;
 }
-.btn-precio, .buttons-wrapper .btn {
-    width: var(--alto-control);
-    flex: none;
-    font-size: 18px;
+.crudo .btn-precio { font-size: 17px; }
+.btn-precio.tiene-precio { color: #06101c; background: var(--listo); border-color: var(--listo); }
+.botones-talla button { width: 44px; padding: 0; font-size: 22px; }
+.crudo .agregar-sobrante { color: #99ffe7; background: #153d46; border-color: #2c9488; }
+.crudo .eliminar-crudo-item, .crudo .eliminar-crudo { color: #ffadba; background: #3d203a; border-color: #a04e68; }
+.crudo-footer { flex-wrap: wrap; padding: 8px; font-size: 14px; }
+.crudo-footer .eliminar-crudo { margin-left: auto; }
+@media (min-width: 961px) {
+    .crudo-item { padding-block: 3px; }
+    .crudo-item .etiqueta { margin-bottom: 3px; }
+    .crudo-item label, .precio-campo { gap: 3px; }
 }
-.btn-precio.tiene-precio { color: #06101c; background: var(--listo); }
-.crudo .btn-success { color: #99ffe7; background: #153d46; border-color: #2c9488; }
-.crudo .btn-danger { color: #ffadba; background: #3d203a; border-color: #a04e68; }
-.crudo .agregar-crudo-item { color: #e5d9ff; background: #372957; border-color: #9075d2; }
-.crudo-footer {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
+@media (max-width: 960px) {
+    .crudo-item { grid-template-columns: minmax(175px, 1fr) 1fr auto; }
+    .taras-wrapper { grid-column: 1 / 3; }
+    .botones-talla { justify-content: flex-end; }
 }
-.crudo-footer .btn { flex-grow: 1; }
-.total-crudos {
-    flex-basis: 100%;
-    padding: 7px;
-    border-radius: 5px;
-    color: #ebdeff;
-    background: #342659;
-    font-weight: 800;
-    text-align: center;
-}
-@container crudo (max-width: 230px) {
-    .crudo-taras-container { flex-wrap: wrap; }
-    .taras-wrapper { flex-basis: 100%; }
-    .buttons-wrapper { width: 100%; justify-content: flex-end; }
-}
-@media (max-width: 768px) {
-    .crudo-items > .fuera-medida-movil { display: none; }
-    .talla-select, .barco-input { --tamano-campo: 16px; }
+@media (max-width: 540px) {
+    .crudo-item { grid-template-columns: 1fr auto; gap: 7px; padding: 8px 4px; }
+    .precio-campo { grid-area: 1 / 2; }
+    .barco-campo { grid-column: 1 / -1; }
+    .taras-wrapper { grid-column: 1; }
+    .taras-wrapper:has(label:nth-child(3)) { grid-column: 1 / -1; }
+    .taras-wrapper:has(label:nth-child(3)) + .botones-talla { grid-column: 1 / -1; }
+    .crudo-footer { padding: 6px 0; }
+    .crudo-footer button { flex: 1 1 auto; padding-inline: 5px; }
+    .taras-wrapper .form-control { padding-inline: 4px; }
 }
 </style>

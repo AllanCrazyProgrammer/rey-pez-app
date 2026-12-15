@@ -25,6 +25,10 @@
         </div>
       </div>
 
+      <button type="button" class="btn-llenar-crudos" aria-haspopup="dialog" @click="$emit('abrir-crudos')">
+        <i class="fas fa-table" aria-hidden="true"></i>
+        {{ embarqueBloqueado ? 'Ver crudos' : 'Llenar crudos' }}
+      </button>
       <button type="button" class="panel-toggle" :aria-expanded="expandido ? 'true' : 'false'"
         aria-controls="embarque-herramientas embarque-datos embarque-acciones embarque-avance embarque-totales embarque-historial"
         @click="$emit('alternar-panel')">
@@ -569,6 +573,13 @@ time.selector-icono { text-transform: uppercase; font-size: .75rem; font-weight:
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+.header-embarque .btn-llenar-crudos {
+  display: inline-flex;
+  background: #372957;
+  border-color: var(--violeta);
+  color: #f5efff;
+}
+.header-embarque .btn-llenar-crudos i { color: var(--violeta); }
 .header-embarque .panel-toggle {
   display: inline-flex;
   color: #081932;
@@ -626,6 +637,8 @@ time.selector-icono { text-transform: uppercase; font-size: .75rem; font-weight:
 @media (max-width: 479px) {
   .header-hero { display: grid; grid-template-columns: auto 1fr auto; }
   .titulo-embarque h1 { grid-column: 1 / 3; }
+  .header-embarque .panel-toggle { grid-area: 1 / 3; }
+  .header-embarque .btn-llenar-crudos { grid-column: 1 / -1; grid-row: 3; }
   .estado-operacion { grid-area: 2 / 1; justify-self: start; }
   .resumen-embarque { grid-area: 2 / 2 / 3 / -1; gap: 3px 9px; }
   .botones { grid-column: 1 / -1; }

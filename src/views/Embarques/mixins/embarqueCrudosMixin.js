@@ -1,103 +1,50 @@
 import { nuevoIdEdicion } from '@/utils/embarqueColaboracion';
+import { resumenCrudosCliente } from '@/utils/embarqueCrudos';
 import { crearNuevoCrudoItem } from '@/constants/embarque';
 
 export const embarqueCrudosMixin = {
+  computed: {
+    estadoGuardadoCrudos() {
+      if (!this.redDisponible) return 'Sin conexión';
+      if (this.errorSincronizacion) return 'Reintentando';
+      if (this.isSyncing || this.subiendoEnVivo) return 'Guardando…';
+      if (this.hasPendingChanges) return 'Pendiente';
+      return this.embarqueId && this.embarqueId !== 'nuevo' ? 'Guardado' : 'Sin guardar';
+    },
+    clientesParaCrudos() {
+      const clientes = {};
+      const ids = new Set([...Object.keys(this.productosPorCliente), ...Object.keys(this.clienteCrudos)]);
+      for (const id of ids) {
+        const grupos = this.clienteCrudos[id] || [];
+        clientes[id] = {
+          id, nombre: this.obtenerNombreCliente(id), color: this.fichaColorCliente(id).color,
+          grupos, resumen: resumenCrudosCliente(grupos, this.pedidoReferenciaCrudosPorCliente[id])
+        };
+      }
+      return clientes;
+    }
+  },
   methods: {
-    agregarCrudo(clienteId) {
-      if (!this.clienteCrudos[clienteId]) {
-        this.$set(this.clienteCrudos, clienteId, []);
-      }
-      this.clienteCrudos[clienteId].push({ id: nuevoIdEdicion(), items: [crearNuevoCrudoItem()] });
-      this.guardarCambiosEnTiempoReal();
-    },
-
-    agregarCrudoItem(clienteId, index) {
-      if (!this.clienteCrudos[clienteId]) {
-        this.$set(this.clienteCrudos, clienteId, []);
-      }
-      if (!this.clienteCrudos[clienteId][index]) {
-        this.$set(this.clienteCrudos[clienteId], index, { id: nuevoIdEdicion(), items: [] });
-      }
-      if (!Array.isArray(this.clienteCrudos[clienteId][index].items)) {
-        this.$set(this.clienteCrudos[clienteId][index], 'items', []);
-      }
-      this.clienteCrudos[clienteId][index].items.push(crearNuevoCrudoItem());
-      this.guardarCambiosEnTiempoReal();
-    },
-
-    eliminarCrudoItem(clienteId, crudoIndex, itemIndex) {
-      if (!this.clienteCrudos[clienteId]) {
-        console.error('Cliente no encontrado:', clienteId);
-        return;
-      }
-      if (!this.clienteCrudos[clienteId][crudoIndex]) {
-        console.error('Índice de crudo no válido:', crudoIndex);
-        return;
-      }
-      if (!this.clienteCrudos[clienteId][crudoIndex].items) {
-        console.error('El objeto crudo no tiene propiedad items');
-        return;
-      }
-      this.clienteCrudos[clienteId][crudoIndex].items.splice(itemIndex, 1);
-      if (this.clienteCrudos[clienteId][crudoIndex].items.length === 0) {
-        this.eliminarCrudo(crudoIndex, clienteId);
-      }
-      this.guardarCambiosEnTiempoReal();
+    agregarCrudoItem(clienteId, index, talla = '', pedido = 0, { taras = null, barco = '' } = {}) {
+      if (this.embarqueBloqueado) return;
+      const grupos = [...(this.clienteCrudos[clienteId] || [])];
+      if (index > grupos.length || index < 0) return;
+      if (index === grupos.length) grupos.push({ id: nuevoIdEdicion(), items: [] });
+      const grupo = grupos[index];
+      if (!Array.isArray(grupo.items)) this.$set(grupo, 'items', []);
+      grupo.items.push({
+        ...crearNuevoCrudoItem(), talla, medida: talla, taras, barco, precio: null,
+        esVenta: String(clienteId) === '4',
+        pedidoReferencia: pedido > 0 ? { taras: pedido } : null
+      });
+      this.actualizarCrudosCliente(clienteId, grupos);
     },
 
     eliminarCrudo(index, clienteId) {
-      if (!this.clienteCrudos[clienteId]) {
-        console.error('Cliente no encontrado:', clienteId);
-        return;
-      }
-      this.clienteCrudos[clienteId].splice(index, 1);
-      if (this.clienteCrudos[clienteId].length === 0) {
-        this.$delete(this.clienteCrudos, clienteId);
-      }
-      this.guardarCambiosEnTiempoReal();
-    },
-
-    toggleSobrante(clienteId, crudoIndex, itemIndex) {
-      if (!this.clienteCrudos[clienteId]) {
-        console.error('Cliente no encontrado:', clienteId);
-        return;
-      }
-      if (!this.clienteCrudos[clienteId][crudoIndex]) {
-        console.error('Índice de crudo no válido:', crudoIndex);
-        return;
-      }
-      if (!this.clienteCrudos[clienteId][crudoIndex].items) {
-        this.$set(this.clienteCrudos[clienteId][crudoIndex], 'items', []);
-        console.error('El objeto crudo no tiene propiedad items');
-        return;
-      }
-      if (!this.clienteCrudos[clienteId][crudoIndex].items[itemIndex]) {
-        console.error('Índice de item no válido:', itemIndex);
-        return;
-      }
-      const item = this.clienteCrudos[clienteId][crudoIndex].items[itemIndex];
-      const nivel = (item.mostrarSobrante ? 1 : 0) + (item.mostrarSobrante2 ? 1 : 0);
-
-      if (nivel === 0) {
-        this.$set(item, 'mostrarSobrante', true);
-      } else if (nivel === 1) {
-        this.$set(item, 'mostrarSobrante2', true);
-      } else {
-        this.$set(item, 'mostrarSobrante', false);
-        this.$set(item, 'mostrarSobrante2', false);
-        item.sobrante = '';
-        item.sobrante2 = '';
-      }
-      this.guardarCambiosEnTiempoReal();
-    },
-
-    actualizarTotalCrudos(clienteId, index) {
-      this.$forceUpdate();
-      this.guardarCambiosEnTiempoReal();
-    },
-
-    actualizarCrudos() {
-      this.guardarCambiosEnTiempoReal();
+      if (this.embarqueBloqueado || !this.clienteCrudos[clienteId]?.[index]) return;
+      const grupos = [...this.clienteCrudos[clienteId]];
+      grupos.splice(index, 1);
+      this.actualizarCrudosCliente(clienteId, grupos);
     },
 
     onRestarTarasChange(producto) {

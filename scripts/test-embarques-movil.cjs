@@ -4,12 +4,15 @@ const Vue = require('vue');
 const { vueOptions, loadSource } = require('./helpers/embarques-source.cjs');
 const base = 'src/views/Embarques/components/';
 const pedido = loadSource('src/utils/embarquePedidoEstado.js');
+const { resumenCrudosCliente } = loadSource('src/utils/embarqueCrudos.js');
 const { calcularTotalesPesadas } = loadSource('src/utils/embarquePesadas.js');
 const opciones = vueOptions(base + 'ClienteProductos.vue', ['data', 'computed'], { ...pedido, calcularTotalesPesadas, ...loadSource('src/utils/medidasMovilOrden.js') });
 function cliente(productos = [], crudos = []) {
   return new Vue({
     data: () => ({ ...opciones.data(), productos, crudos, clienteId: 'c1', pedidoReferenciaCrudosPorCliente: {}, pedidoReferenciaPorCliente: {} }),
     computed: {
+      resumenCrudos() { return resumenCrudosCliente(this.crudos, this.pedidoReferenciaCrudosPorCliente[this.clienteId]); },
+      crudosCargados: opciones.computed.crudosCargados,
       pesadasPorProducto: opciones.computed.pesadasPorProducto,
       totalesAgrupadosPorClave: opciones.computed.totalesAgrupadosPorClave,
       opcionesMedidasMovil: opciones.computed.opcionesMedidasMovil,
@@ -29,7 +32,7 @@ test('los menús empiezan cerrados y las opciones de cada cliente son independie
   } finally { a.$destroy(); b.$destroy(); }
 });
 
-test('las medidas manuales y del esqueleto aparecen junto a las tallas de crudo', () => {
+test('las medidas manuales y del esqueleto aparecen junto a un solo resumen de crudos', () => {
   const c = cliente([
     { id: 'manual', medida: '16/20', tipo: 's/h20' },
     { id: 'esqueleto', medida: 'Mediano', tipo: 'c/h20', pedidoReferencia: { kilos: 100 } },
@@ -37,11 +40,12 @@ test('las medidas manuales y del esqueleto aparecen junto a las tallas de crudo'
   ], [{ id: 'g1', items: [{ id: 'i1', talla: 'Gde' }, { id: 'i2', talla: 'Chico' }] }]);
   try {
     assert.deepEqual(c.opcionesMedidasMovil.map(o => [o.medida, o.tipo]), [
-      ['16/20', 's/h20'], ['Mediano', 'c/h20'], ['Producto nuevo', 'Sellado'], ['Gde', 'Crudo'], ['Chico', 'Crudo'],
+      ['16/20', 's/h20'], ['Mediano', 'c/h20'], ['Producto nuevo', 'Sellado'], ['Crudos', 'Crudo'],
     ]);
-    c.medidaMovilActiva = 'crudo:g1:i2';
-    assert.equal(c.medidaMovilSeleccionada.itemId, 'i2');
-    assert.equal(c.medidaMovilSeleccionada.crudoId, 'g1');
+    c.medidaMovilActiva = 'crudos';
+    assert.equal(c.medidaMovilSeleccionada.esGrupoCrudos, true);
+    assert.equal(c.crudosCargados.length, 0);
+    assert.equal(c.resumenCrudos.size, 2);
   } finally { c.$destroy(); }
 });
 
@@ -104,10 +108,15 @@ test('crudos compara taras por talla y respeta la referencia del cliente', () =>
   ] }]);
   try {
     c.pedidoReferenciaCrudosPorCliente = { c1: { Gde: { taras: 4 } } };
-    assert.deepEqual(c.opcionesMedidasMovil.map(o => [o.itemId, o.cubierto]), [['i3', false], ['i1', true], ['i2', true]]);
-    assert.ok(c.opcionesMedidasMovil.every(o => o.categoria === 'crudo'));
-    const tarjeta = vueOptions(base + 'CrudoItem.vue', ['computed'], pedido).computed;
-    assert.equal(tarjeta.totalTarasPorTalla.call({ crudoData: c.crudos[0] }).Gde, 4);
+    assert.deepEqual(c.crudosCargados.map(o => [o.talla, o.taras, o.kilos, o.cubierto]), [
+      ['Gde c/c', 4, 70, true], ['Chico c/c', 1, 20, false],
+    ]);
+    assert.equal(c.opcionesMedidasMovil.length, 1);
+    assert.equal(c.opcionesMedidasMovil[0].cubierto, false);
+    c.crudos[0].items[2].taras = '3-19';
+    assert.equal(c.opcionesMedidasMovil[0].cubierto, true);
+    c.crudos[0].items[0].taras = '';
+    assert.equal(c.opcionesMedidasMovil[0].cubierto, false);
   } finally { c.$destroy(); }
 });
 

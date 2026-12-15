@@ -18,8 +18,9 @@ function kilosCampoCrudo(valor) {
     if (medida === 19) medida = 20;
     return cantidad * medida;
   }
-  const [cantidad, medida] = valor.split('-').map(Number);
-  return cantidad * medida;
+  // Durante la captura de "5-19", "5" aún no tiene un peso por tara.
+  const [cantidad, medida] = String(valor).split('-').map(Number);
+  return Number.isFinite(cantidad * medida) ? cantidad * medida : 0;
 }
 
 export function calcularKilosCrudoItem(item) {

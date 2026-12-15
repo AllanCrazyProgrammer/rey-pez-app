@@ -46,6 +46,7 @@
         @esqueleto-error="onEsqueletoError"
         @abrir-rendimientos="irARendimientos"
         @abrir-multi-notas="abrirModalNotasMultiple"
+        @abrir-crudos="$refs.llenadoCrudos.abrir(clienteActivo)"
         @ver-pedido-dia="mostrarModalPedidoDia = true"
       />
 
@@ -143,8 +144,8 @@
           :embarque-bloqueado="embarqueBloqueado" 
           :medidas-usadas="medidasUsadas"
           :medidas-configuracion="medidasConfiguracion"
-        :pedido-referencia-por-cliente="pedidoReferenciaPorCliente"
-          :pedido-referencia-crudos-por-cliente="pedidoReferenciaCrudosPorCliente"
+          :pedido-referencia-por-cliente="pedidoReferenciaPorCliente"
+          :resumen-crudos="clientesParaCrudos[clienteId].resumen"
           :is-generating-pdf="isGeneratingPdf" 
           :pdf-type="pdfType" 
           :is-creating-account="isCreatingAccount"
@@ -152,7 +153,7 @@
           :precio-maquila-ozuna-default="precioMaquilaOzunaDefault"
           :fecha-embarque="embarque.fecha"
           @update:productos="actualizarProductosCliente(clienteId, $event)"
-          @update:crudos="actualizarCrudosCliente(clienteId, $event)" 
+          @abrir-crudos="$refs.llenadoCrudos.abrir(clienteId)"
           @juntarMedidas-change="handleJuntarMedidasChange"
           @reglaOtilio-change="handleReglaOtilioChange"
           @incluirPrecios-change="handleIncluirPreciosChange"
@@ -160,12 +161,7 @@
           @sumarKgCatarro-change="handleSumarKgCatarroChange"
           @eliminar-cliente="eliminarCliente" 
           @eliminar-producto="eliminarProducto" 
-          @eliminar-crudo="eliminarCrudo"
-          @eliminar-crudo-item="eliminarCrudoItem" 
           @agregar-producto="agregarProducto" 
-          @agregar-crudo="agregarCrudo"
-          @agregar-crudo-item="agregarCrudoItem" 
-          @toggle-sobrante="toggleSobrante"
           @mostrar-modal-precio="abrirModalPrecio" 
           @mostrar-modal-hilos="abrirModalHilos"
           @mostrar-modal-nota="abrirModalNota" 
@@ -187,6 +183,20 @@
     <!-- Modales Refactorizados -->
     <!-- Fuera de .nuevo-embarque: evita que los paneles con overflow y
          stacking context recorten o cubran el modal de pantalla completa. -->
+    <LlenadoCrudos
+      ref="llenadoCrudos"
+      :clientes="clientesParaCrudos"
+      :fecha-embarque="embarque.fecha"
+      :embarque-bloqueado="embarqueBloqueado"
+      :precios-actuales="preciosActuales"
+      :editores-colaboracion="editoresEmbarque"
+      :cargando="pedidoReferenciaCargando"
+      :estado-guardado="estadoGuardadoCrudos"
+      @update:crudos="actualizarCrudosCliente"
+      @agregar-crudo-item="agregarCrudoItem"
+      @eliminar-crudo="eliminarCrudo"
+      @mostrar-modal-precio="abrirModalPrecio"
+    />
     <PedidoDelDiaModal
       :mostrar="mostrarModalPedidoDia"
       :fecha-embarque="embarque.fecha"
@@ -291,6 +301,7 @@
 </template>
 
 <script>
+import LlenadoCrudos from './components/LlenadoCrudos.vue';
 import ColaboracionEmbarque from './components/ColaboracionEmbarque.vue';
 import { getFirestore } from 'firebase/firestore';
 import { escribirCamposEmbarque } from '@/services/embarqueEscritura';
@@ -382,7 +393,8 @@ export default {
     HeaderEmbarque,
     BasculaPesoFlotante,
     ProgresoEmbarque,
-        ClienteProductos,
+    ClienteProductos,
+    LlenadoCrudos,
     // Registrar los componentes modales
     NuevoClienteModal,
     NombreAlternativoModal,
@@ -1511,16 +1523,6 @@ export default {
       // La reactividad de Vue se encargará de la actualización
     },
 
-    onTallaCrudoChange(item) {
-      // Asegurarse de que el item tenga todas las propiedades necesarias
-      if (!item.medida) {
-        item.medida = item.talla;
-      }
-      this.guardarCambiosEnTiempoReal();
-    },
-
-    // Métodos para la persistencia de clientes
-
     esRutaDelEmbarqueActual(ruta) {
       return Boolean(ruta && ruta.name === 'EditarEmbarque' && this.embarqueId &&
         ruta.params.id === this.embarqueId);
@@ -1776,12 +1778,6 @@ export default {
       // Ya intentamos guardar arriba, ahora solo limpiamos
       this.saveManager = null;
     }
-
-    // Remover los event listeners cuando el componente se destruye
-    const crudosInputs = document.querySelectorAll('.crudo input, .crudo select');
-    crudosInputs.forEach(input => {
-      input.removeEventListener('input', this.actualizarCrudos);
-    });
 
     // Eliminar los escuchadores de recarga y reconexión
     window.removeEventListener('beforeunload', this.handleBeforeUnload);

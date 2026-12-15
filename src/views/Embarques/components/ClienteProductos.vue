@@ -167,7 +167,7 @@
             </div>
         </div>
 
-        <div class="productos-container" :class="{ 'captura-individual': medidaMovilSeleccionada || productos.length + crudos.length === 1 }">
+        <div class="productos-container" :class="{ 'captura-individual': medidaMovilSeleccionada || productos.length + (resumenCrudos.size ? 1 : 0) === 1 }">
             <!-- Lista de productos -->
             <!-- Key por id estable (no por índice): si otro editor inserta un
                  producto y la lista se recorre, el key por índice re-enlazaba
@@ -187,18 +187,19 @@
                 @mostrar-modal-alt="$emit('mostrar-modal-alt', $event)" @seleccionar-medida="seleccionarMedida"
                 @activar-incluir-precios-catarro="activarIncluirPreciosCatarro" />
 
-            <!-- Lista de crudos -->
-            <CrudoItem :class="{ 'fuera-medida-movil': medidaMovilSeleccionada && !medidaMovilSeleccionada.esGrupoCrudos && medidaMovilSeleccionada.crudoId !== crudo.id }"
-                :item-movil-activo="medidaMovilSeleccionada && medidaMovilSeleccionada.crudoId === crudo.id ? medidaMovilSeleccionada.itemId : null" :editores-colaboracion="editoresColaboracion" v-for="(crudo, index) in crudos" :key="crudo.id" :crudo="crudo"
-                :embarque-bloqueado="embarqueBloqueado" :cliente-id="clienteId" :crudo-index="index"
-                :precios-actuales="preciosActuales" :fecha-embarque="fechaEmbarque" :nombre-cliente="nombreCliente"
-                :pedido-referencia-crudos="pedidoReferenciaCrudosPorCliente[clienteId] || null"
-                @update:crudo="actualizarCrudo(index, $event)"
-                @eliminar-crudo="$emit('eliminar-crudo', $event, clienteId)"
-                @eliminar-crudo-item="$emit('eliminar-crudo-item', clienteId, ...$event)"
-                @agregar-crudo-item="medidaMovilActiva = null; $emit('agregar-crudo-item', clienteId, $event)"
-                @toggle-sobrante="$emit('toggle-sobrante', clienteId, ...$event)"
-                @mostrar-modal-precio="$emit('mostrar-modal-precio', $event)" />
+            <section v-if="resumenCrudos.size" class="producto resumen-crudos"
+                :class="{ 'fuera-medida-movil': medidaMovilSeleccionada && !medidaMovilSeleccionada.esGrupoCrudos }"
+                :aria-label="'Resumen de crudos de ' + nombreCliente">
+                <h3>Crudos <span>{{ calcularTotalCrudoCliente }} T · {{ formatearKilos(calcularKilosCrudoCliente) }} kg</span></h3>
+                <ul v-if="crudosCargados.length">
+                    <li v-for="celda in crudosCargados" :key="celda.clave">
+                        <strong>{{ celda.talla || 'Sin talla' }}</strong>
+                        <span>{{ celda.taras }} T</span>
+                        <span>{{ formatearKilos(celda.kilos) }} kg</span>
+                    </li>
+                </ul>
+                <p v-else>Sin crudos cargados.</p>
+            </section>
         </div>
 
         <div class="botones-agregar">
@@ -206,9 +207,8 @@
                 class="btn btn-primary btn-sm agregar-producto" :disabled="embarqueBloqueado">
                 <i class="fas fa-plus" aria-hidden="true"></i> Agregar producto
             </button>
-            <button type="button" @click="medidaMovilActiva = null; $emit('agregar-crudo', clienteId)" class="btn btn-info btn-sm agregar-crudo"
-                :disabled="embarqueBloqueado">
-                <i class="fas fa-plus" aria-hidden="true"></i> Agregar crudos
+            <button type="button" @click="$emit('abrir-crudos')" class="btn btn-info btn-sm agregar-crudo" aria-haspopup="dialog">
+                <i class="fas fa-table" aria-hidden="true"></i> {{ embarqueBloqueado ? 'Ver crudos' : 'Llenar crudos' }}
             </button>
         </div>
     </section>
@@ -217,19 +217,17 @@
 <script>
 import { v4 as uuid } from 'uuid';
 import { ordenarMedidasMovil } from '@/utils/medidasMovilOrden';
-import { claveReferenciaProducto, estadoPedido, estadoMedidaProducto, tarasCrudoPorTalla, referenciaPedidoProducto } from '@/utils/embarquePedidoEstado';
+import { claveReferenciaProducto, estadoMedidaProducto, referenciaPedidoProducto } from '@/utils/embarquePedidoEstado';
 import { calcularTotalesPesadas } from '@/utils/embarquePesadas';
-import { totalesLimpio, totalesCrudo, extraerNumero, calcularKilosCrudoItem, formatearKilos } from '@/utils/embarqueTotales';
+import { totalesLimpio, totalesCrudo, formatearKilos } from '@/utils/embarqueTotales';
 
 import ProductoItem from './ProductoItem.vue';
-import CrudoItem from './CrudoItem.vue';
 import { esClienteCatarro as clienteEsCatarro } from '@/constants/clientesConfig';
 
 export default {
     name: 'ClienteProductos',
     components: {
-        ProductoItem,
-        CrudoItem
+        ProductoItem
     },
     props: {
         editoresColaboracion: { type: Array, default: () => [] },
@@ -290,9 +288,9 @@ export default {
             type: Object,
             default: () => ({})
         },
-        pedidoReferenciaCrudosPorCliente: {
-            type: Object,
-            default: () => ({})
+        resumenCrudos: {
+            type: Map,
+            default: () => new Map()
         },
         isGeneratingPdf: {
             type: Boolean,
@@ -322,19 +320,14 @@ export default {
 
     emits: [
         'update:productos',
-        'update:crudos',
+        'abrir-crudos',
         'juntarMedidas-change',
         'reglaOtilio-change',
         'incluirPrecios-change',
         'sumarKgCatarro-change',
         'eliminar-cliente',
         'eliminar-producto',
-        'eliminar-crudo',
-        'eliminar-crudo-item',
         'agregar-producto',
-        'agregar-crudo',
-        'agregar-crudo-item',
-        'toggle-sobrante',
         'mostrar-modal-precio',
         'mostrar-modal-hilos',
         'mostrar-modal-nota',
@@ -361,26 +354,14 @@ export default {
                 categoria: /^s\/h2[o0]$/i.test(p.tipo || '') ? 'sin-agua' : /^c\/h2[o0]$/i.test(p.tipo || '') ? 'con-agua' : 'otro',
                 tipo: p.tipo === 'otro' ? (p.tipoPersonalizado || 'Otro') : (p.tipo || 'Limpio'),
             }));
-            const referenciasCrudo = this.pedidoReferenciaCrudosPorCliente[this.clienteId] || {};
-            const estadosCrudo = this.crudos.flatMap(g => {
-                const totales = tarasCrudoPorTalla(g.items);
-                return (g.items || []).filter(i => i.id).map(i =>
-                    estadoPedido(referenciasCrudo[i.talla] || i.pedidoReferencia, { totalTaras: totales[String(i.talla || i.medida || '').trim()] || 0, totalKilos: 0 })
-                );
-            });
-            // Los crudos van en un solo chip "Crudos", no uno por talla.
-            const tarasCrudoPesadas = this.crudos.reduce((total, grupo) => {
-                const totales = tarasCrudoPorTalla(grupo.items);
-                return total + Object.values(totales).reduce((suma, taras) => suma + taras, 0);
-            }, 0);
-            const crudos = estadosCrudo.length > 0 ? [{
+            const celdas = Array.from(this.resumenCrudos?.values() || []);
+            const pedidas = celdas.filter(celda => celda.pedido > 0);
+            const cubierto = pedidas.length > 0 && pedidas.every(celda => celda.cubierto);
+            const crudos = celdas.length ? [{
                 clave: 'crudos', esGrupoCrudos: true,
                 medida: 'Crudos', tipo: 'Crudo', categoria: 'crudo',
-                tieneReferencia: estadosCrudo.some(e => e.tieneReferencia),
-                cubierto: estadosCrudo.every(e => e.cubierto),
-                pedidoCubierto: estadosCrudo.every(e => e.cubierto),
-                // En 0, sin nada pesado: el chip va en rojo, como las medidas.
-                sinPesar: tarasCrudoPesadas === 0,
+                tieneReferencia: pedidas.length > 0, cubierto, pedidoCubierto: cubierto,
+                sinPesar: !this.crudosCargados.length,
             }] : [];
             return ordenarMedidasMovil([...productos, ...crudos]);
         },
@@ -417,6 +398,9 @@ export default {
         totalesLimpioCliente() { return totalesLimpio(this.productos, this.pesadasPorProducto); },
         calcularTotalLimpioCliente() { return this.totalesLimpioCliente.taras; },
         calcularKilosLimpioCliente() { return this.totalesLimpioCliente.kilos; },
+        crudosCargados() {
+            return [...this.resumenCrudos.values()].filter(celda => celda.taras > 0);
+        },
         totalesCrudoCliente() { return totalesCrudo(this.crudos); },
         calcularTotalCrudoCliente() { return this.totalesCrudoCliente.taras; },
         calcularKilosCrudoCliente() { return this.totalesCrudoCliente.kilos; },
@@ -444,18 +428,10 @@ export default {
     },
 
     methods: {
-        extraerNumero(valor) { return extraerNumero(valor); },
-
         actualizarProducto(producto) {
             this.$emit('update:productos', this.productos.map(p =>
                 p.id === producto.id ? producto : p
             ));
-        },
-
-        actualizarCrudo(index, crudo) {
-            const nuevosCrudos = [...this.crudos];
-            nuevosCrudos[index] = crudo;
-            this.$emit('update:crudos', nuevosCrudos);
         },
 
         seleccionarMedida(producto, medida) {
@@ -583,8 +559,6 @@ export default {
             this.cerrarMenuCliente();
             this.$emit('renombrar-cliente', this.clienteId);
         },
-
-        calcularKilosCrudos(item) { return calcularKilosCrudoItem(item); },
 
         formatearKilos(kilos) { return formatearKilos(kilos); },
 
@@ -888,8 +862,8 @@ export default {
 .productos-container > .fuera-medida-movil { display: none; }
 .productos-container > .producto {
     position: relative;
-    flex: 1 1 max(270px, (100% - 36px) / 4, var(--ancho-crudo, 0px));
-    max-width: min(100%, max(470px, var(--ancho-crudo, 0px)));
+    flex: 1 1 max(270px, (100% - 36px) / 4);
+    max-width: min(100%, 470px);
     min-width: 0;
     padding: 10px;
     border: 2px solid var(--contorno, var(--borde));
@@ -898,7 +872,29 @@ export default {
     color: var(--texto);
     box-shadow: var(--sombra);
 }
-.productos-container.captura-individual > .producto:not(.crudo) { flex-basis: 100%; max-width: none; }
+.resumen-crudos h3, .resumen-crudos li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+}
+.resumen-crudos h3 {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: 4px 8px;
+    border-left: 5px solid var(--violeta);
+    font-size: 18px;
+    font-weight: 850;
+    background: var(--panel-claro);
+}
+.resumen-crudos h3 span { color: #dfd2ff; font-size: 16px; }
+.resumen-crudos ul { padding: 0; margin: 0; }
+.resumen-crudos li { padding: 8px 4px; font-size: 15px; }
+.resumen-crudos li + li { border-top: 1px solid var(--borde); }
+.resumen-crudos li strong { flex: 1; overflow-wrap: anywhere; }
+.resumen-crudos li span:last-child { min-width: 7ch; text-align: right; color: var(--texto-suave); }
+.resumen-crudos p { margin: 10px 4px 0; color: var(--texto-suave); }
+.productos-container.captura-individual > .producto:not(.resumen-crudos) { flex-basis: 100%; max-width: none; }
 .productos-container ::v-deep input:not([type="checkbox"]),
 .productos-container ::v-deep select {
     min-width: 0;
