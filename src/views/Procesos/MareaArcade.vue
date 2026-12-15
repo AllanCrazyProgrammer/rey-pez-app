@@ -5,7 +5,10 @@
         <router-link v-if="screen === 'home'" to="/procesos" class="marea-back">← Procesos</router-link>
         <button v-else class="marea-back" @click="leaveMode">← {{ screen === 'play' ? 'Salir' : 'Los juegos' }}</button>
         <span class="marea-brand"><span aria-hidden="true">≋</span> REY PEZ <b> / ARCADE</b></span>
-        <button class="marea-sound" :aria-pressed="sound" :aria-label="sound ? 'Desactivar sonido' : 'Activar sonido'" @click="toggleSound">{{ sound ? '♪ Sonido' : '♪ Silencio' }}</button>
+        <div class="marea-ajustes">
+          <button class="marea-sound" :aria-pressed="sound" :aria-label="sound ? 'Desactivar sonido' : 'Activar sonido'" @click="toggleSound">{{ sound ? '♪ Sonido' : '♪ Silencio' }}</button>
+          <BotonTemas v-if="screen === 'home'" @abrir-temas="$emit('abrir-temas')" />
+        </div>
       </header>
 
       <template v-if="screen === 'home'">
@@ -105,6 +108,7 @@
 </template>
 
 <script>
+import BotonTemas from '@/components/layout/BotonTemas.vue';
 import ArcadeArt from '@/games/marea/ArcadeArt.vue';
 import HarborScene from '@/games/marea/HarborScene.vue';
 import { MODES, SIZES, STORAGE_KEY, createGame, cleanShrimp, discardShrimp, sortShrimp, selectOrder, assignOrder, deliverOrder, restWorker, moveBasket, stepGame, snapshot, loadRecords } from '@/games/marea/engine';
@@ -112,7 +116,7 @@ import { drawCatch } from '@/games/marea/canvas';
 import './marea-arcade.css';
 
 export default {
-  name: 'MareaArcade', components: { ArcadeArt, HarborScene },
+  name: 'MareaArcade', components: { ArcadeArt, HarborScene, BotonTemas },
   data: () => ({ modes: MODES, sizes: SIZES, colors: ['#2c8a78', '#c78051', '#6f81b5'], screen: 'home', modeId: 'limpiar',
     paused: false, sound: false, records: { limpiar: 0, equipo: 0, atrapar: 0 }, storageAvailable: true,
     view: {}, newRecord: false, resultReason: '', dragging: false, dragX: 0, dragY: 0,

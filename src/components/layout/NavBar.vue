@@ -30,11 +30,13 @@
           <i class="fas fa-cloud" aria-hidden="true"></i> Respaldos
         </button>
       </div>
+      <BotonTemas @abrir-temas="abrirTemas" />
     </nav>
   </div>
 </template>
 
 <script>
+import BotonTemas from './BotonTemas.vue';
 import { useUIStore } from '@/stores/ui';
 
 const inventarios = [
@@ -55,6 +57,7 @@ const enlaces = [
 
 export default {
   name: 'Navbar',
+  components: { BotonTemas },
   data: () => ({ abierto: false, enlaces }),
   computed: {
     seccion() {
@@ -98,6 +101,10 @@ export default {
     cerrarFuera(event) {
       if (!this.$el.contains(event.target)) this.cerrar();
     },
+    abrirTemas() {
+      this.cerrar();
+      this.$emit('abrir-temas');
+    },
     abrirRespaldos() {
       if (this.abierto) this.$refs.toggle.focus();
       this.cerrar();
@@ -136,7 +143,7 @@ export default {
   text-decoration: none;
 }
 .marca-puerto b { color: #ffcf49; font-weight: inherit; }
-.nav-menu { gap: 2px; }
+.nav-menu { gap: 2px; margin-left: auto; }
 .acceso, .mobile-toggle, .offline-menu-button {
   min-height: 44px;
   padding: 8px clamp(7px, .85vw, 14px);
@@ -149,7 +156,16 @@ export default {
   text-decoration: none;
   cursor: pointer;
 }
-.mobile-toggle, .offline-menu-button { border: 1px solid #475681; background: #1b2546; }
+.mobile-toggle, .offline-menu-button, .btn-configuracion { border: 1px solid #475681; background: #1b2546; }
+.btn-configuracion {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  border-radius: 7px;
+  color: var(--rp-suave);
+  font-size: 1.13rem;
+}
 .mobile-toggle { width: 46px; font-size: 1.25rem; }
 .offline-menu-button { margin-left: 12px; font-size: .89rem; text-transform: none; }
 .acceso:hover, button:hover { color: white; background: #263159; }
@@ -182,7 +198,8 @@ details[open] summary i { transform: rotate(180deg); }
   .marca-puerto { font-size: 1.09rem; }
 }
 @media (max-width: 1024px) {
-  .mobile-toggle { display: block; }
+  .mobile-toggle { display: block; order: 1; text-align: center; }
+  .btn-configuracion { margin-left: auto; }
   .nav-menu { display: none; }
   .velo { display: block; position: fixed; inset: 0; background: #06091bb8; z-index: -1; }
   .nav-menu.mobile-open {

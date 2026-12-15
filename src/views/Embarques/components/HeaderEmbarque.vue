@@ -73,6 +73,7 @@
           <i class="fas fa-sliders-h" aria-hidden="true"></i> Medidas
         </button>
         <configuracion-tema-embarque />
+        <BotonTemas v-if="!navbarPrincipalVisible" @abrir-temas="$emit('abrir-temas')">Tema de la app</BotonTemas>
       </div>
     </div>
 
@@ -177,6 +178,7 @@ import campoColaborativo from '@/directives/campoColaborativo';
 import PreciosHistorialModal from '@/components/Precios/PreciosHistorialModal.vue';
 import GenerarEsqueletoEmbarqueButton from './GenerarEsqueletoEmbarqueButton.vue';
 import ConfiguracionTemaEmbarque from './ConfiguracionTemaEmbarque.vue';
+import BotonTemas from '@/components/layout/BotonTemas.vue';
 import { useUIStore } from '@/stores/ui';
 import { useBasculaStore } from '@/stores/bascula';
 
@@ -184,6 +186,7 @@ export default {
     directives: { campoColaborativo },
   name: 'HeaderEmbarque',
   components: {
+    BotonTemas,
     PreciosHistorialModal,
     GenerarEsqueletoEmbarqueButton,
     ConfiguracionTemaEmbarque

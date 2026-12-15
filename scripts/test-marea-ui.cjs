@@ -17,6 +17,7 @@ async function run() {
     resolve: { extensions: ['.js', '.vue'], alias: { '@': path.join(root, 'src'), 'vue$': 'vue/dist/vue.runtime.esm.js' } },
     module: { rules: [
       { test: /\.vue$/, loader: '@vue/vue-loader-v15' },
+      { test: /\.(svg|webp)$/, type: 'asset/inline' },
       { test: /\.js$/, exclude: /node_modules/, loader: 'babel-loader', options: { configFile: false, babelrc: false } },
       { test: /\.css$/, use: ['vue-style-loader', { loader: 'css-loader', options: { esModule: false } }] }
     ] }, plugins: [new VueLoaderPlugin()], devtool: false
@@ -46,8 +47,13 @@ async function run() {
     const home = async () => { await page.getByRole('button', { name: 'Elegir otro juego', exact: true }).click(); };
     const start = async id => { await page.locator(`.marea-mode--${id}`).click(); await page.getByRole('button', { name: '¡A jugar!' }).click(); await page.locator('.marea-game').waitFor(); };
     await page.goto(base + '/procesos');
-    await page.getByRole('link', { name: 'Jugar Marea Arcade: camarones y despicadoras' }).click();
+    await page.getByRole('link', { name: /Marea Arcade.*Camarones y despicadoras/i }).click();
     await attach(); await fit();
+    await page.getByRole('button', { name: 'Configuración de temas' }).click();
+    await page.getByRole('radio', { name: 'Manga' }).check();
+    assert.equal(await page.locator('.marea h1').evaluate(el => getComputedStyle(el).fontFamily.includes('Pirata One')), true);
+    await page.getByRole('radio', { name: 'Predeterminado' }).check();
+    await page.getByRole('button', { name: 'Listo' }).click();
     await page.screenshot({ path: path.join(output, 'home-mobile.png'), fullPage: true });
     await page.setViewportSize({ width: 1200, height: 900 });
     await page.screenshot({ path: path.join(output, 'home-desktop.png'), fullPage: true });

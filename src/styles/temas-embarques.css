@@ -1,0 +1,94 @@
+/* Embarques tiene su propio marco. Conserva los colores de las fichas y
+   da prioridad al acento y las etiquetas que el usuario elige en el editor. */
+@media screen {
+  [data-tema] #app :is(.puerto-embarques, .cuenta-fletes-shell, .recuperacion-emergencia, .nuevo-embarque-container),
+  [data-tema] .salidas-modal-backdrop {
+    --oro: var(--rp-oro);
+    --dorado: var(--rp-oro);
+    --menta: var(--rp-menta);
+    --turquesa: var(--rp-menta);
+    --cian: var(--rp-menta);
+    --coral: var(--rp-rojo);
+    --violeta: var(--rp-lila);
+    --texto: var(--rp-texto);
+    --texto-suave: var(--rp-suave);
+    --secundario: var(--rp-suave);
+    --suave: var(--rp-suave);
+    --borde: var(--rp-borde);
+    --linea: var(--rp-borde);
+    --panel: var(--rp-panel);
+    --panel-claro: var(--rp-alto);
+    --alto: var(--rp-alto);
+    --marino: var(--rp-fondo);
+    --bg-profundo: var(--rp-fondo);
+    color: var(--rp-texto);
+    background: transparent;
+  }
+  [data-tema] #app :is(.puerto-embarques .aviso, .embarque-card, .fletes-panel,
+    .recuperacion-interior .panel, .header-embarque, .resumen-embarque-total) {
+    background: var(--rp-panel);
+    border-color: var(--rp-borde);
+    border-radius: var(--rp-radio);
+    box-shadow: var(--rp-sombra);
+  }
+  [data-tema] #app :is(.header-hero, .fletes-portada) {
+    background: linear-gradient(110deg, var(--rp-alto), var(--rp-panel));
+    border-color: var(--rp-borde);
+    border-radius: var(--rp-radio);
+  }
+  [data-tema] #app .recuperacion-interior h2::before { background: var(--rp-franjas); }
+  [data-tema] #app .recuperacion-interior :is(.fecha-input, .embarque-mini, .nota-restaurar) {
+    background: var(--rp-tinta); border-color: var(--rp-borde);
+  }
+  [data-tema] #app :is(.lista-acciones button, .lista-embarques .aviso button, .pag-botones button:not([aria-current]),
+    .embarque-card .acciones button:not(.btn-delete), .fletes-btn:not(.principal, [aria-pressed="true"]),
+    .recuperacion-interior button:not(.btn-search), .header-embarque button:not(.panel-toggle, .btn-sync, .btn-bascula, .btn-sincronizado)) {
+    background: var(--rp-control);
+    border-color: var(--embarque-acento, var(--rp-linea));
+    border-radius: var(--rp-radio);
+    box-shadow: var(--rp-sombra);
+  }
+  [data-tema] #app :is(.puerto-embarques .btn-pdf, .producto .total) {
+    background: var(--rp-activo); color: var(--rp-menta); border-color: var(--rp-menta);
+  }
+  [data-tema] #app .producto .total span { color: var(--rp-suave); }
+  [data-tema] #app :is(.recuperacion-interior .btn-search, .cuenta-fletes-shell .fletes-btn.principal,
+    .cliente-grupo .agregar-producto, .cliente-grupo .generar-pdf-cliente) {
+    color: var(--rp-tinta);
+    background: var(--rp-principal);
+    border-color: var(--rp-principal);
+    border-radius: var(--rp-radio);
+    box-shadow: var(--rp-relieve);
+  }
+  [data-tema] #app :is(.lista-acciones, .lista-embarques .aviso, .pag-botones,
+    .embarque-card .acciones, .recuperacion-interior, .header-embarque, .cuenta-fletes-shell)
+    button:hover:enabled:not(.rp-cliente, .btn-delete, [aria-current], [aria-pressed="true"]) {
+    border-color: var(--rp-menta);
+    outline: 1px solid var(--rp-menta);
+  }
+
+  [data-tema] #app .cliente-grupo {
+    --campo: var(--rp-tinta);
+    --linea-campo: var(--rp-linea);
+    --sombra: var(--rp-sombra);
+  }
+  [data-tema] #app .cliente-grupo .medida-tipo.tipo-otro {
+    color: var(--rp-texto); background: var(--rp-control);
+  }
+  [data-tema] #app .sidebar-clientes { background: var(--rp-tinta); border-color: var(--rp-borde); }
+  [data-tema] #app .sidebar-clientes::before { background: linear-gradient(transparent, var(--cian), transparent); }
+  [data-tema] #app .sidebar-clientes .btn-agregar-cliente:not(:hover) {
+    background: var(--rp-alto); color: var(--cian); border-color: var(--cian);
+  }
+  [data-tema] #app :is(.sidebar-header h3 i, .header-embarque .selector-icono, .header-embarque .panel-toggle) {
+    color: var(--embarque-acento-texto, var(--rp-tinta));
+    background: var(--embarque-icono-fondo, var(--rp-menta));
+    border-color: var(--cian);
+  }
+  [data-tema] #app :is(.header-embarque .selector-campo label, .sidebar-resumen caption) {
+    color: var(--embarque-etiquetas, var(--rp-suave));
+  }
+  [data-tema] #app .header-embarque .estado-operacion:not(.estado-operacion--protegido) {
+    background: var(--rp-tinta);
+  }
+}

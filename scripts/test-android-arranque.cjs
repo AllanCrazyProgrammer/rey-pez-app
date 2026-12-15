@@ -36,7 +36,11 @@ async function run() {
     page.on('pageerror', error => errors.push(error.message));
     page.on('response', response => { if (response.status() >= 400) missing.push(response.url()); });
     await page.goto(base + '#/login');
-    await page.getByRole('heading', { name: 'Iniciar Sesión', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Iniciar sesión', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Configuración de temas' }).click();
+    await page.getByRole('radio', { name: 'Manga' }).check();
+    await page.getByRole('button', { name: 'Listo', exact: true }).click();
+    assert.equal(await page.locator('html').getAttribute('data-tema'), 'manga');
     assert.match(page.url(), /#\/login$/);
     assert.equal(await page.locator('#app').count(), 1);
     assert.deepEqual(errors, []);

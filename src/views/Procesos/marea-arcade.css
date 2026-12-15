@@ -12,6 +12,15 @@
 .marea-brand { font-size: 11px; letter-spacing: 1.8px; font-weight: 800; white-space: nowrap; }
 .marea-brand > span { font-size: 25px; vertical-align: middle; margin-right: 6px; }
 .marea-brand b { font-weight: 500; color: var(--muted); }
+.marea-ajustes { display: flex; align-items: center; gap: 6px; }
+.marea-ajustes .btn-configuracion {
+  width: 44px; height: 44px; border-radius: 50%; background: transparent;
+  border: 1px solid var(--line); color: var(--sea);
+}
+.marea-ajustes .btn-configuracion:hover { border-color: var(--sea); }
+@media (max-width: 400px) {
+  .marea-topbar:has(.btn-configuracion) .marea-brand b { display: none; }
+}
 .marea-sound { border: 1px solid var(--line); border-radius: 30px; background: transparent; padding: 8px 14px; font-size: 12px !important; min-height: 44px; }
 .marea-hero { display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; gap: 20px; padding: 45px 0 34px; }
 .marea-eyebrow { display: block; font-size: 10px; letter-spacing: 1.8px; font-weight: 750; }

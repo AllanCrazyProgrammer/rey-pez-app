@@ -36,6 +36,7 @@ import "bootstrap/dist/css/bootstrap.css";
 import "bootstrap-vue/dist/bootstrap-vue.css";
 import "./styles/bootstrap-vue-bs5.css";
 import "./styles/puerto.css";
+import "./styles/temas.css";
 import { aplicarColorCliente } from './directives/colorCliente';
 
 // Import Font Awesome
@@ -48,6 +49,7 @@ import '@fontsource/orbitron/latin-900.css';
 import '@fontsource/vt323/latin-400.css';
 import '@fontsource/share-tech-mono/latin-400.css';
 import '@fontsource/pacifico/latin-400.css';
+import '@fontsource/pirata-one/latin-400.css';
 import '@fontsource/sail/latin-400.css';
 
 // En Windows el cursor claro del sistema se pierde sobre varias superficies

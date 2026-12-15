@@ -48,7 +48,7 @@
     vertical-align: baseline;
     margin-right: .35em;
     transform: skewX(-18deg);
-    background: linear-gradient(90deg, #ff8945 20%, transparent 20% 38%, #ffb93d 38% 58%, transparent 58% 76%, #ffdb58 76%);
+    background: var(--rp-franjas, linear-gradient(90deg, #ff8945 20%, transparent 20% 38%, #ffb93d 38% 58%, transparent 58% 76%, #ffdb58 76%));
   }
   #app .rp-hoja:not(.rp-movimientos) :is(h2,h3,h4):where(:not(.rp-cliente)) {
     font-family: var(--rp-fuente);
@@ -77,7 +77,7 @@
     color: var(--rp-texto);
     background-color: var(--rp-tinta);
     border-color: var(--rp-linea);
-    border-radius: 6px;
+    border-radius: var(--rp-radio, 6px);
     box-shadow: none;
     font-family: var(--rp-fuente);
     font-variant-numeric: tabular-nums;
@@ -91,7 +91,7 @@
     color: var(--rp-texto);
     background: var(--rp-control);
     border: 1px solid var(--rp-linea);
-    border-radius: 6px;
+    border-radius: var(--rp-radio, 6px);
     box-shadow: var(--rp-sombra);
     text-decoration: none;
     font-weight: 720;
@@ -113,28 +113,28 @@
     min-height: 43px;
   }
   #app .rp-hoja :is(.action-button.new-cuenta-btn,.pesadas-button.primary,.btn-primary,.terminal-button.primary,.btn-nueva-persona,.btn-nuevo,.btn-guardar,.btn-generar,.new-purchase-button,.btn-crear-deuda,.btn-nuevo-dia) {
-    background: var(--rp-oro);
+    background: var(--rp-principal, var(--rp-oro));
     color: #101632;
-    border-color: #f9b530;
-    box-shadow: inset 0 2px #fff292, 0 2px #c66c22;
+    border-color: var(--rp-principal, #f9b530);
+    box-shadow: var(--rp-relieve, inset 0 2px #fff292, 0 2px #c66c22);
     font-weight: 800;
   }
   #app .rp-hoja :is(.btn-danger,.delete-button,.pesadas-delete-day,.btn-eliminar,.btn-eliminar-dia,.btn-borrar,.eliminar-btn) {
     color: var(--rp-rojo);
     background: #391f36;
     border: 1px solid #944f69;
-    border-radius: 6px;
+    border-radius: var(--rp-radio, 6px);
     text-shadow: none;
     box-shadow: none;
   }
   #app .rp-hoja :is(button.active,button.activo,button.activa,button.selected,.pestana.activa,[role=tab][aria-selected=true],.btn-tipo.active,.vista-tab-btn.active,.tab-button.active):where(:not(.rp-cliente)) {
-    background: #133c47;
-    border-color: #44d7bb;
+    background: var(--rp-activo, #133c47);
+    border-color: var(--rp-marca, #44d7bb);
     color: var(--rp-menta);
     box-shadow: inset 0 -3px var(--rp-menta);
   }
   #app .rp-hoja :is(.btn,.rp-opcion,.action-button,.btn-action,.pesadas-button,.btn-back,.btn-primary,.btn-editar,.vista-tab-btn,.terminal-button,.crt-button):hover:not(:disabled) {
-    border-color: #ffdf70;
+    border-color: var(--rp-marca, #ffdf70);
     filter: brightness(1.12);
     transform: none;
   }
@@ -144,7 +144,7 @@
     color: var(--rp-texto);
     background: var(--rp-panel);
     border: 1px solid var(--rp-borde);
-    border-radius: 9px;
+    border-radius: var(--rp-radio, 9px);
     box-shadow: var(--rp-sombra);
     backdrop-filter: none;
   }
@@ -157,7 +157,7 @@
   #app .rp-hoja :is(.table,.tabla,.tabla-venta,.tabla-principal,.tabla-saldo,.tabla-taras,.table-container,.tabla-container,.medidas-summary,.maria-page table,.resumen-table,.historial-table) td:not([style*="background"], :where(.cuenta-moderna-ui .tabla-saldo td)) {
     background-color: var(--rp-panel); color: var(--rp-texto);
   }
-  #app .rp-hoja :is(.table,.tabla,.tabla-venta,.tabla-principal,.tabla-saldo,.tabla-taras,.table-container,.tabla-container,.medidas-summary,.maria-page table,.resumen-table,.historial-table) tr:hover td:not([style*="background"], :where(.cuenta-moderna-ui .tabla-saldo td)) { background-color: #222e50; }
+  #app .rp-hoja :is(.table,.tabla,.tabla-venta,.tabla-principal,.tabla-saldo,.tabla-taras,.table-container,.tabla-container,.medidas-summary,.maria-page table,.resumen-table,.historial-table) tr:hover td:not([style*="background"], :where(.cuenta-moderna-ui .tabla-saldo td)) { background-color: var(--rp-activo, #222e50); }
   #app .rp-hoja :is(.campo,.form-group,.filtros,.panel,.filters,.form-card,.fecha-container,.filtros-container,.header-container,.filter-container,.reporte-cuentas-card,.input-section,.filter-group,.date-range-selector,.fecha-selector,.add-client,.controls,.fecha-card) label {
     color: var(--rp-suave); font-family: var(--rp-fuente); text-shadow: none;
   }
@@ -166,7 +166,7 @@
   #app .rey-puerto :is(.modal-overlay,.modal-fondo,.overlay-modal), #app .rey-puerto .stock-overlay::backdrop { background-color: #05091bcc; }
   #app .rey-puerto :is(.modal-content,.modal-agenda,.stock-dialogo,.granja-dialogo,.modal-saldo,.detalle-crudo-dialogo,.modal-dialogo,.modern-modal,.modal-container,.modal-box,.modal-content-custom,.dialogo) {
     background: var(--rp-panel); color: var(--rp-texto); border: 1px solid var(--rp-linea);
-    border-radius: 10px; box-shadow: 0 6px 0 #05091b,0 20px 60px #04091977;
+    border-radius: var(--rp-radio, 10px); box-shadow: 0 6px 0 #05091b,0 20px 60px #04091977;
   }
   #app .rey-puerto :is(.modal-body,.modal-footer,.modal-actions,.modal-acciones,.stock-body,.granja-body,.detalle-crudo-cuerpo) {
     color: var(--rp-texto); background: var(--rp-panel); border-color: var(--rp-borde);
@@ -178,7 +178,7 @@
     font-family: var(--rp-fuente); color: var(--rp-texto); text-shadow: none;
   }
   #app .rey-puerto :is(.close-modal-btn,.close-button,.btn-cerrar,.detalle-crudo-cerrar,.stock-cerrar,.granja-cerrar,.modal-actions button,.modal-acciones button,.modal-footer button) {
-    border-radius: 6px; background: var(--rp-control); border: 1px solid var(--rp-linea);
+    border-radius: var(--rp-radio, 6px); background: var(--rp-control); border: 1px solid var(--rp-linea);
     min-height: 40px; min-width: 40px; color: var(--rp-texto);
   }
   #app .rey-puerto :is(.stock-dialogo,.granja-dialogo,.modal-body,.detalle-crudo-dialogo) :is(th,td,.modal-info,.modal-detalle,.detalle-crudo-resumen,.granja-item,.stock-item) {
@@ -199,7 +199,7 @@
     background: var(--rp-panel); color: var(--rp-texto); border-color: var(--rp-borde); box-shadow: none;
   }
   #app .rey-puerto :is(.granja-lista label.marcada, .total-card.total-card--highlight) {
-    color: var(--rp-menta); background: #153d47; border-color: var(--rp-menta);
+    color: var(--rp-menta); background: var(--rp-activo, #153d47); border-color: var(--rp-menta);
   }
   #app .rey-puerto .groups-grid .grupo-card.grupo-card--ozuna {
     border-color: var(--cliente-color);
@@ -216,12 +216,12 @@
   #app .rey-puerto :is(.granja-dialogo button, .stock-dialogo button, .detalle-crudo-acciones button,
     .modal-content .quick-measure-btn, .modal-content .close-btn, .modal-content .add-item-btn, .modal-content .add-group-btn) {
     color: var(--rp-texto); background: var(--rp-control); border: 1px solid var(--rp-linea);
-    border-radius: 6px; min-height: 40px; font-family: var(--rp-fuente);
+    border-radius: var(--rp-radio, 6px); min-height: 40px; font-family: var(--rp-fuente);
   }
   #app .rey-puerto :is(.granja-dialogo .granja-guardar, .stock-dialogo .stock-guardar,
     .detalle-crudo-acciones .detalle-crudo-listo, .modal-content .primary-btn, .modal-actions .action-button,
     .modal-content .btn-guardar, .modal-acciones .btn-guardar) {
-    background: var(--rp-oro); border-color: #ffc03c; color: var(--rp-tinta); font-weight: 780;
+    background: var(--rp-principal, var(--rp-oro)); border-color: var(--rp-principal, #ffc03c); color: var(--rp-tinta); font-weight: 780;
   }
   #app .rey-puerto :is(.modal-content .medida-option, .modal-content .pedido-option, .dia-celda.otro-mes) {
     background: var(--rp-tinta); color: var(--rp-suave); border-color: var(--rp-borde);
@@ -229,6 +229,6 @@
   #app .rey-puerto :is(.modal-content .medida-option, .modal-content .pedido-option, .dia-celda):hover {
     color: var(--rp-oro); background: var(--rp-control);
   }
-  #app .rey-puerto .dia-celda.seleccionado { background: #143942; border-color: var(--rp-menta); color: var(--rp-menta); }
+  #app .rey-puerto .dia-celda.seleccionado { background: var(--rp-activo, #143942); border-color: var(--rp-menta); color: var(--rp-menta); }
   #app .rey-puerto .modal-content input::placeholder { color: #aab8d5; opacity: 1; }
 }

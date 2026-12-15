@@ -1,10 +1,12 @@
 <template>
   <div id="app" :class="{ 'app--pesadas': !mostrarFooter, 'app--embarques': esEmbarques }">
-    <Navbar v-if="!esArcade" @open-offline-options="abrirOpcionesOffline" />
+    <Navbar v-if="!esArcade" @open-offline-options="abrirOpcionesOffline" @abrir-temas="$refs.temas.abrir()" />
     <div class="content-wrapper" :class="{ 'content-wrapper--pesadas': !mostrarFooter, 'content-wrapper--arcade': esArcade, 'rey-puerto': !esArcade && !usaMarcoEmbarques }">
-      <router-view ref="activeView" :class="{ 'rp-hoja': usaHojaPuerto }" @open-offline-options="abrirOpcionesOffline" />
+      <router-view ref="activeView" :class="{ 'rp-hoja': usaHojaPuerto }"
+        @open-offline-options="abrirOpcionesOffline" @abrir-temas="$refs.temas.abrir()" />
     </div>
     <Footer v-if="mostrarFooter && !esArcade" />
+    <ConfiguracionTema ref="temas" />
 
     <DriveBackupNotice @open-settings="abrirOpcionesOffline" />
     <PdfPreview />
@@ -41,7 +43,9 @@ import { fuenteActualizacionEscritorio } from './services/actualizacionEscritori
 import EmbarquesSync from './services/EmbarquesSync';
 import EmbarquesOfflineStatus from './components/layout/EmbarquesOfflineStatus.vue';
 import Navbar from "./components/layout/NavBar.vue";
+import ConfiguracionTema from './components/layout/ConfiguracionTema.vue';
 import Footer from './components/layout/Footer.vue';
+import { CLAVE_TEMA, useTemaStore } from './stores/tema';
 import { useAuthStore } from './stores/auth';
 import { useUIStore } from './stores/ui';
 
@@ -49,6 +53,7 @@ export default {
   name: "app",
   components: {
     Navbar,
+    ConfiguracionTema,
     DriveBackupNotice,
     PdfPreview,
     WebUpdateNotice,
@@ -59,6 +64,9 @@ export default {
   data: () => ({ offlineOpened: false, desktopApp: Boolean(window.desktop), esNativo: Capacitor.isNativePlatform(), fuenteActualizacion: Object.freeze(fuenteActualizacionEscritorio()), fuenteAndroid: null }),
   watch: { '$route'() { this.$refs.offlineDialog?.close(); } },
   methods: {
+    sincronizarTema(evento) {
+      if (evento.key === CLAVE_TEMA || evento.key === null) useTemaStore().cargar();
+    },
     cerrarNotificacion(id) { useUIStore().dismissNotification(id); },
     async abrirOpcionesOffline() {
       this.offlineOpened = true;
@@ -103,16 +111,19 @@ export default {
     },
   },
   created() {
+    useTemaStore().cargar();
     // Inicializar el store de autenticación al cargar la aplicación
     const authStore = useAuthStore();
     authStore.checkAuth();
   },
   beforeDestroy() {
+    window.removeEventListener('storage', this.sincronizarTema);
     document.removeEventListener('wheel', this._onNumberWheel);
     if (this._removeDesktopClose) this._removeDesktopClose();
     if (this._autoAplicador) this._autoAplicador.detener();
   },
   mounted() {
+    window.addEventListener('storage', this.sincronizarTema);
     // En la APK, cargar la fuente de actualizaciones de Android para el aviso (el arranque del
     // actualizador en sí lo hace main.js). La importación es diferida para no meter el plugin
     // de Capacitor en la web ni en escritorio.

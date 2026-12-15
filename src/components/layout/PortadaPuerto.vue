@@ -2,8 +2,8 @@
   <header class="rp-portada" :class="['rp-' + fondo, { 'rp-compacta': compacta }]">
     <slot name="paisaje" />
     <div v-if="detalle" class="rp-detalle">{{ detalle }}</div>
-    <h1 :aria-label="titulo" :style="{ maxWidth: ancho + 'px' }">
-      <svg v-if="trazos" preserveAspectRatio="xMinYMid meet" aria-hidden="true" :viewBox="'0 0 ' + ancho / 4 + ' 24'">
+    <h1 :aria-label="titulo" :style="clasico ? { maxWidth: ancho + 'px' } : null">
+      <svg v-if="clasico && trazos" preserveAspectRatio="xMinYMid meet" aria-hidden="true" :viewBox="'0 0 ' + ancho / 4 + ' 24'">
         <defs>
           <linearGradient :id="id + '-oro'" x2="0" y2="1">
             <stop stop-color="#fffdec"/><stop offset=".39" stop-color="#fff6af"/>
@@ -29,6 +29,8 @@
 </template>
 
 <script>
+import { useTemaStore } from '@/stores/tema';
+
 // Letras de la marquesina de embarques, en una cuadrícula de 11 × 14.
 const letras = {
   A: 'M0 2h1V1h1V0h7v1h1v1h1v12H7v-4H4v4H0Z M4 3v4h3V3Z',
@@ -65,6 +67,7 @@ export default {
     compacta: Boolean
   },
   computed: {
+    clasico() { return useTemaStore().esPredeterminado; },
     id() { return 'letras-' + this._uid; },
     trazos() {
       const trazos = [];

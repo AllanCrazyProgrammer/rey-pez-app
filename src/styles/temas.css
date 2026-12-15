@@ -1,0 +1,321 @@
+@import './temas-embarques.css';
+
+/* La ausencia de data-tema conserva la apariencia original de Puerto.
+   Las variables de pantalla no llegan a las hojas de impresión. */
+@media screen {
+  :root {
+    --rp-arte-manga: url('../assets/temas/manga.webp');
+    --rp-arte-vaporwave: url('../assets/temas/vaporwave.webp');
+  }
+  body:has(#configuracion-tema[open]) { overflow: hidden; }
+  :root[data-tema="manga"] {
+    --rp-fondo: #131211;
+    --rp-tinta: #0a0909;
+    --rp-panel: #201f1f;
+    --rp-alto: #302f2e;
+    --rp-borde: #625f59;
+    --rp-control: #393634;
+    --rp-linea: #938e83;
+    --rp-texto: #fffbef;
+    --rp-suave: #d5d1c7;
+    --rp-oro: #fff0cf;
+    --rp-menta: #f6f1e7;
+    --rp-lila: #ffad94;
+    --rp-rojo: #ff9a90;
+    --rp-sombra: 3px 3px 0 #040404, 4px 4px 0 #69645b;
+    --rp-radio: 2px;
+    --rp-marca: #e85945;
+    --rp-activo: #4b2624;
+    --rp-principal: #fff0cf;
+    --rp-principal-hover: #fffdf7;
+    --rp-relieve: 3px 3px #92291e;
+    --rp-franjas: linear-gradient(90deg, #e85945 33%, transparent 33% 48%, #f4ecdb 48% 67%, transparent 67% 79%, #f4ecdb 79%);
+    --rp-acceso: linear-gradient(110deg, #f7f2e8 30%, #f7f2e8bf 87%, transparent 87%),
+      repeating-linear-gradient(129deg, #211b151c 0 1px, transparent 1px 4px), #f5efe0;
+    --rp-acceso-tinta: #191613;
+    --rp-acceso-icono: #942f22;
+    --rp-acceso-suave: #534a41;
+    --rp-acceso-hover: #ffe0bc;
+    --rp-cartel: 'Pirata One', Georgia, serif;
+    --rp-arte: var(--rp-arte-manga);
+    --rp-encuadre: 48% 25%;
+    --rp-fondo-portada: #090807;
+    --rp-lienzo:
+      radial-gradient(ellipse at 45% 30%, #121110 22%, transparent 93%),
+      repeating-linear-gradient(127deg, #efe6cd08 0 1px, transparent 1px 5px),
+      radial-gradient(#e4d7c414 .9px, transparent 1.1px) 0 0 / 4px 4px, var(--rp-fondo);
+  }
+  :root[data-tema="vaporwave"] {
+    --rp-fondo: #24143e;
+    --rp-tinta: #1e1037;
+    --rp-panel: #352052;
+    --rp-alto: #482c69;
+    --rp-borde: #9065ad;
+    --rp-control: #57347f;
+    --rp-linea: #c09ae6;
+    --rp-texto: #fff5ff;
+    --rp-suave: #e6d6fa;
+    --rp-oro: #ffe776;
+    --rp-menta: #69fff1;
+    --rp-lila: #fface5;
+    --rp-rojo: #ffacc0;
+    --rp-sombra: inset 1px 1px #ffdbfa36, 3px 3px 0 #160e35, 4px 4px 0 #f887d98c;
+    --rp-radio: 5px;
+    --rp-marca: #ff90ce;
+    --rp-activo: #164354;
+    --rp-principal: #ffa7db;
+    --rp-principal-hover: #ffd1e9;
+    --rp-relieve: inset 2px 2px #fff0fa94, inset -2px -2px #b851ab, 3px 3px #62e9e3;
+    --rp-franjas: linear-gradient(90deg, #82fffb 24%, transparent 24% 38%, #ff98d7 38% 62%, transparent 62% 76%, #ffe776 76%);
+    --rp-acceso: linear-gradient(118deg, #57327d, #403070);
+    --rp-acceso-tinta: var(--rp-texto);
+    --rp-acceso-icono: var(--rp-menta);
+    --rp-acceso-suave: var(--rp-suave);
+    --rp-acceso-hover: #693c88;
+    --rp-cartel: 'Sail', 'Pacifico', cursive;
+    --rp-arte: var(--rp-arte-vaporwave);
+    --rp-encuadre: 52% 34%;
+    --rp-fondo-portada: #482268;
+    --rp-lienzo:
+      url('../assets/temas/reticula.svg') center bottom / 100% clamp(160px, 28vh, 320px) no-repeat,
+      radial-gradient(ellipse 80% 360px at 68% 0, #7f3872a6, transparent),
+      radial-gradient(ellipse 74% 340px at 12% 0, #423b91a3, transparent),
+      radial-gradient(#efc8ff2b .8px, transparent 1.1px) 0 0 / 23px 23px, var(--rp-fondo);
+  }
+  [data-tema] .content-wrapper { background: var(--rp-lienzo); }
+  [data-tema] #home::before { display: none; }
+  [data-tema] #app :is(.predator-nav-wrapper, .pie-puerto) {
+    background: var(--rp-tinta);
+    border-color: var(--rp-borde);
+    color: var(--rp-suave);
+  }
+  [data-tema] #app .marca-puerto,
+  [data-tema] #app .login-box .escudo {
+    color: var(--rp-texto);
+    font: 400 1.95rem/1 var(--rp-cartel);
+    text-transform: none;
+  }
+  [data-tema] #app :is(.marca-puerto, .escudo) b { color: var(--rp-marca); }
+  [data-tema] #app .barra-puerto :is(.acceso, button) {
+    border-radius: var(--rp-radio);
+    color: var(--rp-suave);
+  }
+  [data-tema] #app .barra-puerto :is(.opciones, .mobile-open, button) {
+    background: var(--rp-panel); border-color: var(--rp-borde);
+  }
+  [data-tema] #app .barra-puerto i:not(.fa-angle-down) { color: var(--rp-menta); }
+  [data-tema] #app .barra-puerto .mobile-open :where(.acceso, .offline-menu-button) { background: var(--rp-alto); }
+  [data-tema] #app .barra-puerto :is(.acceso, button):hover { color: var(--rp-texto); background: var(--rp-control); }
+  [data-tema] #app .barra-puerto :is(.acceso.actual, .actual summary, .opciones .router-link-active, .solo-movil.router-link-active) {
+    background: var(--rp-alto); color: var(--rp-texto); box-shadow: inset 0 -3px var(--rp-marca);
+  }
+  [data-tema] #app .barra-puerto :focus-visible { outline-color: var(--rp-oro); }
+  [data-tema="vaporwave"] #app .predator-nav-wrapper {
+    border-image: linear-gradient(90deg, #56e8f1, #ff94d8, #ffdb82) 1;
+    border-bottom-width: 2px;
+  }
+
+  /* Las portadas y sus miniaturas reutilizan la misma ilustración local. */
+  [data-tema] #app :is(.rp-portada, .puerto-embarques .portada) {
+    position: relative;
+    isolation: isolate;
+    min-height: clamp(230px, 22vw, 312px);
+    border: 1px solid var(--rp-menta);
+    border-radius: var(--rp-radio);
+    box-shadow: var(--rp-sombra);
+    background: var(--rp-fondo-portada);
+  }
+  [data-tema] #app .rp-portada.rp-compacta { min-height: clamp(168px, 16.5vw, 232px); }
+  [data-tema] #app .portada-inicio .rp-compacta { min-height: clamp(194px, 20.5vw, 284px); }
+  [data-tema] #app :is(.notes-wrapper, .prestamos-menu-container) > .rp-portada { margin-block: 18px; }
+  [data-tema] #app :is(.rp-portada, .puerto-embarques .portada)::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 24%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--rp-fondo-portada), transparent 23%),
+      var(--rp-arte) var(--rp-encuadre) / cover no-repeat;
+  }
+  [data-tema] #app :is(.portada-inicio .escena, .puerto-embarques .paisaje) { display: none; }
+  [data-tema] #app :is(.rp-portada, .puerto-embarques .portada) h1 {
+    color: var(--rp-texto);
+    width: fit-content;
+    max-width: 100%;
+    font: 400 clamp(3rem, 5.65vw, 5.3rem)/1.05 var(--rp-cartel);
+    text-transform: none;
+    text-shadow: 2px 3px var(--rp-tinta), 4px 5px #81201d;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  [data-tema] #app .puerto-embarques .portada h1 { margin-block: 14px 18px; }
+  [data-tema] #app :is(.rp-detalle, .portada .conexion) {
+    background: var(--rp-tinta); border-color: var(--rp-marca);
+    color: var(--rp-menta); border-radius: var(--rp-radio);
+  }
+  [data-tema="manga"] #app :is(.rp-detalle, .portada .conexion) {
+    color: var(--rp-texto); background: #932b21; border: 0; transform: rotate(-1deg);
+  }
+  [data-tema="vaporwave"] #app :is(.rp-portada, .puerto-embarques .portada) {
+    border-color: #ffb1df;
+    box-shadow: 3px 3px #2c1445, 5px 5px #5df1e6;
+  }
+  [data-tema="vaporwave"] #app :is(.rp-portada, .puerto-embarques .portada) h1 {
+    color: #fff7ec;
+    text-shadow: 1px 2px #ae357f, 3px 4px #ff70bb, 5px 6px #452360, 6px 7px #77f8f4;
+  }
+  [data-tema] #app .login-container {
+    background: linear-gradient(0deg, #1309229c, #120d1b3b), var(--rp-arte) var(--rp-encuadre) / cover;
+  }
+  [data-tema] #app .login-box { background: var(--rp-panel); border-radius: var(--rp-radio); }
+  [data-tema="manga"] #app :is(.marca-puerto, .escudo, .rp-opcion, .rp-acciones,
+    .embarques-menu .menu-options, .lista-embarques .aviso, .fletes-titulo,
+    .titulo-embarque, .recuperacion-interior .header-section) img {
+    filter: grayscale(1) contrast(1.3) sepia(.16);
+  }
+  [data-tema="manga"] #app .rp-opciones .rp-opcion.btn-juegos img { filter: brightness(.16); }
+
+  /* Menús. Las tarjetas de clientes y los indicadores de estado tienen su
+     propia paleta. Solo se decoran los accesos de navegación. */
+  [data-tema] #app :is(.rp-acciones > a, .rp-acciones > button, .rp-opcion, .embarques-menu .menu-options button) {
+    color: var(--rp-acceso-tinta);
+    background: var(--rp-acceso);
+    border-color: var(--rp-linea);
+    border-radius: var(--rp-radio);
+    box-shadow: var(--rp-sombra);
+  }
+  [data-tema] #app :is(.rp-acciones, .rp-opcion, .embarques-menu .menu-options) i {
+    color: var(--rp-acceso-icono);
+    text-shadow: none;
+  }
+  [data-tema] #app .rp-opcion small, [data-tema] #app .rp-opcion::after { color: var(--rp-acceso-suave); }
+  [data-tema] #app :is(.rp-acciones > a, .rp-acciones > button, .rp-opcion, .embarques-menu .menu-options button):hover:not(:disabled) {
+    background: var(--rp-acceso-hover); border-color: var(--rp-marca);
+  }
+  [data-tema] #app :is(.rp-boton:not(.rp-peligro, .rp-cliente), .puerto-embarques .portada .btn-menu,
+    .rp-cuenta .toggle-costos-btn, .rp-cuenta .btn-agregar-observacion, .rp-cuenta .secondary-button) {
+    color: var(--rp-texto); background: var(--rp-control);
+    border-color: var(--rp-linea); border-radius: var(--rp-radio); box-shadow: var(--rp-sombra);
+  }
+  [data-tema] #app :is(.rp-boton:not(.rp-peligro, .rp-cliente), .puerto-embarques .portada .btn-menu,
+    .rp-cuenta .toggle-costos-btn, .rp-cuenta .btn-agregar-observacion, .rp-cuenta .secondary-button):hover:not(:disabled) {
+    background: var(--rp-alto); border-color: var(--rp-menta);
+  }
+  [data-tema] #app :is(.rp-boton.rp-principal, .puerto-embarques .portada .btn-nuevo-embarque) {
+    color: var(--rp-tinta); background: var(--rp-principal); border-color: var(--rp-tinta);
+    border-radius: var(--rp-radio); box-shadow: var(--rp-relieve);
+  }
+  [data-tema] #app :is(.rp-boton.rp-principal, .puerto-embarques .portada .btn-nuevo-embarque):hover:not(:disabled) {
+    background: var(--rp-principal-hover); border-color: var(--rp-tinta);
+  }
+  [data-tema] #app :is(.rp-titulo, .lista-embarques h2)::before { background: var(--rp-franjas); }
+  [data-tema] #app :is(.rp-titulo small, .lista-embarques .cantidad) {
+    color: var(--rp-oro); background: var(--rp-alto); border-color: var(--rp-borde);
+  }
+  [data-tema] #app :is(.rp-vacio, .acceso-inicio, .sacada-item, .calculadora-inicio, .controles-section, .hud-tile,
+    .medida-card, .proveedor-card, .registro-item, .barco-btn, .barcos-menu .btn-action, .tabla-pedidos,
+    .cuentas-mexico-container .card, .pestana-saldos, .cuentas-mexico-container .saldos-cuentas) {
+    border-radius: var(--rp-radio);
+  }
+  [data-tema] #app :is(.rp-vacio, .acceso-inicio) { border-color: var(--rp-borde); }
+  [data-tema] #app .resumen-inicio .panel {
+    border-radius: var(--rp-radio);
+    background: linear-gradient(150deg, var(--rp-alto), var(--rp-panel) 60%);
+  }
+  [data-tema] #app .resumen-inicio :is(.saldos, .despique) { --tono: var(--rp-lila); }
+  [data-tema] #app .resumen-inicio :is(.filas li, .cuenta, .ver-mas, tr) { border-color: var(--rp-borde); }
+  [data-tema] #app .resumen-inicio .limpio { --fondo: var(--rp-activo); }
+  [data-tema] #app .resumen-inicio .crudo { --fondo: var(--rp-alto); --color: var(--rp-lila); }
+  [data-tema] #app :is(.suma-total, .pestana-saldos.activa, .existencias-crudos-container .total-general, .barco-btn.active, .menu-rapido .btn-atajo) {
+    background: var(--rp-activo); border-color: var(--rp-menta); color: var(--rp-menta);
+  }
+  [data-tema] #app :is(.pedidos-list .fecha-celda, .medida-table th, .productos-table th):not(.rp-cliente) {
+    background: var(--rp-tinta);
+  }
+  [data-tema] #app .cuentas-mexico-container :is(.agenda, .pestana-saldos):hover { background: var(--rp-control); }
+  [data-tema] #app .cuentas-mexico-container .precio-historial-btn { --amber: var(--rp-oro); }
+  [data-tema] #app .resumen-mensual-barcos .loading-container {
+    background: var(--rp-panel); color: var(--rp-texto); border-radius: var(--rp-radio);
+  }
+  [data-tema] #app :is(.resumen-mensual-barcos .metrica-content, .resumen-mensual-barcos .mes-actual,
+    .gestion-tripulantes .barco-info-card, .entrada-producto-barco .resumen-card:not(.barco-card, .resumen-card-action)) p {
+    color: var(--rp-suave);
+  }
+  [data-tema] #app .rp-movimientos .list li {
+    background: var(--rp-tinta); border-color: var(--rp-borde); border-radius: var(--rp-radio);
+  }
+  [data-tema] #app .rp-movimientos .list :is(.medida-highlight, .precio-highlight, .producto-highlight) {
+    background: var(--rp-alto); border-color: var(--rp-borde);
+  }
+
+  /* El marco de la vista previa es de la app. El documento conserva sus colores. */
+  [data-tema] #app .impresion-container :is(.buttons-container button, .resumen-refrigerados-btn) {
+    background: var(--rp-control); color: var(--rp-texto);
+    border: 1px solid var(--rp-linea); border-radius: var(--rp-radio);
+  }
+  [data-tema] #app .impresion-container .buttons-container :is(.btn-preview-pdf, .btn-generar) {
+    color: var(--rp-tinta); background: var(--rp-principal); box-shadow: var(--rp-relieve);
+  }
+  [data-tema] #app .impresion-container :is(.buttons-container button, .resumen-refrigerados-btn):hover:enabled {
+    border-color: var(--rp-marca);
+  }
+  [data-tema] #app :is(dialog.pdf-preview, .pdf-alert, .offline-dialog),
+  [data-tema] #tema-embarque-panel {
+    background: var(--rp-panel); color: var(--rp-texto); border-color: var(--rp-linea);
+    border-radius: var(--rp-radio); box-shadow: var(--rp-sombra), 0 18px 70px #0009;
+  }
+  [data-tema] #app .offline-dialog .offline-status {
+    background: var(--rp-alto); color: var(--rp-texto); border-color: var(--rp-borde);
+  }
+  [data-tema] #app .offline-dialog :is(.drive-archive, .transfer-review, input) {
+    color: var(--rp-texto); background: var(--rp-tinta); border-color: var(--rp-borde);
+  }
+  [data-tema] #app .offline-dialog :is(.drive-success, a) { color: var(--rp-menta); }
+  [data-tema] #app .offline-dialog .drive-notice { color: #51371b; }
+  [data-tema] #app :is(dialog.pdf-preview, .pdf-alert, .offline-dialog) button,
+  [data-tema] #app dialog.pdf-preview a {
+    background: var(--rp-control); color: var(--rp-texto); border: 1px solid var(--rp-linea);
+    border-radius: var(--rp-radio);
+  }
+  [data-tema] #app :is(dialog.pdf-preview, .pdf-alert, .offline-dialog) button:hover:enabled,
+  [data-tema] #app dialog.pdf-preview a:hover { border-color: var(--rp-menta); }
+
+  /* Marea usa superficies claras y su propio lienzo de juego. */
+  [data-tema="manga"] #app .marea {
+    --paper: #f5efdf; --ink: #201c18; --muted: #544d45;
+    --line: #a49884; --sea: #302720; --coral: #982d20;
+  }
+  [data-tema="vaporwave"] #app .marea {
+    --paper: #fff0fb; --ink: #321751; --muted: #61486e;
+    --line: #c49fd1; --sea: #56277b; --coral: #ae2469;
+  }
+  [data-tema] #app .marea :is(h1, .marea-mode h3) { font-family: var(--rp-cartel); letter-spacing: normal; }
+  [data-tema] #app .marea :is(.marea-mode, .marea-hero-art) {
+    border-radius: var(--rp-radio); box-shadow: 3px 3px var(--line);
+  }
+  [data-tema] #app .marea-mode { background: white; }
+  [data-tema="manga"] #app .marea :is(.marea-hero-art, .marea-mode-scene) { filter: grayscale(1) sepia(.17); }
+  [data-tema="vaporwave"] #app .marea :is(.marea-mode, .marea-hero-art) { box-shadow: var(--rp-relieve); }
+
+  @media (max-width: 960px) {
+    [data-tema] #app :is(.rp-portada, .puerto-embarques .portada)::before {
+      inset-inline-start: 0;
+      background-image: linear-gradient(90deg, var(--rp-fondo-portada) 7%, transparent 55%), var(--rp-arte);
+    }
+  }
+  @media (max-width: 600px) {
+    [data-tema] #app :is(.rp-portada:not(.rp-compacta), .puerto-embarques .portada) {
+      min-height: clamp(194px, 50vw, 230px);
+    }
+    [data-tema] #app :is(.rp-portada, .puerto-embarques .portada)::before {
+      background-image: linear-gradient(90deg, var(--rp-fondo-portada) 8%, transparent 70%), var(--rp-arte);
+    }
+    [data-tema] #app :is(.rp-portada, .puerto-embarques .portada) h1 {
+      font-size: clamp(2rem, 10.5vw, 3rem);
+    }
+    [data-tema="vaporwave"] #app :is(.rp-portada, .puerto-embarques .portada) h1 {
+      text-shadow: 1px 1px #8c195e, 2px 2px #ff70bb, 3px 3px #452360, 4px 4px #77f8f4;
+    }
+    [data-tema] #app :is(.rp-detalle, .portada .conexion) { font-size: .78rem; letter-spacing: .035em; }
+  }
+}

@@ -20,6 +20,7 @@
         @alternar-panel="panelAbierto = !panelAbierto"
         :editores-colaboracion="editoresEmbarque"
         @open-offline-options="$emit('open-offline-options')"
+        @abrir-temas="$emit('abrir-temas')"
         :modo-edicion="modoEdicion" 
         :embarque-bloqueado="embarqueBloqueado" 
         :embarque="embarque"

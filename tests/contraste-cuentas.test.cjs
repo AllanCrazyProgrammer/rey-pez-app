@@ -8,7 +8,7 @@ const { loadSource } = require('../scripts/helpers/embarques-source.cjs');
 const { colorCliente, tintaCliente } = loadSource('src/constants/coloresClientes.js');
 
 const leer = archivo => fs.readFileSync(path.resolve(__dirname, '../src', archivo), 'utf8');
-const estilos = ['puerto', 'aplicacion', 'modulos', 'cuentas']
+const estilos = ['puerto', 'aplicacion', 'modulos', 'cuentas', 'temas']
   .map(nombre => leer('styles/' + nombre + '.css').replace(/^@import .*$/gm, '')).join('\n');
 
 // Montar las tarjetas y las tablas reales sin iniciar las suscripciones a Firebase.
@@ -34,7 +34,12 @@ function ejemplo(nombre, detalle) {
   };
 }
 
-test('Lorena y Catarro conservan el contraste de importes y distinguen fletes y abonos con el tema activo', async () => {
+for (const tema of ['default', 'manga', 'vaporwave']) {
+  test('Lorena y Catarro conservan el contraste de importes y distinguen fletes y abonos con el tema ' + tema,
+    () => comprobarContraste(tema));
+}
+
+async function comprobarContraste(tema) {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
     for (const nombre of ['Veronica', 'Catarro']) {
@@ -42,6 +47,7 @@ test('Lorena y Catarro conservan el contraste de importes y distinguen fletes y 
         const page = await browser.newPage();
         const { css, template } = ejemplo(nombre, detalle);
         await page.setContent('<div id="app"><div class="rey-puerto"><div id="ejemplo"></div></div></div>');
+        if (tema !== 'default') await page.evaluate(id => { document.documentElement.dataset.tema = id; }, tema);
         await page.addStyleTag({ content: '*{box-sizing:border-box}body{margin:0}' + estilos + css });
         await page.addScriptTag({ path: require.resolve('vue/dist/vue.js') });
         await page.evaluate(({ template, nombre }) => {
@@ -85,4 +91,4 @@ test('Lorena y Catarro conservan el contraste de importes y distinguen fletes y 
       }
     }
   } finally { await browser.close(); }
-});
+}

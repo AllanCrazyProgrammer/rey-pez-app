@@ -9,7 +9,8 @@
       {{ conexion.online ? 'En línea' : 'Sin conexión' }}
     </div>
     <h1>
-      <img src="@/assets/embarques/embarques.svg" alt="Embarques" width="555" height="105">
+      <img v-if="clasico" src="@/assets/embarques/embarques.svg" alt="Embarques" width="555" height="105">
+      <template v-else>Embarques</template>
     </h1>
     <div class="portada-acciones">
       <button type="button" class="btn-nuevo-embarque" @click="$router.push({ name: 'NuevoEmbarque', params: { id: 'nuevo' } })">
@@ -24,12 +25,16 @@
 
 <script>
 import { estadoOffline } from '@/services/EmbarquesSync'
+import { useTemaStore } from '@/stores/tema'
 import { animarPuerto } from './animarPuerto'
 
 export default {
   name: 'PortadaEmbarques',
   props: { mostrarMenu: Boolean, animada: Boolean },
   data: () => ({ conexion: estadoOffline }),
+  computed: {
+    clasico() { return useTemaStore().esPredeterminado }
+  },
   methods: {
     iniciarAnimacion({ target }) {
       if (this.animada) this.detenerAnimacion = animarPuerto(this.$refs.puerto, target)

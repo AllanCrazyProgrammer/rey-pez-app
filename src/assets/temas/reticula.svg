@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 230" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="suelo" x2="0" y2="1">
+      <stop stop-color="#ed5dad" stop-opacity="0"/>
+      <stop offset=".32" stop-color="#ec62b4" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#35bebe" stop-opacity=".25"/>
+    </linearGradient>
+    <linearGradient id="linea" x2="0" y2="1">
+      <stop stop-color="#ff89d0" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#ff86cb" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#ff7ec4" stop-opacity=".48"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#suelo)" d="M0 0h1200v230H0z"/>
+  <path stroke="url(#linea)" stroke-width="1.5" fill="none" d="
+    M0 20h1200M0 27h1200M0 36h1200M0 47h1200M0 61h1200M0 79h1200M0 103h1200M0 135h1200M0 176h1200M0 229h1200
+    M600 0v230M633 0l71 230M666 0l142 230M699 0l213 230M732 0l284 230M765 0l355 230
+    M798 0l426 230M831 0l497 230M864 0l568 230M897 0l639 230M930 0l710 230M963 0l781 230
+    M996 0l852 230M1029 0l923 230M1062 0l994 230M1095 0l1065 230M1128 0l1136 230
+    M567 0l-71 230M534 0l-142 230M501 0l-213 230M468 0l-284 230M435 0l-355 230
+    M402 0l-426 230M369 0l-497 230M336 0l-568 230M303 0l-639 230M270 0l-710 230M237 0l-781 230
+    M204 0l-852 230M171 0l-923 230M138 0l-994 230M105 0l-1065 230M72 0l-1136 230"/>
+</svg>
