@@ -12,6 +12,7 @@ const sfc = compiler.parseComponent(fs.readFileSync(path.join(root, 'src/views/C
 const compile = source => babel.transformSync(source, { configFile: false, babelrc: false,
   plugins: ['@babel/plugin-transform-modules-commonjs'] }).code;
 const sources = {
+  '@/services/movimientosCatarro': compile(fs.readFileSync(path.join(root, 'src/services/movimientosCatarro.js'), 'utf8')),
   '@/constants/coloresClientes': compile(fs.readFileSync(path.join(root, 'src/constants/coloresClientes.js'), 'utf8')),
   '@/utils/dinero': compile(fs.readFileSync(path.join(root, 'src/utils/dinero.js'), 'utf8')),
   '@/utils/saldosCatarro': compile(fs.readFileSync(path.join(root, 'src/utils/saldosCatarro.js'), 'utf8')),
@@ -23,6 +24,7 @@ const sources = {
 };
 function load(id, mocks = {}) {
   if (id in mocks) return mocks[id];
+  if (id === '../utils/saldosCatarro') id = '@/utils/saldosCatarro';
   if (id === './dinero') id = '@/utils/dinero';
   if (!(id in sources)) return {};
   const module = { exports: {} };
@@ -173,31 +175,16 @@ function formulario(opciones = {}) {
     ['2026-10-17', cuenta('2026-10-17', 36034.2)],
     ['2026-10-18', cuenta('2026-10-18', 5000)],
   ]);
-  const service = {
-    async update(id, data) { registros.set(id, { ...registros.get(id), ...plain(data) }); },
-    async getAll(opts) {
-      let filas = [...registros.values()].filter(c => c.fecha >= opts.where[2]);
-      if (opts.limit) filas = filas.slice(0, opts.limit);
-      return filas;
-    },
-    async listarDesdeFecha(fecha) {
-      return [...registros.values()].filter(c => c.fecha >= fecha)
-        .sort((a, b) => a.fecha.localeCompare(b.fecha));
-    },
-    _docRef(id) { return { id }; },
-    newBatch() {
-      const ops = [];
-      return {
-        update(ref, data) { ops.push({ id: ref.id, data: plain(data) }); },
-        async commit() {
-          for (const op of ops) registros.set(op.id, { ...(registros.get(op.id) || {}), ...op.data });
-        },
-      };
-    },
-  };
   const component = load('component', {
+    'firebase/firestore': {
+      doc: (_, __, id) => ({ id }),
+      runTransaction: async (_, fn) => fn({
+        get: async ({ id }) => ({ id, exists: () => registros.has(id), data: () => plain(registros.get(id)) }),
+        update: ({ id }, datos) => registros.set(id, { ...registros.get(id), ...plain(datos) }),
+      }),
+    },
     '@/constants/clientesConfig': { CLIENTES_CONFIG: { catarro: { features: {}, backPath: '/' } } },
-    '@/services/cuentas.service': { catarrosCuentas: service },
+    '@/services/cuentas.service': { catarrosCuentas: opciones.service || {} },
     '@/utils/formatters': { formatNumber: String },
   }).default;
   const ctx = { clienteId: 'catarro', $route: { params: { id: '2026-10-17' }, query: { edit: 'true' } }, $router: { push() {} } };
@@ -208,8 +195,13 @@ function formulario(opciones = {}) {
   ctx.$route.params.id = opciones.id || ctx.$route.params.id;
   ctx.itemsVenta = opciones.itemsVenta || [{ kilosVenta: 1, precioVenta: 36034.2, totalVenta: 36034.2, ganancia: 0 }];
   ctx.abonos = opciones.abonos || [{ descripcion: 'Transferencia', monto: 40000 }];
-  ctx.obtenerSaldoAcumuladoAnterior = async () => opciones.saldoAnterior || 0;
-  return { ctx, registros };
+  ctx.cargandoCatarro = false;
+  ctx.cuentasCatarro = plain([...registros.values()]);
+  ctx._originalCatarro = ctx.cuentasCatarro.find(c => c.id === ctx.$route.params.id);
+  if (opciones.saldoAnterior && !ctx.cuentasCatarro.some(c => c.fecha < ctx.fechaSeleccionada)) {
+    ctx.cuentasCatarro.push({ id: 'inicio', fecha: '2000-01-01', nuevoSaldoAcumulado: opciones.saldoAnterior });
+  }
+  return { ctx, registros, component };
 }
 
 function sumarDias(iso, dias) {
@@ -352,6 +344,7 @@ test('interfaz: vista previa al escribir, impresión, crédito futuro y presenta
       };
       function load(id) {
         if (id in mocks) return mocks[id];
+        if (id === '../utils/saldosCatarro') id = '@/utils/saldosCatarro';
         if (id === './dinero') id = '@/utils/dinero';
         if (!(id in sources)) return id.endsWith('.vue') ? { template: '<span />' } : {};
         const module = { exports: {} };
@@ -370,8 +363,7 @@ test('interfaz: vista previa al escribir, impresión, crédito futuro y presenta
         itemsVenta: [{ kilosVenta: 1, medida: '41/50', precioVenta: 36834.2, totalVenta: 36834.2 }],
         cobros: [{ descripcion: 'Flete', monto: 800 }],
         abonos: [{ descripcion: 'Chofer', monto: 27742 }],
-        cuentasPosterioresCargadas: true,
-        cuentasPosterioresCatarro: [{ id: '18', fecha: '2026-10-18', totalGeneralVenta: 5000 }],
+        cuentasCatarro: [{ id: '18', fecha: '2026-10-18', totalGeneralVenta: 5000 }],
       });
       window.open = () => ({ document: { write(html) { window.impresion = html; }, close() {} }, print() {} });
     }, { sources, template: sfc.template.content });
@@ -379,14 +371,16 @@ test('interfaz: vista previa al escribir, impresión, crédito futuro y presenta
     await page.locator('.abonos input[type=number]').fill('40000');
     await page.locator('.tabla-saldo .total.saldo-a-favor').waitFor();
     assert.equal(await page.locator('.excedente-catarro').count(), 0);
-    assert.match(await page.locator('.tabla-saldo .total').innerText(), /Saldo a favor — se abonará a la siguiente nota\s*\$3,966.00/);
+    assert.match(await page.locator('.tabla-saldo .total').innerText(), /Saldo a favor al cierre\s*\$3,966.00/);
     await page.getByRole('button', { name: 'Imprimir', exact: true }).click();
-    assert.match(await page.evaluate(() => window.impresion), /Saldo a favor — se abonará a la siguiente nota/);
+    assert.match(await page.evaluate(() => window.impresion), /Saldo a favor al cierre/);
+    assert.match(await page.evaluate(() => window.impresion), /Pendiente de esta nota<\/td><td>\$0.00/);
+    assert.equal(await page.locator('.aviso-catarro strong').last().textContent(), '$1,034.00');
     assert.doesNotMatch(await page.evaluate(() => window.impresion), /Abono a la cuenta del/);
     assert.match(await page.evaluate(() => window.impresion), /Total Venta<\/td><td>\$36,834.00/);
     await page.locator('.tabla-saldo').scrollIntoViewIfNeeded();
     await page.screenshot({ path: '/tmp/catarro-excedente-desktop.png' });
-    await page.evaluate(() => { form.cuentasPosterioresCatarro = []; });
+    await page.evaluate(() => { form.cuentasCatarro = []; });
     assert.match(await page.locator('.tabla-saldo .total').innerText(), /\$3,966.00/);
     await page.getByRole('button', { name: 'Imprimir', exact: true }).click();
     assert.match(await page.evaluate(() => window.impresion), /Saldo a favor — se abonará a la siguiente nota/);
@@ -519,4 +513,81 @@ test('interfaz: vista previa al escribir, impresión, crédito futuro y presenta
     assert.equal(await page.locator('iframe[title="Preparando PDF de la cuenta"]').count(), 0);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+test('cada pendiente cuenta una sola vez y queda en cero al liquidarlo desde otra fecha', () => {
+  const notas = [
+    { ...cuenta('2026-01-01', 999), itemsVenta: [{ kilosVenta: 2, precioVenta: 50, totalVenta: 800 }] },
+    { ...cuenta('2026-01-02', 100, 50.01), saldoAcumuladoAnterior: 800, nuevoSaldoAcumulado: 0 },
+    cuenta('2026-01-03', 20, 135),
+  ];
+  const cadena = encadenarSaldosCatarro(notas.reverse());
+  assert.deepEqual(plain(cadena.map(c => c.nuevoSaldoAcumulado)), [100, 149.99, 34.99]);
+  assert.deepEqual(plain(cadena.map(c => c.pendienteNota)), [0, 34.99, 0]);
+  assert.deepEqual(plain(cadena.map(c => c.estadoPagado)), [true, false, true]);
+  assert.equal(notas[2].abonos.length, 0);
+  assert.equal(notas[0].abonos[0].monto, 135);
+});
+
+test('los pendientes suman el saldo actual a centavos tras cada pago, ajuste o crédito', () => {
+  let semilla = 53;
+  const elegir = n => ((semilla = (semilla * 48271) % 2147483647) % n) / 100;
+  const anteriores = [];
+  let neto = 0;
+  for (let i = 0; i < 120; i++) {
+    const nota = { ...cuenta(sumarDias('2026-01-01', Math.floor(i / 2)), elegir(17000), elegir(15000)),
+      id: 'nota-' + i, cobros: [{ monto: elegir(600) }], correcciones: [{ monto: elegir(300) }] };
+    anteriores.unshift(nota);
+    neto += Math.round(saldoDiaCatarro(nota) * 100);
+    const cadena = encadenarSaldosCatarro(anteriores);
+    assert.equal(cadena.at(-1).nuevoSaldoAcumulado, neto / 100);
+    assert.equal(cadena.reduce((s, c) => s + Math.round(c.pendienteNota * 100), 0), Math.max(0, neto));
+    assert.ok(cadena.every(c => c.pendienteNota >= 0 && c.estadoPagado === (c.pendienteNota === 0)));
+  }
+});
+
+test('el editor refleja cambios externos y espera un abono recién escrito antes de salir', async () => {
+  let recibir;
+  const service = { subscribe(_, fn) { recibir = fn; return () => {}; } };
+  const { ctx, registros, component } = formulario({ service });
+  const notificar = () => recibir({ docs: [...registros].map(([id, c]) => ({ id, data: () => plain(c) })) });
+  ctx._originalCatarro = null;
+  ctx.escucharCatarro();
+  notificar();
+  assert.equal(ctx.cambiosCatarro(), false);
+  registros.get('2026-10-18').abonos = [{ monto: 15000 }];
+  notificar();
+  assert.equal(ctx.resumenNotaCatarro.pendienteNota, 26034.2);
+  assert.equal(ctx.nuevoSaldoAcumulado, 36034.2);
+  ctx.abonos.push({ monto: 26034.19, descripcion: 'Efectivo' });
+  let salida = false;
+  await component.beforeRouteLeave.call(ctx, { params: {} }, {}, () => {
+    salida = true;
+    assert.equal(registros.get('2026-10-18').nuevoSaldoAcumulado, 0.01);
+  });
+  assert.equal(salida, true);
+  assert.equal(ctx.resumenNotaCatarro.pendienteNota, 0.01);
+  assert.equal(ctx.cambiosCatarro(), false);
+});
+
+test('dos guardados en vuelo conservan la última edición y un conflicto no pisa el pago remoto', async () => {
+  const { ctx, registros } = formulario();
+  const primero = ctx.guardarCatarro();
+  ctx.abonos[0].monto = 40000.01;
+  const segundo = ctx.guardarCatarro();
+  assert.deepEqual(await Promise.all([primero, segundo]), [true, true]);
+  assert.equal(registros.get('2026-10-18').nuevoSaldoAcumulado, 1033.99);
+  registros.get('2026-10-17').abonos.push({ monto: 67 });
+  ctx.abonos[0].monto = 40000.02;
+  assert.equal(await ctx.guardarCatarro(), false);
+  assert.match(ctx.errorCatarro, /otro dispositivo/);
+  assert.equal(registros.get('2026-10-17').abonos[1].monto, 67);
+});
+
+test('se impide guardar abonos vacíos, negativos o con fracciones de centavo', async () => {
+  for (const monto of ['', 0, -0.01, 0.001, 12.345]) {
+    const { ctx, registros } = formulario({ abonos: [{ monto, metodoPago: 'efectivo' }] });
+    assert.equal(await ctx.guardarCatarro(), false);
+    assert.equal(registros.get('2026-10-17').abonos.length, 0);
+  }
 });

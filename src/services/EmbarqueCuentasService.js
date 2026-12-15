@@ -13,10 +13,11 @@ import {
   obtenerFechaActualISO,
   esFechaValida
 } from '../utils/dateUtils';
-import { acumularLote, redondearCentavos } from '../utils/dinero';
+import { acumularLote } from '../utils/dinero';
 import { obtenerSobrantesDeItem } from '../utils/sobrantesCrudos';
 import { usarKilosDecimalesCatarro, calcularKilosProductoCatarro, calcularKilosCrudoCatarro } from '../utils/kilosCatarro';
-import { estaPagadoCatarro, redondearTotalVentaCatarro } from '../utils/saldosCatarro';
+import { redondearTotalVentaCatarro } from '../utils/saldosCatarro';
+import { leerCuentasCatarro, confirmarCambiosCatarro } from './movimientosCatarro';
 
 /**
  * Servicio para gestionar la creación y actualización de cuentas de clientes a partir de embarques
@@ -1044,8 +1045,6 @@ const prepararDatosCuentaCatarro = async (embarqueData) => {
   const totalGeneral = items.reduce((sum, item) => sum + (item.total || 0), 0);
   const totalGeneralVenta = redondearTotalVentaCatarro(itemsVenta.reduce((sum, item) => sum + (item.totalVenta || 0), 0));
   
-  // Obtener saldo acumulado anterior
-  const saldoAcumuladoAnterior = await obtenerSaldoAcumuladoAnterior('cuentasCatarro', fecha);
   
   // Calcular el flete automáticamente
   const fleteTotal = (totalTarasLimpio + totalTarasCrudo) * 100;
@@ -1068,13 +1067,10 @@ const prepararDatosCuentaCatarro = async (embarqueData) => {
     fecha,
     items,
     itemsVenta,
-    saldoAcumuladoAnterior,
     cobros,
     abonos: [],
     totalGeneral,
     totalGeneralVenta,
-    nuevoSaldoAcumulado: redondearCentavos(saldoAcumuladoAnterior + totalGeneralVenta - fleteTotal),
-    estadoPagado: estaPagadoCatarro(redondearCentavos(saldoAcumuladoAnterior + totalGeneralVenta - fleteTotal)),
     tieneObservacion: false,
     observacion: '',
     ultimaActualizacion: new Date().toISOString()
@@ -1653,6 +1649,17 @@ export const crearCuentaSegura = async (nombreColeccion, fechaISO, datosCuenta, 
 
   const docRef = doc(db, nombreColeccion, fechaISO);
   try {
+    if (nombreColeccion === 'cuentasCatarro') {
+      let cuentas;
+      try {
+        cuentas = await leerCuentasCatarro(db);
+      } catch {
+        throw new Error('No se pudo verificar el saldo anterior de Catarro. No se creó la cuenta.');
+      }
+      await confirmarCambiosCatarro(db, cuentas, new Map([[fechaISO, datos]]),
+        { crear: fechaISO, duplicada: errorDuplicado });
+      return fechaISO;
+    }
     await runTransaction(db, async (transaction) => {
       const snapshot = await transaction.get(docRef);
       if (snapshot.exists()) {

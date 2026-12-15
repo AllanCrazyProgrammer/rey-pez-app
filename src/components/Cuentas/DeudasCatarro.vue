@@ -16,7 +16,10 @@
         <div class="resumen-cuentas-actuales">
           <span>Cuentas actuales</span>
           <strong>{{ cargandoCuentas ? 'Calculando…' : errorCuentas ? 'No disponible' : moneda(saldoCuentasCentavos) }}</strong>
-          <small>Saldo de las cuentas actuales</small>
+          <small v-if="creditoCentavos > 0 && !cargandoCuentas && !errorCuentas">
+            A favor para la siguiente nota {{ moneda(creditoCentavos) }}
+          </small>
+          <small v-else>Pendiente de las notas registradas</small>
         </div>
         <div class="resumen-cuentas-pendientes">
           <span>Cuentas pendientes</span>
@@ -145,6 +148,7 @@ export default {
   name: 'DeudasCatarro',
   props: {
     saldoCuentasCentavos: { type: Number, default: 0 },
+    creditoCentavos: { type: Number, default: 0 },
     cargandoCuentas: { type: Boolean, default: false },
     errorCuentas: { type: Boolean, default: false },
   },

@@ -121,11 +121,22 @@ export function errorMetodoPagoAbono(abono) {
   return '';
 }
 
-export function validarAbonosCatarro(abonos) {
+export function montoValidoCatarro(monto) {
+  const valor = Number(monto);
+  const centavos = Math.round(valor * 100);
+  return Number.isSafeInteger(centavos) && centavos > 0 && centavos / 100 === valor;
+}
+
+export function validarAbonosCatarro(abonos, anteriores = []) {
   const lista = abonos || [];
   for (let indice = 0; indice < lista.length; indice += 1) {
     const mensaje = errorMetodoPagoAbono(lista[indice]);
     if (mensaje) return { valido: false, indice, mensaje };
+    // Los importes históricos con residuos de cálculo se conservan mientras no se editen.
+    const sinCambio = anteriores[indice] && anteriores[indice].monto === lista[indice]?.monto;
+    if (!sinCambio && !montoValidoCatarro(lista[indice]?.monto)) {
+      return { valido: false, indice, mensaje: 'Ingresa un abono positivo con hasta dos decimales.' };
+    }
   }
   return { valido: true, indice: -1, mensaje: '' };
 }
@@ -223,5 +234,5 @@ export function filtrarAbonosCatarro(abonos, { mes = '', desde = '', hasta = '',
 }
 
 export function totalAbonosCatarro(abonos) {
-  return (abonos || []).reduce((suma, abono) => suma + (Number(abono.monto) || 0), 0);
+  return (abonos || []).reduce((suma, abono) => suma + Math.round((Number(abono.monto) || 0) * 100), 0) / 100;
 }

@@ -7,8 +7,18 @@
     <div class="back-button-container">
       <BackButton :to="config.backPath" />
       <PreciosHistorialModal :clienteActual="config.clienteId" :compact="clienteId === 'veronica'" />
-      <StashModalV2 :cliente="config.clienteId" />
+      <StashModalV2 :cliente="config.clienteId" :antes-de-abrir="clienteId === 'catarro' ? prepararStashCatarro : null" />
     </div>
+    <p v-if="cargandoCatarro" role="status">Calculando los saldos de Catarro…</p>
+    <div v-if="errorCatarro" role="alert" class="aviso-catarro">
+      {{ errorCatarro }}
+      <button type="button" class="secondary-button" @click="recargarCatarro">Recargar cuenta</button>
+    </div>
+    <template v-if="!cargandoCatarro && !faltaCuentaCatarro">
+    <p v-if="cuentaDuplicadaCatarro" class="aviso-catarro" role="alert">
+      Ya hay una nota para esta fecha.
+      <router-link :to="'/cuentas-catarro/' + cuentaDuplicadaCatarro.id + '?edit=true'">Abrir nota existente</router-link>
+    </p>
     <header class="cabecera-cuenta">
     <h1>{{ clienteId === 'veronica' ? 'Cuentas de Lorena' : config.titulo }}</h1>
 
@@ -24,7 +34,7 @@
           type="date"
           v-model="fechaSeleccionada"
           :class="{ 'fecha-sin-nota': config.features.verificarEmbarques && faltaNotaCliente }"
-          :disabled="isNotaLocked"
+          :disabled="isNotaLocked || (clienteId === 'catarro' && !!$route.params.id)"
         >
       </div>
       <div class="fecha-display" :class="{ 'fecha-sin-nota': config.features.verificarEmbarques && faltaNotaCliente }">
@@ -304,7 +314,8 @@
         />
         <div class="input-row">
           <input v-model="abono.descripcion" type="text" placeholder="Descripción" aria-label="Descripción del abono" class="responsive-input" @focus="abonoDescripcionEnFoco = index" @blur="cerrarDescripcionAbono(index)">
-          <input v-model.number="abono.monto" type="number" placeholder="Monto" aria-label="Monto del abono" class="responsive-input">
+          <input v-model.number="abono.monto" type="number" placeholder="Monto" aria-label="Monto del abono" class="responsive-input"
+            :min="clienteId === 'catarro' ? '0.01' : null" :step="clienteId === 'catarro' ? '0.01' : null" inputmode="decimal">
           <button @click="removeAbono(index)" class="delete-btn">Eliminar</button>
         </div>
       </div>
@@ -314,6 +325,11 @@
     </div>
     <div class="resumen-cuenta">
     <h2 v-if="['catarro', 'veronica'].includes(clienteId)">Resumen de la cuenta</h2>
+    <div v-if="resumenNotaCatarro" class="aviso-catarro" aria-live="polite">
+      <span>Pendiente de esta nota <strong>${{ formatNumber(resumenNotaCatarro.pendienteNota) }}</strong></span>
+      <span>{{ resumenNotaCatarro.actual < 0 ? 'A favor en cuentas actuales' : 'Pendiente en cuentas actuales' }}
+        <strong>${{ formatNumber(Math.abs(resumenNotaCatarro.actual)) }}</strong></span>
+    </div>
     <table class="tabla-saldo" :class="{ 'cuenta-catarro': clienteId === 'catarro' }">
       <tr v-if="!sinSaldoAnteriorCatarro || cobros.length > 0" class="saldo-hoy">
         <td>Saldo Hoy</td>
@@ -349,10 +365,14 @@
         <td>{{ etiquetaSaldoFinal }}</td>
         <td>${{ formatNumber(clienteId === 'catarro' && nuevoSaldoAcumulado < 0 ? -nuevoSaldoAcumulado : nuevoSaldoAcumulado) }}</td>
       </tr>
+      <tr v-if="desglosarPendienteCatarro" class="total-catarro-principal saldo-nota">
+        <td>Pendiente de esta nota</td>
+        <td>${{ formatNumber(resumenNotaCatarro.pendienteNota) }}</td>
+      </tr>
     </table>
 
     <div class="button-container">
-      <button @click="guardarNota" class="save-button" :disabled="isGuardando">
+      <button @click="guardarNota" class="save-button" :disabled="isGuardando || !!cuentaDuplicadaCatarro || !!errorCatarro">
         {{ isGuardando ? 'Guardando...' : 'Guardar Nota' }}
       </button>
       <button @click="imprimirTablas" class="print-button">Imprimir</button>
@@ -446,7 +466,8 @@
       </div>
     </div>
 
-    <div v-if="showSaveMessage && lastSaveMessage && lastSaveMessage !== 'Guardado automáticamente'" class="auto-save-message">
+    </template>
+    <div v-if="showSaveMessage && lastSaveMessage && lastSaveMessage !== 'Guardado automáticamente'" class="auto-save-message" role="status">
       {{ lastSaveMessage }}
     </div>
   </div>
@@ -475,13 +496,14 @@ import { cargarGananciasLorenaDelDia } from '@/services/gananciasCuentaService';
 import { formatNumber } from '@/utils/formatters';
 import { normalizarFechaISO } from '@/utils/dateUtils';
 import { redondearCentavos, sumarMontos } from '@/utils/dinero';
-import { aplicarCadenaCatarro, estaPagadoCatarro, resumenExcedenteCatarro, redondearTotalVentaCatarro } from '@/utils/saldosCatarro';
+import { aperturaCatarro, documentoCatarro, encadenarSaldosCatarro, importePartidaCatarro, partidasVentaCatarro, saldoAnteriorCatarro,
+  saldoDiaCatarro, ventaCatarro } from '@/utils/saldosCatarro';
+import { confirmarCambiosCatarro, firmaCuentaCatarro } from '@/services/movimientosCatarro';
 import {
   abonoCatarroParaGuardar,
   abonoUsaMetodoPago,
   aplicarMetodoPagoAbono,
   crearAbonoCatarro,
-  errorMetodoPagoAbono,
   normalizarAbonoCatarro,
   validarAbonosCatarro,
 } from '@/utils/fechaAbonoCatarro';
@@ -526,9 +548,11 @@ export default {
       abonos: [],
       abonoDescripcionEnFoco: null,
       mostrarErroresMetodoPago: false,
-      cuentasPosterioresCatarro: [],
-      cuentasPosterioresCargadas: false,
-      errorCuentasPosteriores: false,
+      cuentasCatarro: [],
+      cargandoCatarro: false,
+      faltaCuentaCatarro: false,
+      errorCatarro: '',
+      ventaSinPartidas: 0,
       saldoAnteriorEsperado: null,
       fechaSeleccionada: this.obtenerFechaActual(),
       // Lorena: 'cuenta' | 'ganancias'
@@ -593,10 +617,11 @@ export default {
       return this.items.reduce((sum, item) => sum + (item.total || 0), 0);
     },
     totalGeneralVenta() {
-      const total = this.itemsVenta.reduce((sum, item) => sum + (item.totalVenta || 0), 0);
-      return this.clienteId === 'catarro' ? redondearTotalVentaCatarro(total) : total;
+      if (this.clienteId === 'catarro') return ventaCatarro({ itemsVenta: this.itemsVenta, totalGeneralVenta: this.ventaSinPartidas });
+      return this.itemsVenta.reduce((sum, item) => sum + (item.totalVenta || 0), 0);
     },
     totalSaldo() {
+      if (this.clienteId === 'catarro') return this.nuevoSaldoAcumulado;
       const totalCobros = this.cobros.reduce((sum, c) => sum + (c.monto || 0), 0);
       const totalAbonos = this.abonos.reduce((sum, a) => sum + (a.monto || 0), 0);
       return this.saldoAcumuladoAnterior + this.totalGeneralVenta + totalCobros - totalAbonos;
@@ -605,32 +630,51 @@ export default {
       const saldo = (this.saldoAcumuladoAnterior || 0) + (this.totalDiaActual || 0);
       return this.clienteId === 'catarro' ? redondearCentavos(saldo) : saldo;
     },
-    excedenteCatarro() {
-      return resumenExcedenteCatarro(this.nuevoSaldoAcumulado, this.cuentasPosterioresCatarro);
+    cuentaDuplicadaCatarro() {
+      if (this.clienteId !== 'catarro' || this.$route.params.id || this.isSaving) return null;
+      return this.cuentasCatarro.find(c => c.fecha === this.fechaSeleccionada);
+    },
+    resumenNotaCatarro() {
+      if (this.clienteId !== 'catarro' || !this.fechaSeleccionada || this.faltaCuentaCatarro || this.cargandoCatarro || this.cuentaDuplicadaCatarro) return null;
+      const id = this.$route.params.id || this.fechaSeleccionada;
+      const cuenta = { id, fecha: this.fechaSeleccionada, totalGeneralVenta: this.totalGeneralVenta,
+        saldoInicialCatarro: aperturaCatarro(this.cuentasCatarro.find(c => c.id === id)),
+        cobros: this.cobros, correcciones: this.correcciones, abonos: this.abonos };
+      const cadena = encadenarSaldosCatarro([...this.cuentasCatarro.filter(c => c.id !== id), cuenta]);
+      const ultima = cadena[cadena.length - 1];
+      return { pendienteNota: cadena.find(c => c.id === id).pendienteNota,
+        actual: ultima.nuevoSaldoAcumulado, historica: ultima.id !== id };
     },
     gananciaDelDia() {
       const costoTotal = this.items.reduce((sum, item) => sum + (item.total || 0), 0);
       return (this.totalGeneralVenta || 0) - (costoTotal || 0);
     },
     saldoPendiente() {
+      if (this.clienteId === 'catarro') return this.resumenNotaCatarro?.pendienteNota ?? 0;
       return this.totalGeneralVenta - this.abonos.reduce((sum, a) => sum + (a.monto || 0), 0);
     },
     estadoCuenta() {
-      if (this.clienteId === 'catarro') return estaPagadoCatarro(this.nuevoSaldoAcumulado) ? 'Pagado' : 'No Pagado';
+      if (this.clienteId === 'catarro') return this.resumenNotaCatarro?.pendienteNota === 0 ? 'Pagado' : 'No Pagado';
       return this.nuevoSaldoAcumulado <= 0.01 ? 'Pagado' : 'No Pagado';
     },
     gananciaTotal() {
       return this.itemsVenta.reduce((sum, item) => sum + (item.ganancia || 0), 0);
     },
     subtotalSinFlete() {
+      if (this.clienteId === 'catarro') return saldoDiaCatarro({ totalGeneralVenta: this.totalGeneralVenta, cobros: this.cobros });
       const totalCobros = this.cobros.reduce((sum, c) => sum + (parseFloat(c.monto) || 0), 0);
       return this.totalGeneralVenta - totalCobros;
     },
     totalSinAbono() {
-      return this.subtotalSinFlete + this.saldoAcumuladoAnterior;
+      const total = this.subtotalSinFlete + this.saldoAcumuladoAnterior;
+      return this.clienteId === 'catarro' ? redondearCentavos(total) : total;
     },
     sinSaldoAnteriorCatarro() {
       return this.clienteId === 'catarro' && redondearCentavos(this.saldoAcumuladoAnterior) === 0;
+    },
+    desglosarPendienteCatarro() {
+      return this.resumenNotaCatarro && (this.resumenNotaCatarro.historica ||
+        (this.cuentasCatarro.length && this.nuevoSaldoAcumulado !== this.resumenNotaCatarro.pendienteNota));
     },
     mostrarSaldoFinal() {
       return this.clienteId !== 'catarro' ||
@@ -645,6 +689,8 @@ export default {
     },
     etiquetaSaldoFinal() {
       if (this.clienteId !== 'catarro') return 'Nuevo Saldo Acumulado';
+      if (this.resumenNotaCatarro?.historica && this.nuevoSaldoAcumulado < 0) return 'Saldo a favor al cierre';
+      if (this.resumenNotaCatarro && this.nuevoSaldoAcumulado !== this.resumenNotaCatarro.pendienteNota && this.nuevoSaldoAcumulado >= 0) return 'Acumulado al cierre';
       return this.nuevoSaldoAcumulado < 0 ? 'Saldo a favor — se abonará a la siguiente nota' : 'Saldo pendiente';
     },
     saldoAnteriorDiscrepancia() {
@@ -653,6 +699,8 @@ export default {
       return Math.round(diff * 100) / 100;
     },
     totalDiaActual() {
+      if (this.clienteId === 'catarro') return saldoDiaCatarro({ totalGeneralVenta: this.totalGeneralVenta,
+        cobros: this.cobros, correcciones: this.correcciones, abonos: this.abonos });
       const totalCobros = this.cobros.reduce((sum, c) => sum + (parseFloat(c.monto) || 0), 0);
       const totalCorrecciones = this.correcciones.reduce((sum, c) => sum + (parseFloat(c.monto) || 0), 0);
       const totalAbonos = this.abonos.reduce((sum, a) => sum + (parseFloat(a.monto) || 0), 0);
@@ -663,8 +711,11 @@ export default {
     fechaSeleccionada: {
       async handler(newFecha, oldFecha) {
         if (!newFecha || newFecha === oldFecha) return;
+        if (this.clienteId === 'catarro') {
+          this.saldoAcumuladoAnterior = saldoAnteriorCatarro(this.cuentasCatarro, newFecha, this.$route.params.id);
+          return;
+        }
         await this.loadSaldoAcumuladoAnterior();
-        this.escucharCuentasPosterioresCatarro();
         if (this.config.features.verificarEmbarques) {
           await this.verificarNotaFaltante();
         }
@@ -678,7 +729,26 @@ export default {
     abonos: { handler: 'handleDataChange', deep: true },
     observacion: 'handleDataChange',
   },
+  async beforeRouteUpdate(to, from, next) {
+    if (this.clienteId !== 'catarro' || from.params.id === to.params.id) return next();
+    if (!await this.puedeSalirCatarro()) return next(false);
+    next();
+    this.$nextTick(() => {
+      this._originalCatarro = null;
+      this._firmaLocal = null;
+      this.escucharCatarro();
+    });
+  },
+  async beforeRouteLeave(to, from, next) {
+    if (this.clienteId !== 'catarro' || (this._idCreadoCatarro && to.params.id === this._idCreadoCatarro)) return next();
+    if (await this.puedeSalirCatarro()) return next();
+    next(false);
+  },
   async mounted() {
+    if (this.clienteId === 'catarro') {
+      window.addEventListener('beforeunload', this.avisarCambiosCatarro);
+      return this.escucharCatarro();
+    }
     const id = this.$route.params.id;
     const isEditing = this.$route.query.edit === 'true';
     if (id && isEditing) {
@@ -689,10 +759,10 @@ export default {
     if (this.config.features.verificarEmbarques) {
       await this.verificarNotaFaltante();
     }
-    this.escucharCuentasPosterioresCatarro();
   },
   beforeDestroy() {
-    if (this._cancelarPosterioresCatarro) this._cancelarPosterioresCatarro();
+    window.removeEventListener('beforeunload', this.avisarCambiosCatarro);
+    this._cancelarCatarro?.();
     clearTimeout(this.autoSaveTimer);
     clearTimeout(this.saveMessageTimer);
   },
@@ -702,22 +772,165 @@ export default {
       return /\bc\s*\/\s*c\b/i.test(String(medida || ''));
     },
 
-    fechaExcedente(fecha) {
-      return fecha.split('-').reverse().join('/');
+    async puedeSalirCatarro() {
+      if (!this.isSaving && !this.cambiosCatarro()) return true;
+      const guardado = (this.$route.params.id || this.isSaving) && await this.guardarCatarro();
+      return guardado || confirm('Hay cambios sin guardar en esta cuenta. ¿Salir y descartarlos?');
     },
 
-    escucharCuentasPosterioresCatarro() {
-      if (this.clienteId !== 'catarro') return;
-      if (this._cancelarPosterioresCatarro) this._cancelarPosterioresCatarro();
-      this.cuentasPosterioresCargadas = false;
-      this.errorCuentasPosteriores = false;
-      this.cuentasPosterioresCatarro = [];
-      this._cancelarPosterioresCatarro = this.service.subscribe({
-        where: ['fecha', '>', this.fechaSeleccionada], orderBy: 'fecha',
-      }, snap => {
-        this.cuentasPosterioresCatarro = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-        this.cuentasPosterioresCargadas = true;
-      }, () => { this.errorCuentasPosteriores = true; });
+    avisarCambiosCatarro(evento) {
+      if (!this.isSaving && !this.cambiosCatarro()) return;
+      evento.preventDefault();
+      evento.returnValue = '';
+    },
+
+    escucharCatarro() {
+      this._cancelarCatarro?.();
+      this.cargandoCatarro = true;
+      this.errorCatarro = '';
+      this.faltaCuentaCatarro = false;
+      this._cancelarCatarro = this.service.subscribe({ orderBy: 'fecha', includeMetadataChanges: true }, snap => {
+        const cuentas = snap.docs.map(documentoCatarro);
+        this.cuentasCatarro = Object.freeze(cuentas);
+        const id = this.$route.params.id;
+        const actual = id && cuentas.find(c => c.id === id);
+        if (id && !actual) {
+          if (snap.metadata?.fromCache) return;
+          this.errorCatarro = 'La nota ya no existe o no se pudo leer.';
+          this.faltaCuentaCatarro = !this._originalCatarro;
+          this.cargandoCatarro = false;
+          return;
+        }
+        if (actual && !this.isSaving && (!this._originalCatarro ||
+            firmaCuentaCatarro(actual) !== firmaCuentaCatarro(this._originalCatarro))) {
+          if (this.cambiosCatarro()) {
+            this.errorCatarro = 'La nota cambió en otro dispositivo. Tus cambios aún no se han guardado.';
+          } else {
+            this.mostrarCuentaCatarro(actual);
+          }
+        }
+        this.saldoAcumuladoAnterior = saldoAnteriorCatarro(cuentas, this.fechaSeleccionada, id);
+        if (this.cargandoCatarro && !this._firmaLocal) this._firmaLocal = this.firmaLocalCatarro();
+        this.cargandoCatarro = false;
+      }, () => {
+        this.errorCatarro = 'No se pudieron actualizar los saldos. Revisa la conexión.';
+        this.faltaCuentaCatarro = this.cargandoCatarro;
+        this.cargandoCatarro = false;
+      });
+    },
+
+    mostrarCuentaCatarro(data) {
+      this._originalCatarro = data;
+      this.fechaSeleccionada = data.fecha;
+      this.items = (data.items || []).map(item => ({ ...item, total: (Number(item.kilos) || 0) * (Number(item.costo) || 0) }));
+      this.itemsVenta = partidasVentaCatarro(data).map((item, i) => {
+        const totalVenta = importePartidaCatarro(item);
+        return { ...item, kilosVenta: item.kilosVenta ?? item.kilos ?? null, totalVenta,
+          ganancia: totalVenta - (this.items[i]?.total || 0) };
+      });
+      this.ventaSinPartidas = this.itemsVenta.length ? 0 : ventaCatarro(data);
+      for (const campo of ['cobros', 'correcciones', 'abonos']) {
+        this[campo] = (data[campo] || []).map(movimiento => ({ ...movimiento }));
+      }
+      this.observacion = data.observacion || '';
+      this.tieneObservacion = !!data.tieneObservacion;
+      this._firmaLocal = this.firmaLocalCatarro();
+    },
+
+    recargarCatarro() {
+      if (this.isSaving || (this.cambiosCatarro() && !confirm('¿Descartar los cambios sin guardar y recargar la cuenta?'))) return;
+      clearTimeout(this.autoSaveTimer);
+      this._originalCatarro = null;
+      this._firmaLocal = null;
+      this.escucharCatarro();
+    },
+
+    firmaLocalCatarro() {
+      return JSON.stringify([this.fechaSeleccionada, this.items, this.itemsVenta, this.cobros,
+        this.correcciones, this.abonos, this.tieneObservacion, this.observacion]);
+    },
+
+    cambiosCatarro() {
+      return !!this._firmaLocal && this.firmaLocalCatarro() !== this._firmaLocal;
+    },
+
+    prepararStashCatarro() {
+      if (this.cargandoCatarro || this.errorCatarro) return false;
+      return this.cambiosCatarro() || this.isSaving ? this.guardarCatarro() : true;
+    },
+
+    datosCatarro() {
+      const abonos = this.abonosParaPersistir();
+      return {
+        fecha: this.fechaSeleccionada,
+        items: this.items.map(i => ({ ...i })),
+        itemsVenta: this.itemsVenta.map((i, index) => {
+          const totalVenta = importePartidaCatarro(i);
+          return { ...i, totalVenta, ganancia: totalVenta - (this.items[index]?.total || 0) };
+        }),
+        cobros: this.cobros.map(c => ({ ...c })),
+        correcciones: this.correcciones.map(c => ({ ...c })),
+        abonos: abonos.map((a, i) => ({ ...a, monto: this._originalCatarro?.abonos?.[i]?.monto === a.monto
+          ? a.monto : redondearCentavos(a.monto) })),
+        totalGeneral: this.totalGeneral, totalGeneralVenta: this.totalGeneralVenta,
+        gananciaDelDia: this.gananciaDelDia, tieneObservacion: this.tieneObservacion,
+        observacion: this.observacion, ultimaActualizacion: new Date().toISOString(),
+      };
+    },
+
+    // La salida, el botón y el temporizador esperan el mismo guardado. Si se edita
+    // durante la escritura, se envía después la versión más reciente.
+    async guardarCatarro() {
+      clearTimeout(this.autoSaveTimer);
+      if (this._guardandoCatarro) return this._guardandoCatarro;
+      if (this.errorCatarro || this.cargandoCatarro || this.cuentaDuplicadaCatarro) return false;
+      this.isSaving = true;
+      this._guardandoCatarro = this.persistirCatarro().catch(error => {
+        if (error.code === 'cuenta-modificada') this.errorCatarro = error.message;
+        this.showMessage(error.esDuplicado ? 'Ya existe una cuenta en esta fecha. Abre la nota registrada.'
+          : 'No se guardaron los cambios. ' + (error.message || 'Intenta otra vez.'), 6000);
+        return false;
+      }).finally(() => {
+        this.isSaving = false;
+        this._guardandoCatarro = null;
+      });
+      return this._guardandoCatarro;
+    },
+
+    async persistirCatarro() {
+      do {
+        if (!this.fechaSeleccionada) {
+          this.showMessage('Selecciona la fecha de la cuenta.');
+          return false;
+        }
+        if (this.$route.params.id && this._firmaLocal === this.firmaLocalCatarro()) return true;
+        if (this.avisarMetodoPagoPendiente()) return false;
+        const datos = this.datosCatarro();
+        const firma = this.firmaLocalCatarro();
+        let id = this.$route.params.id || this._idCreadoCatarro;
+        if (!id) {
+          id = await this.crearCuentaSegura(datos);
+          this._idCreadoCatarro = id;
+          this._originalCatarro = { ...datos, id };
+          if (!this.cuentasCatarro.some(c => c.id === id)) {
+            this.cuentasCatarro = Object.freeze([...this.cuentasCatarro, this._originalCatarro]);
+          }
+          this._firmaLocal = firma;
+          await this.$router.replace({ path: '/cuentas-catarro/' + id, query: { edit: 'true' } });
+        } else {
+          // La transacción comprueba la versión que el usuario realmente vio.
+          const alGuardar = this.cuentasCatarro;
+          const originales = alGuardar.map(c => c.id === id
+            ? { ...this._originalCatarro, nuevoSaldoAcumulado: c.nuevoSaldoAcumulado } : c);
+          const cadena = await confirmarCambiosCatarro(db, originales, new Map([[id, datos]]));
+          this._originalCatarro = cadena.find(c => c.id === id);
+          if (this.cuentasCatarro === alGuardar) {
+            this.cuentasCatarro = Object.freeze(cadena);
+          }
+          this._firmaLocal = firma;
+        }
+      } while (this.cambiosCatarro());
+      return true;
     },
 
     obtenerFechaActual() {
@@ -782,6 +995,9 @@ export default {
     },
 
     async obtenerSaldoAcumuladoAnterior() {
+      if (this.clienteId === 'catarro') {
+        return saldoAnteriorCatarro(this.cuentasCatarro, this.fechaSeleccionada, this.$route.params.id);
+      }
       try {
         const q = query(
           this.service._ref(),
@@ -794,67 +1010,11 @@ export default {
         return 0;
       } catch (error) {
         console.error('Error al obtener saldo acumulado anterior:', error);
-        if (this.clienteId === 'catarro') throw error;
         return 0;
       }
     },
 
-    async escribirCadenaCatarro(escrituras) {
-      const tamano = 450;
-      for (let inicio = 0; inicio < escrituras.length; inicio += tamano) {
-        const batch = this.service.newBatch();
-        escrituras.slice(inicio, inicio + tamano).forEach(({ id, data }) => {
-          batch.update(this.service._docRef(id), data);
-        });
-        await batch.commit();
-      }
-    },
-
-    async persistirCadenaCatarro(notaData, id) {
-      const fecha = this.fechaSeleccionada;
-      const cuentas = await this.service.listarDesdeFecha(fecha);
-      const cadena = aplicarCadenaCatarro({
-        saldoAnterior: this.saldoAcumuladoAnterior || 0,
-        cuentaActual: { ...notaData, id, fecha },
-        cuentas,
-      });
-      const actual = cadena.find(cuenta => cuenta.id === id);
-      await this.escribirCadenaCatarro(cadena.map(cuenta => ({
-        id: cuenta.id,
-        data: cuenta.id === id
-          ? {
-            ...notaData,
-            fecha,
-            saldoAcumuladoAnterior: actual.saldoAcumuladoAnterior,
-            nuevoSaldoAcumulado: actual.nuevoSaldoAcumulado,
-            estadoPagado: actual.estadoPagado,
-          }
-          : {
-            saldoAcumuladoAnterior: cuenta.saldoAcumuladoAnterior,
-            nuevoSaldoAcumulado: cuenta.nuevoSaldoAcumulado,
-            estadoPagado: cuenta.estadoPagado,
-          },
-      })));
-    },
-
     async actualizarCuentasPosteriores(fechaActual) {
-      if (this.clienteId === 'catarro') {
-        const id = this.$route.params.id;
-        await this.persistirCadenaCatarro({
-          fecha: fechaActual,
-          items: this.items,
-          itemsVenta: this.itemsVenta,
-          cobros: this.cobros,
-          correcciones: this.correcciones,
-          abonos: this.abonosParaPersistir(),
-          totalGeneral: this.totalGeneral,
-          totalGeneralVenta: this.totalGeneralVenta,
-          gananciaDelDia: this.gananciaDelDia,
-          tieneObservacion: this.tieneObservacion,
-          observacion: this.observacion,
-        }, id);
-        return;
-      }
       try {
         const q = query(
           this.service._ref(),
@@ -930,6 +1090,7 @@ export default {
     },
 
     async crearNuevaCuenta() {
+      if (this.clienteId === 'catarro') return this.guardarCatarro();
       try {
         if (!this.abonosCatarroPuedenGuardarse()) return null;
         const notaData = {
@@ -947,17 +1108,7 @@ export default {
           tieneObservacion: this.tieneObservacion,
           observacion: this.observacion,
         };
-        if (this.clienteId === 'catarro') {
-          this.saldoAcumuladoAnterior = notaData.saldoAcumuladoAnterior;
-          Object.assign(notaData, {
-            cobros: this.cobros, correcciones: this.correcciones, abonos: this.abonosParaPersistir(),
-            totalGeneralVenta: this.totalGeneralVenta,
-            nuevoSaldoAcumulado: this.nuevoSaldoAcumulado,
-            estadoPagado: estaPagadoCatarro(this.nuevoSaldoAcumulado),
-          });
-        }
         const nuevoId = await this.crearCuentaSegura(notaData);
-        if (this.clienteId === 'catarro') await this.persistirCadenaCatarro(notaData, nuevoId);
         this.$router.replace({ name: this.$route.name, params: { id: nuevoId }, query: { edit: 'true' } });
         return nuevoId;
       } catch (error) {
@@ -980,6 +1131,14 @@ export default {
     },
 
     async guardarNota() {
+      if (this.isGuardando) return;
+      if (this.clienteId === 'catarro') {
+        this.isGuardando = true;
+        try {
+          if (await this.guardarCatarro()) await this.$router.push(this.config.backPath);
+        } finally { this.isGuardando = false; }
+        return;
+      }
       try {
         if (this.avisarMetodoPagoPendiente()) return;
         this.isGuardando = true;
@@ -987,9 +1146,8 @@ export default {
         // cobros, correcciones y abonos, para que ambos caminos den el mismo saldo.
         const totalDia = this.totalDiaActual;
         const saldoActualizado = await this.obtenerSaldoAcumuladoAnterior();
-        if (this.clienteId === 'catarro') this.saldoAcumuladoAnterior = saldoActualizado;
         const nuevoSaldo = saldoActualizado + totalDia;
-        const estadoPagado = this.clienteId === 'catarro' ? estaPagadoCatarro(redondearCentavos(nuevoSaldo)) : nuevoSaldo <= 0.01;
+        const estadoPagado = nuevoSaldo <= 0.01;
         const notaData = {
           fecha: this.fechaSeleccionada,
           items: this.items.map(item => { const kilos = parseFloat(item.kilos) || 0; return { ...item, kilos, total: kilos * (item.costo || 0) }; }),
@@ -1000,7 +1158,7 @@ export default {
           abonos: this.abonosParaPersistir(),
           totalGeneral: this.totalGeneral,
           totalGeneralVenta: this.totalGeneralVenta,
-          nuevoSaldoAcumulado: this.clienteId === 'catarro' ? redondearCentavos(nuevoSaldo) : (estadoPagado ? 0 : nuevoSaldo),
+          nuevoSaldoAcumulado: estadoPagado ? 0 : nuevoSaldo,
           gananciaDelDia: this.gananciaDelDia,
           estadoPagado,
           tieneObservacion: this.tieneObservacion,
@@ -1009,14 +1167,7 @@ export default {
         };
         const id = this.$route.params.id;
         const isEditing = this.$route.query.edit === 'true';
-        if (this.clienteId === 'catarro') {
-          if (id && isEditing) {
-            await this.persistirCadenaCatarro(notaData, id);
-          } else {
-            const nuevoId = await this.crearCuentaSegura(notaData);
-            await this.persistirCadenaCatarro(notaData, nuevoId);
-          }
-        } else if (id && isEditing) {
+        if (id && isEditing) {
           await this.service.update(id, notaData);
           await this.actualizarCuentasPosteriores(this.fechaSeleccionada);
         } else {
@@ -1062,7 +1213,7 @@ export default {
     abonoUsaMetodoPago,
     errorMetodoAbono(index) {
       if (!this.mostrarErroresMetodoPago) return '';
-      return errorMetodoPagoAbono(this.abonos[index]);
+      return validarAbonosCatarro([this.abonos[index]], [this._originalCatarro?.abonos?.[index]]).mensaje;
     },
     cambiarMetodoAbono(index, { metodoPago, metodoPagoOtro }) {
       const actual = this.abonos[index];
@@ -1071,11 +1222,11 @@ export default {
     },
     abonosCatarroPuedenGuardarse() {
       if (this.clienteId !== 'catarro') return true;
-      return validarAbonosCatarro(this.abonos).valido;
+      return validarAbonosCatarro(this.abonos, this._originalCatarro?.abonos).valido;
     },
     avisarMetodoPagoPendiente() {
       if (this.clienteId !== 'catarro') return false;
-      const validacion = validarAbonosCatarro(this.abonos);
+      const validacion = validarAbonosCatarro(this.abonos, this._originalCatarro?.abonos);
       if (validacion.valido) return false;
       this.mostrarErroresMetodoPago = true;
       this.showMessage(validacion.mensaje, 4500);
@@ -1454,11 +1605,9 @@ export default {
       if (!this.$route.params.id) return true;
 
       if (this.avisarMetodoPagoPendiente()) return true;
-      await this.queueSave();
-      if (this.lastSaveMessage !== 'Error en auto-guardado') {
-        this.showMessage('Abono eliminado; las demás notas conservan sus abonos');
-      }
-      return true;
+      const guardado = await this.guardarCatarro();
+      if (guardado) this.showMessage('Abono eliminado. Las demás notas conservan sus abonos.');
+      return guardado;
     },
 
     editField(index, field) {
@@ -1562,6 +1711,13 @@ export default {
     },
 
     handleDataChange() {
+      if (this.clienteId === 'catarro') {
+        clearTimeout(this.autoSaveTimer);
+        if (this.$route.params.id && this.cambiosCatarro() && !this.cargandoCatarro && !this.errorCatarro) {
+          if (this.abonosCatarroPuedenGuardarse()) this.autoSaveTimer = setTimeout(() => this.guardarCatarro(), 800);
+        }
+        return;
+      }
       if (this.$route.params.id && this.$route.query.edit === 'true') {
         if (this.autoSaveTimer) clearTimeout(this.autoSaveTimer);
         this.autoSaveTimer = setTimeout(async () => { await this.queueSave(); }, 2000);
@@ -1569,6 +1725,7 @@ export default {
     },
 
     async queueSave() {
+      if (this.clienteId === 'catarro') return this.guardarCatarro();
       // Si ya se detectó que esta fecha tiene una nota existente, no encolar más
       // intentos de creación: cada uno repetiría la consulta y fallaría igual.
       if (!this.$route.params.id &&
@@ -1618,13 +1775,12 @@ export default {
     },
 
     async autoSaveNota() {
+      if (this.clienteId === 'catarro') return this.guardarCatarro();
       if (!this.$route.params.id) return;
       if (!this.abonosCatarroPuedenGuardarse()) return;
       try {
         const id = this.$route.params.id;
-        if (this.clienteId === 'catarro') this.saldoAcumuladoAnterior = await this.obtenerSaldoAcumuladoAnterior();
         const notaData = {
-          ...(this.clienteId === 'catarro' ? { saldoAcumuladoAnterior: this.saldoAcumuladoAnterior } : {}),
           items: this.items.map(item => { const k = parseFloat(item.kilos) || 0; return { kilos: k, medida: item.medida, costo: item.costo, total: k * (item.costo || 0) }; }),
           itemsVenta: this.itemsVenta.map(item => { const k = parseFloat(item.kilosVenta) || 0; return { kilosVenta: k, medida: item.medida, precioVenta: item.precioVenta, totalVenta: k * (item.precioVenta || 0), ganancia: item.ganancia, ...(item.verificado !== undefined ? { verificado: item.verificado } : {}) }; }),
           totalGeneral: this.totalGeneral,
@@ -1638,11 +1794,7 @@ export default {
           observacion: this.observacion,
           ultimaActualizacion: new Date().toISOString(),
         };
-        if (this.clienteId === 'catarro') {
-          await this.persistirCadenaCatarro(notaData, id);
-        } else {
-          await this.service.update(id, notaData);
-        }
+        await this.service.update(id, notaData);
         this.lastSaveMessage = '';
         this.showSaveMessage = false;
       } catch (error) {
@@ -1801,7 +1953,10 @@ export default {
         ${this.abonos.map(a => `<tr class="abono"><td>${escapar(a.descripcion)} (Abono)</td><td>-$${this.formatNumber(a.monto)}</td></tr>`).join('')}
         <tr class="total"><td>Total</td><td>$${this.formatNumber(this.totalDiaActual)}</td></tr>`}
         ${this.mostrarSaldoFinal ? `<tr class="highlight${esCatarro && this.nuevoSaldoAcumulado > 0 ? ' pendiente' : ''}${esCatarro && this.nuevoSaldoAcumulado < 0 ? ' saldo-a-favor' : ''}"><td>${this.etiquetaSaldoFinal}</td><td>$${this.formatNumber(esCatarro && this.nuevoSaldoAcumulado < 0 ? -this.nuevoSaldoAcumulado : this.nuevoSaldoAcumulado)}</td></tr>` : ''}
-        </table>${seccionGanancias}</body></html>`;
+        ${this.desglosarPendienteCatarro
+          ? `<tr class="total-sin-abono saldo-nota"><td>Pendiente de esta nota</td><td>$${this.formatNumber(this.resumenNotaCatarro.pendienteNota)}</td></tr>` : ''}
+        </table>
+        ${seccionGanancias}</body></html>`;
       return html;
     },
 
@@ -1975,6 +2130,14 @@ export default {
 </script>
 
 <style scoped>
+.aviso-catarro {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px; margin: 12px 0; padding: 12px; font-size: .96rem;
+  background: var(--rp-panel, #fff); color: var(--rp-texto, #182038);
+  border: 1px solid var(--rp-borde, #a3afbe); border-radius: var(--rp-radio, 8px);
+}
+.aviso-catarro strong { display: block; font-size: 1.18rem; }
+
 .pestanas-cuenta { display: flex; gap: 6px; margin: 0 0 18px; padding: 4px; border-radius: 12px; background: #eef1f5; }
 .pestanas-cuenta button { flex: 1 1 0; min-height: 42px; padding: 8px 12px; border: 0; border-radius: 9px; background: transparent; color: #475569; font-size: 15px; font-weight: 800; cursor: pointer; }
 .pestanas-cuenta button.activa { background: var(--cuenta-acento, #a41021); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); }

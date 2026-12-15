@@ -50,11 +50,10 @@ function cargarServicio({ previas = [], precios = [], mismaFecha = [], alLeerSal
       if (consulta.ref !== 'cuentasCatarro') {
         return { docs: [], empty: true };
       }
-      const esAnterior = consulta.filtros.some((filtro) => Array.isArray(filtro) && filtro[1] === '<');
-      if (esAnterior) {
+      if (consulta.filtros.some(f => f[0] === 'fecha' && f[1] === 'asc')) {
         if (alLeerSaldo) throw alLeerSaldo;
         return {
-          docs: previas.map((data) => ({ data: () => data })),
+          docs: previas.map((data) => ({ id: data.fecha, data: () => data })),
           empty: previas.length === 0,
         };
       }
@@ -69,7 +68,11 @@ function cargarServicio({ previas = [], precios = [], mismaFecha = [], alLeerSal
     },
     async runTransaction(_, callback) {
       await callback({
-        get: async () => ({ exists: () => !!cuenta }),
+        get: async ({ id }) => {
+          const data = previas.find(c => c.fecha === id) || cuenta;
+          return { id, exists: () => !!data, data: () => data };
+        },
+        update: ({ id }, datos) => Object.assign(previas.find(c => c.fecha === id), datos),
         set: (_, data) => { cuenta = data; },
       });
     },

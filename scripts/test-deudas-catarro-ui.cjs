@@ -246,6 +246,31 @@ function componente(file) {
     await page.setViewportSize({ width: 390, height: 844 });
 
     await page.getByRole('tab', { name: 'Cuentas actuales', exact: true }).click();
+    // El cierre de la primera fecha sigue siendo 100 aunque la segunda lo liquide.
+    const aplicarPago = monto => page.evaluate(monto => window.cargarCuentas([
+      { id: 'vieja', fecha: '2026-10-10', totalGeneralVenta: 100, nuevoSaldoAcumulado: 9999 },
+      { id: 'nueva', fecha: '2026-10-11', totalGeneralVenta: 70, correcciones: [{ monto: 10 }],
+        cobros: [{ monto: 5 }], abonos: [{ descripcion: 'Depósito', monto }] },
+    ]), monto);
+    await aplicarPago(54.99);
+    const pendientes = page.locator('.cuenta-summary span:last-child strong');
+    assert.deepEqual(await pendientes.allTextContents(), ['$0.01', '$100.00']);
+    assert.equal(await page.locator('.total-deuda strong').textContent(), '$18,100.01');
+    await page.selectOption('#filter-select', 'no-pagadas');
+    await aplicarPago(95.75);
+    assert.deepEqual(await pendientes.allTextContents(), ['$59.25']);
+    assert.match(await page.locator('.saldo-cierre').first().innerText(), /Acumulado al cierre.*100.00/);
+    assert.equal(await page.locator('.resumen-cuentas-actuales strong').textContent(), '$59.25');
+    assert.equal(await page.locator('.total-deuda strong').textContent(), '$18,059.25');
+    await page.screenshot({ path: '/tmp/catarro-abono-menu-mobile.png', fullPage: true });
+    await aplicarPago(155.01);
+    assert.equal(await pendientes.count(), 0);
+    assert.equal(await page.locator('.resumen-cuentas-actuales strong').textContent(), '$0.00');
+    assert.match(await page.locator('.resumen-cuentas-actuales small').innerText(), /favor.*0.01/);
+    assert.equal(await page.locator('.total-deuda strong').textContent(), '$18,000.00');
+    await page.selectOption('#filter-select', 'pagadas');
+    assert.deepEqual(await pendientes.allTextContents(), ['$0.00', '$0.00']);
+    await page.selectOption('#filter-select', { index: 0 });
     await page.evaluate(async () => {
       await window.cargarCuentas([{ id: '2026-10-16', fecha: '2026-10-16', estadoPagado: true }]);
       window.cargarEmbarques([

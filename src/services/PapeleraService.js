@@ -1,6 +1,7 @@
 import { db } from '@/firebase';
 import { collection, doc, getDoc, setDoc, deleteDoc, getDocs, query, where, serverTimestamp, runTransaction } from 'firebase/firestore';
 import { fechaRegistro } from '@/utils/fechasInventario';
+import { confirmarCambiosCatarro, leerCuentasCatarro } from './movimientosCatarro';
 
 /**
  * PapeleraService: respaldo obligatorio antes de borrar documentos sensibles
@@ -61,6 +62,17 @@ export const respaldarAntesDeBorrar = async (coleccionOrigen, docId, datos, razo
  * @returns {Promise<string>} - ID del respaldo creado
  */
 export const borrarConRespaldo = async (coleccion, docId, datos = null, razon = '') => {
+  if (coleccion === 'cuentasCatarro') {
+    const respaldo = doc(collection(db, COLECCION_PAPELERA));
+    await confirmarCambiosCatarro(db, await leerCuentasCatarro(db), new Map([[docId, null]]), {
+      respaldar: (tx, contenido) => tx.set(respaldo, {
+        coleccionOrigen: coleccion, docIdOriginal: docId,
+        datos: limpiarParaFirestore(contenido), razon,
+        fechaBorrado: serverTimestamp(), fechaBorradoISO: new Date().toISOString()
+      })
+    });
+    return respaldo.id;
+  }
   if (coleccion === 'sacadas') {
     const origen = doc(db, coleccion, docId);
     const respaldo = doc(collection(db, COLECCION_PAPELERA));

@@ -10,10 +10,10 @@
       </router-link>
     </header>
 
-    <DeudasCatarro :saldo-cuentas-centavos="saldoCuentasCentavos" :cargando-cuentas="isLoading"
+    <DeudasCatarro :saldo-cuentas-centavos="saldoCuentasCentavos" :credito-centavos="creditoCentavos" :cargando-cuentas="isLoading"
       :error-cuentas="!!errorCuentas" @seleccion="pestanaActiva = $event">
       <template v-slot:acciones>
-        <button type="button" class="ver-abonos-btn" @click="mostrarAbonos = true">Ver abonos</button>
+        <button type="button" class="ver-abonos-btn" :disabled="isLoading || !!errorCuentas" @click="mostrarAbonos = true">Ver abonos</button>
       </template>
     </DeudasCatarro>
 
@@ -40,6 +40,9 @@
       </p>
       <p v-if="errorCreacion" class="error-pendientes" role="alert">{{ errorCreacion }}</p>
       <div v-if="isLoading" class="loading" role="status">Cargando registros...</div>
+      <p v-else-if="errorCuentas" class="error-pendientes" role="alert">
+        No se pudieron actualizar los saldos. <button type="button" @click="loadCuentas">Reintentar</button>
+      </p>
       <div v-else-if="cuentasFiltradas.length === 0" class="no-records">
         No hay registros de cuentas que coincidan con el filtro.
       </div>
@@ -54,8 +57,15 @@
             </div>
             <p v-if="cuenta.missingNota" class="texto-sin-nota">Sin cuenta registrada</p>
             <p v-else class="cuenta-summary">
-              <span>Saldo hoy <strong>${{ formatNumber(cuenta.saldoHoy) }}</strong></span>
-              <span v-if="cuenta.totalNota > 0">Saldo pendiente <strong>${{ formatNumber(cuenta.totalNota) }}</strong></span>
+              <span>Venta <strong>${{ formatNumber(cuenta.saldoHoy) }}</strong></span>
+              <span>Pendiente de esta nota <strong>${{ formatNumber(cuenta.pendienteNota) }}</strong></span>
+            </p>
+            <p v-if="!cuenta.missingNota && cuenta.totalNota !== cuenta.pendienteNota" class="saldo-cierre">
+              {{ cuenta.totalNota < 0 ? 'A favor al cierre' : 'Acumulado al cierre' }}
+              ${{ formatNumber(Math.abs(cuenta.totalNota)) }}
+            </p>
+            <p v-for="(ajuste, indice) in cuenta.correcciones" :key="'ajuste-' + indice" class="saldo-cierre">
+              {{ ajuste.descripcion || 'Corrección' }} · Corrección ${{ formatNumber(ajuste.monto) }}
             </p>
             <div v-if="cuenta.tieneObservacion || (cuenta.observacion && cuenta.observacion.trim().length)" class="observacion-container">
               <p class="observacion-texto">{{ cuenta.observacion }}</p>
@@ -115,7 +125,7 @@ import PapeleraService from '@/services/PapeleraService';
 import DeudasCatarro from '@/components/Cuentas/DeudasCatarro.vue';
 import ModalAbonosCatarro from '@/components/Cuentas/ModalAbonosCatarro.vue';
 import { formatNumber, formatearFecha as formatDate } from '@/utils/formatters';
-import { encadenarSaldosCatarro } from '@/utils/saldosCatarro';
+import { encadenarSaldosCatarro, documentoCatarro, ventaCatarro, centavosCatarro } from '@/utils/saldosCatarro';
 
 export default {
   name: 'CatarroCuentasMenu',
@@ -146,19 +156,21 @@ export default {
   },
   computed: {
     saldoCuentasCentavos() {
-      // La primera cuenta es la más reciente y ya incluye las anteriores.
-      return Math.max(0, Math.round(Number(this.cuentas[0]?.nuevoSaldoAcumulado || 0) * 100));
+      return this.cuentas.reduce((s, cuenta) => s + centavosCatarro(cuenta.pendienteNota), 0);
+    },
+    creditoCentavos() {
+      return Math.max(0, -centavosCatarro(this.cuentas[0]?.nuevoSaldoAcumulado));
     },
     cuentasConPendientes() {
       return [...this.cuentas, ...cuentasPendientesCatarro(this.cuentas, this.embarques)]
-        .sort((a, b) => normalizarFechaValor(b.fecha).localeCompare(normalizarFechaValor(a.fecha)));
+        .sort((a, b) => b.fecha.localeCompare(a.fecha));
     },
     cuentasFiltradas() {
       switch (this.filtroEstado) {
         case 'pagadas':
           return this.cuentasConPendientes.filter(cuenta => cuenta.estadoPagado);
         case 'no-pagadas':
-          return this.cuentasConPendientes.filter(cuenta => !cuenta.estadoPagado);
+          return this.cuentasConPendientes.filter(cuenta => !cuenta.missingNota && !cuenta.estadoPagado);
         case 'sin-nota':
           return this.cuentasConPendientes.filter(cuenta => cuenta.missingNota);
         default:
@@ -220,6 +232,7 @@ export default {
     },
     async loadCuentas() {
       try {
+        if (this.unsubscribe) this.unsubscribe();
         this.isLoading = true;
         this.errorCuentas = '';
         const cuentasRef = collection(db, 'cuentasCatarro');
@@ -229,12 +242,13 @@ export default {
         // Solo lectura: los saldos se muestran con la cadena compartida y se
         // escriben al guardar una cuenta, no cada vez que se abre el menú.
         this.unsubscribe = onSnapshot(q, (querySnapshot) => {
-          const crudas = querySnapshot.docs.map((documento) => ({ id: documento.id, ...documento.data() }));
-          const cadena = encadenarSaldosCatarro(crudas);
-          this.cuentas = cadena.map((cuenta) => ({
+          const cadena = encadenarSaldosCatarro(querySnapshot.docs.map(documentoCatarro));
+          this.cuentas = cadena.reverse().map((cuenta) => ({
             id: cuenta.id,
             fecha: cuenta.fecha,
-            saldoHoy: Number(cuenta.totalGeneralVenta) || 0,
+            saldoHoy: ventaCatarro(cuenta),
+            pendienteNota: cuenta.pendienteNota,
+            correcciones: cuenta.correcciones || [],
             totalNota: cuenta.nuevoSaldoAcumulado,
             estadoPagado: cuenta.estadoPagado,
             nuevoSaldoAcumulado: cuenta.nuevoSaldoAcumulado,
@@ -243,7 +257,7 @@ export default {
             abonos: cuenta.abonos || [],
             tieneObservacion: cuenta.tieneObservacion || false,
             observacion: cuenta.observacion || '',
-          })).sort((a, b) => normalizarFechaValor(b.fecha).localeCompare(normalizarFechaValor(a.fecha)));
+          }));
           this.isLoading = false;
         }, error => {
           this.errorCuentas = error.message || 'No se pudieron cargar las cuentas.';
@@ -263,7 +277,7 @@ export default {
     async borrarCuenta(id) {
       const cuenta = this.cuentas.find(c => c.id === id);
       const detalleCuenta = cuenta
-        ? `la cuenta del ${this.formatDate(cuenta.fecha)} (Saldo Hoy: $${this.formatNumber(cuenta.saldoHoy)}${cuenta.totalNota > 0 ? `, Saldo pendiente: $${this.formatNumber(cuenta.totalNota)}` : ''})`
+        ? `la cuenta del ${this.formatDate(cuenta.fecha)} (venta de $${this.formatNumber(cuenta.saldoHoy)}, pendiente de esta nota $${this.formatNumber(cuenta.pendienteNota)})`
         : 'este registro de cuenta';
       if (confirm(`¿Estás seguro de que quieres borrar ${detalleCuenta}?`)) {
         try {
@@ -437,6 +451,7 @@ h2 { color: #243047; }
 .cuenta-summary span {
   flex: 1 1 auto;
 }
+.saldo-cierre { margin: 6px 0 0; font-size: .86rem; }
 
 .cuenta-actions {
   display: flex;

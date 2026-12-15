@@ -57,7 +57,7 @@ async function comprobarContraste(tema) {
             el: '#ejemplo', template,
             data: {
               clienteId: nombre.toLowerCase(), cobros, abonos,
-              cuentasPaginadas: [{ id: 'nota', fecha: '2026-12-12', saldoHoy: 86043, totalNota: 373034, cobros, abonos }],
+              cuentasPaginadas: [{ id: 'nota', fecha: '2026-12-12', saldoHoy: 86043, totalNota: 373034, pendienteNota: 79143, cobros, abonos }],
               correcciones: [], sinSaldoAnteriorCatarro: false, saldoAnteriorAFavor: false,
               totalGeneralVenta: 86043, subtotalSinFlete: 84143, saldoAcumuladoAnterior: 293891,
               etiquetaTotalHoy: 'Total', totalSinAbono: 378034, mostrarSaldoFinal: true,

@@ -16,6 +16,8 @@ import {
   startAfter,
 } from 'firebase/firestore';
 import { juntarPaginas } from '../utils/paginas';
+import { saldoAnteriorCatarro } from '../utils/saldosCatarro';
+import { leerCuentasCatarro } from './movimientosCatarro';
 
 const createCuentasService = (coleccion) => ({
   coleccion,
@@ -68,6 +70,7 @@ const createCuentasService = (coleccion) => ({
   },
 
   async getSaldoAnterior(fecha) {
+    if (coleccion === 'cuentasCatarro') return saldoAnteriorCatarro(await leerCuentasCatarro(db), fecha);
     const q = query(
       this._ref(),
       where('fecha', '<', fecha),
@@ -88,7 +91,9 @@ const createCuentasService = (coleccion) => ({
     const constraints = [];
     if (opts.orderBy) constraints.push(orderBy(opts.orderBy, opts.direction || 'asc'));
     if (opts.where) constraints.push(where(opts.where[0], opts.where[1], opts.where[2]));
-    return onSnapshot(query(this._ref(), ...constraints), callback, alError);
+    const consulta = query(this._ref(), ...constraints);
+    if (opts.includeMetadataChanges) return onSnapshot(consulta, { includeMetadataChanges: true }, callback, alError);
+    return onSnapshot(consulta, callback, alError);
   },
 
   async create(data) {

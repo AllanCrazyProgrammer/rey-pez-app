@@ -14,9 +14,9 @@
             <h4>Estado Actual</h4>
             <div class="estado-cards">
               <div class="card-estado">
-                <span class="label">Saldo Actual</span>
+                <span class="label">{{ cliente === 'catarro' && saldoActual < 0 ? 'Saldo a favor' : 'Saldo actual' }}</span>
                 <span class="value" :class="{ negativo: saldoActual > 0, positivo: saldoActual <= 0 }">
-                  ${{ formatNumber(saldoActual) }}
+                  ${{ formatNumber(cliente === 'catarro' ? Math.abs(saldoActual) : saldoActual) }}
                 </span>
               </div>
               <div class="card-estado">
@@ -77,7 +77,7 @@
             <div v-if="stashItems.length > 0 && distribucionAbonos.distribucion.length > 0" class="distribucion-cascada-info">
               <div class="info-header">
                 <span class="icono">💧</span>
-                <span class="texto">Distribución en Cascada (${{ formatNumber(totalStash) }}):</span>
+                <span class="texto">Distribución en Cascada (${{ formatNumber(cliente === 'catarro' ? distribucionAbonos.totalAplicado : totalStash) }}):</span>
               </div>
               
               <div class="distribucion-lista">
@@ -93,7 +93,7 @@
               </div>
               
               <div v-if="distribucionAbonos.sobrante > 0" class="sobrante-info">
-                ⚠️ Sobrante sin aplicar: ${{ formatNumber(distribucionAbonos.sobrante) }}
+                {{ cliente === 'catarro' ? 'Se conserva en Stash' : '⚠️ Sobrante sin aplicar' }} ${{ formatNumber(distribucionAbonos.sobrante) }}
               </div>
             </div>
             
@@ -172,7 +172,7 @@
                 </div>
               </div>
               <div v-if="saldoResultante < 0" class="warning-box">
-                ⚠️ Habrá un sobrante de ${{ formatNumber(Math.abs(saldoResultante)) }}
+                {{ cliente === 'catarro' ? 'En cascada se conserva en Stash. Con destino individual queda a favor' : '⚠️ Habrá un sobrante de' }} ${{ formatNumber(Math.abs(saldoResultante)) }}
               </div>
             </div>
           </div>
@@ -194,7 +194,7 @@
               @click="aplicarACuentaMasAntigua" 
               class="btn-auto-aplicar"
               :disabled="isAplicando"
-              :title="`Aplicar $${formatNumber(totalStash)} en cascada a ${distribucionAbonos.distribucion.length} cuenta(s)`"
+              :title="`Aplicar $${formatNumber(cliente === 'catarro' ? distribucionAbonos.totalAplicado : totalStash)} en cascada a ${distribucionAbonos.distribucion.length} cuenta(s)`"
             >
               {{ isAplicando ? 'Aplicando...' : '💧 Aplicar en Cascada' }}
               <span v-if="distribucionAbonos.distribucion.length > 1" class="cascada-count">
@@ -533,11 +533,16 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { collection, addDoc, deleteDoc, doc, getDocs, getDoc, query, orderBy, limit, updateDoc, writeBatch } from 'firebase/firestore'
 import { db } from '@/firebase'
 import { formatearFecha, formatNumber } from '@/utils/formatters';
+import { leerCuentasCatarro } from '@/services/movimientosCatarro'
+import { centavosCatarro, encadenarSaldosCatarro, ventaCatarro } from '@/utils/saldosCatarro'
+import { aplicarStashCatarro, distribuirStashCatarro, modificarAbonosCatarro } from '@/services/stashCatarro'
+import { montoValidoCatarro } from '@/utils/fechaAbonoCatarro'
 import { esAbonoAutomaticoOzuna } from '@/utils/ozunaCuentaNota';
 
 export default {
   name: 'StashModalV2',
   props: {
+    antesDeAbrir: { type: Function, default: null },
     cliente: {
       type: String,
       required: true
@@ -548,6 +553,7 @@ export default {
     }
   },
   setup(props) {
+    let originalesCatarro = []
     // Estados principales
     const showModal = ref(false)
     const mostrarConfirmacion = ref(false)
@@ -591,10 +597,12 @@ export default {
     })
     
     const totalStash = computed(() => {
+      if (props.cliente === 'catarro') return stashItems.value.reduce((s, i) => s + centavosCatarro(i.monto), 0) / 100
       return stashItems.value.reduce((sum, item) => sum + (item.monto || 0), 0)
     })
     
     const saldoResultante = computed(() => {
+      if (props.cliente === 'catarro') return (centavosCatarro(saldoActual.value) - centavosCatarro(totalStash.value)) / 100
       return saldoActual.value - totalStash.value
     })
     
@@ -614,6 +622,7 @@ export default {
     })
     
     const distribucionAbonos = computed(() => {
+      if (props.cliente === 'catarro') return distribuirStashCatarro(cuentasDisponibles.value, stashItems.value)
       if (stashItems.value.length === 0 || cuentasOrdenadasPorFecha.value.length === 0) {
         return { distribucion: [], totalAplicado: 0, sobrante: 0 }
       }
@@ -658,6 +667,7 @@ export default {
 
       const crearClaveDeposito = (abono) => {
         if (abono.stashItemId) return `stash-${abono.stashItemId}`
+        if (props.cliente === 'catarro') return abono.uniqueId
         const fechaDeposito = obtenerClaveFecha(abono.fechaOriginalStash || abono.fechaOriginal || abono.fechaAplicacion || abono.fecha)
         const descripcion = (abono.descripcion || 'Sin descripción').toLowerCase().trim()
         const tipoPago = abono.esEfectivo ? 'efectivo' : 'deposito'
@@ -918,11 +928,12 @@ export default {
           orderBy('fecha', 'desc')
         )
         const snapshot = await getDocs(q)
+        if (props.cliente === 'catarro' && snapshot.metadata?.fromCache) throw new Error('Stash sin conexión')
         stashItems.value = snapshot.docs.map(doc => {
           const data = doc.data() || {}
           return {
-            id: doc.id,
             ...data,
+            id: doc.id,
             esEfectivo: !!data.esEfectivo
           }
         })
@@ -934,11 +945,13 @@ export default {
           }
         })
       } catch (error) {
+        if (props.cliente === 'catarro') throw error
         console.error('Error cargando stash:', error)
       }
     }
     
     const cargarSaldoActual = async () => {
+      if (props.cliente === 'catarro') return cargarCatarro()
       try {
         const collectionName = `cuentas${props.cliente.charAt(0).toUpperCase() + props.cliente.slice(1)}`
         const q = query(
@@ -997,11 +1010,16 @@ export default {
         )
         const snapshot = await getDocs(q)
         
+        mostrarAbonos(snapshot.docs.map(d => ({ ...d.data(), id: d.id })))
+      } catch (error) {
+        console.error('Error cargando todos los abonos:', error)
+      }
+    }
+
+    const mostrarAbonos = cuentas => {
         const abonos = []
-        
-        snapshot.docs.forEach(doc => {
-          const cuentaData = doc.data()
-          const cuentaId = doc.id
+        cuentas.forEach(cuentaData => {
+          const cuentaId = cuentaData.id
           const fechaCuenta = cuentaData.fecha
           const fechaCuentaFormateada = formatearFecha(fechaCuenta)
           
@@ -1015,6 +1033,7 @@ export default {
               }
               const fechaBase =
                 abono.fechaOriginalStash ||
+                (props.cliente === 'catarro' && abono.fechaAbono) ||
                 abono.fecha ||
                 abono.fechaAplicacion ||
                 abono.fechaRegistro ||
@@ -1045,7 +1064,7 @@ export default {
                 esEfectivo: !!abono.esEfectivo,
                 esAplicacionIndividual: abono.esAplicacionIndividual || false,
                 soloLectura,
-                origenDescripcion: soloLectura
+                origenDescripcion: soloLectura || (props.cliente === 'catarro' && !abono.stashItemId)
                   ? 'Registrado en la nota'
                   : abono.fechaOriginalStash
                     ? `Stash (${formatearFecha(abono.fechaOriginalStash)})`
@@ -1070,13 +1089,60 @@ export default {
 
         historialGruposExpandidos.value = {}
         historialDepositosExpandidos.value = {}
+    }
 
+    // Un solo corte para el saldo, la lista de destinos y el historial.
+    const cargarCatarro = async () => {
+      const [cuentas] = await Promise.all([leerCuentasCatarro(db), cargarStash()])
+      originalesCatarro = cuentas
+      const cadena = encadenarSaldosCatarro(cuentas)
+      saldoActual.value = cadena.length ? cadena[cadena.length - 1].nuevoSaldoAcumulado : 0
+      cuentasDisponibles.value = cadena.filter(c => !c.estadoPagado).map(c => ({
+        id: c.id, fecha: c.fecha, fechaFormateada: formatearFecha(c.fecha),
+        pendienteNota: c.pendienteNota, saldoPendiente: c.pendienteNota
+      }))
+      fechasAplicacion.value = {}
+      mostrarAbonos(cadena.map(c => ({ ...c, totalGeneralVenta: ventaCatarro(c) })))
+    }
+
+    const guardarMovimientoCatarro = async (guardar, mensaje) => {
+      if (isAplicando.value) return
+      isAplicando.value = true
+      mostrarConfirmacion.value = false
+      let confirmado = false
+      try {
+        const resultado = await guardar()
+        confirmado = true
+        await cargarCatarro()
+        alert(mensaje(resultado))
       } catch (error) {
-        console.error('Error cargando todos los abonos:', error)
+        cerrarModal()
+        alert(confirmado ? 'Movimiento guardado. Vuelve a abrir Stash para actualizar los saldos.'
+          : 'No se guardó el movimiento. ' + error.message)
+      } finally {
+        isAplicando.value = false
       }
+    }
+
+    const aplicarCatarro = destinos => guardarMovimientoCatarro(
+      () => aplicarStashCatarro(db, originalesCatarro, stashItems.value, destinos),
+      ({ total, sobrante, saldo }) => 'Aplicado $' + formatNumber(total) +
+        (sobrante ? '\nDisponible en Stash $' + formatNumber(sobrante) : '') +
+        (saldo < 0 ? '\nA favor $' : '\nPendiente $') + formatNumber(Math.abs(saldo))
+    )
+
+    const borrarAbonosCatarro = partes => {
+      const total = partes.reduce((s, p) => s + centavosCatarro(p.monto), 0) / 100
+      if (!confirm('¿Eliminar ' + partes.length + ' abono(s) por $' + formatNumber(total) +
+        '? Los demás abonos permanecerán en sus notas.')) return
+      return guardarMovimientoCatarro(
+        () => modificarAbonosCatarro(db, originalesCatarro, partes),
+        () => 'Abonos eliminados y saldos actualizados.'
+      )
     }
     
     const cargarCuentasDisponibles = async () => {
+      if (props.cliente === 'catarro') return cargarCatarro()
       try {
         const collectionName = `cuentas${props.cliente.charAt(0).toUpperCase() + props.cliente.slice(1)}`
         const q = query(
@@ -1157,6 +1223,10 @@ export default {
     }
 
     const agregarAlStash = async () => {
+      if (props.cliente === 'catarro' && !montoValidoCatarro(nuevoAbono.value.monto)) {
+        alert('Ingresa un importe positivo con hasta dos decimales.')
+        return
+      }
       if (!nuevoAbono.value.fecha || !nuevoAbono.value.descripcion || !nuevoAbono.value.monto) {
         alert('Por favor complete todos los campos')
         return
@@ -1240,7 +1310,8 @@ export default {
       const distribucion = distribucionAbonos.value
       
       // Crear mensaje de confirmación detallado
-      let mensajeConfirmacion = `Se aplicarán $${formatNumber(totalStash.value)} del stash de la siguiente manera:\n\n`
+      const importe = props.cliente === 'catarro' ? distribucion.totalAplicado : totalStash.value
+      let mensajeConfirmacion = `Se aplicarán $${formatNumber(importe)} del stash de la siguiente manera:\n\n`
       
       distribucion.distribucion.forEach((item, index) => {
         mensajeConfirmacion += `${index + 1}. ${item.cuenta.fechaFormateada}: $${formatNumber(item.montoAAplicar)}\n`
@@ -1258,6 +1329,7 @@ export default {
       const confirmacion = confirm(mensajeConfirmacion)
       if (!confirmacion) return
       
+      if (props.cliente === 'catarro') return aplicarCatarro(null)
       try {
         await aplicarAbonosEnCascada()
         
@@ -1858,6 +1930,7 @@ export default {
     }
     
     const aplicarAbonosIndividuales = async () => {
+      if (props.cliente === 'catarro') return aplicarCatarro(fechasAplicacion.value)
       if (isAplicando.value) return
       
       isAplicando.value = true
@@ -2040,6 +2113,7 @@ export default {
     }
     
     const eliminarAbonoIndividual = async (abono) => {
+      if (props.cliente === 'catarro') return borrarAbonosCatarro([abono])
       const confirmacion = confirm(
         `¿Eliminar este abono?\n\n` +
         `Cuenta: ${abono.fechaCuentaFormateada}\n` +
@@ -2104,6 +2178,7 @@ export default {
     const eliminarGrupoAbonos = async (grupo) => {
       if (!grupo || !grupo.abonos || grupo.abonos.length === 0) return
 
+      if (props.cliente === 'catarro') return borrarAbonosCatarro(grupo.abonos)
       const cantidadAbonos = grupo.abonos.length
       const cantidadNotas = (grupo.cuentas && grupo.cuentas.length) || new Set(grupo.abonos.map(a => a.cuentaId)).size
 
@@ -2248,6 +2323,14 @@ export default {
         return
       }
 
+      if (props.cliente === 'catarro') {
+        return guardarMovimientoCatarro(
+          () => modificarAbonosCatarro(db, originalesCatarro, deposito.aplicaciones, {
+            fecha: normalizarFechaSeleccionada(deposito.fechaEditable), dia: deposito.fechaEditable.slice(0, 10),
+            descripcion: deposito.descripcionEditable.trim(), monto: deposito.montoEditable
+          }), () => 'Depósito actualizado en las notas correspondientes.'
+        )
+      }
       deposito.guardando = true
 
       try {
@@ -2370,6 +2453,13 @@ export default {
 
       if (abono.guardandoFecha) return
 
+      if (props.cliente === 'catarro') {
+        return guardarMovimientoCatarro(
+          () => modificarAbonosCatarro(db, originalesCatarro, [abono], {
+            fecha: normalizarFechaSeleccionada(abono.fechaEditable), dia: abono.fechaEditable.slice(0, 10)
+          }), () => 'Fecha de registro actualizada.'
+        )
+      }
       abono.guardandoFecha = true
 
       try {
@@ -2469,6 +2559,15 @@ export default {
     }
 
     const abrirModal = async () => {
+      if (props.antesDeAbrir && !(await props.antesDeAbrir())) return
+      if (props.cliente === 'catarro') {
+        try {
+          await cargarCatarro()
+        } catch (error) {
+          alert('No se pudieron verificar los saldos de Catarro. Intenta de nuevo.')
+          return
+        }
+      }
       showModal.value = true;
       // Bloquear scroll del fondo mientras el modal está abierto
       try {
@@ -2480,6 +2579,7 @@ export default {
       } catch (e) {
         // no-op en entornos sin document
       }
+      if (props.cliente === 'catarro') return
       try {
         await Promise.all([
           cargarStash(),
@@ -2512,6 +2612,7 @@ export default {
     
     // Cargar datos al abrir
     onMounted(() => {
+      if (props.cliente === 'catarro') return
       cargarStash()
       cargarSaldoActual()
       cargarHistorial()

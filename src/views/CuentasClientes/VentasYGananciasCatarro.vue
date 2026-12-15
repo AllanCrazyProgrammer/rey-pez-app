@@ -36,7 +36,8 @@
 
 <script>
 import { db } from '@/firebase';
-import { collection, query, orderBy, getDocs } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { documentoCatarro, encadenarSaldosCatarro, ventaCatarro } from '@/utils/saldosCatarro';
 import Chart from 'chart.js/auto';
 import { formatNumber } from '@/utils/formatters';
 
@@ -57,31 +58,26 @@ export default {
     }
   },
   mounted() {
-    this.cargarDatos();
+    const q = query(collection(db, 'cuentasCatarro'), orderBy('fecha', 'asc'));
+    this._desuscribir = onSnapshot(q, snapshot => {
+      this._cuentas = encadenarSaldosCatarro(snapshot.docs.map(documentoCatarro));
+      this.cargarDatos();
+    }, error => console.error('Error al actualizar las ventas de Catarro', error));
+  },
+  beforeDestroy() {
+    this._desuscribir?.();
+    this.ventasChart?.destroy();
+    this.gananciasChart?.destroy();
   },
   methods: {
     formatNumber,
-    async cargarDatos() {
-      try {
-        const cuentasRef = collection(db, 'cuentasCatarro');
-        const q = query(cuentasRef, orderBy('fecha', 'desc'));
-        const querySnapshot = await getDocs(q);
-        
-        const datos = querySnapshot.docs.map(doc => {
-          const data = doc.data();
-          return {
-            fecha: new Date(data.fecha),
-            ventas: data.totalGeneralVenta || 0,
-            ganancias: this.calcularGanancias(data),
-            estadoPagado: data.estadoPagado || false
-          };
-        });
-
-        this.procesarDatos(datos);
-        this.crearGraficas();
-      } catch (error) {
-        console.error("Error al cargar datos:", error);
-      }
+    cargarDatos() {
+      this.procesarDatos((this._cuentas || []).map(data => ({
+        fecha: new Date(data.fecha + 'T00:00:00'),
+        ventas: ventaCatarro(data),
+        ganancias: this.calcularGanancias(data),
+      })));
+      this.crearGraficas();
     },
     procesarDatos(datos) {
       const datosProcesados = this.periodoSeleccionado === 'semanal' 
@@ -93,12 +89,12 @@ export default {
       this.ganancias = datosProcesados.map(d => d.ganancias);
       this.totalVentas = this.ventas.reduce((sum, venta) => sum + venta, 0);
       this.totalGanancias = this.ganancias.reduce((sum, ganancia) => sum + ganancia, 0);
-      this.promedioVentas = this.totalVentas / this.ventas.length;
-      this.promedioGanancias = this.totalGanancias / this.ganancias.length;
+      this.promedioVentas = this.totalVentas / (this.ventas.length || 1);
+      this.promedioGanancias = this.totalGanancias / (this.ganancias.length || 1);
     },
     procesarDatosSemanal(datos) {
       const datosPorSemana = datos.reduce((acc, dato) => {
-        const semana = this.obtenerNumeroSemana(dato.fecha);
+        const semana = this.obtenerNumeroSemana(dato.fecha) + ' · ' + dato.fecha.getFullYear();
         if (!acc[semana]) {
           acc[semana] = { ventas: 0, ganancias: 0 };
         }
@@ -215,7 +211,7 @@ export default {
     },
     calcularGanancias(data) {
       if (data.estadoPagado) {
-        return data.gananciaDelDia || 0;
+        return Number(data.gananciaDelDia ?? (data.totalGeneral == null ? 0 : ventaCatarro(data) - data.totalGeneral)) || 0;
       } else {
         // Si no está pagado, la ganancia es 0
         return 0;
