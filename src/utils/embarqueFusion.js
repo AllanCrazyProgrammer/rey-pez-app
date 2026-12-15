@@ -32,7 +32,7 @@ export const MAPAS_POR_CLIENTE = [
 // Estado de pantalla del renglón: cada editor conserva el suyo.
 export const UI_PRODUCTO = ['showSuggestions', 'isEditing', 'isNew'];
 
-const CAMPOS_DEL_ARBOL = new Set(['fecha', 'cargaCon', 'camionNumero', 'clientes', 'productosEliminados', 'borrador']);
+const CAMPOS_DEL_ARBOL = new Set(['fecha', 'cargaCon', 'camionNumero', 'omisionesCrudos', 'columnasCrudos', 'clientes', 'productosEliminados', 'borrador']);
 
 export function fechaDeDoc(valor) {
   if (valor === undefined || valor === null || valor === '') return null;
@@ -167,6 +167,8 @@ export function fusionarDocEditor({ base, local, remoto }) {
     fecha: fusion.estado.fecha,
     cargaCon: fusion.estado.cargaCon,
     camionNumero: fusion.estado.camionNumero,
+    columnasCrudos: fusion.estado.columnasCrudos,
+    omisionesCrudos: fusion.estado.omisionesCrudos,
     productosEliminados: fusion.estado.productosEliminados || {},
     clientes: clientesDesdeEstado(fusion.estado, { base: ancestro, local: propio, remoto: servidor, uiLocal }),
   };
@@ -190,6 +192,8 @@ export function fusionarDocEditor({ base, local, remoto }) {
   const cambios = {};
   if (campos.fecha !== estadoRemoto.fecha && campos.fecha) cambios.fecha = campos.fecha;
   if (campos.cargaCon !== estadoRemoto.cargaCon) cambios.cargaCon = campos.cargaCon;
+  if (!equivalentes(campos.columnasCrudos, servidor.columnasCrudos || {})) cambios.columnasCrudos = campos.columnasCrudos;
+  if (!equivalentes(campos.omisionesCrudos, servidor.omisionesCrudos || {})) cambios.omisionesCrudos = campos.omisionesCrudos;
   if (campos.camionNumero !== estadoRemoto.camionNumero) cambios.camionNumero = campos.camionNumero;
   if (!equivalentes(campos.productosEliminados, servidor.productosEliminados || {})) {
     cambios.productosEliminados = campos.productosEliminados;

@@ -91,12 +91,15 @@ export function aArbol(estado) {
   const crudos = Object.entries(e.clienteCrudos || {}).flatMap(([clienteId, grupos]) => grupos.map(g => ({
     ...datos(g), clienteId, items: mapa((g.items || []).map(datos)),
   })));
-  return { fecha: e.fecha, cargaCon: e.cargaCon, camionNumero: e.camionNumero, productos: mapa(productos), crudos: mapa(crudos) };
+  return { fecha: e.fecha, cargaCon: e.cargaCon, camionNumero: e.camionNumero, omisionesCrudos: copiar(e.omisionesCrudos || {}),
+    columnasCrudos: copiar(e.columnasCrudos || {}), productos: mapa(productos), crudos: mapa(crudos) };
 }
 
 export function deArbol(arbol, original) {
   const salida = copiar(original);
   ['fecha', 'cargaCon', 'camionNumero'].forEach(k => { salida[k] = arbol[k]; });
+  salida.columnasCrudos = copiar(arbol.columnasCrudos || {});
+  salida.omisionesCrudos = copiar(arbol.omisionesCrudos || {});
   salida.productos = Object.values(arbol.productos).map(p => {
     const previo = (original.productos || []).find(v => v.id === p.id) || {};
     const producto = { ...Object.fromEntries(Object.entries(previo).filter(([k]) => ui.has(k))), ...copiar(p) };
@@ -155,6 +158,8 @@ export function aplicarOperaciones(arbol, operaciones, inversa = false) {
 
 export function estadoDesdeDoc(doc = {}) {
   return identificarEstado({
+    columnasCrudos: copiar(doc.columnasCrudos || {}),
+    omisionesCrudos: copiar(doc.omisionesCrudos || {}),
     fecha: doc.fecha, cargaCon: doc.cargaCon || '', camionNumero: doc.camionNumero || 1,
     productos: (doc.clientes || []).flatMap(c => (c.productos || []).filter(p => !doc.productosEliminados?.[p.id]).map(p => ({ ...copiar(p), clienteId: String(c.id), nombreCliente: c.nombre || p.nombreCliente || '' }))),
     clienteCrudos: Object.fromEntries((doc.clientes || []).map(c => [String(c.id), copiar(c.crudos || [])])),

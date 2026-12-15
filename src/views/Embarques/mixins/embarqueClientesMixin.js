@@ -190,7 +190,7 @@ export const embarqueClientesMixin = {
     },
 
     async agregarNuevoCliente(cliente) {
-      if (!cliente || !cliente.nombre) return;
+      if (this.embarqueBloqueado || !cliente || !cliente.nombre) return;
 
       const nombreNormalizado = String(cliente.nombre).trim();
       if (!nombreNormalizado) return;
@@ -241,6 +241,7 @@ export const embarqueClientesMixin = {
       this.guardarCambiosEnTiempoReal();
       this.mostrarModalNuevoCliente = false;
       this.seleccionarCliente(nuevoCliente.id);
+      this.$nextTick(() => this.$refs.llenadoCrudos?.mostrarCliente(nuevoCliente.id));
     },
   },
 };

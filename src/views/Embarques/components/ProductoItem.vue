@@ -87,7 +87,7 @@
                     <input
                         type="text"
                         v-model="producto.medida" v-campo-colaborativo="presenciaCampo('medida')"
-                        class="medida-input"
+                        ref="campoMedida" class="medida-input"
                         placeholder="Medida" aria-label="Medida"
                         @input="onMedidaInput"
                         @blur="onMedidaBlur"
@@ -1085,7 +1085,7 @@ export default {
                     !this.medidasConfiguracion.some(mc => this.normalizarTextoBusqueda(mc) === this.normalizarTextoBusqueda(m))
                 );
             } else {
-                this.sugerenciasMedidas = [];
+                this.sugerenciasMedidas = this.medidasConfiguracion.length ? [] : this.medidasUsadas.slice();
             }
 
             this.producto.isEditing = true;
@@ -1116,11 +1116,17 @@ export default {
                 busquedaNormalizada.includes(medidaNormalizada);
         },
 
+        abrirSelectorMedida() {
+            const campo = this.$refs.campoMedida;
+            if (!campo || campo.disabled) return;
+            campo.focus({ preventScroll: true });
+            campo.select();
+            campo.scrollIntoView({ block: 'center', inline: 'nearest' });
+        },
+
         onMedidaBlur() {
-            // Dar un pequeño delay antes de ocultar las sugerencias para permitir clicks
-            setTimeout(() => {
-                this.mostrarSugerencias = false;
-            }, 200);
+            // Las opciones se eligen en pointerdown, antes de perder el foco.
+            this.mostrarSugerencias = false;
 
             this.actualizarProducto();
         },
@@ -1129,7 +1135,7 @@ export default {
             this.mostrarSugerencias = true;
             // Si el campo está vacío, no filtrar las sugerencias para mostrar todas las opciones
             if (!this.producto.medida) {
-                this.sugerenciasMedidas = [];
+                this.sugerenciasMedidas = this.medidasConfiguracion.length ? [] : this.medidasUsadas.slice();
             }
         },
 

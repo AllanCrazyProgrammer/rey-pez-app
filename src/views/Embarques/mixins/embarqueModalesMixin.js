@@ -6,6 +6,7 @@ export const embarqueModalesMixin = {
       productoSeleccionado: null,
 
       mostrarModalPrecio: false,
+      altaCrudoPrecio: null,
       precioTemp: '',
       itemSeleccionado: null,
 
@@ -101,17 +102,33 @@ export const embarqueModalesMixin = {
     },
 
     // Modal Precio
-    abrirModalPrecio(item) {
+    abrirModalPrecio(item, altaCrudo = null) {
+      this.altaCrudoPrecio = altaCrudo;
       this.itemSeleccionado = item;
       this.mostrarModalPrecio = true;
     },
 
     cerrarModalPrecio() {
+      this.altaCrudoPrecio = null;
       this.mostrarModalPrecio = false;
       this.itemSeleccionado = null;
     },
 
     async guardarPrecio(precio) {
+      if (this.embarqueBloqueado) return this.cerrarModalPrecio();
+      if (this.altaCrudoPrecio) {
+        // Una celda vacía sólo genera una partida al confirmar un precio.
+        const { clienteId, clave, talla, pedido } = this.altaCrudoPrecio;
+        const cliente = this.clientesParaCrudos[clienteId];
+        if (precio != null && cliente) {
+          if (cliente.resumen.get(clave)?.items.length) {
+            alert('Esta celda cambió. Vuelve a abrir el precio para elegir la partida correcta.');
+          } else {
+            this.agregarCrudoItem(clienteId, 0, talla, pedido, { precio });
+          }
+        }
+        return this.cerrarModalPrecio();
+      }
       if (!this.itemSeleccionado || !this.reengancharSeleccionModal('itemSeleccionado')) {
         this.cerrarModalPrecio();
         return;

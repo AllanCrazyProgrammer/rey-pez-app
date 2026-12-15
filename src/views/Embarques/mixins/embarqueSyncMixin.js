@@ -458,6 +458,8 @@ export const embarqueSyncMixin = {
         fecha: this.embarque.fecha,
         cargaCon: this.embarque.cargaCon,
         camionNumero: this.embarque.camionNumero || 1,
+        columnasCrudos: this.embarque.columnasCrudos || {},
+        omisionesCrudos: this.embarque.omisionesCrudos || {},
         productosEliminados,
         clientes: [],
         borrador: !embarqueTieneContenidoOperativoEstado({

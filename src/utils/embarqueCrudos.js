@@ -26,7 +26,7 @@ function nuevaCelda(talla) {
 
 // Una sola celda por talla, incluso si viene de varios barcos o bloques.
 // Los items siguen siendo los del embarque para conservar sus IDs de edición.
-export function resumenCrudosCliente(grupos = [], referencias = {}) {
+export function resumenCrudosCliente(grupos = [], referencias = {}, pedidoConfirmado = false) {
   const celdas = new Map();
   function obtener(talla) {
     const clave = claveCrudo(talla);
@@ -46,7 +46,8 @@ export function resumenCrudosCliente(grupos = [], referencias = {}) {
     }
   }
   for (const celda of celdas.values()) {
-    if (!celda.pedido) {
+    // Una ausencia confirmada también es un cambio: se quitó o se puso en cero.
+    if (!pedidoConfirmado && !celda.pedido) {
       for (const item of celda.items) {
         celda.pedido = Math.max(celda.pedido, numeroPedido(item.pedidoReferencia?.taras));
       }
@@ -57,7 +58,26 @@ export function resumenCrudosCliente(grupos = [], referencias = {}) {
   return celdas;
 }
 
-export function tablaCrudos(clientes) {
+export function omitirCrudo(omisiones, id, clave) {
+  return Boolean(omisiones?.[JSON.stringify([null, clave])] || omisiones?.[JSON.stringify([id, clave])]);
+}
+
+export function tallasParaAgregar(columnas) {
+  const visibles = new Set(columnas.map(c => c.clave));
+  return [...catalogo].filter(([clave]) => !visibles.has(clave)).map(([, talla]) => talla);
+}
+
+// Una talla cambiada conserva el vínculo con el pedido del día sin editarlo.
+export function tallaDeEmbarque(talla, columnas) {
+  const clave = claveCrudo(talla);
+  const cambio = Object.values(columnas || {}).find(c => c.origen === clave);
+  if (cambio) return cambio.talla;
+  // El destino pudo haberse eliminado antes del cambio.
+  if (columnas?.[JSON.stringify(clave)]?.origen != null) return null;
+  return talla;
+}
+
+export function tablaCrudos(clientes, omisiones = {}, adicionales = {}) {
   const tallas = new Map();
   let hayPedido = false;
   for (const cliente of clientes) {
@@ -67,23 +87,36 @@ export function tablaCrudos(clientes) {
     }
   }
   if (!hayPedido) {
-    for (const talla of TALLAS_PEDIDO) tallas.set(claveCrudo(talla), talla);
+    for (const talla of TALLAS_PEDIDO) {
+      const clave = claveCrudo(talla);
+      if (!omitirCrudo(omisiones, null, clave)) tallas.set(clave, talla);
+    }
   }
   const orden = new Set([...catalogo.keys(), ...tallas.keys()]);
+  // Las columnas manuales existen antes de la primera captura y se muestran al final.
+  for (const nombre of Object.values(adicionales)) {
+    const { clave, talla } = nuevaCelda(typeof nombre === 'string' ? nombre : nombre.talla);
+    if (!clave || omitirCrudo(omisiones, null, clave)) continue;
+    tallas.set(clave, talla);
+    orden.delete(clave);
+    orden.add(clave);
+  }
   const columnas = [...orden].filter(clave => tallas.has(clave))
     .map(clave => ({ clave, talla: tallas.get(clave), pedido: 0, taras: 0, kilos: 0 }));
   const total = { pedido: 0, taras: 0, kilos: 0 };
   const filas = clientes.map(cliente => {
+    const subtotal = { pedido: 0, taras: 0, kilos: 0 };
     const celdas = columnas.map(columna => {
       const celda = cliente.resumen.get(columna.clave) || nuevaCelda(columna.talla);
       for (const campo of ['pedido', 'taras', 'kilos']) {
+        subtotal[campo] += celda[campo];
         columna[campo] += celda[campo];
         total[campo] += celda[campo];
       }
       const barcos = [...new Set(celda.items.map(item => item.barco).filter(Boolean))].join(' · ');
       return { ...celda, barcos };
     });
-    return { ...cliente, celdas };
+    return { ...cliente, celdas, subtotal };
   });
   return { columnas, filas, total };
 }

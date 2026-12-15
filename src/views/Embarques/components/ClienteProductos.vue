@@ -172,7 +172,7 @@
             <!-- Key por id estable (no por índice): si otro editor inserta un
                  producto y la lista se recorre, el key por índice re-enlazaba
                  el input con foco a OTRO producto y lo tecleado "desaparecía". -->
-            <ProductoItem :class="{ 'fuera-medida-movil': medidaMovilSeleccionada && medidaMovilSeleccionada.productoId !== producto.id }" :editores-colaboracion="editoresColaboracion" v-for="(producto, index) in productos" :key="producto.id || ('idx-' + index)" :producto="producto"
+            <ProductoItem ref="tarjetasProducto" :class="{ 'fuera-medida-movil': medidaMovilSeleccionada && medidaMovilSeleccionada.productoId !== producto.id }" :editores-colaboracion="editoresColaboracion" v-for="(producto, index) in productos" :key="producto.id || ('idx-' + index)" :producto="producto"
                 :embarque-bloqueado="embarqueBloqueado" :medidas-usadas="medidasUsadas" :medidas-configuracion="medidasConfiguracion" :nombre-cliente="nombreCliente"
                 :pedido-referencia-cliente="pedidoReferenciaPorCliente[clienteId] || null"
                 :totales-agrupados-por-clave="totalesAgrupadosPorClave"
@@ -203,7 +203,7 @@
         </div>
 
         <div class="botones-agregar">
-            <button type="button" @click="medidaMovilActiva = null; $emit('agregar-producto', clienteId)"
+            <button type="button" @click="$emit('agregar-producto', clienteId, abrirSelectorMedida)"
                 class="btn btn-primary btn-sm agregar-producto" :disabled="embarqueBloqueado">
                 <i class="fas fa-plus" aria-hidden="true"></i> Agregar producto
             </button>
@@ -432,6 +432,14 @@ export default {
             this.$emit('update:productos', this.productos.map(p =>
                 p.id === producto.id ? producto : p
             ));
+        },
+
+        abrirSelectorMedida(id) {
+            this.medidaMovilActiva = 'producto:' + id;
+            this.$nextTick(() => {
+                const tarjeta = this.$refs.tarjetasProducto?.find(item => item.producto.id === id);
+                tarjeta?.abrirSelectorMedida();
+            });
         },
 
         seleccionarMedida(producto, medida) {

@@ -272,6 +272,12 @@ export const embarqueCargaMixin = {
               if (this.embarque.fecha !== estado.fecha) this.$set(this.embarque, 'fecha', estado.fecha);
               if (this.embarque.cargaCon !== estado.cargaCon) this.$set(this.embarque, 'cargaCon', estado.cargaCon);
               if (this.embarque.camionNumero !== estado.camionNumero) this.$set(this.embarque, 'camionNumero', estado.camionNumero);
+              if (!iguales(this.embarque.columnasCrudos || {}, estado.columnasCrudos)) {
+                this.$set(this.embarque, 'columnasCrudos', estado.columnasCrudos);
+              }
+              if (!iguales(this.embarque.omisionesCrudos || {}, estado.omisionesCrudos)) {
+                this.$set(this.embarque, 'omisionesCrudos', estado.omisionesCrudos);
+              }
               if (!iguales(this.embarque.kilosCrudos, kilosCrudos)) this.$set(this.embarque, 'kilosCrudos', copiar(kilosCrudos));
               // El estado de pantalla de cada renglón (en edición, nuevo) es de este editor.
               parcharListaPorId(this.embarque, 'productos', estado.productos, ayuda, { conservar: UI_PRODUCTO });
@@ -279,7 +285,8 @@ export const embarqueCargaMixin = {
             } else {
               this.embarque = {
                 fecha: estado.fecha, cargaCon: estado.cargaCon, camionNumero: estado.camionNumero,
-                productos: estado.productos, kilosCrudos,
+                productos: estado.productos, kilosCrudos, omisionesCrudos: estado.omisionesCrudos,
+                columnasCrudos: estado.columnasCrudos,
               };
               this.clienteCrudos = estado.clienteCrudos;
             }

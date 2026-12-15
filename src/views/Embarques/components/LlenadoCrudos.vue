@@ -1,5 +1,5 @@
 <template>
-  <dialog ref="dialogo" class="llenado-crudos" aria-labelledby="titulo-crudos" @cancel.prevent="cerrar">
+  <dialog ref="dialogo" class="llenado-crudos" aria-labelledby="titulo-crudos" @cancel.prevent="cerrar" @keydown="atajoHistorial">
     <header v-if="abierto" class="cabecera">
       <button type="button" class="volver" @click="cerrar">
         <i class="fas fa-arrow-left" aria-hidden="true"></i> Medidas
@@ -14,6 +14,19 @@
         <strong v-if="tabla.total.pedido">Taras cargadas / pedidas <b>{{ tabla.total.taras }} / {{ tabla.total.pedido }}</b></strong>
         <strong v-else>Taras cargadas <b>{{ tabla.total.taras }}</b></strong>
         <span v-if="cargando" role="status">Consultando pedido…</span>
+        <div v-if="errorPedido" class="herramientas" role="alert">
+          Pedido sin actualizar
+          <button type="button" @click="$emit('reintentar-pedido')">Reintentar</button>
+        </div>
+        <div v-if="!embarqueBloqueado" class="herramientas">
+          <button type="button" aria-label="Agregar cliente" @click="$emit('nuevo-cliente')">+ Cliente</button>
+          <button type="button" aria-label="Deshacer" title="Deshacer (Ctrl / ⌘ Z)" :disabled="!puedeDeshacer" @click="$emit('undo')">
+            <i class="fas fa-undo" aria-hidden="true"></i>
+          </button>
+          <button type="button" aria-label="Rehacer" title="Rehacer (Ctrl / ⌘ Shift Z)" :disabled="!puedeRehacer" @click="$emit('redo')">
+            <i class="fas fa-redo" aria-hidden="true"></i>
+          </button>
+        </div>
         <label v-if="hayClientesSinDatos">
           <input type="checkbox" v-model="verTodos"> Todos los clientes
         </label>
@@ -23,11 +36,36 @@
           <thead>
             <tr>
               <th scope="col">Cliente</th>
-              <th v-for="columna in tabla.columnas" :key="columna.clave" scope="col">{{ columna.talla || 'Sin talla' }}</th>
+              <th v-for="columna in tabla.columnas" :key="columna.clave" scope="col"
+                  :title="embarqueBloqueado ? null : 'Clic para cambiar talla · Clic derecho para eliminar la columna'"
+                  @contextmenu="pedirEliminar($event, columna)"
+                  @keydown.shift.f10="pedirEliminar($event, columna)">
+                <button v-if="!embarqueBloqueado" type="button" class="cambiar-talla" @click="editarTalla(columna)">
+                  {{ columna.talla || 'Sin talla' }} <i class="fas fa-pen" aria-hidden="true"></i>
+                </button>
+                <template v-else>{{ columna.talla || 'Sin talla' }}</template>
+              </th>
+              <th scope="col">Total</th>
+              <th v-if="!embarqueBloqueado" class="nueva-columna" scope="col"
+                  @keydown.esc.stop.prevent="cerrarTallas" @focusout="salirTallas">
+                <button ref="botonTalla" class="mas-columna" type="button" title="Agregar columna"
+                    aria-label="Agregar columna" :aria-expanded="String(menuTallas)" @click="alternarTallas">+</button>
+                <div v-if="menuTallas" ref="listaTallas" class="lista-tallas" :style="{ maxHeight: alturaLista + 'px' }">
+                  <strong>Agregar talla</strong>
+                  <button v-for="talla in disponibles" :key="talla" type="button" @click="agregarColumna(talla)">
+                    {{ talla }}
+                  </button>
+                  <form @submit.prevent="agregarColumna(tallaNueva)">
+                    <input v-model.trim="tallaNueva" aria-label="Otra talla" placeholder="Otra talla" maxlength="60">
+                    <button type="submit" aria-label="Agregar talla personalizada" :disabled="!tallaNueva || tallaRepetida">+</button>
+                  </form>
+                  <small v-if="tallaRepetida" role="status">Esta talla ya está en la tabla.</small>
+                </div>
+              </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="fila in filasVisibles" :key="fila.id" v-color-cliente="fila">
+            <tr v-for="fila in filasVisibles" :key="fila.id" :data-cliente="fila.id" v-color-cliente="fila">
               <th class="rp-cliente" scope="row">
                 <button type="button" class="nombre" :aria-pressed="fila.id === clienteId ? 'true' : 'false'"
                     @click="seleccionar(fila.id)">
@@ -49,7 +87,16 @@
                     <i v-if="celda.cubierto" class="fas fa-check" aria-hidden="true"></i>
                   </span>
                   <span v-else-if="!embarqueBloqueado && celda.talla" class="mas" aria-hidden="true">+</span>
-                  <small v-if="embarqueBloqueado && celda.barcos" :title="celda.barcos">{{ celda.barcos }}</small>
+                  <template v-if="embarqueBloqueado">
+                    <div v-for="(item, index) in celda.items" :key="item.id">
+                      <small v-if="item.barco || celda.items.length > 1" class="nombre-barco">{{ item.barco || 'Barco ' + (index + 1) }}</small>
+                      <small v-if="item.precio != null" class="precio-celda">${{ item.precio }}</small>
+                      <small v-if="item.taras || tieneExtras(item)" class="extras">
+                        <span v-if="item.taras">{{ item.taras }}</span>
+                        <span v-for="(valor, i) in valoresExtra(item)" :key="i">+ {{ valor }}</span>
+                      </small>
+                    </div>
+                  </template>
                   <button v-if="embarqueBloqueado" type="button" class="ver-celda" :disabled="!celda.items.length"
                       :aria-label="etiquetaCelda(fila, celda)" @click="seleccionarCelda(fila, celda.items[0])"></button>
                   <template v-else-if="celda.talla || celda.items.length">
@@ -59,8 +106,8 @@
                         @mousedown.right.prevent @contextmenu.stop="abrirBarco($event, fila, celda, item)">
                       <input type="text" class="taras-celda" placeholder="Ej. 5-19"
                         :id="item && 'taras-celda-' + item.id"
-                        autocomplete="off" spellcheck="false" enterkeyhint="done"
-                        :title="(item && item.barco ? item.barco + ' · ' : '') + 'Clic derecho para editar el barco'"
+                        autocomplete="off" spellcheck="false" enterkeyhint="next"
+                        :title="(item && item.barco ? item.barco + ' · ' : '') + 'Clic derecho para editar el barco, el precio o las taras extra'"
                         aria-keyshortcuts="Shift+F10"
                         :value="item && item.taras" :aria-label="etiquetaCelda(fila, celda, item, index)"
                         v-campo-colaborativo="presenciaCampo(fila, item, 'taras')"
@@ -70,83 +117,133 @@
                         @touchstart.passive="inicioPulsacion = $event.touches.length === 1 ? $event.timeStamp : null"
                         @touchmove.passive="inicioPulsacion = null" @touchcancel="inicioPulsacion = null"
                         @touchend="terminarPulsacion($event, fila, celda, item)"
-                        @keydown.enter.prevent="$event.target.blur()"
+                        @keydown.exact="navegar($event)" @keydown.shift.enter.exact="navegar($event)"
                         @keydown.esc.stop.prevent="$event.target.blur()">
-                      <input v-if="editandoBarco(fila, celda, item)" type="text" class="barco-celda"
-                        placeholder="Barco" autocomplete="off" spellcheck="false" enterkeyhint="done"
-                        :aria-label="'Barco de ' + fila.nombre + ', ' + (celda.talla || 'sin talla') + (celda.items.length > 1 ? ', fila ' + (index + 1) : '')"
-                        :value="item && item.barco" v-campo-colaborativo="presenciaCampo(fila, item, 'barco')"
-                        @focus="seleccionarCelda(fila, item); $event.target.select()"
-                        @input="escribirCampo(fila, celda, item, 'barco', $event.target.value)"
-                        @mousedown.right.stop @contextmenu.stop @blur="edicionBarco = null"
-                        @keydown.enter.prevent="$event.target.blur()"
-                        @keydown.esc.stop.prevent="$event.target.blur()">
-                      <label v-else-if="item && (item.barco || celda.items.length > 1)"
-                          :for="'taras-celda-' + item.id" :title="item.barco">
-                        <small>{{ item.barco || 'Barco ' + (index + 1) }}</small>
+                      <div v-if="editandoBarco(fila, celda, item)" class="editor-celda"
+                          @focusout="cerrarEditorCelda($event)">
+                        <div class="acciones-celda">
+                          <button type="button" class="editar-precio" aria-label="Modificar precio" title="Modificar precio"
+                              @mousedown.prevent @click="editarPrecio(fila, celda, item)">$</button>
+                          <span v-if="item && item.precio != null" class="precio-celda">${{ item.precio }}</span>
+                          <button v-if="siguienteExtra(item)" type="button" class="agregar-extra"
+                              aria-label="Agregar tara extra" title="Agregar tara extra"
+                              @mousedown.prevent @click="agregarExtra(item)">+</button>
+                        </div>
+                        <small v-if="item && item.taras" class="extras">{{ item.taras }}</small>
+                        <input type="text" class="barco-celda"
+                          placeholder="Barco" autocomplete="off" spellcheck="false" enterkeyhint="done"
+                          :aria-label="'Barco de ' + fila.nombre + ', ' + (celda.talla || 'sin talla') + (celda.items.length > 1 ? ', fila ' + (index + 1) : '')"
+                          :value="item && item.barco" v-campo-colaborativo="presenciaCampo(fila, item, 'barco')"
+                          @focus="seleccionarCelda(fila, item); $event.target.select()"
+                          @input="escribirCampo(fila, celda, item, 'barco', $event.target.value)"
+                          @keydown.enter.prevent="$event.target.blur()"
+                          @keydown.esc.stop.prevent="$event.target.blur()">
+                        <div v-for="campo in extrasVisibles(item)" :key="campo" class="fila-extra">
+                          <input class="extra-celda"
+                            type="text" placeholder="1-10" autocomplete="off" enterkeyhint="done"
+                            :aria-label="campo === 'sobrante' ? 'Tara extra 1' : 'Tara extra 2'"
+                            :data-extra="campo" :value="item && item[campo]"
+                            v-campo-colaborativo="presenciaCampo(fila, item, campo)"
+                            @focus="seleccionarCelda(fila, item); $event.target.select()"
+                            @input="escribirCampo(fila, celda, item, campo, $event.target.value)"
+                            @keydown.enter.prevent="$event.target.blur()"
+                            @keydown.esc.stop.prevent="$event.target.blur()">
+                          <button type="button" :aria-label="campo === 'sobrante' ? 'Quitar tara extra 1' : 'Quitar tara extra 2'"
+                              @mousedown.prevent @click="quitarExtra(fila, item, campo)">×</button>
+                        </div>
+                        <button v-if="item" type="button" class="quitar-barco" title="Quitar solo este barco"
+                            @mousedown.prevent @click="pedirEliminar($event, celda, fila, item, index)">
+                          Quitar barco
+                        </button>
+                        <button v-if="item || celda.pedido" type="button" class="quitar-pedido"
+                            title="Eliminar pedido del cliente" aria-label="Eliminar pedido del cliente"
+                            @mousedown.prevent @click="pedirEliminar($event, celda, fila)">
+                          Eliminar pedido
+                        </button>
+                      </div>
+                      <label v-else-if="item" :for="'taras-celda-' + item.id" :title="item.barco">
+                        <small v-if="item.barco || celda.items.length > 1" class="nombre-barco">{{ item.barco || 'Barco ' + (index + 1) }}</small>
+                        <small v-if="item.precio != null" class="precio-celda">${{ item.precio }}</small>
+                        <small v-if="item.taras || tieneExtras(item)" class="extras">
+                        <span v-if="item.taras">{{ item.taras }}</span>
+                          <span v-for="(valor, i) in valoresExtra(item)" :key="i">+ {{ valor }}</span>
+                        </small>
                       </label>
                     </div>
                   </template>
                 </div>
               </td>
+              <td class="subtotal">{{ fila.subtotal.taras }}<span v-if="fila.subtotal.pedido"> / {{ fila.subtotal.pedido }}</span></td>
+              <td v-if="!embarqueBloqueado" aria-hidden="true"></td>
             </tr>
           </tbody>
           <tfoot>
             <tr class="total">
               <th scope="row">Taras</th>
               <td v-for="c in tabla.columnas" :key="c.clave">{{ c.taras }}<span v-if="c.pedido"> / {{ c.pedido }}</span></td>
+              <td>{{ tabla.total.taras }}<span v-if="tabla.total.pedido"> / {{ tabla.total.pedido }}</span></td>
+              <td v-if="!embarqueBloqueado" aria-hidden="true"></td>
             </tr>
             <tr v-if="tabla.total.pedido" class="kilos-pedido">
               <th scope="row">Kg pedido</th>
               <td v-for="c in tabla.columnas" :key="c.clave">{{ kilosPedido(c.pedido) }}</td>
-            </tr>
-            <tr class="kilos">
-              <th scope="row">Kg embarque</th>
-              <td v-for="c in tabla.columnas" :key="c.clave">{{ formatearKilos(c.kilos) }}</td>
+              <td>{{ kilosPedido(tabla.total.pedido) }}</td>
+              <td v-if="!embarqueBloqueado" aria-hidden="true"></td>
             </tr>
           </tfoot>
         </table>
       </div>
     </section>
 
-    <section class="captura" aria-label="Captura por cliente">
-      <div v-if="abierto && cliente" class="captura-cabecera" v-color-cliente="cliente">
-        <h3 class="rp-cliente rp-etiqueta">{{ cliente.nombre }}</h3>
-        <strong>{{ totalesCliente.taras }} T · {{ formatearKilos(totalesCliente.kilos) }} kg</strong>
-        <span v-if="cliente.id === '4'">Venta</span>
-        <button v-if="!embarqueBloqueado" type="button" @click="agregar(cliente, cliente.grupos.length)">
-          {{ cliente.grupos.length ? '+ Agregar crudo' : '+ Agregar talla' }}
-        </button>
-      </div>
-      <div ref="renglones" class="renglones">
-        <p v-if="abierto && cliente && !cliente.grupos.length" class="vacio">
-          {{ embarqueBloqueado ? 'Sin crudos registrados.' : 'Selecciona una celda de la tabla para capturar las taras de esa talla.' }}
-        </p>
-        <!-- Mantener cada bloque montado para asignar precios al generar el
-             esqueleto o recibir el catálogo, incluso con el diálogo cerrado. -->
-        <template v-for="fila in clientes">
-          <CrudoItem v-for="(crudo, index) in fila.grupos" :key="crudo.id"
-            :visible="abierto && clienteId === fila.id" :varios-grupos="fila.grupos.length > 1"
-            :crudo="crudo" :crudo-index="index" :cliente-id="fila.id" :nombre-cliente="fila.nombre"
-            :resumen="fila.resumen" :embarque-bloqueado="embarqueBloqueado"
-            :precios-actuales="preciosActuales" :fecha-embarque="fechaEmbarque"
-            :editores-colaboracion="editoresColaboracion"
-            @enfocar="itemId = $event"
-            @update:crudo="$emit('update:crudos', fila.id, fila.grupos)"
-            @agregar-crudo-item="agregar(fila, index)"
-            @eliminar-crudo="$emit('eliminar-crudo', index, fila.id)"
-            @mostrar-modal-precio="$emit('mostrar-modal-precio', $event)" />
+    <!-- Sin formulario. Mantener los observadores de precios activos al recibir el catálogo. -->
+    <template v-for="fila in clientes">
+      <CrudoItem v-for="crudo in fila.grupos" :key="crudo.id"
+        :crudo="crudo" :cliente-id="fila.id" :nombre-cliente="fila.nombre"
+        :embarque-bloqueado="embarqueBloqueado"
+        :precios-actuales="preciosActuales" :fecha-embarque="fechaEmbarque" />
+    </template>
+    <dialog ref="cambio" class="confirmar-baja" aria-labelledby="titulo-cambio" @close="columnaEditar = null">
+      <form v-if="columnaEditar" @submit.prevent="cambiarTalla">
+        <h3 id="titulo-cambio">Cambiar {{ columnaEditar.talla || 'Sin talla' }}</h3>
+        <p>Se moverán los pedidos y barcos de todos los clientes a la nueva talla de este embarque.</p>
+        <select v-model="seleccionTalla" aria-label="Nueva talla">
+          <option disabled value="">Elige una talla</option>
+          <option v-for="nombre in disponibles" :key="nombre">{{ nombre }}</option>
+          <option value="otra">Otra talla…</option>
+        </select>
+        <input v-if="seleccionTalla === 'otra'" v-model.trim="personalizada" maxlength="60" aria-label="Talla personalizada" placeholder="Escribe la talla">
+        <p v-if="duplicada">Esta talla ya está en la tabla.</p>
+        <div>
+          <button type="button" @click="$refs.cambio.close()">Cancelar</button>
+          <button type="submit" :disabled="embarqueBloqueado || !destino || duplicada">Cambiar talla</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog ref="confirmacion" class="confirmar-baja" aria-labelledby="titulo-baja" @close="baja = null">
+      <template v-if="baja">
+        <template v-if="baja.itemId">
+          <h3 id="titulo-baja">Quitar barco</h3>
+          <p>¿Quitar {{ baja.barco }} y sus taras de {{ baja.talla }} de {{ baja.destino }}? El pedido y los demás barcos se conservan.</p>
         </template>
-      </div>
-    </section>
+        <template v-else>
+          <h3 id="titulo-baja">{{ baja.clienteId === null ? 'Eliminar columna' : 'Eliminar pedido del cliente' }}</h3>
+          <p>¿Quitar <strong>{{ baja.talla }}</strong> del embarque para <strong>{{ baja.destino }}</strong>?</p>
+          <p>Se quitarán {{ baja.taras }} taras cargadas y {{ baja.pedido }} pedidas, incluidos todos los barcos de esa talla. El pedido original del día se conserva.</p>
+        </template>
+        <div>
+          <button type="button" autofocus @click="$refs.confirmacion.close()">Cancelar</button>
+          <button type="button" class="quitar-pedido" :disabled="embarqueBloqueado" @click="confirmarBaja">Eliminar</button>
+        </div>
+      </template>
+    </dialog>
   </dialog>
 </template>
 
 <script>
 import CrudoItem from './CrudoItem.vue';
 import campoColaborativo from '@/directives/campoColaborativo';
-import { tablaCrudos } from '@/utils/embarqueCrudos';
-import { formatearKilos, totalesCrudo } from '@/utils/embarqueTotales';
+import { claveCrudo, tablaCrudos, tallasParaAgregar } from '@/utils/embarqueCrudos';
+import { formatearKilos } from '@/utils/embarqueTotales';
 import { KILOS_POR_TARA_CRUDO } from '@/utils/progresoEmbarque';
 
 export default {
@@ -155,30 +252,40 @@ export default {
   directives: { campoColaborativo },
   props: {
     clientes: { type: Object, required: true },
+    puedeDeshacer: Boolean,
+    puedeRehacer: Boolean,
+    omisiones: Object,
+    columnasAdicionales: Object,
     fechaEmbarque: String,
     embarqueBloqueado: Boolean,
     cargando: Boolean,
+    errorPedido: Boolean,
     estadoGuardado: String,
     preciosActuales: Array,
     editoresColaboracion: Array
   },
   data() {
-    return { abierto: false, clienteId: null, itemId: null, verTodos: false, edicionBarco: null, inicioPulsacion: null };
+    return { columnaEditar: null, seleccionTalla: '', personalizada: '', agregados: [],
+      menuTallas: false, tallaNueva: '', alturaLista: 300,
+      baja: null, abierto: false, clienteId: null, itemId: null, verTodos: false, edicionBarco: null, inicioPulsacion: null };
   },
   computed: {
-    tabla() { return tablaCrudos(Object.values(this.clientes)); },
-    cliente() { return this.clientes[this.clienteId]; },
-    totalesCliente() { return totalesCrudo(this.cliente?.grupos); },
+    tabla() { return tablaCrudos(Object.values(this.clientes), this.omisiones, this.columnasAdicionales); },
+    disponibles() { return tallasParaAgregar(this.tabla.columnas); },
+    tallaRepetida() {
+      return this.tallaNueva && this.tabla.columnas.some(c => c.clave === claveCrudo(this.tallaNueva));
+    },
+    destino() { return this.seleccionTalla === 'otra' ? this.personalizada : this.seleccionTalla; },
+    duplicada() { return this.destino && this.tabla.columnas.some(c => c.clave === claveCrudo(this.destino)); },
     hayClientesSinDatos() {
       return this.tabla.filas.some(f => f.resumen.size) && this.tabla.filas.some(f => !f.resumen.size);
     },
     filasVisibles() {
       if (this.verTodos || !this.hayClientesSinDatos) return this.tabla.filas;
-      return this.tabla.filas.filter(f => f.resumen.size || f.id === this.clienteId);
+      return this.tabla.filas.filter(f => f.resumen.size || f.id === this.clienteId || this.agregados.includes(f.id));
     }
   },
   methods: {
-    formatearKilos,
     kilosPedido(taras) { return formatearKilos(taras * KILOS_POR_TARA_CRUDO); },
     etiquetaCelda(fila, celda, item, index) {
       const accion = this.embarqueBloqueado ? 'Ver' : 'Taras de';
@@ -202,6 +309,7 @@ export default {
       this.$nextTick(() => this.$refs.dialogo.showModal());
     },
     cerrar() {
+      this.menuTallas = false;
       this.$refs.dialogo.close();
       this.edicionBarco = null;
       this.abierto = false;
@@ -209,7 +317,6 @@ export default {
     seleccionar(id) {
       this.clienteId = id;
       this.itemId = null;
-      this.$refs.renglones.scrollTop = 0;
     },
     seleccionarCelda(fila, item) {
       this.seleccionar(fila.id);
@@ -221,13 +328,8 @@ export default {
         if (campo) {
           const esquina = tabla.querySelector('thead th');
           tabla.style.scrollPadding = `${esquina.offsetHeight}px 0 0 ${esquina.offsetWidth}px`;
-          campo.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          (campo.closest('.editor-celda') || campo).scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
-        if (!item) return;
-        // Desplazar sólo el detalle, sin quitar el foco ni mover la tabla.
-        const detalle = this.renglon(item);
-        const panel = this.$refs.renglones;
-        if (detalle) panel.scrollTop += detalle.getBoundingClientRect().top - panel.getBoundingClientRect().top;
       });
     },
     terminarPulsacion(evento, fila, celda, item) {
@@ -243,8 +345,12 @@ export default {
         return;
       }
       evento.preventDefault();
-      this.$refs.tablaScroll.querySelector('.barco-celda:focus')?.blur();
-      this.edicionBarco = { clienteId: fila.id, clave: celda.clave, itemId: item?.id };
+      if (this.editandoBarco(fila, celda, item)) {
+        this.edicionBarco = null;
+        return;
+      }
+      this.$refs.tablaScroll.querySelector('.editor-celda :focus')?.blur();
+      this.edicionBarco = { clienteId: fila.id, clave: celda.clave, itemId: item?.id, extra: null };
       this.$nextTick(() => {
         this.$refs.tablaScroll?.querySelector('.barco-celda')?.focus({ preventScroll: true });
       });
@@ -255,9 +361,90 @@ export default {
       // Una celda vacía adquiere su ID al escribir el primer carácter.
       return edicion.itemId ? edicion.itemId === item?.id : celda.items.length <= 1;
     },
+    alternarTallas() {
+      if (this.menuTallas) return this.cerrarTallas();
+      const tabla = this.$refs.tablaScroll;
+      tabla.scrollLeft = tabla.scrollWidth;
+      this.alturaLista = Math.max(100, tabla.clientHeight - tabla.querySelector('thead').offsetHeight - 6);
+      this.menuTallas = true;
+      this.$nextTick(() => this.$refs.listaTallas?.querySelector('button, input')?.focus({ preventScroll: true }));
+    },
+    salirTallas(evento) {
+      if (!evento.currentTarget.contains(evento.relatedTarget)) this.menuTallas = false;
+    },
+    cerrarTallas() {
+      this.menuTallas = false;
+      this.tallaNueva = '';
+      this.$refs.botonTalla?.focus({ preventScroll: true });
+    },
+    agregarColumna(talla) {
+      const clave = claveCrudo(talla);
+      if (this.embarqueBloqueado || !clave || this.tabla.columnas.some(c => c.clave === clave)) return;
+      this.$emit('agregar-columna', talla);
+      this.cerrarTallas();
+      this.$nextTick(() => {
+        const tabla = this.$refs.tablaScroll;
+        tabla.scrollLeft = tabla.scrollWidth;
+      });
+    },
+    pedirEliminar(evento, celda, fila = null, item = null, index = 0) {
+      if (this.embarqueBloqueado) return;
+      evento.preventDefault();
+      this.baja = {
+        itemId: item?.id, barco: item?.barco || 'Barco ' + (index + 1),
+        clave: celda.clave, talla: celda.talla || 'Sin talla', clienteId: fila?.id ?? null,
+        destino: fila ? fila.nombre : 'todos los clientes', taras: celda.taras, pedido: celda.pedido
+      };
+      this.$nextTick(() => this.$refs.confirmacion.showModal());
+    },
+    confirmarBaja() {
+      if (!this.baja || this.embarqueBloqueado) return;
+      if (this.baja.itemId) this.$emit('quitar-barco', this.baja.clienteId, this.baja.itemId);
+      else this.$emit('quitar-pedido', this.baja.clave, this.baja.clienteId);
+      this.$refs.confirmacion.close();
+      this.$nextTick(() => this.$refs.tablaScroll?.focus());
+    },
+    editarPrecio(fila, celda, item) {
+      if (this.embarqueBloqueado) return;
+      if (item) this.$emit('mostrar-modal-precio', item);
+      else if (celda.talla) {
+        this.$emit('mostrar-modal-precio', null, {
+          clienteId: fila.id, clave: celda.clave, talla: celda.talla, pedido: celda.pedido
+        });
+      }
+    },
+    cerrarEditorCelda(evento) {
+      if (!evento.currentTarget.contains(evento.relatedTarget)) this.edicionBarco = null;
+    },
+    tieneExtras(item) {
+      return Boolean(item.sobrante || item.sobrante2);
+    },
+    valoresExtra(item) {
+      return [item.sobrante, item.sobrante2].filter(Boolean);
+    },
+    extrasVisibles(item) {
+      return ['sobrante', 'sobrante2'].filter(campo => item?.[campo] || this.edicionBarco?.extra === campo);
+    },
+    siguienteExtra(item) {
+      if (!item?.sobrante) return 'sobrante';
+      if (!item.sobrante2) return 'sobrante2';
+      return null;
+    },
+    agregarExtra(item) {
+      const campo = this.siguienteExtra(item);
+      if (this.embarqueBloqueado || !this.edicionBarco || !campo) return;
+      this.edicionBarco.extra = campo;
+      this.$nextTick(() => {
+        this.$refs.tablaScroll?.querySelector('[data-extra="' + campo + '"]')?.focus({ preventScroll: true });
+      });
+    },
     escribirCampo(fila, celda, item, campo, valor) {
       if (this.embarqueBloqueado) return;
       if (item) {
+        if (campo === 'sobrante' || campo === 'sobrante2') {
+          if (this.edicionBarco) this.edicionBarco.extra = campo;
+          this.$set(item, campo === 'sobrante' ? 'mostrarSobrante' : 'mostrarSobrante2', true);
+        }
         this.$set(item, campo, valor);
         this.$emit('update:crudos', fila.id, fila.grupos);
       } else if (celda.talla && valor.trim()) {
@@ -268,29 +455,70 @@ export default {
         });
       }
     },
-    agregar(fila, index) {
+    mostrarCliente(id) {
+      if (!this.abierto) return;
+      this.agregados.push(id);
+      this.seleccionar(id);
+      this.$nextTick(() => {
+        const fila = [...this.$refs.tablaScroll.querySelectorAll('tbody tr')].find(tr => tr.dataset.cliente === id);
+        (fila?.querySelector('.taras-celda') || fila?.querySelector('.nombre'))?.focus();
+      });
+    },
+    editarTalla(columna) {
       if (this.embarqueBloqueado) return;
-      this.$emit('agregar-crudo-item', fila.id, index);
+      this.columnaEditar = columna;
+      this.seleccionTalla = '';
+      this.personalizada = '';
+      this.$nextTick(() => this.$refs.cambio.showModal());
+    },
+    cambiarTalla() {
+      if (this.embarqueBloqueado || !this.destino || this.duplicada) return;
+      this.$emit('cambiar-columna', this.columnaEditar.clave, this.destino);
+      this.$refs.cambio.close();
+      this.$nextTick(() => this.$refs.tablaScroll?.focus());
+    },
+    quitarExtra(fila, item, campo) {
+      if (this.embarqueBloqueado) return;
+      this.$refs.tablaScroll.querySelector('.barco-celda')?.focus();
+      if (this.edicionBarco) this.edicionBarco.extra = null;
+      if (!item) return;
+      this.$set(item, campo, null);
+      this.$set(item, campo === 'sobrante' ? 'mostrarSobrante' : 'mostrarSobrante2', false);
+      this.$emit('update:crudos', fila.id, fila.grupos);
+    },
+    atajoHistorial(evento) {
+      if (this.embarqueBloqueado || !(evento.ctrlKey || evento.metaKey) ||
+          evento.target.closest('dialog') !== this.$refs.dialogo || this.menuTallas) return;
+      const tecla = evento.key.toLowerCase();
+      if (tecla !== 'z' && tecla !== 'y') return;
+      evento.preventDefault();
+      evento.stopPropagation();
+      this.$emit(tecla === 'y' || evento.shiftKey ? 'redo' : 'undo');
       this.$nextTick(() => {
-        const items = this.clientes[fila.id]?.grupos[index]?.items;
-        if (items?.length) this.enfocar(items[items.length - 1]);
+        if (document.activeElement === document.body) this.$refs.tablaScroll?.focus();
       });
     },
-    renglon(item) {
-      const filas = this.$refs.renglones.querySelectorAll('[data-item-id]');
-      return [...filas].find(el => el.dataset.itemId === String(item.id));
-    },
-    enfocar(item) {
-      this.itemId = item.id;
-      this.$nextTick(() => {
-        const fila = this.renglon(item);
-        if (!fila) return;
-        fila.scrollIntoView({ block: 'nearest' });
-        const campo = fila.querySelector(item.talla || item.medida ? '.taras-input' : '.talla-select');
-        campo?.scrollIntoView({ block: 'nearest' });
-        campo?.focus({ preventScroll: true });
-        campo?.select?.();
-      });
+    navegar(evento) {
+      const tecla = evento.key;
+      if (evento.altKey || evento.ctrlKey || evento.metaKey ||
+          !['Enter', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(tecla)) return;
+      evento.preventDefault();
+      const campo = evento.target;
+      const td = campo.closest('td');
+      const fila = td.parentElement;
+      const campos = [...td.querySelectorAll('.taras-celda')];
+      const indice = campos.indexOf(campo);
+      const horizontal = tecla === 'ArrowRight' || tecla === 'ArrowLeft';
+      const paso = tecla === 'ArrowLeft' || tecla === 'ArrowUp' || (tecla === 'Enter' && evento.shiftKey) ? -1 : 1;
+      let siguiente = horizontal ? null : campos[indice + paso];
+      const lista = horizontal ? fila.cells : fila.parentElement.rows;
+      for (let i = (horizontal ? td.cellIndex : fila.sectionRowIndex) + paso; !siguiente && lista[i]; i += paso) {
+        const celda = horizontal ? lista[i] : lista[i].cells[td.cellIndex];
+        const opciones = celda.querySelectorAll('.taras-celda');
+        siguiente = opciones[horizontal ? Math.min(indice, opciones.length - 1) : paso > 0 ? 0 : opciones.length - 1];
+      }
+      if (siguiente) siguiente.focus();
+      else if (tecla === 'Enter') campo.blur();
     }
   }
 };
@@ -313,7 +541,7 @@ export default {
   max-height: none;
   background: var(--panel);
   color: var(--texto);
-  font: 16px/1.25 system-ui, sans-serif;
+  font: 19px/1.25 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   overscroll-behavior: contain;
   overflow: hidden;
@@ -324,7 +552,7 @@ export default {
 .llenado-crudos ::v-deep button { margin: 0; cursor: pointer; }
 .llenado-crudos ::v-deep :disabled { cursor: not-allowed; opacity: .7; }
 .llenado-crudos ::v-deep :focus-visible { outline: 3px solid var(--oro); outline-offset: 1px; }
-.cabecera, .captura-cabecera, .resumen {
+.cabecera, .resumen {
   display: flex;
   align-items: center;
   flex: none;
@@ -332,22 +560,22 @@ export default {
   padding: 10px var(--margen);
 }
 .cabecera { background: var(--bg-profundo); }
-.cabecera h2 { margin: 0; font-size: clamp(20px, 2vw, 29px); font-weight: 800; }
+.cabecera h2 { margin: 0; font-size: clamp(24px, 2.35vw, 35px); font-weight: 800; }
 .cabecera time { color: var(--texto-suave); font-size: .8em; font-weight: 550; margin-left: .4em; }
-.cabecera span { margin-left: auto; font-size: 14px; font-weight: 650; color: var(--cian); }
+.cabecera span { margin-left: auto; font-size: 17px; font-weight: 650; color: var(--cian); }
 .cabecera .protegido { color: var(--oro); }
-.cabecera button, .captura-cabecera button {
+.cabecera button {
   min-height: 44px;
   border-radius: 6px;
   padding: 6px 12px;
   background: #27365f;
   border: 1px solid #7185b2;
   color: var(--texto);
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 700;
 }
 .cabecera button i { margin-right: 5px; }
-.cabecera button:hover, .captura ::v-deep button:enabled:hover { filter: brightness(1.2); }
+.cabecera button:hover { filter: brightness(1.2); }
 .hoja {
   display: flex;
   flex-direction: column;
@@ -358,23 +586,21 @@ export default {
   color: var(--texto);
   color-scheme: dark;
 }
-.resumen { padding-inline: 0; flex-wrap: wrap; font-size: clamp(15px, 1.4vw, 20px); color: var(--texto-suave); }
+.resumen { padding-inline: 0; flex-wrap: wrap; font-size: clamp(18px, 1.65vw, 24px); color: var(--texto-suave); }
 .resumen b { font-size: 1.2em; margin-left: 3px; color: var(--cian); }
-.resumen label { display: inline-flex; align-items: center; gap: 7px; margin: 0 0 0 auto; font-size: 14px; cursor: pointer; }
+.resumen label { display: inline-flex; align-items: center; gap: 7px; margin: 0 0 0 auto; font-size: 17px; cursor: pointer; }
 .resumen input { height: 18px; width: 18px; accent-color: var(--cian); }
 .tabla-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; }
-@media (min-height: 760px) {
-  .tabla-scroll { flex: 1; }
-  table { height: 100%; }
-  thead, tfoot { height: 1px; }
-}
+.tabla-scroll { flex: 1; }
+table { height: 100%; }
+thead, tfoot { height: 1px; }
 table {
   width: 100%;
   color: var(--texto);
   background: var(--panel);
   border-collapse: separate;
   border-spacing: 0;
-  font-size: clamp(16px, 1.45vw, 23px);
+  font-size: clamp(19px, 1.75vw, 28px);
   line-height: 1.15;
   text-align: center;
 }
@@ -392,6 +618,48 @@ thead th {
 }
 thead th:first-child { z-index: 3; }
 thead th:not(:first-child) { min-width: 108px; max-width: 240px; overflow-wrap: anywhere; }
+thead th.nueva-columna:not(:first-child) { width: 52px; min-width: 52px; padding: 3px; z-index: 4; }
+.mas-columna, .lista-tallas form button {
+  width: 38px;
+  height: 38px;
+  border: 1px solid #58ebcc;
+  background: #153d46;
+  border-radius: 8px;
+  color: var(--cian);
+  font: 800 29px/1 system-ui, sans-serif;
+}
+.mas-columna:hover, .mas-columna[aria-expanded="true"] { color: var(--campo); background: var(--cian); }
+.lista-tallas {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: min(224px, 85vw);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #0008;
+  text-align: left;
+  font-size: 18px;
+}
+.lista-tallas strong { display: block; color: var(--cian); padding: 8px; }
+.lista-tallas > button {
+  display: block;
+  width: 100%;
+  background: transparent;
+  color: var(--texto);
+  border: 0;
+  border-radius: 5px;
+  text-align: left;
+  padding: 10px;
+  font-weight: 650;
+}
+.lista-tallas > button:hover, .lista-tallas > button:focus { background: var(--panel-claro); }
+.lista-tallas form { display: flex; gap: 6px; margin-top: 5px; }
+.lista-tallas input { flex: 1; min-width: 0; border: 1px solid var(--borde); border-radius: 6px; background: var(--campo); color: var(--texto); font-size: 19px; padding: 6px; }
+.lista-tallas small { display: block; padding: 6px; color: #ffbc82; }
 tbody th, tbody td { height: 1px; }
 tbody .nombre, .celda {
   box-sizing: border-box;
@@ -414,17 +682,17 @@ tbody .nombre, .celda {
   display: block;
   max-width: clamp(104px, 11vw, 230px);
   margin: 3px auto 0;
-  font-size: .68em;
+  font-size: max(16px, .75em);
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .celda .pedido { font-weight: 550; }
-.celda .mas { color: #91a4cc; font-size: 19px; font-weight: 450; }
+.celda .mas { color: #91a4cc; font-size: 22px; font-weight: 450; }
 .campo-taras, .campo-taras label { display: block; margin: 0; }
 .campo-taras label { cursor: text; }
-.taras-celda, .barco-celda {
+.taras-celda, .barco-celda, .extra-celda {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -437,20 +705,79 @@ tbody .nombre, .celda {
   font: inherit;
   text-align: center;
 }
-.campo-taras input::placeholder { color: var(--texto-suave); font-weight: 500; font-size: 16px; }
-.barco-celda {
+.campo-taras input::placeholder { color: var(--texto-suave); font-weight: 500; font-size: 19px; }
+.editor-celda { position: relative; }
+thead th[tabindex] { cursor: context-menu; }
+.confirmar-baja {
+  font-size: 19px;
+  width: min(400px, 90vw);
+  padding: 22px;
+  border-radius: 12px;
+  border: 1px solid var(--borde);
+  background: var(--panel);
+  color: var(--texto);
+}
+.confirmar-baja::backdrop { background: #030818ba; }
+.confirmar-baja h3 { font-size: 25px; margin-bottom: 16px; }
+.confirmar-baja p:last-of-type { color: var(--texto-suave); }
+.confirmar-baja div { display: flex; justify-content: flex-end; gap: 10px; }
+.confirmar-baja button, .editor-celda .quitar-pedido {
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  background: var(--panel-claro);
+  color: var(--texto);
+  padding: 8px 12px;
+  font-weight: 700;
+}
+.editor-celda .quitar-pedido { width: 100%; padding: 6px 0; margin-top: 4px; font-size: 15px; }
+.llenado-crudos .quitar-pedido { color: #ffbdc9; background: #472036; border-color: #ad526d; }
+.llenado-crudos .quitar-pedido:hover { background: #702a43; }
+.acciones-celda {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 3px 0;
+}
+.acciones-celda button {
+  flex: none;
+  width: 31px;
+  height: 31px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #58ebcc;
+  color: #07262a;
+  background: var(--cian);
+  box-shadow: 0 2px 5px #0008;
+  font: 800 26px/1 system-ui, sans-serif;
+}
+.acciones-celda .editar-precio { background: var(--listo); border-color: #a7ffce; font-size: 21px; }
+.acciones-celda button:hover { filter: brightness(1.15); }
+.celda .precio-celda { color: var(--listo); font-size: max(17px, .78em); font-weight: 800; }
+.acciones-celda .precio-celda { margin: auto; }
+@media (min-width: 1100px) {
+  .celda:not(.multiple) .acciones-celda button { position: absolute; bottom: calc(100% + 2px); }
+  .celda:not(.multiple) .editar-precio { left: -2px; }
+  .celda:not(.multiple) .agregar-extra { right: -2px; }
+  .celda:not(.multiple):has(.acciones-celda) :is(.avance, .mas) { padding-inline: 31px; min-height: 31px; }
+}
+.celda .extras { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 6px; color: var(--cian); font-weight: 750; }
+.extras span { white-space: nowrap; }
+.extra-celda { color: var(--cian); border-color: #2c9488; }
+.barco-celda, .extra-celda {
   position: relative;
   display: block;
   width: 0;
   min-width: 100%;
-  height: 29px;
+  height: 35px;
   margin-top: 3px;
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 550;
 }
 .multiple .taras-celda { width: 0; min-width: 100%; height: 40px; margin-top: 3px; }
 .multiple .campo-taras + .campo-taras { margin-top: 5px; border-top: 1px solid var(--borde); }
-.multiple small { color: var(--texto-suave); font-size: max(12px, .68em); }
+
+.multiple small { color: var(--texto-suave); font-size: max(16px, .75em); }
 .ver-celda, .celda:not(.multiple) .taras-celda {
   position: absolute;
   inset: 0;
@@ -470,7 +797,7 @@ tbody .nombre, .celda {
   inset: auto 0 4px;
   z-index: 1;
   pointer-events: none;
-  font-size: 12px;
+  font-size: 14px;
 }
 .llenado-crudos .campo-taras input:focus { outline: 2px solid var(--cian); outline-offset: -2px; }
 .pendiente { color: #ffadba; background: #352039; }
@@ -487,39 +814,57 @@ tfoot th, tfoot td { padding: 6px; font-size: .92em; font-weight: 750; }
 tfoot th { font-size: .82em; }
 .total > * { background: #27365f; color: var(--texto); box-shadow: inset 0 2px #526796; }
 .kilos-pedido > * { color: #dfd2ff; background: #2b2348; }
-.kilos > * { color: #91ffd8; background: #123943; }
-.captura { display: flex; flex-direction: column; max-height: 37%; padding-bottom: 6px; }
-.captura-cabecera { padding-block: 7px; border-bottom: 1px solid var(--borde); }
-.captura-cabecera h3 { margin: 0; font-size: 19px; }
-.captura-cabecera strong { color: var(--cian); }
-.captura-cabecera button { margin-left: auto; }
-.renglones { padding: 0 var(--margen); overflow: auto; overscroll-behavior: contain; }
-.vacio { margin: 15px 0; color: var(--texto-suave); }
+.herramientas, .fila-extra { display: flex; gap: 5px; }
+.herramientas button, .fila-extra button, .quitar-barco {
+  background: var(--panel-claro);
+  border: 1px solid #526796;
+  border-radius: 6px;
+  padding: 7px 10px;
+  min-width: 36px;
+  color: var(--texto);
+  font-size: 18px;
+  font-weight: 700;
+}
+.herramientas button:first-child { color: var(--cian); background: #153d46; border-color: #2c9488; }
+.herramientas button:enabled:hover, .quitar-barco:hover { filter: brightness(1.3); }
+.cambiar-talla { color: inherit; font: inherit; background: none; padding: 0; border: 0; width: 100%; }
+.cambiar-talla i { font-size: .6em; color: var(--texto-suave); }
+.cambiar-talla:hover, .cambiar-talla:hover i { color: var(--cian); }
+.subtotal { font-weight: 800; background: #192e48; color: var(--cian); }
+.subtotal span { font-weight: 550; color: var(--texto-suave); }
+.confirmar-baja select, .confirmar-baja input {
+  width: 100%; padding: 9px; margin-bottom: 12px; background: var(--campo); color: var(--texto);
+  border: 1px solid var(--borde); border-radius: 6px; color-scheme: dark;
+}
+.confirmar-baja button[type="submit"] { background: var(--cian); color: var(--campo); }
+.editor-celda { min-width: 114px; }
+.fila-extra .extra-celda { flex: 1; min-width: 0; }
+.quitar-barco { display: block; width: 100%; margin-top: 4px; font-size: 15px; padding: 6px 0; }
+.celda .nombre-barco, .celda .barco-celda {
+  color: #fff;
+  font-size: clamp(18px, .86em, 25px);
+  font-weight: 750;
+}
+.celda .nombre-barco {
+  margin-top: 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.fila-extra button { margin-top: 4px; color: #ffbdc9; font-size: 20px; padding: 0; min-width: 29px; }
 @media (max-width: 760px) {
-  .cabecera, .captura-cabecera, .resumen { gap: 6px 10px; padding-block: 6px; }
-  .cabecera h2 { font-size: 17px; }
-  .cabecera time { display: block; margin-left: 0; font-size: 14px; }
-  .cabecera span { font-size: 12px; text-align: right; flex: 0 0 6.5em; }
-  .cabecera button, .captura-cabecera button { padding-inline: 7px; font-size: 14px; white-space: nowrap; }
+  .cabecera, .resumen { gap: 6px 10px; padding-block: 6px; }
+  .cabecera h2 { font-size: 20px; }
+  .cabecera { flex-wrap: wrap; }
+  .cabecera time { display: block; margin-left: 0; font-size: 17px; }
+  .cabecera span { font-size: 14px; text-align: right; flex: 0 0 5em; }
+  .cabecera button { padding-inline: 7px; font-size: 17px; white-space: nowrap; }
   .resumen label { min-height: 30px; }
-  .captura { max-height: 42%; }
-  .celda small { font-size: 12px; }
-  .barco-celda { height: 34px; font-size: 16px; }
+  .barco-celda, .extra-celda { height: 37px; font-size: 19px; }
   .hoja { padding-bottom: 8px; }
-  .captura-cabecera { font-size: 14px; flex-wrap: wrap; }
-  .captura-cabecera h3 { font-size: 16px; }
-  .captura-cabecera button { min-height: 40px; }
   tr > :first-child, .nombre { min-width: 94px; max-width: 104px; }
   thead th { padding-block: 8px; }
   thead th:not(:first-child) { min-width: 93px; }
   tfoot th, tfoot td { padding: 5px 2px; }
-}
-@media (max-height: 530px) {
-  .llenado-crudos[open] { overflow-y: auto; }
-  .cabecera { position: sticky; top: 0; z-index: 4; padding-block: 4px; }
-  .hoja { flex: none; max-height: 72vh; }
-  .tabla-scroll { overscroll-behavior: auto; }
-  .captura { max-height: none; }
-  .renglones ::v-deep .crudo-item, .renglones ::v-deep .form-control { scroll-margin-top: 60px; }
 }
 </style>

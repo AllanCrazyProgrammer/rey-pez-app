@@ -59,7 +59,7 @@
         v-show="panelAbierto" id="embarque-avance"
         :pesado="resumenEmbarqueTotal"
         :pedido-limpio="pedidoReferenciaPorCliente"
-        :pedido-crudo="pedidoReferenciaCrudosPorCliente"
+        :pedido-crudo="pedidoCrudosEmbarque"
         :cargando="pedidoReferenciaCargando"
       />
 
@@ -186,15 +186,26 @@
     <LlenadoCrudos
       ref="llenadoCrudos"
       :clientes="clientesParaCrudos"
+      :omisiones="embarque.omisionesCrudos"
+      :columnas-adicionales="embarque.columnasCrudos"
+      :puede-deshacer="undoStack.length > 0"
+      :puede-rehacer="redoStack.length > 0"
+      @undo="undo" @redo="redo"
+      @nuevo-cliente="mostrarModalNuevoCliente = true"
+      @cambiar-columna="cambiarColumnaCrudo"
+      @quitar-barco="quitarBarcoCrudo"
+      @agregar-columna="agregarColumnaCrudo"
+      @quitar-pedido="quitarPedidoCrudo"
       :fecha-embarque="embarque.fecha"
       :embarque-bloqueado="embarqueBloqueado"
       :precios-actuales="preciosActuales"
       :editores-colaboracion="editoresEmbarque"
       :cargando="pedidoReferenciaCargando"
       :estado-guardado="estadoGuardadoCrudos"
+      :error-pedido="errorPedidoReferencia"
+      @reintentar-pedido="cargarPedidoReferenciaDelDia()"
       @update:crudos="actualizarCrudosCliente"
       @agregar-crudo-item="agregarCrudoItem"
-      @eliminar-crudo="eliminarCrudo"
       @mostrar-modal-precio="abrirModalPrecio"
     />
     <PedidoDelDiaModal
@@ -219,7 +230,7 @@
 
     <PrecioModal :colaboracion="presenciaModal('precio', itemSeleccionado)"
       :mostrar="mostrarModalPrecio" 
-      :precio="itemSeleccionado?.precio || ''" 
+      :precio="itemSeleccionado?.precio ?? ''"
       :guardando="guardandoModal"
       @cerrar="cerrarModalPrecio" 
       @guardar="guardarPrecio"
@@ -907,38 +918,18 @@ export default {
       }
     },
 
-    agregarProducto(clienteId) {
-      // Activar bandera de agregando producto
-      this.agregandoProducto = true;
-      
-      // --- INICIO: Verificación anti-duplicados ---
-      const existeProductoNuevoVacio = this.embarque.productos.some(p => 
-          p.clienteId === clienteId && 
-          (p.isNew || p.isEditing) && // Considerado nuevo o en edición inicial
-          !p.medida                  // Sin medida asignada todavía
+    agregarProducto(clienteId, abrirSelector) {
+      if (this.embarqueBloqueado) return;
+      // Reutilizar la captura pendiente del cliente, aunque esté oculta por el filtro Crudos.
+      const pendiente = this.embarque.productos.find(p =>
+        String(p.clienteId) === String(clienteId) && (p.isNew || p.isEditing) && !p.medida
       );
-
-      if (existeProductoNuevoVacio) {
-          console.warn(`Ya existe un producto nuevo vacío para el cliente ${this.obtenerNombreCliente(clienteId)}. No se agregará otro.`);
-          // Opcional: Intentar enfocar el input existente
-          this.$nextTick(() => {
-             const inputs = document.querySelectorAll('.medida-input');
-             const inputExistente = Array.from(inputs).find(input => {
-                 const productoElement = input.closest('.producto');
-                 if (!productoElement) return false;
-                 const productoId = productoElement.dataset?.productoId;
-                 const productoData = this.embarque.productos.find(p => String(p.id) === productoId);
-                 return productoData && productoData.clienteId === clienteId && !productoData.medida;
-             });
-             if (inputExistente) {
-                 inputExistente.focus();
-             }
-          });
-          this.agregandoProducto = false; // Desactivar bandera
-          return; // Detener la ejecución para no agregar duplicado
+      if (pendiente) {
+        abrirSelector?.(pendiente.id);
+        return;
       }
-      // --- FIN: Verificación anti-duplicados ---
-      
+
+      this.agregandoProducto = true;
       const nuevoProducto = crearNuevoProducto(clienteId);
 
       // Establecer tipo por defecto según el cliente
@@ -987,17 +978,8 @@ export default {
 
       this.actualizarMedidasUsadas();
 
-      // Esperar a que el DOM se actualice y enfocar el nuevo input
+      abrirSelector?.(nuevoProducto.id);
       this.$nextTick(() => {
-        const inputs = document.querySelectorAll('.medida-input');
-        const nuevoInput = Array.from(inputs).find(input => {
-          const productoId = input.closest('.producto')?.dataset?.productoId;
-          return productoId === String(nuevoProducto.id);
-        });
-        if (nuevoInput) {
-          nuevoInput.focus();
-        }
-        
         // Desactivar bandera después de agregar el producto completamente
         setTimeout(() => {
           this.agregandoProducto = false;
@@ -1693,7 +1675,7 @@ export default {
     this.initUndo(this.embarque);
     this.actualizarMedidasUsadas();
     await this.cargarClientesPersonalizados();
-    await this.cargarPedidoReferenciaDelDia();
+    this.cargarPedidoReferenciaDelDia();
     this.iniciarPresenciaUsuario();
     this.escucharUsuariosActivos();
     await this.iniciarEscuchaPreciosActuales();

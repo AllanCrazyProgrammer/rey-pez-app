@@ -14,6 +14,8 @@ export const CAMPOS_EDITOR = [
   'fecha',
   'cargaCon',
   'camionNumero',
+  'omisionesCrudos',
+  'columnasCrudos',
   'clientes',
   'productosEliminados',
   'borrador',

@@ -7,7 +7,7 @@ const { totalesCrudo, formatearKilos } = loadSource('src/utils/embarqueTotales.j
 const { embarquePedidoMixin } = loadSource('src/views/Embarques/mixins/embarquePedidoMixin.js');
 const { embarqueCrudosMixin } = loadSource('src/views/Embarques/mixins/embarqueCrudosMixin.js');
 const { actualizarCrudosCliente } = vueOptions('src/views/Embarques/NuevoEmbarque.vue', ['methods']).methods;
-const { escribirCampo, presenciaCampo, abrirBarco, editandoBarco, terminarPulsacion } =
+const { editarPrecio, escribirCampo, presenciaCampo, abrirBarco, editandoBarco, terminarPulsacion, siguienteExtra, valoresExtra } =
   vueOptions('src/views/Embarques/components/LlenadoCrudos.vue', ['methods'], { formatearKilos }).methods;
 
 test('el pedido de 55 taras aparece antes del esqueleto sin crear capturas ni duplicar alias', () => {
@@ -88,7 +88,7 @@ test('el clic derecho edita el barco de esa partida, sin tocar otras partidas, t
   const eventos = [];
   const captura = {
     $set: Vue.set, $emit: (...args) => eventos.push(args), $nextTick: fn => fn(),
-    $refs: { tablaScroll: { querySelector: () => null } }
+    editandoBarco, $refs: { tablaScroll: { querySelector: () => null } }
   };
   const evento = { preventDefault() { this.cancelado = true; } };
   abrirBarco.call(captura, evento, fila, celda, sur);
@@ -105,7 +105,12 @@ test('el clic derecho edita el barco de esa partida, sin tocar otras partidas, t
   assert.equal(norte.barco, 'Norte');
   escribirCampo.call(captura, fila, celda, sur, 'barco', '');
   assert.equal(sur.barco, '');
-  captura.edicionBarco = null;
+  abrirBarco.call(captura, evento, fila, celda, sur);
+  assert.equal(captura.edicionBarco, null);
+  abrirBarco.call(captura, evento, fila, celda, sur);
+  abrirBarco.call(captura, evento, fila, celda, norte);
+  assert.equal(captura.edicionBarco.itemId, norte.id);
+  abrirBarco.call(captura, evento, fila, celda, norte);
   captura.embarqueBloqueado = true;
   abrirBarco.call(captura, evento, fila, celda, norte);
   escribirCampo.call(captura, fila, celda, norte, 'barco', 'Otro');
@@ -231,4 +236,243 @@ test('la tabla y Medidas comparten las altas, las correcciones, la referencia lo
     editor.eliminarCrudo(0, '4');
     assert.deepEqual(editor.tabla.total, { taras: 1, pedido: 3, kilos: 15 });
   } finally { editor.$destroy(); }
+});
+
+test('el botón de la celda permite dos taras extra por barco sin duplicar las cantidades', async () => {
+  const { escribir, clienteCrudos, captura } = capturaVacia();
+  assert.equal(siguienteExtra(null), 'sobrante');
+  escribir('1-10', 'sobrante');
+  await Vue.nextTick();
+  const grupos = clienteCrudos['2'];
+  const item = grupos[0].items[0];
+  assert.equal(item.mostrarSobrante, true);
+  assert.equal(siguienteExtra(item), 'sobrante2');
+  escribir('8-19');
+  escribir('Sur', 'barco');
+  escribir('1-15', 'sobrante2');
+  assert.equal(item.mostrarSobrante2, true);
+  assert.equal(siguienteExtra(item), null);
+  assert.deepEqual(valoresExtra(item), ['1-10', '1-15']);
+  assert.deepEqual(totalesCrudo(grupos), { taras: 10, kilos: 185 });
+  assert.equal(item.barco, 'Sur');
+  captura.embarqueBloqueado = true;
+  escribir('', 'sobrante');
+  assert.equal(item.sobrante, '1-10');
+  captura.embarqueBloqueado = false;
+  escribir('', 'sobrante');
+  assert.equal(siguienteExtra(item), 'sobrante');
+  assert.deepEqual(valoresExtra(item), ['1-15']);
+  assert.deepEqual(totalesCrudo(grupos), { taras: 9, kilos: 175 });
+});
+
+test('el precio de la tabla abre la partida indicada y respeta el bloqueo', () => {
+  const eventos = [];
+  const captura = { $emit: (...args) => eventos.push(args) };
+  const item = { id: 'b', precio: 140 };
+  const celda = { talla: 'Med c/c', items: [{ id: 'a' }, item] };
+  editarPrecio.call(captura, { id: '2' }, celda, item);
+  assert.equal(eventos[0][0], 'mostrar-modal-precio');
+  assert.equal(eventos[0][1], item);
+  captura.embarqueBloqueado = true;
+  editarPrecio.call(captura, { id: '2' }, celda, item);
+  assert.equal(eventos.length, 1);
+});
+
+test('cancelar el precio no crea partidas y confirmarlo conserva el pedido sin sumar taras', async () => {
+  const { embarqueModalesMixin } = loadSource('src/views/Embarques/mixins/embarqueModalesMixin.js');
+  const modelo = {
+    ...embarqueModalesMixin.methods, ...embarqueCrudosMixin.methods,
+    clienteCrudos: {}, clientesParaCrudos: { 2: { resumen: new Map() } },
+    actualizarCrudosCliente(id, grupos) { this.clienteCrudos[id] = grupos; },
+    $emit(evento, ...args) { this.abrirModalPrecio(...args); }
+  };
+  const abrir = () => editarPrecio.call(modelo, { id: '2' }, { talla: 'Med c/c', clave: 'med c/c', pedido: 5 }, null);
+  abrir();
+  modelo.cerrarModalPrecio();
+  assert.equal(modelo.altaCrudoPrecio, null);
+  abrir();
+  await modelo.guardarPrecio(null);
+  assert.deepEqual(modelo.clienteCrudos, {});
+  abrir();
+  await modelo.guardarPrecio(125.5);
+  const grupos = modelo.clienteCrudos['2'];
+  const item = grupos[0].items[0];
+  assert.equal(item.precio, 125.5);
+  assert.equal(item.precioOrigen, 'manual');
+  assert.equal(item.precioMedidaBase, 'Med c/c');
+  assert.equal(item.pedidoReferencia.taras, 5);
+  assert.deepEqual(totalesCrudo(grupos), { taras: 0, kilos: 0 });
+});
+
+test('quitar el pedido de un cliente o la columna completa conserva el pedido original y los otros crudos', () => {
+  const pedidos = { 1: { med: { taras: 3 } }, 2: { 'Med c/c': { taras: 4 }, gde: { taras: 1 } } };
+  const editor = new Vue({
+    mixins: [embarqueCrudosMixin],
+    data: () => ({
+      embarque: {}, clientesModificados: {}, productosPorCliente: { 1: [], 2: [] },
+      pedidoReferenciaCrudosPorCliente: pedidos, embarqueBloqueado: false,
+      clienteCrudos: {
+        1: [{ id: 'a', items: [{ talla: 'med', taras: '1-19' }, { medida: 'Gde c/c', taras: '2-19' }] },
+          { id: 'b', items: [{ talla: 'Med c/c', sobrante: '1-15' }] }],
+        2: [{ id: 'c', items: [{ talla: 'Med c/c', taras: '4-19' }] }]
+      }
+    }),
+    methods: { obtenerNombreCliente: id => id, fichaColorCliente: () => ({}) },
+    computed: { tabla() { return tablaCrudos(Object.values(this.clientesParaCrudos), this.embarque.omisionesCrudos); } }
+  });
+  try {
+    editor.embarqueBloqueado = true;
+    editor.quitarPedidoCrudo('med c/c');
+    assert.equal(editor.tabla.total.pedido, 8);
+    editor.embarqueBloqueado = false;
+    editor.quitarPedidoCrudo('med c/c', '1');
+    assert.equal(editor.clienteCrudos[1].length, 1);
+    assert.deepEqual(editor.tabla.total, { pedido: 5, taras: 6, kilos: 120 });
+    editor.quitarPedidoCrudo('med c/c');
+    assert.deepEqual(editor.tabla.total, { pedido: 1, taras: 2, kilos: 40 });
+    assert.deepEqual(editor.tabla.columnas.map(c => c.talla), ['Gde c/c']);
+    editor.quitarPedidoCrudo('gde c/c');
+    assert.equal(editor.tabla.columnas.some(c => c.clave === 'gde c/c' || c.clave === 'med c/c'), false);
+    assert.equal(pedidos[1].med.taras, 3);
+    assert.equal(pedidos[2]['Med c/c'].taras, 4);
+  } finally { editor.$destroy(); }
+});
+
+test('las exclusiones independientes se fusionan al guardar y se recuperan al abrir el embarque', () => {
+  const { fusionarDocEditor } = loadSource('src/utils/embarqueFusion.js');
+  const { estadoDesdeDoc } = loadSource('src/utils/embarqueColaboracion.js');
+  const base = { fecha: '2026-12-14', clientes: [] };
+  const propio = { ...base, omisionesCrudos: { '["1","med c/c"]': true } };
+  const remoto = { ...base, omisionesCrudos: { '[null,"cam s/c"]': true } };
+  const fusion = fusionarDocEditor({ base, local: propio, remoto });
+  assert.deepEqual(estadoDesdeDoc(fusion.campos).omisionesCrudos, { ...propio.omisionesCrudos, ...remoto.omisionesCrudos });
+});
+
+test('las columnas nuevas se añaden al final, sin partidas vacías, y sobreviven al guardado', () => {
+  const { tallasParaAgregar } = loadSource('src/utils/embarqueCrudos.js');
+  const { fusionarDocEditor } = loadSource('src/utils/embarqueFusion.js');
+  const { estadoDesdeDoc } = loadSource('src/utils/embarqueColaboracion.js');
+  const editor = new Vue({
+    mixins: [embarqueCrudosMixin],
+    data: () => ({
+      embarque: {}, clienteCrudos: {}, productosPorCliente: { 1: [] }, clientesModificados: {},
+      pedidoReferenciaCrudosPorCliente: { 1: { med: { taras: 3 } } }, embarqueBloqueado: false
+    }),
+    methods: { obtenerNombreCliente: id => id, fichaColorCliente: () => ({}) },
+    computed: { tabla() { return tablaCrudos(Object.values(this.clientesParaCrudos),
+      this.embarque.omisionesCrudos, this.embarque.columnasCrudos); } }
+  });
+  try {
+    editor.embarqueBloqueado = true;
+    editor.agregarColumnaCrudo('Acamaya');
+    assert.equal(editor.tabla.columnas.length, 1);
+    editor.embarqueBloqueado = false;
+    editor.agregarColumnaCrudo('Acamaya');
+    editor.agregarColumnaCrudo('PacSC');
+    editor.agregarColumnaCrudo('Chico c/c');
+    assert.deepEqual(editor.tabla.columnas.map(c => c.talla), ['Med c/c', 'Acamaya', 'PacSC', 'Chico c/c']);
+    assert.ok(!tallasParaAgregar(editor.tabla.columnas).includes('Acamaya'));
+    assert.deepEqual(editor.clienteCrudos, {});
+    assert.deepEqual(editor.tabla.total, { pedido: 3, taras: 0, kilos: 0 });
+    const { cambios } = fusionarDocEditor({ base: {}, local: editor.embarque, remoto: {} });
+    assert.deepEqual(estadoDesdeDoc(cambios).columnasCrudos, { ...editor.embarque.columnasCrudos });
+    editor.quitarPedidoCrudo('acamaya');
+    assert.ok(tallasParaAgregar(editor.tabla.columnas).includes('Acamaya'));
+    editor.agregarColumnaCrudo('Acamaya');
+    assert.equal(editor.tabla.columnas.at(-1).talla, 'Acamaya');
+  } finally { editor.$destroy(); }
+});
+
+test('cambiar talla mueve barcos y pedidos sin duplicar referencias y permite quitar un solo barco', () => {
+  const editor = new Vue({
+    mixins: [embarqueCrudosMixin],
+    data: () => ({
+      embarque: { fecha: '2026-12-14' }, clienteCrudos: {}, productosPorCliente: { 1: [], 2: [] },
+      clientesModificados: {}, embarqueBloqueado: false,
+      preciosActuales: [{ producto: 'Acamaya', fecha: '2026-12-14', precio: 120 }],
+      pedidoReferenciaCrudosPorCliente: { 1: { med: { taras: 3 }, 'Med c/c': { taras: 3 } }, 2: { med: { taras: 4 } } }
+    }),
+    methods: { actualizarCrudosCliente, obtenerNombreCliente: id => id, fichaColorCliente: () => ({}) },
+    computed: { tabla() { return tablaCrudos(Object.values(this.clientesParaCrudos),
+      this.embarque.omisionesCrudos, this.embarque.columnasCrudos); } }
+  });
+  try {
+    editor.agregarCrudoItem('1', 0, 'Med c/c', 3, { barco: 'Norte', taras: '2-19', precio: 101 });
+    editor.agregarCrudoItem('1', 0, 'Med c/c', 3, { barco: 'Sur', taras: '1-19' });
+    editor.cambiarColumnaCrudo('med c/c', 'Acamaya');
+    assert.deepEqual(editor.tabla.columnas.map(c => c.talla), ['Acamaya']);
+    assert.equal(editor.tabla.total.pedido, 7);
+    assert.equal(editor.tabla.filas[0].subtotal.taras, 3);
+    const [norte, sur] = editor.tabla.filas[0].celdas[0].items;
+    assert.equal(norte.precio, 101);
+    assert.equal(sur.precio, 120);
+    editor.embarqueBloqueado = true;
+    editor.quitarBarcoCrudo('1', sur.id);
+    editor.cambiarColumnaCrudo('acamaya', 'Med c/c');
+    assert.equal(editor.tabla.total.taras, 3);
+    assert.equal(editor.tabla.columnas[0].talla, 'Acamaya');
+    editor.embarqueBloqueado = false;
+    editor.quitarBarcoCrudo('1', sur.id);
+    assert.equal(editor.tabla.total.taras, 2);
+    assert.equal(editor.tabla.filas[0].celdas[0].barcos, 'Norte');
+    editor.cambiarColumnaCrudo('acamaya', 'Med c/c');
+    assert.equal(editor.tabla.total.pedido, 7);
+    assert.equal(editor.pedidoReferenciaCrudosPorCliente[2].med.taras, 4);
+    editor.pedidoReferenciaCrudosPorCliente = {};
+    editor.quitarBarcoCrudo('1', norte.id);
+    assert.equal(editor.tabla.total.taras, 0);
+    assert.equal(editor.tabla.total.pedido, 3);
+  } finally { editor.$destroy(); }
+});
+
+test('escucha del pedido diario actualiza altas, cambios y bajas sin tocar las capturas del embarque', () => {
+  const escuchas = [];
+  const editor = new Vue({
+    mixins: [embarquePedidoMixin, embarqueCrudosMixin],
+    data: () => ({
+      embarque: { fecha: '2026-12-14' }, productosPorCliente: { 1: [], 3: [], 4: [] },
+      clienteCrudos: { 3: [{ id: 'g', items: [{ id: 'b', talla: 'Gde c/c', barco: 'La Perla',
+        precio: 190, taras: '8-19', sobrante: '1-12', pedidoReferencia: { taras: 8 } }] }] }
+    }),
+    methods: {
+      obtenerNombreCliente: id => id, fichaColorCliente: () => ({}),
+      escucharPedidosFecha(dia, recibir) {
+        const entrada = { dia, detenida: false, emitir(pedidos, fromCache = false) {
+          recibir({ metadata: { fromCache }, docs: pedidos.map(pedido => ({ data: () => pedido })) });
+        } };
+        escuchas.push(entrada);
+        return () => { entrada.detenida = true; };
+      }
+    },
+    computed: { tabla() { return tablaCrudos(Object.values(this.clientesParaCrudos)); } }
+  });
+  const antes = JSON.stringify(editor.clienteCrudos);
+  const pedido = pedidos => ({ tipo: 'crudo', pedidos });
+  try {
+    editor.cargarPedidoReferenciaDelDia();
+    editor.cargarPedidoReferenciaDelDia();
+    assert.equal(escuchas.length, 1);
+    const primera = escuchas[0];
+    primera.emitir([], true);
+    assert.equal(editor.tabla.total.pedido, 8);
+    primera.emitir([pedido({ Otilio: { gde: 12 } })]);
+    assert.equal(editor.tabla.total.pedido, 12);
+    assert.equal(editor.clientesParaCrudos[3].resumen.get('gde c/c').cubierto, false);
+    primera.emitir([pedido({ Otilio: { gde: 6 } }), pedido({ Ozuna: { chico: 3 }, Otilio: { gde: 1 } })]);
+    assert.equal(editor.tabla.total.pedido, 10);
+    assert.equal(editor.clientesParaCrudos[3].resumen.get('gde c/c').cubierto, true);
+    assert.equal(editor.clientesParaCrudos[4].resumen.get('chico c/c').pedido, 3);
+    primera.emitir([], true);
+    assert.equal(editor.tabla.total.pedido, 10);
+    primera.emitir([pedido({ Otilio: { gde: 0 } })]);
+    assert.equal(editor.tabla.total.pedido, 0);
+    assert.equal(editor.tabla.total.taras, 9);
+    editor.cargarPedidoReferenciaDelDia('2026-12-15');
+    assert.equal(primera.detenida, true);
+    escuchas[1].emitir([pedido({ '8a': { med: 2 } })]);
+    primera.emitir([pedido({ Otilio: { gde: 20 } })]);
+    assert.equal(editor.tabla.total.pedido, 2);
+    assert.equal(JSON.stringify(editor.clienteCrudos), antes);
+  } finally { editor.$destroy(); }
+  assert.equal(escuchas[1].detenida, true);
 });

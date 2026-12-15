@@ -1,5 +1,6 @@
+import { omitirCrudo, tallaDeEmbarque, claveCrudo as claveTalla } from '@/utils/embarqueCrudos';
 import { nuevoIdEdicion } from '@/utils/embarqueColaboracion';
-import { getFirestore, collection, getDocs, query, where } from 'firebase/firestore';
+import { getFirestore, collection, onSnapshot, query, where } from 'firebase/firestore';
 import { crearNuevoProducto } from '@/constants/embarque';
 import { normalizarMedidaCrudoEmbarque } from '@/utils/medidasPedidoCrudo';
 import { medidaSinAnotaciones } from '@/utils/embarquePedidoEstado';
@@ -11,7 +12,13 @@ export const embarquePedidoMixin = {
       pedidoReferenciaCrudosPorCliente: {},
       pedidoReferenciaFecha: '',
       pedidoReferenciaCargando: false,
+      pedidoReferenciaConfirmado: false,
+      errorPedidoReferencia: false,
     };
+  },
+
+  beforeDestroy() {
+    this.detenerReferenciaDelDia();
   },
 
   methods: {
@@ -147,10 +154,6 @@ export const embarquePedidoMixin = {
     },
 
     construirIndicePedidoReferenciaCrudos(pedidos = []) {
-      const crudoClientesMap = {
-        '8a': '1', joselito: '1', catarro: '2', otilio: '3',
-        ozuna: '4', veronica: '5', lorena: '5',
-      };
       // Conservar las claves de referencia históricas que no llevan c/c.
       const referenciasSinCabeza = {
         linea: 'Linea', acamaya: 'Acamaya', rechazo: 'Rechazo', 'cam s/c': 'Cam s/c'
@@ -164,8 +167,7 @@ export const embarquePedidoMixin = {
         .forEach(pedido => {
           if (!pedido.pedidos || typeof pedido.pedidos !== 'object') return;
           Object.entries(pedido.pedidos).forEach(([nombreCliente, medidasCliente]) => {
-            const clienteKey = this.normalizarTexto(nombreCliente);
-            const clienteId = crudoClientesMap[clienteKey];
+            const clienteId = this.resolverClienteIdPedido(nombreCliente);
             if (!clienteId || !medidasCliente || typeof medidasCliente !== 'object') return;
             if (!referencias[clienteId]) referencias[clienteId] = {};
             if (!referenciasAnteriores[clienteId]) referenciasAnteriores[clienteId] = {};
@@ -193,32 +195,53 @@ export const embarquePedidoMixin = {
       return referencias;
     },
 
-    async cargarPedidoReferenciaDelDia(fecha = this.embarque.fecha) {
-      const fechaConsulta = (fecha || '').toString().trim();
-      if (!fechaConsulta || !navigator.onLine) {
-        this.pedidoReferenciaPorCliente = {};
-        this.pedidoReferenciaCrudosPorCliente = {};
-        this.pedidoReferenciaFecha = fechaConsulta;
-        return;
-      }
-      if (this.pedidoReferenciaCargando) return;
-      if (this.pedidoReferenciaFecha === fechaConsulta && Object.keys(this.pedidoReferenciaPorCliente).length > 0) return;
+    escucharPedidosFecha(fecha, recibir, fallo) {
+      const consulta = query(collection(getFirestore(), 'pedidos'), where('fecha', '==', fecha));
+      return onSnapshot(consulta, { includeMetadataChanges: true }, recibir, fallo);
+    },
 
-      this.pedidoReferenciaCargando = true;
-      try {
-        const db = getFirestore();
-        const q = query(collection(db, 'pedidos'), where('fecha', '==', fechaConsulta));
-        const snapshot = await getDocs(q);
-        const pedidos = snapshot.docs.map(d => d.data());
-        this.pedidoReferenciaPorCliente = this.construirIndicePedidoReferencia(pedidos);
-        this.pedidoReferenciaCrudosPorCliente = this.construirIndicePedidoReferenciaCrudos(pedidos);
-        this.pedidoReferenciaFecha = fechaConsulta;
-      } catch (error) {
-        console.error('[NuevoEmbarque] Error al cargar pedidos para referencia:', error);
+    detenerReferenciaDelDia() {
+      const escucha = this._escuchaPedidos;
+      this._escuchaPedidos = null;
+      escucha?.cancelar?.();
+    },
+
+    cargarPedidoReferenciaDelDia(fecha = this.embarque.fecha) {
+      const dia = String(fecha || '').trim();
+      if (this._escuchaPedidos?.dia === dia || this._isDestroyed) return;
+      this.detenerReferenciaDelDia();
+      if (!dia || dia !== this.pedidoReferenciaFecha) {
         this.pedidoReferenciaPorCliente = {};
         this.pedidoReferenciaCrudosPorCliente = {};
-      } finally {
+        this.pedidoReferenciaConfirmado = false;
+      }
+      this.pedidoReferenciaFecha = dia;
+      this.pedidoReferenciaCargando = Boolean(dia);
+      this.errorPedidoReferencia = false;
+      if (!dia) return;
+
+      const escucha = { dia };
+      this._escuchaPedidos = escucha;
+      const fallo = error => {
+        if (this._escuchaPedidos !== escucha) return;
+        this.detenerReferenciaDelDia();
         this.pedidoReferenciaCargando = false;
+        this.errorPedidoReferencia = true;
+        console.error('[NuevoEmbarque] Error al escuchar pedidos del día:', error);
+      };
+      try {
+        escucha.cancelar = this.escucharPedidosFecha(dia, snapshot => {
+          if (this._escuchaPedidos !== escucha) return;
+          this.pedidoReferenciaCargando = false;
+          // Una consulta parcial de caché no debe borrar el último pedido confirmado.
+          if (snapshot.metadata.fromCache && this.pedidoReferenciaConfirmado) return;
+          const pedidos = snapshot.docs.map(doc => doc.data());
+          this.pedidoReferenciaPorCliente = this.construirIndicePedidoReferencia(pedidos);
+          this.pedidoReferenciaCrudosPorCliente = this.construirIndicePedidoReferenciaCrudos(pedidos);
+          this.pedidoReferenciaConfirmado = !snapshot.metadata.fromCache;
+        }, fallo);
+      } catch (error) {
+        fallo(error);
       }
     },
 
@@ -316,6 +339,9 @@ export const embarquePedidoMixin = {
 
         definiciones.forEach(definicion => {
           if (definicion.tipo === 'crudo') {
+            const medida = tallaDeEmbarque(definicion.medida, this.embarque.columnasCrudos);
+            if (!medida || omitirCrudo(this.embarque.omisionesCrudos, clienteIdStr, claveTalla(medida))) return;
+            definicion = { ...definicion, medida };
             const claveCrudo = construirClaveCrudo(definicion);
             if (!claveCrudo || clavesCrudos.has(claveCrudo)) return;
             clavesCrudos.add(claveCrudo);
