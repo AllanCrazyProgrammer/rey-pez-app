@@ -771,21 +771,47 @@ export default {
       const printContent = element.cloneNode(true);
       this.prepareNotaExportClone(printContent);
 
-      const printWindow = window.open('', '', 'width=840,height=900');
-      printWindow.document.open();
-      printWindow.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Nota de Venta</title>');
-      printWindow.document.write(
-        '<meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;background:#fff">'
-      );
-      // innerHTML omitía el div con .nota-venta-print-root; sin él no aplica NOTA_VENTA_PDF_INLINE_CSS
-      printWindow.document.write(printContent.outerHTML);
-      printWindow.document.write('</body></html>');
-      printWindow.document.close();
-      printWindow.focus();
+      // outerHTML conserva .nota-venta-print-root, que da formato a toda la nota.
+      const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Nota de Venta</title></head>
+        <body style="margin:0;background:#fff">${printContent.outerHTML}</body></html>`;
+
+      // Electron bloquea about:blank y permite las vistas locales blob:.
+      const url = window.desktop
+        ? URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
+        : '';
+      const printWindow = window.open(url, '', 'width=840,height=900');
+      if (!printWindow) {
+        if (url) URL.revokeObjectURL(url);
+        window.alert(window.desktop
+          ? 'No se pudo abrir la vista de impresión de la nota. Vuelve a intentarlo.'
+          : 'Permite las ventanas emergentes para imprimir la nota.');
+        return;
+      }
       const doPrint = () => {
+        if (printWindow.closed) return;
         printWindow.focus();
         printWindow.print();
       };
+      if (url) {
+        // Liberar también la URL si se cierra la vista antes de cargar.
+        const release = () => URL.revokeObjectURL(url);
+        const cleanupTimer = setTimeout(release, 60000);
+        // El documento inicial puede estar "complete" antes de que cargue la nota.
+        printWindow.onload = () => {
+          clearTimeout(cleanupTimer);
+          release();
+          doPrint();
+        };
+        return;
+      }
+
+      printWindow.document.open();
+      printWindow.document.write(html);
+      printWindow.document.close();
+      printWindow.focus();
       if (printWindow.document.readyState === 'complete') {
         setTimeout(doPrint, 200);
       } else {
