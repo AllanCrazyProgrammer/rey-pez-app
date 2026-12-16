@@ -19,6 +19,10 @@
         <circle cx="16" cy="17" r="2.1"/><circle cx="-39" cy="-5" r="1.4"/>
       </g>
     </g>
+    <g v-else-if="pulso.tema === 'minimalista'" class="anillo" fill="none">
+      <circle r="18" stroke="white" stroke-width="4"/>
+      <circle r="18" stroke="#121212" stroke-width="2"/>
+    </g>
     <g v-else fill="none" stroke-linejoin="round">
       <path class="prisma" d="M0-29 36 0 0 29-36 0Z" stroke="#ff8adf" stroke-width="2.5"/>
       <path class="prisma segundo" d="M0-23 29 0 0 23-29 0Z" stroke="#64fff5" stroke-width="2"/>
@@ -90,6 +94,8 @@ export default {
   100% { transform: translateY(18px) scaleX(1.6); }
 }
 .pulso-manga { animation-duration: .34s; }
+.pulso-minimalista { animation-duration: .24s; filter: none; }
+.anillo { animation: expandir .24s ease-out both; }
 .tinta { animation: pincelada .3s steps(5) both; }
 .salpicar { animation: expandir .28s ease-out both; }
 @keyframes pincelada {

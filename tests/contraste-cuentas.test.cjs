@@ -5,10 +5,11 @@ const path = require('node:path');
 const compiler = require('vue-template-compiler');
 const { chromium } = require('playwright');
 const { loadSource } = require('../scripts/helpers/embarques-source.cjs');
+const { TEMAS } = loadSource('src/stores/tema.js');
 const { colorCliente, tintaCliente } = loadSource('src/constants/coloresClientes.js');
 
 const leer = archivo => fs.readFileSync(path.resolve(__dirname, '../src', archivo), 'utf8');
-const estilos = ['puerto', 'aplicacion', 'modulos', 'cuentas', 'temas']
+const estilos = ['puerto', 'aplicacion', 'modulos', 'cuentas', 'temas', 'minimalista-modulos', 'tema-minimalista']
   .map(nombre => leer('styles/' + nombre + '.css').replace(/^@import .*$/gm, '')).join('\n');
 
 // Montar las tarjetas y las tablas reales sin iniciar las suscripciones a Firebase.
@@ -34,7 +35,7 @@ function ejemplo(nombre, detalle) {
   };
 }
 
-for (const tema of ['default', 'manga', 'vaporwave']) {
+for (const { id: tema } of TEMAS) {
   test('Lorena y Catarro conservan el contraste de importes y distinguen fletes y abonos con el tema ' + tema,
     () => comprobarContraste(tema));
 }
@@ -83,7 +84,7 @@ async function comprobarContraste(tema) {
             });
           });
           assert.equal(valores.length, detalle ? 14 : 10, nombre + JSON.stringify(valores));
-          for (const v of valores) assert.ok(v.contraste >= 4.5, nombre + ' ' + width + ' ' + JSON.stringify(v));
+          for (const v of valores) assert.ok(v.contraste >= (tema === 'minimalista' ? 7 : 4.5), nombre + ' ' + width + ' ' + JSON.stringify(v));
           const fondo = tipo => valores.find(v => v.texto.includes(tipo)).fondo;
           assert.notEqual(fondo('Flete'), fondo('Abono'));
         }

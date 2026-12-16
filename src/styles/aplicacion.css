@@ -114,7 +114,7 @@
   }
   #app .rp-hoja :is(.action-button.new-cuenta-btn,.pesadas-button.primary,.btn-primary,.terminal-button.primary,.btn-nueva-persona,.btn-nuevo,.btn-guardar,.btn-generar,.new-purchase-button,.btn-crear-deuda,.btn-nuevo-dia) {
     background: var(--rp-principal, var(--rp-oro));
-    color: #101632;
+    color: var(--rp-sobre-principal, #101632);
     border-color: var(--rp-principal, #f9b530);
     box-shadow: var(--rp-relieve, inset 0 2px #fff292, 0 2px #c66c22);
     font-weight: 800;

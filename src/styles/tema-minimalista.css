@@ -1,0 +1,250 @@
+@import './minimalista-modulos.css';
+@import './minimalista-embarques.css';
+
+/* Tema claro. La identidad de cada cliente se pinta aparte mediante
+   --cliente-color y --cliente-tinta. Los documentos impresos no se modifican. */
+@media screen {
+  :root[data-tema="minimalista"] {
+    color-scheme: light;
+    --rp-fondo: #f6f6f6;
+    --rp-tinta: #fff;
+    --rp-panel: #fff;
+    --rp-alto: #f1f1f1;
+    --rp-control: #fafafa;
+    --rp-sobre-control: var(--rp-texto);
+    --rp-borde: #d0d0d0;
+    --rp-linea: #808080;
+    --rp-texto: #141414;
+    --rp-suave: #414141;
+    --bs-secondary-color: var(--rp-suave);
+    --rp-oro: #111;
+    --rp-menta: #1b1b1b;
+    --rp-lila: #333;
+    --rp-rojo: #171717;
+    --rp-sombra: 0 0 0 transparent;
+    --rp-radio: 9px;
+    --rp-marca: #161616;
+    --rp-activo: #e8e8e8;
+    --rp-principal: #151515;
+    --rp-sobre-principal: #fff;
+    --rp-principal-hover: #353535;
+    --rp-relieve: none;
+    --rp-franjas: none;
+    --rp-acceso: #fff;
+    --rp-acceso-tinta: var(--rp-texto);
+    --rp-acceso-icono: #222;
+    --rp-acceso-suave: var(--rp-suave);
+    --rp-acceso-hover: #eee;
+    --rp-fuente: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --rp-cartel: var(--rp-fuente);
+    --rp-mono: var(--rp-fuente);
+    --rp-fondo-portada: transparent;
+    --rp-lienzo: var(--rp-fondo);
+  }
+
+  /* La cabecera ocupa solo lo necesario para el título y sus acciones. */
+  :root[data-tema="minimalista"] #app {
+    font-family: var(--rp-fuente);
+    font-variant-numeric: tabular-nums;
+    accent-color: var(--rp-principal);
+  }
+  :root[data-tema="minimalista"] #app :is(.marca-puerto, .login-box .escudo) {
+    font: 750 1.35rem/1.2 var(--rp-fuente);
+    letter-spacing: -.025em;
+  }
+  :root[data-tema="minimalista"] #app :is(.marca-puerto, .login-box .escudo) img {
+    content: url('../assets/temas/minimalista.svg');
+    object-fit: contain;
+    filter: none;
+  }
+  :root[data-tema="minimalista"] #app .barra-puerto :is(.acceso, .offline-menu-button) {
+    font: 650 clamp(.86rem, 1.14vw, 1rem)/1.35 var(--rp-fuente);
+    color: var(--rp-texto);
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  :root[data-tema="minimalista"] #app .barra-puerto .nav-menu:not(.mobile-open) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  :root[data-tema="minimalista"] #app .barra-puerto :is(.mobile-toggle, .btn-configuracion) {
+    padding-inline: 0;
+    font-size: min(1.2rem, 24px);
+  }
+  :root[data-tema="minimalista"] #app .barra-puerto .marca-puerto { white-space: normal; }
+  :root[data-tema="minimalista"] #app .barra-puerto .mobile-open .acceso {
+    font-size: 1rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :root[data-tema="minimalista"] #app .barra-puerto :is(.mobile-open, .opciones) {
+    box-shadow: 0 6px 18px #0002;
+  }
+  :root[data-tema="minimalista"] #app .pie-puerto {
+    font: .9rem/1.5 var(--rp-fuente);
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.rp-portada, .portada-inicio .rp-compacta, .puerto-embarques .portada) {
+    min-height: 0;
+    gap: 5px;
+    padding: 6px 0 18px;
+    border: 0;
+    border-bottom: 1px solid var(--rp-borde);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.rp-portada, .puerto-embarques .portada, .rp-titulo, .lista-embarques h2)::before,
+  :root[data-tema="minimalista"] #app .rp-hoja:not(.rp-movimientos) h1:not(.rp-portada h1)::before {
+    content: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.rp-portada, .puerto-embarques .portada) h1 {
+    margin: 0;
+    font: 750 clamp(1.875rem, 3vw, 2.5rem)/1.18 var(--rp-fuente);
+    letter-spacing: -.03em;
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.rp-detalle, .portada .conexion, .configuracion-tema .seccion) {
+    padding: 0;
+    color: var(--rp-suave);
+    background: none;
+    border: 0;
+    font: 600 .95rem/1.4 var(--rp-fuente);
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  :root[data-tema="minimalista"] #app .rp-detalle::first-letter { text-transform: uppercase; }
+  :root[data-tema="minimalista"] #app .rp-portada-acciones { margin-top: 9px; }
+  :root[data-tema="minimalista"] #app .acciones-inicio { right: 0; bottom: 18px; }
+  :root[data-tema="minimalista"] #app :is(.rp-titulo, .rp-hoja:not(.rp-movimientos) h1, .rp-hoja h2,
+    .cuentas-mexico-container .saldos-cabecera h2, .lista-embarques h2, .rp-movimientos h2) {
+    font-family: var(--rp-fuente);
+    font-style: normal;
+    font-weight: 720;
+    text-transform: none;
+    letter-spacing: -.015em;
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.rp-opcion, .rp-acciones, .embarques-menu .menu-options,
+    .lista-embarques .aviso, .fletes-titulo, .titulo-embarque, .recuperacion-interior .header-section) img {
+    filter: grayscale(1) contrast(1.25);
+  }
+  /* SVG de navegación con o sin la huella que añade Webpack al nombre. */
+  :root[data-tema="minimalista"] #app img[alt=""][src*="/pedidos."][src$=".svg"] {
+    content: url('../assets/temas/minimalista-iconos.svg#pedidos');
+  }
+  :root[data-tema="minimalista"] #app img[alt=""][src*="/cajas."][src$=".svg"] {
+    content: url('../assets/temas/minimalista-iconos.svg#cajas');
+  }
+  :root[data-tema="minimalista"] #app img[alt=""][src*="/fletes."][src$=".svg"] {
+    content: url('../assets/temas/minimalista-iconos.svg#fletes');
+  }
+  :root[data-tema="minimalista"] #app img[alt=""][src*="/barco."][src$=".svg"] {
+    content: url('../assets/temas/minimalista-iconos.svg#barco');
+  }
+  :root[data-tema="minimalista"] #app img[alt=""][src*="/rendimientos."][src$=".svg"] {
+    content: url('../assets/temas/minimalista-iconos.svg#rendimientos');
+  }
+  :root[data-tema="minimalista"] #app img[alt=""][src*="/buscar."][src$=".svg"] {
+    content: url('../assets/temas/minimalista-iconos.svg#buscar');
+  }
+  :root[data-tema="minimalista"] #app img[alt=""][src*="/recuperar."][src$=".svg"] {
+    content: url('../assets/temas/minimalista-iconos.svg#recuperar');
+  }
+  :root[data-tema="minimalista"] #app img[alt=""][src*="/reloj."][src$=".svg"] {
+    content: url('../assets/temas/minimalista-iconos.svg#reloj');
+  }
+  :root[data-tema="minimalista"] #app .rp-opcion.btn-juegos img { content: url('../assets/temas/minimalista.svg'); }
+  :root[data-tema="minimalista"] #app :is(.rp-acciones > a, .rp-acciones > button, .rp-opcion, .embarques-menu .menu-options button) {
+    border-color: #bcbcbc;
+    font-weight: 650;
+  }
+  :root[data-tema="minimalista"] #app .resumen-inicio .panel { background: var(--rp-panel); }
+  :root[data-tema="minimalista"] #app :is(.login-container, .marea) { background: var(--rp-fondo); }
+  :root[data-tema="minimalista"] #app .login-box :is(h1, label) { color: var(--rp-texto); }
+  :root[data-tema="minimalista"] #app .marea {
+    --paper: var(--rp-fondo);
+    --ink: var(--rp-texto);
+    --muted: var(--rp-suave);
+    --line: var(--rp-borde);
+    --sea: var(--rp-principal);
+    --coral: var(--rp-menta);
+  }
+  :root[data-tema="minimalista"] #app .marea :is(.marea-hero-art, .marea-mode-scene) { filter: grayscale(1); }
+
+  /* Campos claros, cifras de ancho uniforme y foco visible incluso sobre un cliente. */
+  :root[data-tema="minimalista"] #app :is(input, select, textarea) {
+    color-scheme: light;
+    accent-color: var(--rp-principal);
+    font-variant-numeric: tabular-nums;
+  }
+  :root[data-tema="minimalista"] #app :is(input, textarea, select):not(.rp-cliente, [type=checkbox],
+    [type=radio], [type=color], [type=range], [type=file], [type=submit], [type=button], [type=image]) {
+    color: var(--rp-texto);
+    background-color: #fff;
+    border-color: var(--rp-linea);
+    font-family: var(--rp-fuente);
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(input, textarea)::placeholder {
+    color: #595959;
+    opacity: 1;
+    font-style: normal;
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(input, select, textarea, button):disabled:not(.rp-cliente, [type=range], [type=radio], [type=checkbox]) {
+    background: #eee;
+    color: #565656;
+    border-color: var(--rp-borde);
+    opacity: 1;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(input, select, textarea, button, summary, a):focus-visible {
+    outline: 3px solid #111;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px white;
+  }
+  :root[data-tema="minimalista"] #app :is(.rp-peligro, .rp-hoja .btn-danger, .delete-button, .pesadas-delete-day,
+    .btn-eliminar, .btn-eliminar-dia, .btn-borrar, .eliminar-btn, .pesadas-button.pesadas-button-peligro) {
+    background: #fff;
+    color: var(--rp-texto);
+    border-color: var(--rp-linea);
+  }
+  :root[data-tema="minimalista"] #app .rp-peligro:hover:enabled { background: #eee; }
+  :root[data-tema="minimalista"] #app :is(.velo, .modal-overlay, .modal-fondo, .overlay-modal),
+  :root[data-tema="minimalista"] dialog::backdrop { background: #0008; }
+  :root[data-tema="minimalista"] #app :is(.modal-content, .modal-agenda, .stock-dialogo, .granja-dialogo,
+    .modal-saldo, .detalle-crudo-dialogo, .modal-dialogo, .modern-modal, .modal-container, .modal-box, dialog) {
+    box-shadow: 0 12px 45px #0003;
+  }
+  @media (max-width: 760px) {
+    :root[data-tema="minimalista"] #app :is(input, textarea, select):not([type=checkbox], [type=radio], [type=range]) {
+      font-size: 1rem;
+    }
+  }
+
+  :root[data-tema="minimalista"] #app .resumen-inicio :is(h3 span, dialog button, .selector button[aria-pressed=false]:hover) {
+    color: var(--rp-texto);
+  }
+  :root[data-tema="minimalista"] #app .resumen-inicio :is(.cifra small, thead th, .nota, .detalle, .filas li, dialog small) {
+    font-size: .9rem;
+  }
+  :root[data-tema="minimalista"] #app .toast {
+    background: #fff;
+    color: var(--rp-texto);
+    border-color: var(--rp-linea);
+    max-width: min(320px, 90vw);
+    box-shadow: 0 4px 16px #0002;
+  }
+  :root[data-tema="minimalista"] #app .toast--success::before { content: "✓"; }
+  :root[data-tema="minimalista"] #app :is(.toast--error, .toast--warning)::before { content: "!"; font-weight: 850; }
+  :root[data-tema="minimalista"] #app .toast--error { background: #151515; color: #fff; }
+
+  /* Misma pareja de colores en fichas, cabeceras, selectores y ventanas en body. */
+  :root[data-tema="minimalista"] :is(#app, body) .rp-cliente {
+    background: var(--cliente-color);
+    color: var(--cliente-tinta);
+  }
+}

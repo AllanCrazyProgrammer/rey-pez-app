@@ -39,8 +39,10 @@
 
         <div class="tema-controles">
           <p class="tema-ayuda">
-            Cambia el acento de botones e iconos, y el color de encabezados y etiquetas.
-            Se aplica al momento y queda en este dispositivo, también sin internet.
+            <span class="ayuda-general">Cambia el acento de botones e iconos, y el color de encabezados y etiquetas.
+              Se aplica al momento y queda en este dispositivo, también sin internet.</span>
+            <span class="ayuda-minimalista">Minimalista usa tonos de gris para facilitar la lectura.
+              Los colores que elijas aquí se guardan en este dispositivo y se aplican al cambiar a otro tema.</span>
           </p>
 
           <div class="tema-campo">
@@ -358,6 +360,7 @@ export default {
   cursor: pointer;
 }
 
+.ayuda-minimalista { display: none; }
 .tema-ayuda,
 .tema-vista-titulo {
   margin: 0;

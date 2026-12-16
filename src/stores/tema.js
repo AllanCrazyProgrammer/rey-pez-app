@@ -10,7 +10,8 @@ export const CLAVES_TEMA = [CLAVE_TEMA, EFECTOS, SONIDOS, VOLUMEN];
 export const TEMAS = Object.freeze([
   { id: 'default', nombre: 'Predeterminado', sonido: 'Terminal y sonar', efecto: 'Radar y ondas de agua' },
   { id: 'manga', nombre: 'Manga', sonido: 'Pincel, cuerdas y taiko', efecto: 'Tinta y líneas de velocidad' },
-  { id: 'vaporwave', nombre: 'Vaporwave', sonido: 'Sintetizador con eco', efecto: 'Destellos y retícula de neón' }
+  { id: 'vaporwave', nombre: 'Vaporwave', sonido: 'Sintetizador con eco', efecto: 'Destellos y retícula de neón' },
+  { id: 'minimalista', nombre: 'Minimalista', sonido: 'Pulsos suaves', efecto: 'Subrayado y pulsación breve' }
 ]);
 
 function volumenSeguro(valor) {

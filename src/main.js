@@ -37,6 +37,7 @@ import "bootstrap-vue/dist/bootstrap-vue.css";
 import "./styles/bootstrap-vue-bs5.css";
 import "./styles/puerto.css";
 import "./styles/temas.css";
+import "./styles/tema-minimalista.css";
 import { aplicarColorCliente } from './directives/colorCliente';
 
 // Import Font Awesome

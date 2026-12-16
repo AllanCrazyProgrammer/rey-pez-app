@@ -120,21 +120,27 @@ test('crudos compara taras por talla y respeta la referencia del cliente', () =>
   } finally { c.$destroy(); }
 });
 
-test('el reporte de taras tiene la misma prioridad que el contorno de la tarjeta', () => {
+test('la etiqueta distingue las taras reportadas del pedido completo y coincide con la tarjeta', () => {
   const c = cliente([
     { id: 'sin-ref', medida: '51/60 refri', taras: [5,5], reporteTaras: [10], kilos: [200] },
     { id: 'pedido-cubierto', medida: '21/25', taras: [5], reporteTaras: [2], kilos: [100], pedidoReferencia: { kilos: 100 } },
     { id: 'pedido-pendiente', medida: '16/20', taras: [5], reporteTaras: ['5'], kilos: [50], pedidoReferencia: { kilos: 100 } },
+    { id: 'completo', medida: '26/30', taras: [5], reporteTaras: [5], kilos: [100], pedidoReferencia: { kilos: 100 } },
   ]);
   try {
-    assert.deepEqual(c.opcionesMedidasMovil.map(o => [o.productoId,o.cubierto,o.etiqueta]), [
-      ['pedido-cubierto', false, 'Falta reportar'], ['sin-ref', true, 'Reportado'], ['pedido-pendiente', true, 'Reportado'],
+    assert.deepEqual(c.opcionesMedidasMovil.map(o => [o.productoId, o.pedidoCubierto, o.cubierto, o.etiqueta]), [
+      ['sin-ref', false, false, 'Pendiente · Reportado'],
+      ['pedido-pendiente', false, false, 'Pendiente · Reportado'],
+      ['pedido-cubierto', true, false, 'Falta reportar'],
+      ['completo', true, true, 'Reportado'],
     ]);
     const tarjeta = vueOptions(base + 'ProductoItem.vue', ['computed'], pedido).computed;
     c.productos.forEach(p => {
       const total = tarjeta.totalTarasReportadas.call({ producto: p });
       const coincide = tarjeta.coincideTaras.call({ totalTaras: calcularTotalesPesadas(p).totalTaras, totalTarasReportadas: total });
-      assert.equal(c.opcionesMedidasMovil.find(o => o.productoId === p.id).cubierto, coincide);
+      const opcion = c.opcionesMedidasMovil.find(o => o.productoId === p.id);
+      assert.equal(opcion.etiqueta.includes('Reportado'), coincide);
+      assert.equal(opcion.cubierto, coincide && opcion.pedidoCubierto);
     });
   } finally { c.$destroy(); }
 });
