@@ -11,8 +11,15 @@
 
     <section v-if="abierto" class="hoja" aria-label="Pedido de crudos por cliente y talla">
       <div class="resumen">
-        <strong v-if="tabla.total.pedido">Taras cargadas / pedidas <b>{{ tabla.total.taras }} / {{ tabla.total.pedido }}</b></strong>
+        <strong v-if="tabla.total.pedido">Taras<span class="aclaracion"> cargadas / pedidas</span> <b>{{ tabla.total.taras }} / {{ tabla.total.pedido }}</b></strong>
         <strong v-else>Taras cargadas <b>{{ tabla.total.taras }}</b></strong>
+        <span v-if="tabla.total.pedido" role="status">
+          <button v-if="tabla.total.faltan" type="button" class="estado-pedido pendiente"
+              aria-haspopup="dialog" title="Ver faltantes por cliente y talla" @click="$refs.pendientes.showModal()">
+            {{ textoFaltantes(tabla.total.faltan, true) }} <i class="fas fa-chevron-right" aria-hidden="true"></i>
+          </button>
+          <span v-else class="estado-pedido completa"><i class="fas fa-check" aria-hidden="true"></i> Taras completas</span>
+        </span>
         <span v-if="cargando" role="status">Consultando pedido…</span>
         <div v-if="errorPedido" class="herramientas" role="alert">
           Pedido sin actualizar
@@ -28,7 +35,7 @@
           </button>
         </div>
         <label v-if="hayClientesSinDatos">
-          <input type="checkbox" v-model="verTodos"> Todos los clientes
+          <input type="checkbox" v-model="verTodos" aria-label="Todos los clientes"> <span>Todos<span class="aclaracion"> los clientes</span></span>
         </label>
       </div>
       <div ref="tablaScroll" class="tabla-scroll" tabindex="0" role="region" aria-label="Tabla de crudos">
@@ -69,13 +76,14 @@
               <th class="rp-cliente" scope="row">
                 <button type="button" class="nombre" :aria-pressed="fila.id === clienteId ? 'true' : 'false'"
                     @click="seleccionar(fila.id)">
-                  {{ fila.id === '1' && fila.nombre === 'Joselito' ? '8a' : fila.nombre }}
+                  {{ nombreCorto(fila) }}
                 </button>
               </th>
-              <td v-for="celda in fila.celdas" :key="celda.clave"
+              <td v-for="celda in fila.celdas" :key="celda.clave" :data-talla="celda.clave"
+                  :tabindex="embarqueBloqueado && celda.faltan ? -1 : null"
                   :class="{
-                    pendiente: celda.pedido && !celda.taras,
-                    parcial: celda.pedido && celda.taras && !celda.cubierto,
+                    pendiente: celda.faltan && !celda.taras,
+                    parcial: celda.faltan && celda.taras,
                     completa: celda.cubierto
                   }">
                 <div class="celda" @contextmenu="abrirBarco($event, fila, celda)" :class="{
@@ -83,8 +91,10 @@
                     multiple: !embarqueBloqueado && celda.items.length > 1
                   }">
                   <span v-if="celda.pedido || celda.items.length" class="avance">
-                    {{ celda.taras }}<span v-if="celda.pedido" class="pedido"> / {{ celda.pedido }}</span>
-                    <i v-if="celda.cubierto" class="fas fa-check" aria-hidden="true"></i>
+                    <span class="cantidad">{{ celda.taras }}<span v-if="celda.pedido" class="pedido"> / {{ celda.pedido }}</span>
+                      <i v-if="celda.cubierto" class="fas fa-check" aria-hidden="true"></i>
+                    </span>
+                    <span v-if="celda.faltan" class="faltante">{{ textoFaltantes(celda.faltan) }}</span>
                   </span>
                   <span v-else-if="!embarqueBloqueado && celda.talla" class="mas" aria-hidden="true">+</span>
                   <template v-if="embarqueBloqueado">
@@ -96,9 +106,9 @@
                         <span v-for="(valor, i) in valoresExtra(item)" :key="i">+ {{ valor }}</span>
                       </small>
                     </div>
+                    <button v-if="celda.items.length" type="button" class="ver-celda"
+                        :aria-label="etiquetaCelda(fila, celda)" @click="seleccionarCelda(fila, celda.items[0])"></button>
                   </template>
-                  <button v-if="embarqueBloqueado" type="button" class="ver-celda" :disabled="!celda.items.length"
-                      :aria-label="etiquetaCelda(fila, celda)" @click="seleccionarCelda(fila, celda.items[0])"></button>
                   <template v-else-if="celda.talla || celda.items.length">
                     <!-- Conservar el mismo campo y el foco al crear la primera partida. -->
                     <div v-for="(item, index) in (celda.items.length ? celda.items : [null])"
@@ -173,15 +183,24 @@
                   </template>
                 </div>
               </td>
-              <td class="subtotal">{{ fila.subtotal.taras }}<span v-if="fila.subtotal.pedido"> / {{ fila.subtotal.pedido }}</span></td>
+              <td class="subtotal">
+                {{ fila.subtotal.taras }}<span v-if="fila.subtotal.pedido"> / {{ fila.subtotal.pedido }}</span>
+                <small v-if="fila.subtotal.faltan" class="faltante">{{ textoFaltantes(fila.subtotal.faltan) }}</small>
+              </td>
               <td v-if="!embarqueBloqueado" aria-hidden="true"></td>
             </tr>
           </tbody>
           <tfoot>
             <tr class="total">
               <th scope="row">Taras</th>
-              <td v-for="c in tabla.columnas" :key="c.clave">{{ c.taras }}<span v-if="c.pedido"> / {{ c.pedido }}</span></td>
-              <td>{{ tabla.total.taras }}<span v-if="tabla.total.pedido"> / {{ tabla.total.pedido }}</span></td>
+              <td v-for="c in tabla.columnas" :key="c.clave">
+                {{ c.taras }}<span v-if="c.pedido"> / {{ c.pedido }}</span>
+                <small v-if="c.faltan" class="faltante">{{ textoFaltantes(c.faltan) }}</small>
+              </td>
+              <td>
+                {{ tabla.total.taras }}<span v-if="tabla.total.pedido"> / {{ tabla.total.pedido }}</span>
+                <small v-if="tabla.total.faltan" class="faltante">{{ textoFaltantes(tabla.total.faltan) }}</small>
+              </td>
               <td v-if="!embarqueBloqueado" aria-hidden="true"></td>
             </tr>
             <tr v-if="tabla.total.pedido" class="kilos-pedido">
@@ -194,6 +213,25 @@
         </table>
       </div>
     </section>
+
+    <dialog v-if="abierto && tabla.total.faltan" ref="pendientes" class="pendientes-crudos"
+        aria-labelledby="titulo-pendientes" @click.self="$refs.pendientes.close()">
+      <header>
+        <h3 id="titulo-pendientes">Taras por llenar</h3>
+        <button type="button" aria-label="Cerrar faltantes" @click="$refs.pendientes.close()">
+          <i class="fas fa-xmark" aria-hidden="true"></i>
+        </button>
+      </header>
+      <div class="lista-pendientes">
+        <button v-for="{ fila, celda } in pendientes" :key="fila.id + ':' + celda.clave"
+            type="button" v-color-cliente="fila" @click="irAFaltante(fila.id, celda.clave)">
+          <span class="rp-cliente">{{ nombreCorto(fila) }}</span>
+          <span>{{ celda.talla || 'Sin talla' }}</span>
+          <strong :class="celda.taras ? 'parcial' : 'pendiente'">{{ textoFaltantes(celda.faltan) }}</strong>
+          <i class="fas fa-chevron-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    </dialog>
 
     <!-- Sin formulario. Mantener los observadores de precios activos al recibir el catálogo. -->
     <template v-for="fila in clientes">
@@ -242,7 +280,7 @@
 <script>
 import CrudoItem from './CrudoItem.vue';
 import campoColaborativo from '@/directives/campoColaborativo';
-import { claveCrudo, tablaCrudos, tallasParaAgregar } from '@/utils/embarqueCrudos';
+import { claveCrudo, tablaCrudos, tallasParaAgregar, textoFaltantes } from '@/utils/embarqueCrudos';
 import { formatearKilos } from '@/utils/embarqueTotales';
 import { KILOS_POR_TARA_CRUDO } from '@/utils/progresoEmbarque';
 
@@ -271,6 +309,9 @@ export default {
   },
   computed: {
     tabla() { return tablaCrudos(Object.values(this.clientes), this.omisiones, this.columnasAdicionales); },
+    pendientes() {
+      return this.tabla.filas.flatMap(fila => fila.celdas.filter(celda => celda.faltan).map(celda => ({ fila, celda })));
+    },
     disponibles() { return tallasParaAgregar(this.tabla.columnas); },
     tallaRepetida() {
       return this.tallaNueva && this.tabla.columnas.some(c => c.clave === claveCrudo(this.tallaNueva));
@@ -286,11 +327,28 @@ export default {
     }
   },
   methods: {
+    textoFaltantes,
+    nombreCorto(fila) { return fila.id === '1' && fila.nombre === 'Joselito' ? '8a' : fila.nombre; },
+    filaTabla(id) {
+      return [...this.$refs.tablaScroll.querySelectorAll('tbody tr')].find(tr => tr.dataset.cliente === id);
+    },
+    irAFaltante(id, talla) {
+      this.$refs.pendientes.close();
+      const fila = this.filaTabla(id);
+      const celda = fila && [...fila.cells].find(td => td.dataset.talla === talla);
+      if (!celda) return;
+      this.seleccionar(id);
+      const campos = [...celda.querySelectorAll('.taras-celda')];
+      const destino = campos.find(campo => !campo.value) || campos[0] || celda;
+      destino.focus({ preventScroll: true });
+      celda.scrollIntoView({ block: 'center', inline: 'center' });
+    },
     kilosPedido(taras) { return formatearKilos(taras * KILOS_POR_TARA_CRUDO); },
     etiquetaCelda(fila, celda, item, index) {
       const accion = this.embarqueBloqueado ? 'Ver' : 'Taras de';
       const barco = item?.barco || (item && celda.items.length > 1 ? 'Barco ' + (index + 1) : '');
-      return `${accion} ${celda.talla || 'sin talla'} de ${fila.nombre}${barco ? ', ' + barco : ''}, ${celda.taras} taras cargadas, ${celda.pedido} pedidas`;
+      const avance = celda.faltan ? ', ' + textoFaltantes(celda.faltan) : celda.cubierto ? ', completo' : '';
+      return `${accion} ${celda.talla || 'sin talla'} de ${fila.nombre}${barco ? ', ' + barco : ''}, ${celda.taras} taras cargadas, ${celda.pedido} pedidas${avance}`;
     },
     presenciaCampo(fila, item, campo) {
       if (!item) return null;
@@ -460,7 +518,7 @@ export default {
       this.agregados.push(id);
       this.seleccionar(id);
       this.$nextTick(() => {
-        const fila = [...this.$refs.tablaScroll.querySelectorAll('tbody tr')].find(tr => tr.dataset.cliente === id);
+        const fila = this.filaTabla(id);
         (fila?.querySelector('.taras-celda') || fila?.querySelector('.nombre'))?.focus();
       });
     },
@@ -588,6 +646,66 @@ export default {
 }
 .resumen { padding-inline: 0; flex-wrap: wrap; font-size: clamp(18px, 1.65vw, 24px); color: var(--texto-suave); }
 .resumen b { font-size: 1.2em; margin-left: 3px; color: var(--cian); }
+.estado-pedido {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border: 1px solid var(--estado-borde, currentColor);
+  border-radius: 6px;
+  font-size: .94em;
+  font-weight: 750;
+}
+.estado-pedido i, .lista-pendientes i { font-size: .75em; }
+button.estado-pedido:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.pendientes-crudos {
+  width: min(480px, 94vw);
+  max-width: 94vw;
+  max-height: 85vh;
+  max-height: 85dvh;
+  padding: 0;
+  background: var(--panel);
+  color: var(--texto);
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  overscroll-behavior: contain;
+}
+.pendientes-crudos::backdrop { background: #0009; }
+.pendientes-crudos header, .lista-pendientes button {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+}
+.pendientes-crudos header {
+  position: sticky;
+  top: 0;
+  grid-template-columns: 1fr auto;
+  padding-block: 8px;
+  background: var(--panel-claro);
+}
+.pendientes-crudos h3 { margin: 0; font-size: 1.25rem; font-weight: 750; }
+.pendientes-crudos button {
+  color: inherit;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+}
+.pendientes-crudos header button { width: 44px; height: 44px; border-radius: 6px; }
+.lista-pendientes { container: faltantes / inline-size; font-size: 1rem; }
+.lista-pendientes button {
+  grid-template-columns: max(28%, 5.2em) 1fr auto auto;
+  width: 100%;
+  border-top: 1px solid var(--borde);
+  font-weight: 650;
+  text-align: left;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 60px;
+}
+.lista-pendientes :is(.rp-cliente, strong) { text-align: center; border-radius: 5px; padding: 5px; }
+.lista-pendientes button:hover { background: var(--panel-claro); }
+.pendientes-crudos button:focus-visible, .tabla-scroll td:focus { outline: 3px solid var(--cian); outline-offset: -3px; }
 .resumen label { display: inline-flex; align-items: center; gap: 7px; margin: 0 0 0 auto; font-size: 17px; cursor: pointer; }
 .resumen input { height: 18px; width: 18px; accent-color: var(--cian); }
 .tabla-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; }
@@ -689,6 +807,8 @@ tbody .nombre, .celda {
   white-space: nowrap;
 }
 .celda .pedido { font-weight: 550; }
+.faltante { display: block; margin-top: 3px; font-size: max(15px, .77em); font-weight: 750; line-height: 1.2; }
+.subtotal .faltante, .total .faltante { color: #ffbdc9; }
 .celda .mas { color: #91a4cc; font-size: 22px; font-weight: 450; }
 .campo-taras, .campo-taras label { display: block; margin: 0; }
 .campo-taras label { cursor: text; }
@@ -791,7 +911,8 @@ thead th[tabindex] { cursor: context-menu; }
   color: transparent;
 }
 .celda:not(.multiple) .taras-celda:not(:focus)::placeholder { color: transparent; }
-.celda:not(.multiple) .avance ~ .campo-taras .taras-celda:focus { padding-bottom: 17px; }
+.celda:has(.avance) { min-height: max(58px, 2.45em); }
+.celda:not(.multiple) .avance ~ .campo-taras .taras-celda:focus { padding-bottom: 22px; }
 .celda:not(.multiple):has(.taras-celda:focus) .avance {
   position: absolute;
   inset: auto 0 4px;
@@ -799,6 +920,7 @@ thead th[tabindex] { cursor: context-menu; }
   pointer-events: none;
   font-size: 14px;
 }
+.celda:not(.multiple):has(.taras-celda:focus) .avance:has(.faltante) .cantidad { display: none; }
 .llenado-crudos .campo-taras input:focus { outline: 2px solid var(--cian); outline-offset: -2px; }
 .pendiente { color: #ffadba; background: #352039; }
 .parcial { color: #ffbc82; background: #402d25; }
@@ -866,5 +988,45 @@ tfoot th { font-size: .82em; }
   thead th { padding-block: 8px; }
   thead th:not(:first-child) { min-width: 93px; }
   tfoot th, tfoot td { padding: 5px 2px; }
+}
+@media (max-width: 480px) {
+  .cabecera {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 10px;
+  }
+  .cabecera h2 { grid-column: 2; grid-row: 1 / 3; font-size: 19px; }
+  .cabecera span { margin: 0; text-align: center; }
+  .resumen { justify-content: space-between; font-size: 17px; }
+  .resumen b { font-size: 1.12em; }
+  .resumen label { margin-left: 0; font-size: 16px; }
+  .resumen strong .aclaracion { display: none; }
+  .estado-pedido { padding-inline: 7px; gap: 5px; }
+  .lista-pendientes button { font-size: .94rem; padding: 10px 8px; gap: 6px; }
+  thead th { font-size: 17px; padding-block: 6px; }
+  .celda:has(.avance) { min-height: 52px; padding-block: 2px; }
+}
+@media (max-width: 375px) {
+  .resumen label .aclaracion { display: none; }
+}
+@media (max-height: 440px) {
+  .cabecera, .resumen { padding-block: 3px; gap: 4px 8px; }
+  .resumen strong .aclaracion, .resumen label .aclaracion { display: none; }
+  .resumen, .herramientas button { font-size: 16px; }
+  .estado-pedido { padding-inline: 6px; }
+  thead th { font-size: 17px; padding-block: 5px; }
+  .hoja { padding-bottom: 3px; }
+}
+/* Con letra ampliada se apilan los datos antes de partir una talla o un nombre. */
+@container faltantes (max-width: 17em) {
+  .lista-pendientes button { grid-template-columns: 1fr auto auto; }
+  .lista-pendientes .rp-cliente { grid-column: 1 / 3; }
+  .lista-pendientes i { grid-column: 3; grid-row: 1 / 3; }
+}
+@container faltantes (max-width: 12em) {
+  .lista-pendientes button { grid-template-columns: 1fr auto; }
+  .lista-pendientes .rp-cliente { grid-column: 1; }
+  .lista-pendientes button > span { text-align: center; }
+  .lista-pendientes i { grid-column: 2; grid-row: 1 / 4; }
 }
 </style>

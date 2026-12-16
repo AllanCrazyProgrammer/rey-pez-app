@@ -191,10 +191,12 @@
                 :class="{ 'fuera-medida-movil': medidaMovilSeleccionada && !medidaMovilSeleccionada.esGrupoCrudos }"
                 :aria-label="'Resumen de crudos de ' + nombreCliente">
                 <h3>Crudos <span>{{ calcularTotalCrudoCliente }} T · {{ formatearKilos(calcularKilosCrudoCliente) }} kg</span></h3>
-                <ul v-if="crudosCargados.length">
-                    <li v-for="celda in crudosCargados" :key="celda.clave">
-                        <strong>{{ celda.talla || 'Sin talla' }}</strong>
-                        <span>{{ celda.taras }} T</span>
+                <ul v-if="crudosParaResumen.length">
+                    <li v-for="celda in crudosParaResumen" :key="celda.clave">
+                        <strong>{{ celda.talla || 'Sin talla' }}
+                            <small v-if="celda.faltan" class="faltante" :class="{ parcial: celda.taras }">{{ textoFaltantes(celda.faltan) }}</small>
+                        </strong>
+                        <span>{{ celda.taras }}<template v-if="celda.pedido"> / {{ celda.pedido }}</template> T</span>
                         <span>{{ formatearKilos(celda.kilos) }} kg</span>
                     </li>
                 </ul>
@@ -219,6 +221,7 @@ import { v4 as uuid } from 'uuid';
 import { ordenarMedidasMovil } from '@/utils/medidasMovilOrden';
 import { claveReferenciaProducto, estadoMedidaProducto, referenciaPedidoProducto } from '@/utils/embarquePedidoEstado';
 import { calcularTotalesPesadas } from '@/utils/embarquePesadas';
+import { textoFaltantes } from '@/utils/embarqueCrudos';
 import { totalesLimpio, totalesCrudo, formatearKilos } from '@/utils/embarqueTotales';
 
 import ProductoItem from './ProductoItem.vue';
@@ -357,10 +360,12 @@ export default {
             const celdas = Array.from(this.resumenCrudos?.values() || []);
             const pedidas = celdas.filter(celda => celda.pedido > 0);
             const cubierto = pedidas.length > 0 && pedidas.every(celda => celda.cubierto);
+            const faltan = pedidas.reduce((suma, celda) => suma + celda.faltan, 0);
             const crudos = celdas.length ? [{
                 clave: 'crudos', esGrupoCrudos: true,
                 medida: 'Crudos', tipo: 'Crudo', categoria: 'crudo',
                 tieneReferencia: pedidas.length > 0, cubierto, pedidoCubierto: cubierto,
+                etiqueta: faltan ? textoFaltantes(faltan, true) : '',
                 sinPesar: !this.crudosCargados.length,
             }] : [];
             return ordenarMedidasMovil([...productos, ...crudos]);
@@ -401,6 +406,9 @@ export default {
         crudosCargados() {
             return [...this.resumenCrudos.values()].filter(celda => celda.taras > 0);
         },
+        crudosParaResumen() {
+            return [...this.resumenCrudos.values()].filter(celda => celda.taras > 0 || celda.faltan);
+        },
         totalesCrudoCliente() { return totalesCrudo(this.crudos); },
         calcularTotalCrudoCliente() { return this.totalesCrudoCliente.taras; },
         calcularKilosCrudoCliente() { return this.totalesCrudoCliente.kilos; },
@@ -428,6 +436,7 @@ export default {
     },
 
     methods: {
+        textoFaltantes,
         actualizarProducto(producto) {
             this.$emit('update:productos', this.productos.map(p =>
                 p.id === producto.id ? producto : p
@@ -900,6 +909,8 @@ export default {
 .resumen-crudos li { padding: 8px 4px; font-size: 15px; }
 .resumen-crudos li + li { border-top: 1px solid var(--borde); }
 .resumen-crudos li strong { flex: 1; overflow-wrap: anywhere; }
+.resumen-crudos .faltante { display: block; font-size: 14px; font-weight: 700; color: var(--tara-pendiente, #ffadba); }
+.resumen-crudos .faltante.parcial { color: var(--tara-parcial, #ffbc82); }
 .resumen-crudos li span:last-child { min-width: 7ch; text-align: right; color: var(--texto-suave); }
 .resumen-crudos p { margin: 10px 4px 0; color: var(--texto-suave); }
 .productos-container.captura-individual > .producto:not(.resumen-crudos) { flex-basis: 100%; max-width: none; }

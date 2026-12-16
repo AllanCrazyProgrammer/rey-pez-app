@@ -16,11 +16,20 @@ export function claveCrudo(talla) {
 
 const catalogo = new Map(TALLAS_CRUDO.map(talla => [claveCrudo(talla), normalizarMedidaCrudoEmbarque(talla)]));
 
+function totalesVacios() {
+  return { pedido: 0, taras: 0, kilos: 0, faltan: 0 };
+}
+
+export function textoFaltantes(cantidad, conUnidad = false) {
+  const texto = cantidad === 1 ? 'Falta 1' : `Faltan ${cantidad}`;
+  return conUnidad ? texto + (cantidad === 1 ? ' tara' : ' taras') : texto;
+}
+
 function nuevaCelda(talla) {
   const clave = claveCrudo(talla);
   return {
     clave, talla: catalogo.get(clave) || normalizarMedidaCrudoEmbarque(talla),
-    items: [], pedido: 0, taras: 0, kilos: 0, cubierto: false
+    items: [], ...totalesVacios(), cubierto: false
   };
 }
 
@@ -53,7 +62,9 @@ export function resumenCrudosCliente(grupos = [], referencias = {}, pedidoConfir
       }
     }
     Object.assign(celda, totalesCrudo([celda]));
-    celda.cubierto = celda.pedido > 0 && celda.taras >= celda.pedido;
+    // Las taras extra de un cliente o talla no cubren el pedido de otra celda.
+    celda.faltan = Math.max(0, celda.pedido - celda.taras);
+    celda.cubierto = celda.pedido > 0 && !celda.faltan;
   }
   return celdas;
 }
@@ -102,13 +113,13 @@ export function tablaCrudos(clientes, omisiones = {}, adicionales = {}) {
     orden.add(clave);
   }
   const columnas = [...orden].filter(clave => tallas.has(clave))
-    .map(clave => ({ clave, talla: tallas.get(clave), pedido: 0, taras: 0, kilos: 0 }));
-  const total = { pedido: 0, taras: 0, kilos: 0 };
+    .map(clave => ({ clave, talla: tallas.get(clave), ...totalesVacios() }));
+  const total = totalesVacios();
   const filas = clientes.map(cliente => {
-    const subtotal = { pedido: 0, taras: 0, kilos: 0 };
+    const subtotal = totalesVacios();
     const celdas = columnas.map(columna => {
       const celda = cliente.resumen.get(columna.clave) || nuevaCelda(columna.talla);
-      for (const campo of ['pedido', 'taras', 'kilos']) {
+      for (const campo of ['pedido', 'taras', 'kilos', 'faltan']) {
         subtotal[campo] += celda[campo];
         columna[campo] += celda[campo];
         total[campo] += celda[campo];

@@ -40,7 +40,9 @@ for (const { id: tema } of TEMAS) {
     () => comprobarContraste(tema));
 }
 
-async function comprobarContraste(tema) {
+test('Lorena y Catarro conservan la legibilidad en Minimalista oscuro', () => comprobarContraste('minimalista', 'oscuro'));
+
+async function comprobarContraste(tema, modo) {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
     for (const nombre of ['Veronica', 'Catarro']) {
@@ -49,6 +51,7 @@ async function comprobarContraste(tema) {
         const { css, template } = ejemplo(nombre, detalle);
         await page.setContent('<div id="app"><div class="rey-puerto"><div id="ejemplo"></div></div></div>');
         if (tema !== 'default') await page.evaluate(id => { document.documentElement.dataset.tema = id; }, tema);
+        if (modo) await page.evaluate(m => { document.documentElement.dataset.modo = m; }, modo);
         await page.addStyleTag({ content: '*{box-sizing:border-box}body{margin:0}' + estilos + css });
         await page.addScriptTag({ path: require.resolve('vue/dist/vue.js') });
         await page.evaluate(({ template, nombre }) => {

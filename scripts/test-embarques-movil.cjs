@@ -4,15 +4,16 @@ const Vue = require('vue');
 const { vueOptions, loadSource } = require('./helpers/embarques-source.cjs');
 const base = 'src/views/Embarques/components/';
 const pedido = loadSource('src/utils/embarquePedidoEstado.js');
-const { resumenCrudosCliente } = loadSource('src/utils/embarqueCrudos.js');
+const { resumenCrudosCliente, textoFaltantes } = loadSource('src/utils/embarqueCrudos.js');
 const { calcularTotalesPesadas } = loadSource('src/utils/embarquePesadas.js');
-const opciones = vueOptions(base + 'ClienteProductos.vue', ['data', 'computed'], { ...pedido, calcularTotalesPesadas, ...loadSource('src/utils/medidasMovilOrden.js') });
+const opciones = vueOptions(base + 'ClienteProductos.vue', ['data', 'computed'], { ...pedido, calcularTotalesPesadas, textoFaltantes, ...loadSource('src/utils/medidasMovilOrden.js') });
 function cliente(productos = [], crudos = []) {
   return new Vue({
     data: () => ({ ...opciones.data(), productos, crudos, clienteId: 'c1', pedidoReferenciaCrudosPorCliente: {}, pedidoReferenciaPorCliente: {} }),
     computed: {
       resumenCrudos() { return resumenCrudosCliente(this.crudos, this.pedidoReferenciaCrudosPorCliente[this.clienteId]); },
       crudosCargados: opciones.computed.crudosCargados,
+      crudosParaResumen: opciones.computed.crudosParaResumen,
       pesadasPorProducto: opciones.computed.pesadasPorProducto,
       totalesAgrupadosPorClave: opciones.computed.totalesAgrupadosPorClave,
       opcionesMedidasMovil: opciones.computed.opcionesMedidasMovil,
@@ -97,6 +98,22 @@ test('botones y tarjetas usan el mismo total agrupado y criterio de pedido', () 
     const estado = tarjeta.estadoPedidoReferencia.call({ pedidoReferenciaEfectiva: productos[0].pedidoReferencia, totalesCompartidos: c.totalesAgrupadosPorClave[pedido.claveReferenciaProducto(productos[0])] });
     assert.equal(estado.cubierto, c.opcionesMedidasMovil[0].cubierto);
     assert.equal(tarjeta.pedidoCubierto.call({ estadoPedidoReferencia: estado }), true);
+  } finally { c.$destroy(); }
+});
+
+test('el resumen y la etiqueta de crudos incluyen las tallas sin capturar y descuentan cada carga', () => {
+  const c = cliente([], [{ items: [{ talla: 'Med', taras: '' }, { talla: 'Extra' }] }]);
+  try {
+    c.pedidoReferenciaCrudosPorCliente = { c1: { Med: { taras: 3 }, Gde: { taras: 1 } } };
+    const estado = () => c.opcionesMedidasMovil.map(o => [o.grupo, o.etiqueta]);
+    assert.deepEqual(c.crudosParaResumen.map(o => [o.talla, o.faltan]), [['Med c/c', 3], ['Gde c/c', 1]]);
+    assert.deepEqual(estado(), [['pendiente', 'Faltan 4 taras']]);
+    c.crudos[0].items[0].taras = '4-19';
+    assert.deepEqual(estado(), [['incompleto', 'Falta 1 tara']]);
+    c.crudos[0].items.push({ talla: 'Gde', taras: '1-19' });
+    assert.deepEqual(estado(), [['hecho', '']]);
+    c.crudos[0].items[0].taras = '';
+    assert.deepEqual(estado(), [['incompleto', 'Faltan 3 taras']]);
   } finally { c.$destroy(); }
 });
 

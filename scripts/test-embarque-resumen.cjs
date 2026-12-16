@@ -9,7 +9,9 @@ const totales = loadSource('src/utils/embarqueTotales.js');
 const pedido = loadSource('src/utils/embarquePedidoEstado.js');
 const { calcularTotalesPesadas } = loadSource('src/utils/embarquePesadas.js');
 const base = 'src/views/Embarques/';
-const cliente = vueOptions(base + 'components/ClienteProductos.vue', ['computed', 'methods'], { calcularTotalesPesadas, ...pedido, ...totales });
+const cliente = vueOptions(base + 'components/ClienteProductos.vue', ['computed', 'methods'], {
+  calcularTotalesPesadas, ...pedido, ...totales, ...loadSource('src/utils/embarqueCrudos.js')
+});
 const nuevo = vueOptions(base + 'NuevoEmbarque.vue', ['computed'], { ...totales, resumenEmbarque: totales.resumenEmbarque });
 const pick = (o, k) => Object.fromEntries(k.map(x => [x, o[x]]));
 

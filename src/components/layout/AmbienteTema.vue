@@ -66,7 +66,7 @@ export default {
 }
 .subrayado {
   position: absolute; inset: auto 0 0; height: 2px;
-  background: #171717; transform-origin: left;
+  background: var(--rp-principal); transform-origin: left;
   animation: subrayar .34s ease-out both;
 }
 @keyframes subrayar { from { transform: scaleX(0); } }

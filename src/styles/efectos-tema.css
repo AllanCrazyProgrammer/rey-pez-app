@@ -28,7 +28,7 @@
   [data-tema="minimalista"] .con-efectos {
     --entrada-titulo: none;
     --gesto-icono: none;
-    --trazo: #151515;
+    --trazo: var(--rp-principal);
     --dibujar: rp-onda .16s ease-out;
     --textura: none;
   }

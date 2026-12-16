@@ -3,10 +3,11 @@ import { crearSonidosTerminal } from '@/utils/sonidosTerminal';
 import { sintetizarTema } from '@/utils/sonidosTemas';
 
 export const CLAVE_TEMA = 'reypez:tema';
+export const MODO_MINIMALISTA = 'reypez:modo-minimalista';
 const EFECTOS = 'reypez:efectos';
 const SONIDOS = 'embarque:sonidos-terminal';
 const VOLUMEN = 'embarque:volumen';
-export const CLAVES_TEMA = [CLAVE_TEMA, EFECTOS, SONIDOS, VOLUMEN];
+export const CLAVES_TEMA = [CLAVE_TEMA, MODO_MINIMALISTA, EFECTOS, SONIDOS, VOLUMEN];
 export const TEMAS = Object.freeze([
   { id: 'default', nombre: 'Predeterminado', sonido: 'Terminal y sonar', efecto: 'Radar y ondas de agua' },
   { id: 'manga', nombre: 'Manga', sonido: 'Pincel, cuerdas y taiko', efecto: 'Tinta y líneas de velocidad' },
@@ -29,7 +30,7 @@ function audio() {
 
 export const useTemaStore = defineStore('tema', {
   state: () => ({
-    actual: TEMAS[0].id, soloSesion: false, efectos: true, movimientoReducido: false,
+    actual: TEMAS[0].id, modoMinimalista: 'claro', soloSesion: false, efectos: true, movimientoReducido: false,
     sonidos: true, volumen: 70, probando: false
   }),
   getters: {
@@ -38,18 +39,21 @@ export const useTemaStore = defineStore('tema', {
     efectosActivos: state => state.efectos && !state.movimientoReducido
   },
   actions: {
-    aplicar(id) {
+    aplicar(id, modo = this.modoMinimalista) {
       const siguiente = TEMAS.find(t => t.id === id) || TEMAS[0];
       if (siguiente.id !== this.actual) this.detenerSonidos();
       this.actual = siguiente.id;
+      this.modoMinimalista = modo === 'oscuro' ? 'oscuro' : 'claro';
       // Incluye también las ventanas que Bootstrap y los portales montan en body.
       const raiz = document.documentElement;
       if (this.esPredeterminado) raiz.removeAttribute('data-tema');
       else raiz.setAttribute('data-tema', this.actual);
+      if (this.actual === 'minimalista') raiz.setAttribute('data-modo', this.modoMinimalista);
+      else raiz.removeAttribute('data-modo');
     },
     cargar() {
       try {
-        this.aplicar(localStorage.getItem(CLAVE_TEMA));
+        this.aplicar(localStorage.getItem(CLAVE_TEMA), localStorage.getItem(MODO_MINIMALISTA));
         this.efectos = localStorage.getItem(EFECTOS) !== 'false';
         this.sonidos = localStorage.getItem(SONIDOS) !== 'false';
         this.volumen = volumenSeguro(localStorage.getItem(VOLUMEN));
@@ -71,6 +75,10 @@ export const useTemaStore = defineStore('tema', {
     elegir(id) {
       this.aplicar(id);
       this.guardar(CLAVE_TEMA, this.esPredeterminado ? null : this.actual);
+    },
+    elegirModoMinimalista(modo) {
+      this.aplicar(this.actual, modo);
+      this.guardar(MODO_MINIMALISTA, this.modoMinimalista);
     },
     alternarEfectos() {
       this.efectos = !this.efectos;

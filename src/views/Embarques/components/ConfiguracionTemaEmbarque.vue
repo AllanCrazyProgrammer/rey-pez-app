@@ -41,7 +41,7 @@
           <p class="tema-ayuda">
             <span class="ayuda-general">Cambia el acento de botones e iconos, y el color de encabezados y etiquetas.
               Se aplica al momento y queda en este dispositivo, también sin internet.</span>
-            <span class="ayuda-minimalista">Minimalista usa tonos de gris para facilitar la lectura.
+            <span class="ayuda-minimalista">Minimalista conserva los colores de clientes y estados de las taras.
               Los colores que elijas aquí se guardan en este dispositivo y se aplican al cambiar a otro tema.</span>
           </p>
 

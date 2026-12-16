@@ -6,7 +6,7 @@ const { existsSync } = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { loadSource } = require('./helpers/embarques-source.cjs');
-const { CLAVE_TEMA, TEMAS } = loadSource('src/stores/tema.js');
+const { CLAVE_TEMA, MODO_MINIMALISTA, TEMAS } = loadSource('src/stores/tema.js');
 const { CLIENTE_COLORS, tintaCliente } = loadSource('src/constants/coloresClientes.js');
 const { contraste } = loadSource('src/views/Embarques/temaEmbarque.js');
 const origen = 'http://localhost';
@@ -94,9 +94,10 @@ test('todos los temas conservan el fondo y la tinta de cada cliente, incluso los
       }
     }
   }, fichas);
-  for (const { nombre } of TEMAS) {
+  for (const { nombre, oscuro } of [...TEMAS, { nombre: 'Minimalista', oscuro: true }]) {
     await pagina.getByRole('button', { name: 'Configuración de temas' }).click();
     await pagina.getByRole('radio', { name: nombre }).check();
+    if (oscuro) await pagina.getByRole('radio', { name: 'Oscuro' }).check();
     await pagina.keyboard.press('Escape');
     const resultado = await pagina.locator('.rp-hoja .rp-cliente').evaluateAll(elementos =>
       elementos.map(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]));
@@ -104,7 +105,47 @@ test('todos los temas conservan el fondo y la tinta de cada cliente, incluso los
   }
 });
 
-test('Minimalista conserva el contraste y la legibilidad al navegar y recargar', async t => {
+test('Minimalista recuerda la apariencia por dispositivo, sincroniza pestañas y la limita a ese tema', async t => {
+  const ctx = await iniciar(t);
+  const p = await ctx.newPage();
+  const otra = await ctx.newPage();
+  await p.setViewportSize({ width: 320, height: 568 });
+  await p.goto(origen);
+  await otra.goto(origen);
+  const abrir = p.getByRole('button', { name: 'Configuración de temas' });
+  const claro = p.getByRole('radio', { name: 'Claro' });
+  const oscuro = p.getByRole('radio', { name: 'Oscuro' });
+  const tema = p.getByRole('radio', { name: 'Minimalista' });
+  await abrir.click();
+  assert.equal(await oscuro.count(), 0);
+  await tema.check();
+  assert.ok(await claro.isChecked());
+  await claro.press('ArrowRight');
+  assert.ok(await oscuro.isChecked());
+  await otra.waitForSelector('html[data-tema="minimalista"][data-modo="oscuro"]');
+  assert.ok(await p.locator('#configuracion-tema').evaluate(el => el.scrollHeight <= el.clientHeight));
+  await p.reload();
+  await p.waitForSelector('html[data-modo="oscuro"] .rp-portada');
+  await abrir.click();
+  assert.ok(await oscuro.isChecked());
+  await p.getByRole('radio', { name: 'Manga' }).check();
+  assert.equal(await claro.count(), 0);
+  await otra.waitForSelector('html[data-tema="manga"]:not([data-modo])');
+  await tema.check();
+  assert.ok(await oscuro.isChecked());
+  await claro.check();
+  await otra.waitForSelector('html[data-modo="claro"]');
+  await p.reload();
+  await abrir.click();
+  assert.ok(await claro.isChecked());
+});
+
+for (const modo of ['claro', 'oscuro']) {
+  test('Minimalista ' + modo + ' conserva el contraste y la legibilidad al navegar y recargar',
+    t => comprobarMinimalista(t, modo));
+}
+
+async function comprobarMinimalista(t, modo) {
   const ctx = await iniciar(t);
   const pagina = await ctx.newPage();
   await pagina.setViewportSize({ width: 320, height: 568 });
@@ -119,13 +160,15 @@ test('Minimalista conserva el contraste y la legibilidad al navegar y recargar',
   const original = await fondoAlImprimir();
   await pagina.getByRole('button', { name: 'Configuración de temas' }).click();
   await pagina.getByRole('radio', { name: 'Minimalista' }).check();
+  await pagina.locator('input[name="modo-minimalista"][value="' + modo + '"]').check();
   for (const tamano of [20, 32]) {
     const legible = await pagina.evaluate(px => {
       document.documentElement.style.fontSize = px + 'px';
       const panel = document.querySelector('#configuracion-tema');
       const nombres = [...panel.querySelectorAll('.nombre')];
+      const opciones = [...nombres, ...panel.querySelectorAll('.modos span')];
       return panel.scrollWidth <= panel.clientWidth &&
-        nombres.every(el => el.scrollWidth <= el.clientWidth && el.offsetHeight > 0) &&
+        opciones.every(el => el.scrollWidth <= el.clientWidth && el.offsetHeight > 0) &&
         new Set(nombres.map(el => el.getBoundingClientRect().top)).size === nombres.length;
     }, tamano);
     assert.ok(legible, 'Nombres completos en una columna con letra de ' + tamano + ' px');
@@ -140,6 +183,7 @@ test('Minimalista conserva el contraste y la legibilidad al navegar y recargar',
       .map(k => [k, valores.getPropertyValue('--rp-' + k).trim()]));
   });
   for (const color of Object.values(paleta)) assert.match(color, /^#([0-9a-f]{1,2})\1\1$/i);
+  assert.equal(contraste(paleta.fondo, '#fff') > contraste(paleta.fondo, '#000'), modo === 'oscuro');
   for (const fondo of ['fondo', 'panel', 'alto']) {
     for (const texto of ['texto', 'suave']) assert.ok(contraste(paleta[fondo], paleta[texto]) >= 7, fondo + '/' + texto);
   }
@@ -155,16 +199,24 @@ test('Minimalista conserva el contraste y la legibilidad al navegar y recargar',
     return [estilo.colorScheme, parseFloat(estilo.fontSize), estilo.color, estilo.backgroundColor, getComputedStyle(el, '::placeholder').color];
   });
   const [esquema, tamano, texto, fondo, sugerencia] = estilos;
-  assert.equal(esquema, 'light');
+  assert.equal(esquema, modo === 'oscuro' ? 'dark' : 'light');
   assert.ok(tamano >= 16);
   assert.ok(contraste(hex(texto), hex(fondo)) >= 7);
   assert.ok(contraste(hex(sugerencia), hex(fondo)) >= 4.5);
-});
+}
 
-test('Minimalista distingue el pedido parcial de las taras por reportar sin depender del color', async t => {
+for (const modo of ['claro', 'oscuro']) {
+  test('Minimalista ' + modo + ' distingue el pedido y el reporte de taras con colores y marcas',
+    t => comprobarEstados(t, modo));
+}
+
+async function comprobarEstados(t, modo) {
   const ctx = await iniciar(t);
   const pagina = await ctx.newPage();
-  await pagina.addInitScript(clave => localStorage.setItem(clave, 'minimalista'), CLAVE_TEMA);
+  await pagina.addInitScript(([clave, claveModo, modo]) => {
+    localStorage.setItem(clave, 'minimalista');
+    localStorage.setItem(claveModo, modo);
+  }, [CLAVE_TEMA, MODO_MINIMALISTA, modo]);
   await pagina.goto(origen);
   await pagina.waitForSelector('html[data-tema="minimalista"] .rp-portada');
   // Probar los estilos globales sin abrir una sesión ni crear un embarque.
@@ -172,40 +224,58 @@ test('Minimalista distingue el pedido parcial de las taras por reportar sin depe
     const grupo = document.createElement('div');
     grupo.className = 'cliente-grupo';
     grupo.innerHTML = `
-      <button class="medida-movil-chip medida-incompleto"><small class="medida-estado">Falta reportar</small></button>
+      <button class="medida-movil-chip medida-incompleto"><small class="medida-estado">Faltan 3 taras</small></button>
       <button class="medida-movil-chip medida-falta-reportar"><small class="medida-estado">Falta reportar</small></button>
+      <button class="medida-movil-chip medida-pendiente"><small class="medida-estado">Pendiente</small></button>
+      <button class="medida-movil-chip medida-cubierta"><small class="medida-estado">✓ Reportado</small></button>
       <div class="pedido-referencia pedido-cumple">Pedido 100 kg</div>
-      <div class="pedido-referencia pedido-falta">Pedido 130 kg</div>`;
+      <div class="pedido-referencia pedido-falta">Pedido 130 kg</div>
+      <div class="producto taras-reportadas"><div class="total-taras-reporte coincide">Reportadas 4</div></div>
+      <div class="producto taras-no-reportadas"><div class="total-taras-reporte no-coincide">Reportadas 2</div></div>
+      <div class="producto"><div class="input-group"><input aria-invalid="true"></div></div>`;
     document.querySelector('#app').append(grupo);
     return [...grupo.children].map(el => {
-      const estilo = getComputedStyle(el.querySelector('.medida-estado') || el);
+      const estilo = getComputedStyle(el.querySelector('.medida-estado, .total-taras-reporte, input') || el);
       const caja = getComputedStyle(el);
       const fondo = estilo.backgroundColor === 'rgba(0, 0, 0, 0)' ? caja.backgroundColor : estilo.backgroundColor;
       return { texto: estilo.color, fondo, borde: caja.borderStyle };
     });
   });
   for (const { texto, fondo } of estados) assert.ok(contraste(hex(texto), hex(fondo)) >= 7);
-  assert.notEqual(estados[0].fondo, estados[1].fondo);
-  assert.equal(estados[0].borde, 'dashed');
-  assert.notEqual(estados[2].borde, estados[3].borde);
-});
+  const [parcial, sinReporte, pendiente, completa, cumple, falta, reportadas, sinReportar, invalida] = estados;
+  assert.equal(new Set([parcial.fondo, sinReporte.fondo, pendiente.fondo, completa.fondo]).size, 4);
+  const canales = estado => estado.texto.match(/\d+/g).map(Number);
+  const [r, g, b] = canales(pendiente);
+  assert.ok(r > g && r > b);
+  const [r2, g2, b2] = canales(completa);
+  assert.ok(g2 > r2 && g2 > b2);
+  assert.equal(parcial.borde, 'dashed');
+  assert.notEqual(cumple.borde, falta.borde);
+  assert.equal(reportadas.fondo, completa.fondo);
+  assert.equal(sinReportar.fondo, pendiente.fondo);
+  assert.equal(invalida.fondo, pendiente.fondo);
+}
 
 test('una preferencia inválida o sin permiso de escritura permite seguir cambiando el tema', async t => {
   const ctx = await iniciar(t);
   const pagina = await ctx.newPage();
-  await pagina.addInitScript(clave => {
-    localStorage.setItem(clave, 'desconocido');
+  await pagina.addInitScript(claves => {
+    claves.forEach(clave => localStorage.setItem(clave, 'desconocido'));
     const guardar = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === clave) throw new DOMException('Almacenamiento lleno', 'QuotaExceededError');
+      if (claves.includes(key)) throw new DOMException('Almacenamiento lleno', 'QuotaExceededError');
       guardar.call(this, key, value);
     };
-  }, CLAVE_TEMA);
+  }, [CLAVE_TEMA, MODO_MINIMALISTA]);
   await pagina.goto(origen);
   await pagina.waitForSelector('html:not([data-tema]) .rp-portada h1 svg');
   await pagina.getByRole('button', { name: 'Configuración de temas' }).click();
   await pagina.getByRole('radio', { name: 'Manga' }).check();
   assert.equal(await pagina.locator('html').getAttribute('data-tema'), 'manga');
+  await pagina.getByRole('radio', { name: 'Minimalista' }).check();
+  assert.ok(await pagina.getByRole('radio', { name: 'Claro' }).isChecked());
+  await pagina.getByRole('radio', { name: 'Oscuro' }).check();
+  assert.equal(await pagina.locator('html').getAttribute('data-modo'), 'oscuro');
   assert.match(await pagina.locator('#configuracion-tema [role=status]').innerText(), /esta sesión/);
 });
 

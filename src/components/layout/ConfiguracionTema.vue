@@ -28,7 +28,18 @@
         </label>
       </fieldset>
 
-      <section class="preferencias" aria-label="Efectos del tema">
+      <section class="preferencias" aria-label="Opciones del tema">
+        <div v-if="preferencia.actual === 'minimalista'" class="ajuste apariencia">
+          <i class="icono-ajuste fas fa-circle-half-stroke" aria-hidden="true"></i>
+          <strong class="etiqueta">Apariencia</strong>
+          <div class="modos" role="radiogroup" aria-label="Apariencia de Minimalista">
+            <label class="opcion" v-for="modo in modos" :key="modo.id">
+              <input type="radio" name="modo-minimalista" :value="modo.id"
+                :checked="preferencia.modoMinimalista === modo.id" @change="preferencia.elegirModoMinimalista(modo.id)">
+              <span><i class="fas" :class="modo.icono" aria-hidden="true"></i>{{ modo.nombre }}</span>
+            </label>
+          </div>
+        </div>
         <div class="ajuste">
           <i class="icono-ajuste fas fa-wand-magic-sparkles" aria-hidden="true"></i>
           <div class="etiqueta">
@@ -84,7 +95,10 @@ import { TEMAS, useTemaStore } from '@/stores/tema';
 export default {
   name: 'ConfiguracionTema',
   components: { AmbienteTema },
-  data: () => ({ temas: TEMAS, abierto: false, sinAudio: false }),
+  data: () => ({
+    temas: TEMAS, abierto: false, sinAudio: false,
+    modos: [{ id: 'claro', nombre: 'Claro', icono: 'fa-sun' }, { id: 'oscuro', nombre: 'Oscuro', icono: 'fa-moon' }]
+  }),
   computed: {
     preferencia() { return useTemaStore(); }
   },
@@ -162,7 +176,11 @@ fieldset {
 .muestra-default .ilustracion { background-image: url('~@/assets/embarques/puerto.webp'); background-position: 91% 50%; }
 .muestra-manga .ilustracion { background-image: var(--rp-arte-manga); background-position: 75% 50%; }
 .muestra-vaporwave .ilustracion { background-image: var(--rp-arte-vaporwave); background-position: 82% 50%; }
-.muestra-minimalista .ilustracion { background: #fff url('~@/assets/temas/minimalista.svg') center / auto 52% no-repeat; }
+.muestra-minimalista .ilustracion::before {
+  content: ''; position: absolute; inset: 0; z-index: -2;
+  background: #fff url('~@/assets/temas/minimalista.svg') center / auto 52% no-repeat;
+  filter: invert(var(--rp-invertir-iconos, 0));
+}
 .nombre { font-size: 1rem; font-weight: 750; padding: 15px 12px; text-align: center; }
 .marca {
   flex: none; display: grid; place-items: center; width: 22px; height: 22px;
@@ -182,6 +200,19 @@ footer .rp-boton { min-width: 104px; }
 .ajuste, .reproductor, .volumen, .prueba, .niveles { display: flex; align-items: center; }
 .ajuste { gap: 14px; padding: 12px 0; }
 .ajuste + .ajuste { border-top: 1px solid var(--rp-borde); }
+.modos {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 3px;
+  border: 1px solid var(--rp-borde); border-radius: var(--rp-radio); background: var(--rp-alto);
+}
+.modos span {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 38px; padding: 4px 16px; font-size: .92rem; font-weight: 650; border-radius: 6px;
+}
+.modos input:checked + span { background: var(--rp-principal); color: var(--rp-sobre-principal); }
+.modos input:focus-visible + span { outline: 2px solid var(--rp-principal); outline-offset: 2px; }
+@media (forced-colors: active) {
+  .modos input:checked + span { border: 2px solid Highlight; }
+}
 .icono-ajuste { width: 24px; text-align: center; color: var(--rp-menta); }
 .etiqueta { flex: 1; line-height: 1.28; font-size: .95rem; }
 .etiqueta small { display: block; margin-top: 3px; font-size: .86rem; color: var(--rp-suave); }
@@ -274,6 +305,11 @@ footer .rp-boton { min-width: 104px; }
 @container temas (max-width: 36em) {
   fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@container temas (max-width: 24em) {
+  .apariencia > .etiqueta, .apariencia > .icono-ajuste { display: none; }
+  .modos { width: 100%; }
+  .modos span { padding-inline: 4px; }
+}
 @container temas (max-width: 17em) {
   fieldset { grid-template-columns: 1fr; }
   .tarjeta-tema { display: flex; align-items: center; }
@@ -286,6 +322,14 @@ footer .rp-boton { min-width: 104px; }
 @container temas (max-width: 12em) {
   .seccion, .ilustracion { display: none; }
   .ajuste { flex-direction: column; align-items: flex-start; gap: 0; }
+  .modos { grid-template-columns: 1fr; }
+}
+@media (max-width: 730px) and (max-height: 620px) {
+  [data-tema="minimalista"] .seccion { display: none; }
+  [data-tema="minimalista"] header { align-items: center; }
+  [data-tema="minimalista"] h2 { margin-top: 0; }
+  [data-tema="minimalista"] .ajuste { padding-block: 2px; }
+  [data-tema="minimalista"] .ilustracion { height: 39px; }
 }
 @media print { .configuracion-tema { display: none; } }
 </style>
