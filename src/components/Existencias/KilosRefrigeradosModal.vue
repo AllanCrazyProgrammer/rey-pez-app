@@ -1,13 +1,69 @@
 <template>
   <div v-if="mostrar" class="modal-overlay" @click="cerrarModal">
-    <div class="modal-content" @click.stop>
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="titulo-refri" @click.stop @keydown.esc="cerrarModal">
       <div class="modal-header">
-        <h3>Kilos Refrigerados - {{ medida }}</h3>
-        <button @click="cerrarModal" class="btn-cerrar">×</button>
+        <h3 id="titulo-refri">Kilos refrigerados · {{ medida }}</h3>
+        <button @click="cerrarModal" aria-label="Cerrar" class="btn-cerrar">×</button>
       </div>
       
       <div class="modal-body">
-        <div class="info-section">
+        <section v-if="kilosRefrigeradosIniciales" class="desglose" aria-live="polite">
+          <h4>Origen de los refrigerados</h4>
+          <p v-if="cargando" role="status">Consultando el desglose…</p>
+          <template v-else>
+            <div v-if="desglose.asistente" class="fuente">
+              <div class="linea">
+                <strong>Captura del asistente</strong>
+                <strong>{{ kg(desglose.asistente.kilos) }}</strong>
+              </div>
+              <small>{{ fechaHora(desglose.asistente.fecha) }}</small>
+            </div>
+            <div v-if="desglose.resumen" class="fuente">
+              <div class="linea">
+                <strong>Resumen del Día</strong>
+                <strong>{{ kg(desglose.resumen.kilos) }}</strong>
+              </div>
+              <small>{{ fechaCorta(desglose.resumen.fecha) }} · Salida ÷ rendimiento</small>
+              <div v-for="(fila, i) in desglose.resumen.filas" :key="i" class="linea detalle">
+                <span>{{ fila.medida }} · {{ fila.maquila ? 'Maquila ' : '' }}{{ fila.proveedor }}</span>
+                <span>{{ kg(fila.total) }} ÷ {{ fila.rendimiento }} ≈ {{ kg(fila.total / fila.rendimiento, 2) }}</span>
+              </div>
+            </div>
+            <div v-if="desglose.refri" class="fuente">
+              <div class="linea">
+                <strong>Refri del embarque anterior</strong>
+                <strong>{{ kg(desglose.refri.kilos) }}</strong>
+              </div>
+              <small>{{ fechaCorta(desglose.refri.fecha) }}</small>
+              <div v-for="(fila, i) in desglose.refri.filas" :key="i" class="linea detalle">
+                <span>{{ [fila.medida, fila.etiqueta, fila.proveedor, fila.tipo].filter(Boolean).join(' · ') }}<template v-if="fila.agua"> · Neto {{ fila.agua }}</template></span>
+                <span v-if="desglose.refri.filas.length > 1">{{ kg(fila.kilos) }}</span>
+              </div>
+            </div>
+            <div v-if="desglose.sinDetalle" class="linea fuente">
+              <span>{{ desglose.sinDetalle < 0 ? 'Ajuste sin identificar' : 'Saldo sin desglose' }}</span>
+              <strong>{{ kg(desglose.sinDetalle) }}</strong>
+            </div>
+            <div v-if="desglose.redondeo" class="linea fuente">
+              <span>Redondeo</span>
+              <strong>{{ conSigno(desglose.redondeo) }}</strong>
+            </div>
+            <div v-if="desglose.manual" class="linea fuente">
+              <span>{{ desglose.manual === desglose.total ? 'Captura manual' : 'Ajuste manual' }}</span>
+              <strong>{{ conSigno(desglose.manual) }}</strong>
+            </div>
+            <p v-if="errorOrigen" role="status">{{ errorOrigen }}</p>
+            <div class="linea total-origen">
+              <strong>Total guardado</strong>
+              <strong>{{ kg(kilosRefrigeradosIniciales) }}</strong>
+            </div>
+            <div v-if="ajustePendiente" class="linea">
+              <span>Ajuste sin guardar</span>
+              <strong>{{ conSigno(ajustePendiente) }}</strong>
+            </div>
+          </template>
+        </section>
+        <div v-else class="info-section">
           <p class="info-text">
             <span class="icon-info">ℹ️</span>
             Los kilos refrigerados son los que ya tienes disponibles en inventario. 
@@ -18,32 +74,27 @@
         <div class="input-section">
           <div class="total-info">
             <div class="total-item">
-              <span class="label">Total Necesario:</span>
-              <span class="value total-necesario">{{ totalKilos }} kg</span>
+              <span class="label">Total necesario</span>
+              <span class="value total-necesario">{{ kg(totalKilos) }}</span>
             </div>
             <div class="total-item">
-              <span class="label">Ya Refrigerados:</span>
-              <span class="value refrigerados">{{ kilosRefrigerados }} kg</span>
+              <span class="label">{{ ajustePendiente ? 'Nuevo total refrigerado' : 'Ya refrigerados' }}</span>
+              <span class="value refrigerados">{{ kg(kilosRefrigerados) }}</span>
             </div>
             <div class="total-item resultado">
               <span class="label">
-                <template v-if="kilosFaltantes > 0">Faltan por Conseguir:</template>
-                <template v-else-if="kilosFaltantes < 0">Sobra disponible:</template>
-                <template v-else>Cantidad exacta:</template>
+                <template v-if="kilosFaltantes > 0">Faltan por conseguir</template>
+                <template v-else-if="kilosFaltantes < 0">Sobra disponible</template>
+                <template v-else>Cantidad exacta</template>
               </span>
               <span class="value faltantes" :class="{ 'negativo': kilosFaltantes < 0, 'sobra': kilosFaltantes < 0 }">
-                <template v-if="kilosFaltantes >= 0">
-                  {{ kilosFaltantes }} kg
-                </template>
-                <template v-else>
-                  {{ Math.abs(kilosFaltantes) }} kg
-                </template>
+                {{ kg(Math.abs(kilosFaltantes)) }}
               </span>
             </div>
           </div>
           
           <div class="input-group">
-            <label for="kilosInput">Kilos Refrigerados Disponibles:</label>
+            <label for="kilosInput">Kilos refrigerados disponibles</label>
             <div class="input-container">
               <input 
                 id="kilosInput"
@@ -84,9 +135,14 @@
 </template>
 
 <script>
+import { formatearFechaCorta } from '@/utils/formatters'
+
 export default {
   name: 'KilosRefrigeradosModal',
   props: {
+    desglose: { type: Object, default: () => ({}) },
+    cargando: { type: Boolean, default: false },
+    errorOrigen: { type: String, default: '' },
     mostrar: {
       type: Boolean,
       default: false
@@ -110,6 +166,9 @@ export default {
     }
   },
   computed: {
+    ajustePendiente() {
+      return Number((this.kilosRefrigerados - this.kilosRefrigeradosIniciales).toFixed(6))
+    },
     kilosFaltantes() {
       return Math.round((this.totalKilos - this.kilosRefrigerados) * 10) / 10;
     }
@@ -120,7 +179,7 @@ export default {
         this.kilosRefrigerados = this.kilosRefrigeradosIniciales || 0;
         this.$nextTick(() => {
           if (this.$refs.inputKilos) {
-            this.$refs.inputKilos.focus();
+            this.$refs.inputKilos.focus({ preventScroll: true });
             this.$refs.inputKilos.select();
           }
         });
@@ -131,6 +190,18 @@ export default {
     }
   },
   methods: {
+    fechaCorta: formatearFechaCorta,
+    fechaHora(fecha) {
+      return new Date(fecha).toLocaleString('es-MX', {
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
+      })
+    },
+    kg(numero, decimales = 6) {
+      return Number(numero || 0).toLocaleString('es-MX', { maximumFractionDigits: decimales }) + ' kg'
+    },
+    conSigno(numero) {
+      return (numero > 0 ? '+' : '') + this.kg(numero)
+    },
     cerrarModal() {
       this.$emit('cerrar');
     },
@@ -177,13 +248,16 @@ export default {
 }
 
 .modal-content {
+  display: flex;
+  flex-direction: column;
   background: white;
   border-radius: 12px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
   width: 90%;
-  max-width: 500px;
-  max-height: 90vh;
-  overflow-y: auto;
+  max-width: 540px;
+  max-height: 94vh;
+  max-height: 94dvh;
+  overflow: hidden;
   animation: modalSlideIn 0.3s ease-out;
 }
 
@@ -199,6 +273,7 @@ export default {
 }
 
 .modal-header {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -232,7 +307,55 @@ export default {
 }
 
 .modal-body {
-  padding: 24px;
+  padding: 16px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.desglose {
+  color: var(--rp-texto, #172b47);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  margin-bottom: 16px;
+}
+
+.desglose h4 {
+  font-size: 1rem;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+
+.fuente {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rp-borde, #dee2e6);
+}
+
+.linea {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+}
+
+.linea strong:last-child, .total-item .value {
+  white-space: nowrap;
+}
+
+.desglose small, .detalle, .desglose p {
+  display: block;
+  font-size: .86rem;
+  color: var(--rp-suave, #4a5566);
+  margin: 2px 0 0;
+}
+
+.linea.detalle {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.total-origen {
+  padding-top: 10px;
+  color: var(--rp-menta, #12624c);
 }
 
 .info-section {
@@ -262,13 +385,13 @@ export default {
 .input-section {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
 }
 
 .total-info {
   background-color: #f8f9fa;
   border-radius: 8px;
-  padding: 16px;
+  padding: 12px 16px;
   border: 1px solid #dee2e6;
 }
 
@@ -276,7 +399,8 @@ export default {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
+  gap: 8px;
 }
 
 .total-item:last-child {
@@ -284,8 +408,8 @@ export default {
 }
 
 .total-item.resultado {
-  margin-top: 12px;
-  padding-top: 12px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 2px solid #dee2e6;
   font-weight: 600;
 }
@@ -305,7 +429,7 @@ export default {
 }
 
 .refrigerados {
-  color: #28a745;
+  color: #137338;
 }
 
 .faltantes {
@@ -314,7 +438,7 @@ export default {
 
 .faltantes.negativo,
 .faltantes.sobra {
-  color: #28a745;
+  color: #137338;
 }
 
 .input-group {
@@ -378,6 +502,7 @@ export default {
 }
 
 .modal-footer {
+  flex-shrink: 0;
   padding: 16px 24px;
   border-top: 1px solid #e0e0e0;
   display: flex;
@@ -454,25 +579,30 @@ export default {
   }
   
   .modal-body {
-    padding: 20px;
+    padding: 14px;
   }
   
   .modal-footer {
-    padding: 12px 20px;
-    flex-direction: column-reverse;
+    padding: 10px;
+    flex-wrap: wrap;
+    gap: 6px;
   }
   
   .btn-limpiar,
   .btn-cancelar,
   .btn-guardar {
-    width: 100%;
+    padding: 8px;
+    flex: 1;
     justify-content: center;
+    margin: 0;
   }
-  
-  .total-item {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
+
+  .modal-footer .icon {
+    display: none;
+  }
+
+  .total-info, .linea {
+    font-size: .9rem;
   }
   
   .info-text {

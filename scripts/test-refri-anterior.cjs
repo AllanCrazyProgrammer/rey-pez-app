@@ -7,12 +7,12 @@ const { transformSync } = require('@babel/core')
 const source = fs.readFileSync(path.join(__dirname, '../src/utils/kilosRefrigerados.js'), 'utf8')
 const helpers = import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))
 const component = compiler.parseComponent(fs.readFileSync(path.join(__dirname, '../src/views/Procesos/PedidoLimpioImpresion.vue'), 'utf8'))
-function loadComponent(docs = []) {
+function loadComponent(docs = [], utils = {}) {
   const module = { exports: {} }
   const requireMock = name => {
     if (name === 'firebase/firestore') return {collection: () => ({}), getDocs: async () => ({docs: docs.map(data => ({id:data.id,data:()=>data}))})}
     if (name === '@/utils/dateUtils') return { normalizarFechaValor: value => typeof value === 'string' ? value.slice(0,10) : null }
-    if (name === '@/utils/kilosRefrigerados') return { desglosarRefriEmbarques: rows => rows.flatMap(row => row.filas || []) }
+    if (name === '@/utils/kilosRefrigerados') return { desglosarRefriEmbarques: rows => rows.flatMap(row => row.filas || []), ...utils }
     return {}
   }
   new Function('require', 'module', 'exports', transformSync(component.script.content, {configFile:false,babelrc:false,plugins:['@babel/plugin-transform-modules-commonjs']}).code)(requireMock,module,module.exports)
@@ -43,10 +43,15 @@ test('esquema antiguo compatible y esquema doble no se suma dos veces',async()=>
  assert.equal(rows([{...old,...shipment([product()])}]).length,1)
  assert.equal(rows([shipment([product(),product()]),shipment([product()])]).length,1)
 })
-test('elige solo fecha del último embarque anterior, ignora borradores, hoy y futuros',async()=>{
- const options=loadComponent([{id:'viejo',fecha:'2026-10-09'},{id:'anterior',fecha:'2026-10-11'},{id:'otro',fecha:'2026-10-11'},{id:'borrador',fecha:'2026-10-12',borrador:true},{id:'hoy',fecha:'2026-10-13'},{id:'futuro',fecha:'2026-10-14'}])
+test('solo acepta embarques del día anterior, ignora borradores, hoy y futuros',async()=>{
+ const options=loadComponent([{id:'viejo',fecha:'2026-10-11'},{id:'anterior',fecha:'2026-10-12'},{id:'otro',fecha:'2026-10-12'},{id:'borrador',fecha:'2026-10-12',borrador:true},{id:'hoy',fecha:'2026-10-13'},{id:'futuro',fecha:'2026-10-14'}])
  const result=await options.methods.obtenerEmbarquesDelDiaAnterior.call({fecha:'2026-10-13'})
- assert.equal(result.fecha,'2026-10-11');assert.deepEqual(result.embarques.map(x=>x.id),['anterior','otro'])
+ assert.equal(result.fecha,'2026-10-12');assert.deepEqual(result.embarques.map(x=>x.id),['anterior','otro'])
+})
+test('si ayer solo hubo borrador no usa el embarque de anteayer',async()=>{
+ const options=loadComponent([{id:'viejo',fecha:'2026-10-11'},{id:'borrador',fecha:'2026-10-12',borrador:true}])
+ const result=await options.methods.obtenerEmbarquesDelDiaAnterior.call({fecha:'2026-10-13'})
+ assert.deepEqual(result,{fecha:null,embarques:[]})
 })
 test('no busca sobrantes viejos si el último embarque no tiene Refri',async()=>{
  const options=loadComponent([{id:'viejo',fecha:'2026-10-11',filas:[{kilos:99}]},{id:'nuevo',fecha:'2026-10-12',filas:[]}])
@@ -55,7 +60,7 @@ test('no busca sobrantes viejos si el último embarque no tiene Refri',async()=>
 })
 test('cambio de fecha no conserva resultado anterior ni acepta respuestas atrasadas',async()=>{
  const options=loadComponent();let resolveFirst
- const state={refriAnteriorSolicitud:0,refriAnterior:{filas:[{kilos:999}]},obtenerEmbarquesDelDiaAnterior:()=>new Promise(resolve=>{resolveFirst=resolve})}
+ const state={...options.methods,refriAnteriorSolicitud:0,refriAnterior:{filas:[{kilos:999}]},obtenerEmbarquesDelDiaAnterior:()=>new Promise(resolve=>{resolveFirst=resolve})}
  const first=options.methods.cargarRefriAnterior.call(state);assert.deepEqual(state.refriAnterior.filas,[])
  state.obtenerEmbarquesDelDiaAnterior=async()=>({fecha:'2026-10-12',embarques:[{filas:[{kilos:10}]}]})
  await options.methods.cargarRefriAnterior.call(state)
@@ -66,4 +71,100 @@ test('fallo de lectura se informa sin mostrar cantidades antiguas',async()=>{
  const state={refriAnteriorSolicitud:0,refriAnterior:{filas:[{kilos:999}]},obtenerEmbarquesDelDiaAnterior:async()=>{throw Error('offline')}}
  await loadComponent().methods.cargarRefriAnterior.call(state)
  assert.deepEqual(state.refriAnterior.filas,[]);assert.match(state.refriAnterior.error,/No se pudo/)
+})
+
+test('reconstruye la captura, el refri y el redondeo sin sumar ediciones de otras medidas', async () => {
+  const { ultimasCapturasRefrigerados, desglosarRefrigerados } = await helpers
+  const registro = (fecha, before, after) => ({ timestamp: { toMillis: () => fecha }, before, after })
+  const registros = [
+    registro(3, { '51/60': 1746.6 }, { '51/60': 1746.6, '51/60 Maq': 50 }),
+    registro(2, {}, { '51/60': 1129.56 }),
+    registro(1, {}, { '51/60': 850 })
+  ]
+  const captura = ultimasCapturasRefrigerados(registros)['51/60']
+  assert.deepEqual(captura, { fecha: 2, kilos: 1129.56 })
+  const fecha = '2026-12-16'
+  const fila = { medida: '51/60', kilos: 617 }
+  const datos = {
+    medida: '51/60', total: 1746.6, captura,
+    marcador: { fecha, kilosPorMedida: { '51/60': 617 } },
+    anterior: { fecha, filas: [fila, { medida: '51/60 Maq', kilos: 50 }] }
+  }
+  assert.deepEqual(desglosarRefrigerados(datos), {
+    total: 1746.6, asistente: captura, refri: { fecha, kilos: 617, filas: [fila] }, redondeo: 0.04
+  })
+  const cambio = desglosarRefrigerados({ ...datos, total: 1250, anterior: { fecha, filas: [{ ...fila, kilos: 501 }] } })
+  assert.equal(cambio.sinDetalle, 633)
+  assert.equal(cambio.asistente, undefined)
+  assert.deepEqual(cambio.refri.filas, [])
+  assert.deepEqual(desglosarRefrigerados({ ...datos, total: 1129.56 }), { total: 1129.56, asistente: captura })
+  registros.push(registro(4, { '51/60': 1746.6 }, {}))
+  assert.equal(ultimasCapturasRefrigerados(registros)['51/60'].kilos, 0)
+})
+
+test('el acomodo conserva las fuentes, el rendimiento y la medida de origen de cada fila', async () => {
+  const utils = await helpers
+  const { methods } = loadComponent([], utils)
+  const medida = '51/60'
+  const embarque = shipment([
+    product({ medida: '51/60 especial', restarTaras: true, taras: [2] }),
+    product({ medida: '51/60 Maq', id: 'p2', kilos: [25] })
+  ])
+  const state = {
+    ...methods,
+    kilosRefrigerados: { '99/100': 30 }, desgloseRefrigerados: { '99/100': { manual: 30, total: 30 } },
+    resumenSacadaHoy: {
+      fecha: '2026-10-12',
+      salidasClientes: [{ medida, key: 'p', proveedor: 'Proveedor', total: 200 }],
+      salidasMaquilas: [{ medida, key: 'm', maquila: 'Maquila', total: 140 }]
+    },
+    rendimientosResumen: {}, rendimientosResumenMaquilas: { m: 1.4 },
+    calcularTotalesPorMedida: () => [{ medida }, { medida: '51/60 Maq' }],
+    obtenerEmbarquesDelDiaAnterior: async () => ({ fecha: '2026-10-11', embarques: [embarque] }),
+    persistirKilosRefrigerados: async () => {},
+    $set: (obj, key, val) => { obj[key] = val },
+    $delete: (obj, key) => { delete obj[key] },
+    formatDecimal: String
+  }
+  await state.acomodarKilosRefrigeradosAutomaticamente()
+  assert.deepEqual(state.kilosRefrigerados, { '51/60': 260.7, '51/60 Maq': 125, '99/100': 30 })
+  state.rendimientosResumen.p = 2
+  state.resumenSacadaHoy.salidasClientes[0].total = 900
+  const guardado = state.obtenerDesgloseRefrigerados(medida)
+  assert.equal(guardado.resumen.fecha, '2026-10-12')
+  assert.equal(guardado.resumen.kilos, 166.7)
+  assert.deepEqual(guardado.resumen.filas, [{ medida, total: 200, rendimiento: 1.2, proveedor: 'Proveedor', maquila: false }])
+  assert.equal(guardado.refri.filas[0].medida, '51/60 especial')
+  assert.equal(guardado.refri.kilos, 94)
+  assert.equal(state.obtenerDesgloseRefrigerados('51/60 Maq').resumen.filas[0].rendimiento, 1.4)
+  assert.equal(state.obtenerDesgloseRefrigerados('99/100').manual, 30)
+  state.registrarCapturaManual(medida, 250)
+  state.registrarCapturaManual(medida, 255)
+  assert.equal(state.obtenerDesgloseRefrigerados(medida).manual, -5.7)
+  assert.equal(state.obtenerDesgloseRefrigerados(medida).resumen.kilos, 166.7)
+  state.registrarCapturaManual(medida, 0)
+  assert.deepEqual(state.obtenerDesgloseRefrigerados(medida), { total: 0 })
+  assert.equal(state.desgloseRefrigerados[medida], undefined)
+})
+
+test('sumar el refri al abrir guarda la base original y no la vuelve a sumar', async () => {
+  const { methods } = loadComponent([], await helpers)
+  const state = {
+    ...methods, editando: true, pedidoId: 'pedido', desgloseRefrigerados: {},
+    kilosRefrigerados: { '51/60': 1129.56 },
+    refriAnterior: { fecha: '2026-12-16', filas: [{ medida: '51/60', kilos: 617 }] },
+    $set: (obj, key, val) => { obj[key] = val },
+    persistirKilosRefrigerados: async () => { state.escrituras++ },
+    escrituras: 0
+  }
+  await state.aplicarRefriAnteriorAutomaticamente()
+  await state.aplicarRefriAnteriorAutomaticamente()
+  assert.equal(state.escrituras, 1)
+  assert.equal(state.obtenerDesgloseRefrigerados('51/60').sinDetalle, 1129.56)
+  state.capturasRefrigerados = { '51/60': { fecha: 1, kilos: 1129.56 } }
+  const origen = state.obtenerDesgloseRefrigerados('51/60')
+  assert.equal(origen.asistente.kilos, 1129.56)
+  assert.equal(origen.refri.kilos, 617)
+  assert.equal(origen.redondeo, 0.04)
+  assert.equal(origen.total, 1746.6)
 })

@@ -125,9 +125,22 @@ const obtenerProductosRefri = (embarque = {}) => {
   })
 }
 
-export const sumarKilosRefriPorMedida = (embarques = [], medidasPedido = []) => {
+const detalleProductoRefri = (producto, kilos) => {
+  const tipo = (producto.tipo || '').toString().trim()
+  return {
+    medida: producto.nombreAlternativoPDF || producto.medida || 'Sin medida',
+    etiqueta: producto.etiqueta || '',
+    proveedor: producto.proveedor || '',
+    tipo: tipo === 'Otro' ? (producto.tipoPersonalizado || tipo) : tipo,
+    agua: tipo.toLowerCase() === 'c/h20' ? (Number(producto.camaronNeto) || 0.65) : null,
+    kilos
+  }
+}
+
+export const desglosarKilosRefriPorMedida = (embarques = [], medidasPedido = []) => {
   const indice = crearIndiceMedidasPedido(medidasPedido)
   const kilosPorMedida = {}
+  const filasPorMedida = {}
 
   embarques.forEach((embarque) => {
     obtenerProductosRefri(embarque).forEach((producto) => {
@@ -138,8 +151,12 @@ export const sumarKilosRefriPorMedida = (embarques = [], medidasPedido = []) => 
       const medidaPedido = resolverMedidaPedido(indice, medidaFuente, '', productoEsMaquila)
       if (!medidaPedido) return
 
-      kilosPorMedida[medidaPedido] = (kilosPorMedida[medidaPedido] || 0)
-        + calcularKilosProductoEmbarque(producto)
+      const kilos = calcularKilosProductoEmbarque(producto)
+      kilosPorMedida[medidaPedido] = (kilosPorMedida[medidaPedido] || 0) + kilos
+      if (kilos > 0) {
+        if (!filasPorMedida[medidaPedido]) filasPorMedida[medidaPedido] = []
+        filasPorMedida[medidaPedido].push(detalleProductoRefri(producto, kilos))
+      }
     })
   })
 
@@ -147,8 +164,11 @@ export const sumarKilosRefriPorMedida = (embarques = [], medidasPedido = []) => 
     kilosPorMedida[medida] = redondearUnDecimal(kilosPorMedida[medida])
   })
 
-  return kilosPorMedida
+  return { kilosPorMedida, filasPorMedida }
 }
+
+export const sumarKilosRefriPorMedida = (embarques, medidasPedido) =>
+  desglosarKilosRefriPorMedida(embarques, medidasPedido).kilosPorMedida
 
 export const sumarLimpiosResumenDiaPorMedida = ({
   salidasClientes = [],
@@ -159,6 +179,7 @@ export const sumarLimpiosResumenDiaPorMedida = ({
 } = {}) => {
   const indice = crearIndiceMedidasPedido(medidasPedido)
   const kilosPorMedida = {}
+  const filasPorMedida = {}
   let filasSinRendimiento = 0
 
   const agregarFila = (fila, rendimiento, detalle = '', destinoMaquila = false) => {
@@ -179,6 +200,14 @@ export const sumarLimpiosResumenDiaPorMedida = ({
 
     kilosPorMedida[medidaPedido] = (kilosPorMedida[medidaPedido] || 0)
       + (total / rendimientoNumero)
+    if (!filasPorMedida[medidaPedido]) filasPorMedida[medidaPedido] = []
+    filasPorMedida[medidaPedido].push({
+      medida: fila.medida || '',
+      proveedor: detalle || '',
+      maquila: destinoMaquila,
+      total,
+      rendimiento: rendimientoNumero
+    })
   }
 
   ;(Array.isArray(salidasClientes) ? salidasClientes : [])
@@ -202,7 +231,7 @@ export const sumarLimpiosResumenDiaPorMedida = ({
     kilosPorMedida[medida] = redondearUnDecimal(kilosPorMedida[medida])
   })
 
-  return { kilosPorMedida, filasSinRendimiento }
+  return { kilosPorMedida, filasPorMedida, filasSinRendimiento }
 }
 
 export const combinarKilosRefrigerados = (medidasPedido = [], ...fuentes) => {
@@ -218,6 +247,65 @@ export const combinarKilosRefrigerados = (medidasPedido = [], ...fuentes) => {
   return resultado
 }
 
+export const fuenteRefrigerados = (calculo, medida, fecha) => {
+  const kilos = calculo.kilosPorMedida[medida]
+  return kilos > 0 ? { fecha, kilos, filas: calculo.filasPorMedida[medida] || [] } : null
+}
+
+// Cada registro del asistente incluye el mapa entero antes y después. Una
+// edición de otra medida no debe aparecer como una captura nueva de esta.
+export const ultimasCapturasRefrigerados = (registros) => {
+  const capturas = {}
+  registros.forEach(({ timestamp, before = {}, after = {} }) => {
+    const fecha = timestamp?.toMillis?.()
+    if (!fecha) return
+    new Set([...Object.keys(before), ...Object.keys(after)]).forEach(medida => {
+      const kilos = Number(after[medida]) || 0
+      if (kilos === (Number(before[medida]) || 0)) return
+      const clave = normalizarClaveMedida(medida)
+      if (!capturas[clave] || fecha > capturas[clave].fecha) {
+        capturas[clave] = { fecha, kilos }
+      }
+    })
+  })
+  return capturas
+}
+
+// El marcador de pedidos anteriores solo guardaba subtotales. Mostrar los
+// productos actuales únicamente si coinciden con la fecha y los kilos aplicados.
+const refriDelMarcador = (medida, marcador, anterior) => {
+  const clave = normalizarClaveMedida(medida)
+  const mapa = marcador?.kilosPorMedida || {}
+  const origen = Object.keys(mapa).find(nombre => normalizarClaveMedida(nombre) === clave)
+  const kilos = Number(mapa[origen])
+  if (!(kilos > 0)) return null
+  const filas = anterior?.fecha === marcador.fecha && Array.isArray(anterior.filas)
+    ? anterior.filas.filter(fila => normalizarClaveMedida(fila.medida) === clave)
+    : []
+  const coincide = redondearUnDecimal(filas.reduce((suma, fila) => suma + fila.kilos, 0)) === kilos
+  return { fecha: marcador.fecha, kilos, filas: coincide ? filas : [] }
+}
+
+// El total del pedido manda. Nunca se usan las sacadas actuales para atribuir
+// un saldo histórico ni se suma una captura que ya incluía el refri anterior.
+export const desglosarRefrigerados = ({ medida, total, guardado, marcador, anterior, captura }) => {
+  if (!total) return { total: 0 }
+  if (guardado?.total === total) {
+    // El refri se puede haber aplicado antes de consultar el historial.
+    if (guardado.sinDetalle > 0 && guardado.sinDetalle === captura?.kilos) {
+      return { ...guardado, asistente: captura, sinDetalle: 0 }
+    }
+    return guardado
+  }
+  const refri = refriDelMarcador(medida, marcador, anterior)
+  if (captura?.kilos === total) return { total, asistente: captura }
+  const saldo = total - (refri?.kilos || 0)
+  if (refri && captura?.kilos > 0 && redondearUnDecimal(captura.kilos + refri.kilos) === total) {
+    return { total, asistente: captura, refri, redondeo: Number((saldo - captura.kilos).toFixed(6)) }
+  }
+  return { total, refri, sinDetalle: Number(saldo.toFixed(6)) }
+}
+
 // Desglose de solo lectura: no usa kilosRefrigerados guardados del pedido ni
 // suma embarques históricos. Conserva las variantes tal como fueron capturadas.
 export const desglosarRefriEmbarques = (embarques = []) => {
@@ -231,16 +319,7 @@ export const desglosarRefriEmbarques = (embarques = []) => {
       vistos.add(id)
       const kilos = calcularKilosProductoEmbarque(producto)
       if (!(kilos > 0) || !Number.isFinite(kilos)) return
-      const tipo = (producto.tipo || '').toString().trim()
-      filas.push({
-        id,
-        medida: producto.nombreAlternativoPDF || producto.medida || 'Sin medida',
-        etiqueta: producto.etiqueta || '',
-        proveedor: producto.proveedor || '',
-        tipo: tipo === 'Otro' ? (producto.tipoPersonalizado || tipo) : tipo,
-        agua: tipo.toLowerCase() === 'c/h20' ? (Number(producto.camaronNeto) || 0.65) : null,
-        kilos
-      })
+      filas.push({ id, ...detalleProductoRefri(producto, kilos) })
     })
   })
   return filas
