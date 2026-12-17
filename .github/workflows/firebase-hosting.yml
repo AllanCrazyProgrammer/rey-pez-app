@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: env.TIENE_CUENTA == 'true'
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Instalar dependencias
@@ -72,3 +72,4 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           projectId: reypezapp-1ced2
           channelId: live
+          firebaseToolsVersion: 16.0.0
