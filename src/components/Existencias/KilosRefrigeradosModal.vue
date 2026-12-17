@@ -42,6 +42,16 @@
             </div>
           </div>
           
+          <div v-if="lineasDesglose.length" class="desglose-section">
+            <h4 class="desglose-titulo">Desglose del cálculo</h4>
+            <div class="total-info">
+              <div v-for="(linea, index) in lineasDesglose" :key="index" class="total-item desglose-item">
+                <span class="label">{{ linea.concepto }}</span>
+                <span class="value desglose-kilos">{{ formatearUnDecimal(linea.kilos) }} kg</span>
+              </div>
+            </div>
+          </div>
+
           <div class="input-group">
             <label for="kilosInput">Kilos Refrigerados Disponibles:</label>
             <div class="input-container">
@@ -84,6 +94,8 @@
 </template>
 
 <script>
+import { formatearUnDecimal } from '@/utils/formatters'
+
 export default {
   name: 'KilosRefrigeradosModal',
   props: {
@@ -102,6 +114,11 @@ export default {
     kilosRefrigeradosIniciales: {
       type: Number,
       default: 0
+    },
+    // Componentes del cálculo: [{ concepto, kilos }]
+    desglose: {
+      type: Array,
+      default: () => []
     }
   },
   data() {
@@ -112,6 +129,15 @@ export default {
   computed: {
     kilosFaltantes() {
       return Math.round((this.totalKilos - this.kilosRefrigerados) * 10) / 10;
+    },
+    lineasDesglose() {
+      const lineas = this.desglose.map(({ concepto, kilos }) => ({ concepto, kilos: Number(kilos) || 0 }));
+      if (!lineas.length) return lineas;
+      // Cuadrar con el total guardado; se redondea para ignorar el ruido de punto flotante
+      const suma = lineas.reduce((total, linea) => total + linea.kilos, 0);
+      const diferencia = Math.round((this.kilosRefrigeradosIniciales - suma) * 1e6) / 1e6;
+      if (Math.abs(diferencia) > 0.05) lineas.push({ concepto: 'Diferencia', kilos: diferencia });
+      return lineas;
     }
   },
   watch: {
@@ -131,6 +157,7 @@ export default {
     }
   },
   methods: {
+    formatearUnDecimal,
     cerrarModal() {
       this.$emit('cerrar');
     },
@@ -315,6 +342,28 @@ export default {
 .faltantes.negativo,
 .faltantes.sobra {
   color: #28a745;
+}
+
+.desglose-titulo {
+  margin: 0 0 8px;
+  font-size: 0.95em;
+  font-weight: 600;
+  color: #495057;
+}
+
+.desglose-item {
+  gap: 12px;
+}
+
+.desglose-item .label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.desglose-kilos {
+  color: #6c757d;
+  font-size: 1em;
+  white-space: nowrap;
 }
 
 .input-group {

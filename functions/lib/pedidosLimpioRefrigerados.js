@@ -27,6 +27,25 @@ function medidasDelPedido(data) {
   return [...medidas.values()];
 }
 
+const MAX_CONCEPTO_DESGLOSE = 160;
+
+const esMapa = (valor) => Boolean(valor) && typeof valor === 'object' && !Array.isArray(valor);
+
+// Desglose del POST: { medida: [{ concepto, kilos }] }. Los kilos pueden ser negativos (descuentos).
+function desgloseValido(desglose) {
+  return esMapa(desglose) && Object.entries(desglose).every(([medida, lineas]) => normalizarClaveMedida(medida)
+    && Array.isArray(lineas)
+    && lineas.every(linea => esMapa(linea)
+      && typeof linea.concepto === 'string' && linea.concepto.trim() && linea.concepto.trim().length <= MAX_CONCEPTO_DESGLOSE
+      && typeof linea.kilos === 'number' && Number.isFinite(linea.kilos)));
+}
+
+// Quita el desglose de una medida aunque su clave esté escrita distinto.
+function quitarDesglose(desglose, medida) {
+  const normalizada = normalizarClaveMedida(medida);
+  return Object.fromEntries(Object.entries(desglose).filter(([k]) => normalizarClaveMedida(k) !== normalizada));
+}
+
 function crearHandlersRefrigerados({ db, errorResponse, FieldValue, generarAsistenteId }) {
   const OPERACION = 'pedidos_limpio_refrigerados';
   const fallo = (status, code, message) => { throw { status, code, message }; };
@@ -55,12 +74,13 @@ function crearHandlersRefrigerados({ db, errorResponse, FieldValue, generarAsist
     }
     return { id: snap.id, ref: snap.ref, nuevo: false, data: snap.data() };
   }
-  function respuesta(pedido, mapa) {
+  function respuesta(pedido, mapa, desglose) {
     return {
       success: true,
       pedidoId: pedido.id,
       fecha: pedido.data.fecha,
       kilosRefrigerados: mapa,
+      kilosRefrigeradosDesglose: desglose,
       totalKilos: Object.values(mapa).reduce((total, kilos) => total + (Number(kilos) || 0), 0),
       medidasPedido: medidasDelPedido(pedido.data)
     };
@@ -73,7 +93,7 @@ function crearHandlersRefrigerados({ db, errorResponse, FieldValue, generarAsist
   async function handleGetPedidosLimpioRefrigerados(req, res) {
     try {
       const pedido = await buscar(req.query || {});
-      return res.json(respuesta(pedido, pedido.data.kilosRefrigerados || {}));
+      return res.json(respuesta(pedido, pedido.data.kilosRefrigerados || {}, pedido.data.kilosRefrigeradosDesglose || {}));
     } catch (err) {
       // Sin pedido limpio ese día: devolver mapa vacío (éxito) en vez de 404,
       // para que se pueda poner refrigerado sin pedido y el POST cree el día vacío.
@@ -84,6 +104,7 @@ function crearHandlersRefrigerados({ db, errorResponse, FieldValue, generarAsist
           pedidoId: null,
           fecha,
           kilosRefrigerados: {},
+          kilosRefrigeradosDesglose: {},
           totalKilos: 0,
           medidasPedido: [],
           pedidoExiste: false
@@ -96,7 +117,7 @@ function crearHandlersRefrigerados({ db, errorResponse, FieldValue, generarAsist
     try {
       const body = req.body || {};
       selector(body);
-      const { medidas, dryRun = false, idempotencyKey } = body;
+      const { medidas, desglose, dryRun = false, idempotencyKey } = body;
       if (typeof dryRun !== 'boolean') fallo(400, 'VALIDACION_ERROR', 'dryRun debe ser boolean');
       if (idempotencyKey !== undefined && idempotencyKey !== null
         && (typeof idempotencyKey !== 'string' || !idempotencyKey.trim() || idempotencyKey.includes('/'))) {
@@ -107,6 +128,9 @@ function crearHandlersRefrigerados({ db, errorResponse, FieldValue, generarAsist
       if (!entradas.length || entradas.some(item => !item || typeof item.medida !== 'string' || !normalizarClaveMedida(item.medida)
         || !(item.kilos === null || (typeof item.kilos === 'number' && Number.isFinite(item.kilos) && item.kilos >= 0)))) {
         fallo(400, 'VALIDACION_ERROR', 'Cada medida debe tener una etiqueta y kilos numéricos finitos >= 0 o null');
+      }
+      if (desglose !== undefined && !desgloseValido(desglose)) {
+        fallo(400, 'VALIDACION_ERROR', `desglose debe ser un mapa {medida: [{concepto, kilos}]} con concepto no vacío (máximo ${MAX_CONCEPTO_DESGLOSE} caracteres) y kilos numéricos finitos`);
       }
       const idemRef = idempotencyKey && !dryRun ? db.collection('asistenteIdem').doc(idempotencyKey) : null;
       const response = await db.runTransaction(async transaction => {
@@ -132,10 +156,31 @@ function crearHandlersRefrigerados({ db, errorResponse, FieldValue, generarAsist
           else despues = { ...despues, [clave]: kilos };
           return { medida, clave, anterior, nuevo: borrar ? null : kilos, accion: borrar ? 'delete' : 'set' };
         });
-        const resp = { ...respuesta(pedido, despues), pedidoCreado: pedido.nuevo, dryRun, antes, despues, cambios };
+        // Al borrar una medida se borra su desglose; las demás conservan el suyo salvo que el POST traiga otro.
+        let desgloseDespues = { ...(pedido.data.kilosRefrigeradosDesglose || {}) };
+        cambios.filter(c => c.accion === 'delete').forEach(c => { desgloseDespues = quitarDesglose(desgloseDespues, c.clave); });
+        Object.entries(desglose || {}).forEach(([medida, lineas]) => {
+          const normalizada = normalizarClaveMedida(medida);
+          // Los kilos ya se aplicaron: el mapa resultante tiene la clave que resolvió `medidas`.
+          const clave = Object.keys(despues).find(k => normalizarClaveMedida(k) === normalizada);
+          if (!clave) {
+            if (cambios.some(c => normalizarClaveMedida(c.clave) === normalizada)) return; // Se borró en este mismo POST.
+            fallo(400, 'VALIDACION_ERROR', `El desglose de "${medida.trim()}" no corresponde a ninguna medida con kilos refrigerados`);
+          }
+          desgloseDespues = quitarDesglose(desgloseDespues, clave);
+          if (lineas.length) {
+            desgloseDespues = { ...desgloseDespues, [clave]: lineas.map(({ concepto, kilos }) => ({ concepto: concepto.trim(), kilos })) };
+          }
+        });
+        const campos = { kilosRefrigerados: despues };
+        // Sin desglose previo ni nuevo no se agrega el campo al documento.
+        if (pedido.data.kilosRefrigeradosDesglose || Object.keys(desgloseDespues).length) {
+          campos.kilosRefrigeradosDesglose = desgloseDespues;
+        }
+        const resp = { ...respuesta(pedido, despues, desgloseDespues), pedidoCreado: pedido.nuevo, dryRun, antes, despues, cambios };
         if (dryRun) return resp;
-        if (pedido.nuevo) transaction.set(pedido.ref, { ...pedido.data, kilosRefrigerados: despues });
-        else transaction.update(pedido.ref, { kilosRefrigerados: despues });
+        if (pedido.nuevo) transaction.set(pedido.ref, { ...pedido.data, ...campos });
+        else transaction.update(pedido.ref, campos);
         transaction.set(db.collection('asistenteLog').doc(), {
           operation: OPERACION,
           timestamp: FieldValue.serverTimestamp(),
@@ -146,6 +191,7 @@ function crearHandlersRefrigerados({ db, errorResponse, FieldValue, generarAsist
           _asistenteId: pedido.nuevo ? pedido.data._asistenteId : null,
           before: antes,
           after: despues,
+          kilosRefrigeradosDesglose: desgloseDespues,
           cambios
         });
         if (idemRef) {

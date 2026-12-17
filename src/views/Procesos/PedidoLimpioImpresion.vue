@@ -638,6 +638,7 @@
       :medida="medidaSeleccionada"
       :total-kilos="totalKilosSeleccionados"
       :kilos-refrigerados-iniciales="obtenerKilosRefrigerados(medidaSeleccionada)"
+      :desglose="obtenerDesgloseRefrigerados(medidaSeleccionada)"
       @cerrar="cerrarModalKilosRefrigerados"
       @guardar="guardarKilosRefrigerados"
     />
@@ -754,6 +755,11 @@ export default {
       default: () => ({})
     },
     kilosRefrigeradosGuardados: {
+      type: Object,
+      default: () => ({})
+    },
+    // { medida: [{ concepto, kilos }] }, lo escribe el asistente
+    kilosRefrigeradosDesglose: {
       type: Object,
       default: () => ({})
     }
@@ -2166,10 +2172,14 @@ export default {
       this.medidaSeleccionada = '';
       this.totalKilosSeleccionados = 0;
     },
-    resolverClaveRefrigerados(medida) {
-      if (Object.prototype.hasOwnProperty.call(this.kilosRefrigerados, medida)) return medida
+    resolverClaveRefrigerados(medida, mapa = this.kilosRefrigerados) {
+      if (Object.prototype.hasOwnProperty.call(mapa, medida)) return medida
       const normalizada = normalizarClaveMedida(medida)
-      return Object.keys(this.kilosRefrigerados).find(clave => normalizarClaveMedida(clave) === normalizada)
+      return Object.keys(mapa).find(clave => normalizarClaveMedida(clave) === normalizada)
+    },
+    obtenerDesgloseRefrigerados(medida) {
+      const lineas = this.kilosRefrigeradosDesglose[this.resolverClaveRefrigerados(medida, this.kilosRefrigeradosDesglose)]
+      return Array.isArray(lineas) ? lineas : []
     },
     obtenerKilosRefrigerados(medida) {
       return Number(this.kilosRefrigerados[this.resolverClaveRefrigerados(medida)]) || 0
@@ -2203,9 +2213,19 @@ export default {
       const clave = this.resolverClaveRefrigerados(datos.medida) || datos.medida
       const kilos = Number(datos.kilosRefrigerados)
       if (!Number.isFinite(kilos) || kilos < 0) return
+      // Un ajuste manual deja viejos los componentes del cálculo: se quitan junto con el cambio.
+      let extras = null
+      if (kilos !== this.obtenerKilosRefrigerados(datos.medida)
+        && this.resolverClaveRefrigerados(datos.medida, this.kilosRefrigeradosDesglose) !== undefined) {
+        const normalizada = normalizarClaveMedida(datos.medida)
+        const desglose = Object.fromEntries(Object.entries(this.kilosRefrigeradosDesglose)
+          .filter(([medida]) => normalizarClaveMedida(medida) !== normalizada))
+        extras = { kilosRefrigeradosDesglose: desglose }
+        this.$emit('actualizar-desglose-refrigerados', desglose)
+      }
       if (kilos === 0) this.$delete(this.kilosRefrigerados, clave)
       else this.$set(this.kilosRefrigerados, clave, kilos)
-      this.persistirKilosRefrigerados().catch(() => {
+      this.persistirKilosRefrigerados(extras).catch(() => {
         // El método ya registra el detalle; se evita una promesa rechazada sin manejar.
       });
     },
