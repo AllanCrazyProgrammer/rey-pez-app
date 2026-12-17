@@ -1,0 +1,424 @@
+@media screen {
+  /* En ambos modos, el color comunica el estado del trabajo. El borde de
+     la tarjeta indica el reporte y la etiqueta de pedido indica la cantidad. */
+  :root[data-tema="minimalista"] {
+    --tara-pendiente: #8a1726;
+    --tara-pendiente-fondo: #ffe6e9;
+    --tara-pendiente-borde: #c92e43;
+    --tara-parcial: #793000;
+    --tara-parcial-fondo: #ffead3;
+    --tara-parcial-borde: #ba5107;
+    --tara-reporte: #5b4400;
+    --tara-reporte-fondo: #fff1a1;
+    --tara-reporte-borde: #997300;
+    --tara-completa: #075534;
+    --tara-completa-fondo: #ddf7e8;
+    --tara-completa-borde: #148151;
+  }
+  :root[data-tema="minimalista"][data-modo="oscuro"] {
+    --tara-pendiente: #ffb5bc;
+    --tara-pendiente-fondo: #401b22;
+    --tara-pendiente-borde: #ff7786;
+    --tara-parcial: #ffc18d;
+    --tara-parcial-fondo: #42260e;
+    --tara-parcial-borde: #ff9956;
+    --tara-reporte: #ffe87b;
+    --tara-reporte-fondo: #3d3305;
+    --tara-reporte-borde: #facc15;
+    --tara-completa: #8af5bb;
+    --tara-completa-fondo: #103628;
+    --tara-completa-borde: #52d895;
+  }
+
+  /* El acento personalizado se guarda en el contenedor. Sus hijos usan
+     tonos de alto contraste sin cambiar la preferencia ni --cliente-color. */
+  :root[data-tema="minimalista"] #app .nuevo-embarque-container > * {
+    --cian: var(--rp-principal);
+    --embarque-acento: var(--rp-linea);
+    --embarque-acento-texto: var(--rp-sobre-principal);
+    --embarque-icono-fondo: var(--rp-principal);
+    --embarque-etiquetas: var(--rp-texto);
+  }
+  :root[data-tema="minimalista"] #app :is(.puerto-embarques, .nuevo-embarque-container,
+    .cuenta-fletes-shell, .recuperacion-emergencia) {
+    font-family: var(--rp-fuente);
+    font-variant-numeric: tabular-nums;
+  }
+  :root[data-tema="minimalista"] #app :is(.lista-embarques h2, .embarque-card h3, .sidebar-header h3,
+    .titulo-embarque h1, .fletes-titulo h1, .fletes-panel h2, .recuperacion-interior h1, .cliente-info h2) {
+    font-family: var(--rp-fuente);
+    font-style: normal;
+    font-weight: 730;
+    color: var(--rp-texto);
+    text-transform: none;
+    text-shadow: none;
+    letter-spacing: -.015em;
+  }
+  :root[data-tema="minimalista"] #app :is(.lista-acciones button, .lista-embarques .aviso button,
+    .pag-botones button, .embarque-card .acciones button, .header-embarque button,
+    .recuperacion-interior button:not(.btn-search), .cuenta-fletes-shell .fletes-btn,
+    .sidebar-clientes button:not(.rp-cliente), .cliente-grupo .btn:not(.rp-cliente, .agregar-producto, .generar-pdf-cliente)) {
+    background: var(--rp-control);
+    color: var(--rp-texto);
+    border-color: var(--rp-linea);
+    border-radius: var(--rp-radio);
+    box-shadow: none;
+    text-shadow: none;
+    font-family: var(--rp-fuente);
+  }
+  :root[data-tema="minimalista"] #app :is(.header-embarque button, .embarque-card .acciones button, .cuenta-fletes-shell .fletes-btn,
+    .cliente-grupo .btn, .header-embarque .selector-icono, .sidebar-clientes .btn-agregar-cliente) i { color: inherit; }
+  :root[data-tema="minimalista"] #app :is(.header-embarque .panel-toggle, .pag-botones button[aria-current],
+    .cuenta-fletes-shell .fletes-btn.principal, .cuenta-fletes-shell .fletes-btn[aria-pressed="true"],
+    .cliente-grupo .agregar-producto, .cliente-grupo .generar-pdf-cliente, .header-embarque .btn-sync.btn-primary,
+    .producto .tiene-precio, .producto .tiene-hilos, .producto .tiene-nota, .producto .tiene-alt) {
+    color: var(--rp-sobre-principal);
+    background: var(--rp-principal);
+    border-color: var(--rp-principal);
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.embarque-card, .embarque-card .taras i, .embarque-card .desglose b,
+    .embarque-card .ganancias strong, .lista-embarques .paginacion, .resumen-embarque .estado-guardado, .estado-bascula,
+    .fletes-panel b, .recuperacion-interior .nota-restaurar) {
+    color: var(--rp-texto);
+  }
+  :root[data-tema="minimalista"] #app .embarque-card .estado {
+    color: var(--tara-completa);
+    font-size: .875rem;
+    background: var(--tara-completa-fondo);
+    border-color: var(--tara-completa-borde);
+  }
+  :root[data-tema="minimalista"] #app :is(.embarque-card .estado.bloqueado, .header-embarque .estado-operacion--protegido) {
+    color: var(--tara-reporte);
+    background: var(--tara-reporte-fondo);
+    border-color: var(--tara-reporte-borde);
+  }
+  :root[data-tema="minimalista"] #app .embarque-card .distribucion { background: var(--rp-alto); }
+  :root[data-tema="minimalista"] #app .embarque-card .distribucion::after { content: none; }
+  :root[data-tema="minimalista"] #app .embarque-card .distribucion span { box-shadow: none; }
+  :root[data-tema="minimalista"] #app .embarque-card .distribucion .crudos,
+  :root[data-tema="minimalista"] #app .embarque-card .desglose .crudos::before {
+    background: #848484;
+  }
+  :root[data-tema="minimalista"] #app :is(.sidebar-clientes, .sidebar-header h3 i, .sidebar-clientes .btn-nota-cliente,
+    .header-hero, .header-embarque .selector-icono, .fecha-selector, .carga-selector) { box-shadow: none; }
+  :root[data-tema="minimalista"] #app :is(.header-hero, .cliente-grupo .cliente-header, .fletes-portada) { background: var(--rp-panel); }
+  :root[data-tema="minimalista"] #app .sidebar-clientes .btn-nota-cliente.activo {
+    box-shadow: 0 0 0 2px var(--rp-tinta), 0 0 0 4px var(--rp-principal);
+  }
+  :root[data-tema="minimalista"] #app .sidebar-clientes-contenido { scrollbar-color: var(--rp-linea) transparent; }
+  @media (min-width: 769px) {
+    :root[data-tema="minimalista"] #app .sidebar-clientes .cliente-emblema {
+      background: var(--rp-panel);
+      color: var(--rp-principal);
+      font: 700 .88rem/1 var(--rp-fuente);
+    }
+  }
+  :root[data-tema="minimalista"] #app :is(.header-embarque .selector-campo label, .estado-operacion,
+    .cliente-grupo .medidas-movil-titulo, .cliente-grupo .medida-movil-chip .medida-tipo, .producto .total span) {
+    font: 600 .875rem/1.4 var(--rp-fuente);
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.selector-campo option, .producto .tipo-opcion, .producto .sugerencia-item) {
+    color: var(--rp-texto);
+    background: var(--rp-panel);
+  }
+
+  /* Captura de pedidos. Los estados también tienen texto y marca de selección. */
+  :root[data-tema="minimalista"] #app .cliente-grupo {
+    --mono: var(--rp-fuente);
+    --listo: var(--tara-completa-borde);
+    --coral: var(--tara-pendiente-borde);
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo :is(label, .resumen-crudos h3 span,
+    .reporte-item .total-bolsas-reporte, .refrigeracion-label i, .medida-texto .medida-tipo) {
+    color: var(--rp-texto);
+    font-family: var(--rp-fuente);
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo :is(.medida-estado, .reporte-item .total-taras-reporte,
+    .reporte-item .total-bolsas-reporte, .kg-radio label, .btn-pedido-mini, .btn-warning) { font-size: .875rem; }
+  :root[data-tema="minimalista"] #app .cliente-grupo :is(.cliente-nombre, .medida-texto) {
+    text-transform: none;
+    font-weight: 730;
+    font-style: normal;
+    text-shadow: none;
+    letter-spacing: normal;
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo .medida-texto {
+    font-size: clamp(1.25rem, 2.3vw, 1.75rem);
+    line-height: 1.25;
+    background: var(--rp-alto);
+    border-left-width: 3px;
+  }
+  :root[data-tema="minimalista"] #app :is(.medidas-movil-titulo, .producto legend)::after { background: var(--rp-borde); height: 1px; }
+  :root[data-tema="minimalista"] #app .cliente-grupo .medida-movil-chip {
+    border-color: var(--estado-borde, var(--rp-linea));
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo .medida-movil-chip[aria-pressed="true"]:not(:first-child) {
+    box-shadow: 0 0 0 2px var(--rp-panel), 0 0 0 4px var(--rp-principal);
+  }
+  :root[data-tema="minimalista"] #app :is(.cliente-grupo .medida-pendiente, .cliente-grupo .pedido-falta,
+    .cliente-grupo .total-taras-reporte.no-coincide, .llenado-crudos .pendiente) {
+    --estado-texto: var(--tara-pendiente);
+    --estado-fondo: var(--tara-pendiente-fondo);
+    --estado-borde: var(--tara-pendiente-borde);
+  }
+  :root[data-tema="minimalista"] #app :is(.cliente-grupo .medida-incompleto, .llenado-crudos .parcial) {
+    --estado-texto: var(--tara-parcial);
+    --estado-fondo: var(--tara-parcial-fondo);
+    --estado-borde: var(--tara-parcial-borde);
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo .medida-falta-reportar {
+    --estado-texto: var(--tara-reporte);
+    --estado-fondo: var(--tara-reporte-fondo);
+    --estado-borde: var(--tara-reporte-borde);
+  }
+  :root[data-tema="minimalista"] #app :is(.cliente-grupo .medida-cubierta, .cliente-grupo .pedido-cumple,
+    .cliente-grupo .taras-reportadas .total-taras-reporte, .llenado-crudos .completa) {
+    --estado-texto: var(--tara-completa);
+    --estado-fondo: var(--tara-completa-fondo);
+    --estado-borde: var(--tara-completa-borde);
+  }
+  :root[data-tema="minimalista"] #app :is(.cliente-grupo .medida-estado, .cliente-grupo .pedido-referencia,
+    .cliente-grupo .total-taras-reporte, .llenado-crudos .pendiente, .llenado-crudos .parcial, .llenado-crudos .completa) {
+    color: var(--estado-texto, var(--rp-texto));
+    background: var(--estado-fondo, var(--rp-alto));
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo .medida-estado {
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo .medida-incompleto { border-style: dashed; }
+  :root[data-tema="minimalista"] #app .cliente-grupo .medida-cubierta .medida-estado { font-weight: 750; }
+  :root[data-tema="minimalista"] #app .cliente-grupo :is(.pedido-referencia, .pedido-compacto .pedido-valor, .precio-tag-label, .precio-tag-origen) {
+    font-size: .9rem;
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo .pedido-referencia {
+    border: 1px solid var(--estado-borde, var(--rp-borde));
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo .pedido-falta {
+    border-style: dashed;
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo :is(.medida-movil-chip .medida-tipo, .precio-tag,
+    .menu-medida-boton-quitar, .tipo-opcion.activa, .tipo-opcion:hover, .sugerencia-item:hover) {
+    background: var(--rp-activo);
+    color: var(--rp-texto);
+    border-color: var(--rp-linea);
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo .producto :is(.aviso-pesadas-invalidas, .input-group input[aria-invalid="true"]) {
+    background: var(--tara-pendiente-fondo);
+    color: var(--tara-pendiente);
+    border-color: var(--tara-pendiente-borde);
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo .total-taras-reporte.no-coincide {
+    text-decoration: underline double;
+    text-underline-offset: 3px;
+  }
+
+  /* El panel se monta en body. Solo su muestra refleja el acento elegido. */
+  :root[data-tema="minimalista"] #tema-embarque-panel .ayuda-general { display: none; }
+  :root[data-tema="minimalista"] #tema-embarque-panel .ayuda-minimalista { display: inline; }
+  :root[data-tema="minimalista"] #tema-embarque-panel :is(h2, .tema-ayuda, label, .tema-vista-titulo, .tema-hex, .tema-aviso) {
+    color: var(--rp-texto);
+  }
+  :root[data-tema="minimalista"] #tema-embarque-panel :is(button, input[type=color]) {
+    background: var(--rp-control);
+    color: var(--rp-texto);
+    border-color: var(--rp-linea);
+  }
+  :root[data-tema="minimalista"] #tema-embarque-panel button.tema-listo { background: var(--rp-principal); color: var(--rp-sobre-principal); }
+  :root[data-tema="minimalista"] #tema-embarque-panel .muestra-cabina { background: #101010; }
+  :root[data-tema="minimalista"] #tema-embarque-panel .muestra-boton { color: #fff; background: transparent; }
+  :root[data-tema="minimalista"] #tema-embarque-panel :is(.tema-vista-titulo, .muestra-etiqueta) {
+    font-size: .9rem;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
+  :root[data-tema="minimalista"] #app .header-embarque :is(.fecha-selector, .carga-selector) { border-color: var(--rp-borde); }
+  :root[data-tema="minimalista"] #app .sidebar-resumen table {
+    font-family: var(--rp-fuente);
+    line-height: 1.4;
+  }
+  :root[data-tema="minimalista"] #app .sidebar-resumen :is(caption, tfoot > tr > *) {
+    letter-spacing: normal;
+    text-transform: none;
+    font-weight: 650;
+  }
+  :root[data-tema="minimalista"] #app .cliente-grupo .producto h4 {
+    font: 700 1rem/1.35 var(--rp-fuente);
+    text-transform: none;
+  }
+  :root[data-tema="minimalista"] #app .producto h4::before { content: none; }
+  :root[data-tema="minimalista"] #app .producto .kg-radio label { max-width: 72px; text-wrap: balance; }
+  :root[data-tema="minimalista"] #app .captura-individual .medida-identidad .medida-tipo {
+    font-size: .8em;
+    font-weight: 550;
+    color: var(--rp-suave);
+  }
+  :root[data-tema="minimalista"] #app :is(.progreso-embarque__limpio, .progreso-embarque__estado, .progreso-embarque__crudo) {
+    color: var(--rp-texto);
+  }
+  :root[data-tema="minimalista"] #app .progreso-embarque__pista { background: var(--rp-borde); }
+  :root[data-tema="minimalista"] #app .progreso-embarque__pista::after { content: none; }
+  :root[data-tema="minimalista"] #app .progreso-embarque__relleno--limpio { background: var(--rp-principal); }
+  :root[data-tema="minimalista"] #app .progreso-embarque__relleno--crudo,
+  :root[data-tema="minimalista"] #app .progreso-embarque__crudo::before { background: #737373; }
+  :root[data-tema="minimalista"] #app .progreso-embarque--completo { border-color: var(--tara-completa-borde); }
+  :root[data-tema="minimalista"] #app .progreso-embarque--completo .progreso-embarque__estado { color: var(--tara-completa); }
+  :root[data-tema="minimalista"] #app .progreso-embarque__estado strong { color: var(--tara-parcial); }
+
+  :root[data-tema="minimalista"] #app .llenado-crudos {
+    --campo: var(--rp-tinta);
+    --listo: var(--rp-texto);
+  }
+  :root[data-tema="minimalista"] #app .llenado-crudos .hoja { color-scheme: var(--rp-esquema); }
+  :root[data-tema="minimalista"] #app .llenado-crudos :is(.volver, .mas-columna, .herramientas button,
+    .lista-tallas form button, .quitar-pedido, .quitar-barco, .extra-celda, .fila-extra button) {
+    color: var(--rp-texto);
+    background: var(--rp-control);
+    border-color: var(--rp-linea);
+  }
+  :root[data-tema="minimalista"] #app .llenado-crudos :is(.total > *, .subtotal, .kilos-pedido > *) {
+    background: var(--rp-activo);
+    color: var(--rp-principal);
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .llenado-crudos .total > * { border-top: 2px solid var(--rp-principal); }
+  :root[data-tema="minimalista"] #app .llenado-crudos td.pendiente { border-bottom: 2px dashed var(--estado-borde); }
+  :root[data-tema="minimalista"] #app .llenado-crudos :is(.subtotal, .total) .faltante { color: var(--tara-pendiente); }
+  :root[data-tema="minimalista"] #app .llenado-crudos .taras-celda:focus {
+    outline-offset: -3px;
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .llenado-crudos :is(.celda .mas, .nombre-barco, .barco-celda, .lista-tallas small) {
+    color: var(--rp-suave);
+  }
+  :root[data-tema="minimalista"] #app .llenado-crudos .acciones-celda button {
+    color: var(--rp-sobre-principal);
+    background: var(--rp-principal);
+    border-color: var(--rp-principal);
+  }
+  :root[data-tema="minimalista"] #app .llenado-crudos .nombre { font-size: 1rem; }
+
+  :root[data-tema="minimalista"] #app :is(.gestion-costos-container .btn-rendimientos, .rendimientos-title-icon,
+    .rendimientos-container .medidas-counter, .rendimientos-container .resumen-tab-button) {
+    color: var(--rp-texto);
+    background: var(--rp-alto);
+    border-color: var(--rp-linea);
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .rendimientos-container .resumen-header-row { background: var(--rp-panel); }
+  :root[data-tema="minimalista"] #app .rendimientos-container .resumen-tab-button.activo {
+    color: var(--rp-sobre-principal);
+    background: var(--rp-principal);
+  }
+  :root[data-tema="minimalista"] #app :is(.rendimientos-container button, .gestion-costos-container .empty-state) i { color: inherit; }
+  :root[data-tema="minimalista"] .tema-overlay { background: #0008; }
+
+  :root[data-tema="minimalista"] #app .salidas-modal,
+  :root[data-tema="minimalista"] #app .salidas-modal :is(.salidas-cabecera, button, .selector-item) {
+    box-shadow: none;
+    border-color: var(--rp-linea);
+  }
+  :root[data-tema="minimalista"] #app .salidas-modal :is(h2, .salidas-pie b, .total-row strong) {
+    font-family: var(--rp-fuente);
+    font-weight: 700;
+    font-style: normal;
+    text-transform: none;
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .salidas-modal .salidas-cabecera::after { content: none; }
+  :root[data-tema="minimalista"] #app .salidas-modal .salidas-contenido { scrollbar-color: var(--rp-linea) var(--rp-panel); }
+  :root[data-tema="minimalista"] #app .salidas-modal :is(.btn-calcular:enabled, .chip[aria-pressed="true"]) {
+    background: var(--rp-principal);
+    border-color: var(--rp-principal);
+    color: var(--rp-sobre-principal);
+  }
+  :root[data-tema="minimalista"] #app .salidas-modal .selector-item:has(input:checked) {
+    color: var(--rp-texto);
+    background: var(--rp-activo);
+    border-color: var(--rp-principal);
+  }
+
+  :root[data-tema="minimalista"] #app .producto :is(.tipo-menu, .sugerencias-container) {
+    background: var(--rp-panel);
+    box-shadow: 0 5px 12px #0002;
+  }
+  :root[data-tema="minimalista"] #app .producto :is(.tipo-c-h20, .tipo-s-h20) { --tipo: var(--rp-suave); }
+  :root[data-tema="minimalista"] #app .nuevo-embarque-container :is(.nota-meta small, .modal-body .intro,
+    .modal-configuracion-medidas .descripcion, .modal-configuracion-medidas .medidas-vacias, .form-text.text-muted) {
+    color: var(--rp-suave);
+    opacity: 1;
+    font-size: .9rem;
+  }
+
+  /* Pedidos del día y del cliente, incluso al abrir el detalle. */
+  :root[data-tema="minimalista"] #app .modal-pedido-overlay:not(dialog) { background: #0008; }
+  :root[data-tema="minimalista"] #app .modal-pedido-content {
+    color-scheme: var(--rp-esquema);
+    font-family: var(--rp-fuente);
+    background: var(--rp-panel);
+    color: var(--rp-texto);
+    border: 1px solid var(--rp-borde);
+    border-radius: var(--rp-radio);
+    box-shadow: 0 12px 45px #0003;
+  }
+  :root[data-tema="minimalista"] #app .modal-pedido-content :is(.modal-pedido-body, .modal-pedido-header,
+    .modal-pedido-footer, .pedido-seccion, .pedido-item, .cliente-limpio, .cliente-crudo, .item-checkmark) {
+    background: var(--rp-panel);
+    border-color: var(--rp-borde);
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .modal-pedido-content :is(.modal-pedido-icono, .pedido-totales span, .tipo-badge,
+    .tipo-producto, .columna-texto strong, .item-limpio-container, .item-pedido:hover, .columna-item, button) {
+    background: var(--rp-alto);
+    color: var(--rp-texto);
+    border-color: var(--rp-borde);
+    box-shadow: none;
+    text-transform: none;
+    letter-spacing: normal;
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .modal-pedido-content :is(.item-checkmark, button) {
+    border: 1px solid var(--rp-linea);
+  }
+  :root[data-tema="minimalista"] #app .modal-pedido-content button { min-height: 40px; font-size: .9rem; }
+  :root[data-tema="minimalista"] #app .modal-pedido-content input:focus-visible ~ .item-checkmark {
+    outline: 3px solid var(--rp-principal);
+    outline-offset: 2px;
+  }
+  :root[data-tema="minimalista"] #app .modal-pedido-content .pedido-detalles h4 {
+    text-align: left;
+    border: 0;
+    background: none;
+    padding: 0;
+  }
+  :root[data-tema="minimalista"] #app .modal-pedido-content .completado { color: var(--rp-suave); opacity: 1; }
+  :root[data-tema="minimalista"] #app .modal-pedido-content .spinner {
+    border-color: var(--rp-borde);
+    border-top-color: var(--rp-principal);
+  }
+  :root[data-tema="minimalista"] #app .modal-pedido-content :is(.btn-cerrar-footer, input:checked ~ .item-checkmark) {
+    background: var(--rp-principal);
+    border-color: var(--rp-principal);
+    color: var(--rp-sobre-principal);
+  }
+  :root[data-tema="minimalista"] #app .modal-pedido-content :is(h2, h3, h4, time, p, .modal-pedido-kicker,
+    .item-limpio, .columna-texto, .tipo-producto, .columna-texto strong) {
+    color: var(--rp-texto);
+    font-family: inherit;
+    font-style: normal;
+    letter-spacing: normal;
+    text-transform: none;
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .modal-pedido-content :is(time, .modal-pedido-titulo p, .pedido-totales span) {
+    font-size: .95rem;
+  }
+  :root[data-tema="minimalista"] #app .modal-pedido-content i { color: inherit; }
+  :root[data-tema="minimalista"] #app .modal-pedido-content :is(.modal-pedido-kicker, .icono-sin-pedidos) { display: none; }
+  :root[data-tema="minimalista"] #app .modal-pedido-content :is(.modal-pedido-header, h2, button)::before { content: none; }
+}

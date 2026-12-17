@@ -58,7 +58,7 @@
   }
   .rp-movimientos input::placeholder { color: #adbad8; }
   .rp-movimientos :is(.modal-tab-btn,.measures-btn,.close-modal-btn,.save-button,.cancel-modal-button,.btn-regresar-pedido,.input-group button,.action-buttons button,.edit-btn,.delete-btn,.btn-recargar,.medidas-para-hoy-summary-btn) {
-    font: 700 .94rem/1.3 var(--rp-fuente); background: var(--rp-control); color: white; border: 1px solid var(--rp-linea);
+    font: 700 .94rem/1.3 var(--rp-fuente); background: var(--rp-control); color: var(--rp-sobre-control, white); border: 1px solid var(--rp-linea);
     border-radius: var(--rp-radio, 6px); min-height: 44px; padding: 8px 13px; box-shadow: var(--rp-sombra); cursor: pointer;
   }
   .rp-movimientos .input-group > button:not(.clear-button,.refresh-button), .rp-movimientos .modal-tab-btn.active {

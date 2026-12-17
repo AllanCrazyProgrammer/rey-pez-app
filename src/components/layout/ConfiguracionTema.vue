@@ -28,7 +28,18 @@
         </label>
       </fieldset>
 
-      <section class="preferencias" aria-label="Efectos del tema">
+      <section class="preferencias" aria-label="Opciones del tema">
+        <div v-if="preferencia.actual === 'minimalista'" class="ajuste apariencia">
+          <i class="icono-ajuste fas fa-circle-half-stroke" aria-hidden="true"></i>
+          <strong class="etiqueta">Apariencia</strong>
+          <div class="modos" role="radiogroup" aria-label="Apariencia de Minimalista">
+            <label class="opcion" v-for="modo in modos" :key="modo.id">
+              <input type="radio" name="modo-minimalista" :value="modo.id"
+                :checked="preferencia.modoMinimalista === modo.id" @change="preferencia.elegirModoMinimalista(modo.id)">
+              <span><i class="fas" :class="modo.icono" aria-hidden="true"></i>{{ modo.nombre }}</span>
+            </label>
+          </div>
+        </div>
         <div class="ajuste">
           <i class="icono-ajuste fas fa-wand-magic-sparkles" aria-hidden="true"></i>
           <div class="etiqueta">
@@ -84,7 +95,10 @@ import { TEMAS, useTemaStore } from '@/stores/tema';
 export default {
   name: 'ConfiguracionTema',
   components: { AmbienteTema },
-  data: () => ({ temas: TEMAS, abierto: false, sinAudio: false }),
+  data: () => ({
+    temas: TEMAS, abierto: false, sinAudio: false,
+    modos: [{ id: 'claro', nombre: 'Claro', icono: 'fa-sun' }, { id: 'oscuro', nombre: 'Oscuro', icono: 'fa-moon' }]
+  }),
   computed: {
     preferencia() { return useTemaStore(); }
   },
@@ -114,7 +128,7 @@ export default {
 
 <style scoped>
 .configuracion-tema {
-  width: min(780px, 94vw);
+  width: min(940px, 94vw);
   max-width: none;
   max-height: 92vh;
   max-height: 92dvh;
@@ -130,7 +144,11 @@ export default {
   box-shadow: var(--rp-sombra), 0 18px 70px #0009;
 }
 .configuracion-tema::backdrop { background: #030312bf; }
-.contenido-temas { padding: clamp(18px, 3.4vw, 30px); }
+.contenido-temas {
+  padding: clamp(18px, 3.4vw, 30px);
+  container: temas / inline-size;
+  overflow-wrap: anywhere;
+}
 header, footer, .nombre, p { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 header { align-items: flex-start; }
 p { justify-content: flex-start; margin: 0; color: var(--rp-suave); font-size: .91rem; }
@@ -140,12 +158,13 @@ p i { color: var(--rp-menta); }
 h2 { color: inherit; font: 800 clamp(1.25rem, 4vw, 1.65rem)/1.25 var(--rp-fuente); margin: 7px 0 0; }
 .cerrar {
   width: 44px; height: 44px; flex: none; border-radius: var(--rp-radio, 8px);
-  font-size: 1.22rem; color: var(--rp-texto); border: 1px solid var(--rp-borde); background: var(--rp-alto);
+  display: grid; place-items: center; line-height: 1; padding: 0; font-size: min(1.22rem, 24px);
+  color: var(--rp-texto); border: 1px solid var(--rp-borde); background: var(--rp-alto);
 }
 .cerrar:hover { background: var(--rp-control); }
 fieldset {
   min-width: 0; padding: 0; margin: 24px 0; border: 0; display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
 }
 .opcion { position: relative; display: block; margin: 0; cursor: pointer; }
 .opcion input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
@@ -157,10 +176,15 @@ fieldset {
 .muestra-default .ilustracion { background-image: url('~@/assets/embarques/puerto.webp'); background-position: 91% 50%; }
 .muestra-manga .ilustracion { background-image: var(--rp-arte-manga); background-position: 75% 50%; }
 .muestra-vaporwave .ilustracion { background-image: var(--rp-arte-vaporwave); background-position: 82% 50%; }
-.nombre { font-size: 1rem; font-weight: 750; padding: 15px 12px; }
+.muestra-minimalista .ilustracion::before {
+  content: ''; position: absolute; inset: 0; z-index: -2;
+  background: #fff url('~@/assets/temas/minimalista.svg') center / auto 52% no-repeat;
+  filter: invert(var(--rp-invertir-iconos, 0));
+}
+.nombre { font-size: 1rem; font-weight: 750; padding: 15px 12px; text-align: center; }
 .marca {
   flex: none; display: grid; place-items: center; width: 22px; height: 22px;
-  border-radius: 50%; border: 2px solid var(--rp-linea); font-size: .75rem;
+  border-radius: 50%; border: 2px solid var(--rp-linea); font-size: min(.75rem, 14px);
 }
 .marca i { visibility: hidden; }
 .opcion:hover .tarjeta-tema { border-color: var(--rp-suave); }
@@ -176,6 +200,19 @@ footer .rp-boton { min-width: 104px; }
 .ajuste, .reproductor, .volumen, .prueba, .niveles { display: flex; align-items: center; }
 .ajuste { gap: 14px; padding: 12px 0; }
 .ajuste + .ajuste { border-top: 1px solid var(--rp-borde); }
+.modos {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 3px;
+  border: 1px solid var(--rp-borde); border-radius: var(--rp-radio); background: var(--rp-alto);
+}
+.modos span {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 38px; padding: 4px 16px; font-size: .92rem; font-weight: 650; border-radius: 6px;
+}
+.modos input:checked + span { background: var(--rp-principal); color: var(--rp-sobre-principal); }
+.modos input:focus-visible + span { outline: 2px solid var(--rp-principal); outline-offset: 2px; }
+@media (forced-colors: active) {
+  .modos input:checked + span { border: 2px solid Highlight; }
+}
 .icono-ajuste { width: 24px; text-align: center; color: var(--rp-menta); }
 .etiqueta { flex: 1; line-height: 1.28; font-size: .95rem; }
 .etiqueta small { display: block; margin-top: 3px; font-size: .86rem; color: var(--rp-suave); }
@@ -222,28 +259,33 @@ footer .rp-boton { min-width: 104px; }
   .prueba { width: 132px; gap: 7px; font-size: .81rem; padding-inline: 5px; }
   .volumen { gap: 5px; }
 }
-@media (max-width: 710px) {
-  fieldset { grid-template-columns: 1fr; gap: 10px; margin: 20px 0; }
-  .tarjeta-tema { display: flex; align-items: center; }
-  .ilustracion { width: 34%; height: clamp(66px, 19vw, 98px); flex: none; }
-  .nombre { flex: 1; padding: 10px; gap: 5px; font-size: .94rem; }
+@media (max-width: 950px) {
+  fieldset { gap: 10px; margin: 20px 0; }
+  .ilustracion { height: clamp(70px, 16vw, 112px); }
+  .nombre { justify-content: center; padding: 9px 2px; font-size: .94rem; }
+  .marca { position: absolute; right: 7px; top: 7px; background: var(--rp-tinta); box-shadow: 0 0 0 1px var(--rp-tinta); }
+}
+@media (max-width: 730px) {
+  fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ilustracion { height: clamp(68px, 20vw, 100px); }
+  .nombre { font-size: .9rem; }
 }
 @media (max-width: 440px) {
   footer { flex-direction: column; align-items: stretch; gap: 16px; }
   footer p { font-size: .84rem; }
 }
 @media (max-width: 360px) {
-  .ilustracion { width: 29%; }
-  .nombre { font-size: .85rem; padding-inline: 7px; }
+  .nombre { font-size: .84rem; }
   .contenido-temas { padding: 12px; }
   h2 { font-size: 1.1rem; }
   .reproductor { gap: 8px; }
   .preferencias { padding-inline: 9px; }
 }
-@media (max-width: 710px) and (max-height: 740px) {
+@media (max-width: 730px) and (max-height: 740px) {
   .contenido-temas { padding-block: 12px; }
   fieldset { gap: 7px; margin-block: 12px; }
   .ilustracion { height: clamp(48px, 8.6dvh, 65px); }
+  .nombre { padding-block: 6px; line-height: 1.25; }
   .ajuste { padding-block: 5px; }
   .preferencias { margin-bottom: 12px; padding-bottom: 6px; }
   footer { flex-direction: row; align-items: center; gap: 10px; }
@@ -251,14 +293,43 @@ footer .rp-boton { min-width: 104px; }
   footer p i { display: none; }
   footer .rp-boton { min-width: 86px; }
 }
-@media (min-width: 480px) and (max-height: 480px) {
+@media (min-width: 600px) and (max-height: 480px) {
   .contenido-temas { padding: 14px; }
-  fieldset { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin: 15px 0; }
-  .tarjeta-tema { display: block; }
-  .ilustracion { width: 100%; height: clamp(66px, 22vh, 100px); }
+  fieldset { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin: 15px 0; }
+  .ilustracion { height: clamp(48px, 17vh, 80px); }
   .nombre { justify-content: center; font-size: .85rem; padding: 8px 2px; }
   .marca { position: absolute; right: 7px; top: 7px; background: var(--rp-tinta); }
   footer p { font-size: .83rem; }
+}
+/* Con texto ampliado, reducir las columnas antes de cortar el nombre de un tema. */
+@container temas (max-width: 36em) {
+  fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container temas (max-width: 24em) {
+  .apariencia > .etiqueta, .apariencia > .icono-ajuste { display: none; }
+  .modos { width: 100%; }
+  .modos span { padding-inline: 4px; }
+}
+@container temas (max-width: 17em) {
+  fieldset { grid-template-columns: 1fr; }
+  .tarjeta-tema { display: flex; align-items: center; }
+  .ilustracion { flex: none; width: 22%; height: 52px; }
+  .nombre { flex: 1; padding: 6px 8px; gap: 6px; justify-content: space-between; }
+  .marca { position: static; }
+  .reproductor, footer { flex-direction: column; align-items: stretch; gap: 8px; }
+  .prueba { width: 100%; }
+}
+@container temas (max-width: 12em) {
+  .seccion, .ilustracion { display: none; }
+  .ajuste { flex-direction: column; align-items: flex-start; gap: 0; }
+  .modos { grid-template-columns: 1fr; }
+}
+@media (max-width: 730px) and (max-height: 620px) {
+  [data-tema="minimalista"] .seccion { display: none; }
+  [data-tema="minimalista"] header { align-items: center; }
+  [data-tema="minimalista"] h2 { margin-top: 0; }
+  [data-tema="minimalista"] .ajuste { padding-block: 2px; }
+  [data-tema="minimalista"] .ilustracion { height: 39px; }
 }
 @media print { .configuracion-tema { display: none; } }
 </style>

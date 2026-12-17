@@ -754,10 +754,12 @@
       :divisoresGuardados="divisoresGuardados"
       :completadosGuardados="completadosGuardados"
       :kilosRefrigeradosGuardados="kilosRefrigeradosGuardados"
+      :kilosRefrigeradosDesglose="kilosRefrigeradosDesglose"
       @actualizar-rendimientos="actualizarRendimientos"
       @actualizar-divisores="actualizarDivisores"
       @actualizar-completados="actualizarCompletados"
       @actualizar-kilos-refrigerados="actualizarKilosRefrigerados"
+      @actualizar-desglose-refrigerados="kilosRefrigeradosDesglose = $event"
       @volver="mostrarImpresion = false"
     />
 
@@ -944,7 +946,8 @@ export default {
       rendimientosGuardados: {},
       divisoresGuardados: {},
       completadosGuardados: {},
-      kilosRefrigeradosGuardados: {}
+      kilosRefrigeradosGuardados: {},
+      kilosRefrigeradosDesglose: {}
     }
   },
   async created() {
@@ -1180,6 +1183,7 @@ export default {
           this.divisoresGuardados = data.divisores || {};
           this.completadosGuardados = data.completados || {};
           this.kilosRefrigeradosGuardados = data.kilosRefrigerados || {};
+          this.kilosRefrigeradosDesglose = data.kilosRefrigeradosDesglose || {};
         }
       } catch (error) {
         console.error('Error al cargar el pedido:', error);

@@ -130,20 +130,20 @@ test('el acomodo conserva las fuentes, el rendimiento y la medida de origen de c
   assert.deepEqual(state.kilosRefrigerados, { '51/60': 260.7, '51/60 Maq': 125, '99/100': 30 })
   state.rendimientosResumen.p = 2
   state.resumenSacadaHoy.salidasClientes[0].total = 900
-  const guardado = state.obtenerDesgloseRefrigerados(medida)
+  const guardado = state.obtenerOrigenRefrigerados(medida)
   assert.equal(guardado.resumen.fecha, '2026-10-12')
   assert.equal(guardado.resumen.kilos, 166.7)
   assert.deepEqual(guardado.resumen.filas, [{ medida, total: 200, rendimiento: 1.2, proveedor: 'Proveedor', maquila: false }])
   assert.equal(guardado.refri.filas[0].medida, '51/60 especial')
   assert.equal(guardado.refri.kilos, 94)
-  assert.equal(state.obtenerDesgloseRefrigerados('51/60 Maq').resumen.filas[0].rendimiento, 1.4)
-  assert.equal(state.obtenerDesgloseRefrigerados('99/100').manual, 30)
+  assert.equal(state.obtenerOrigenRefrigerados('51/60 Maq').resumen.filas[0].rendimiento, 1.4)
+  assert.equal(state.obtenerOrigenRefrigerados('99/100').manual, 30)
   state.registrarCapturaManual(medida, 250)
   state.registrarCapturaManual(medida, 255)
-  assert.equal(state.obtenerDesgloseRefrigerados(medida).manual, -5.7)
-  assert.equal(state.obtenerDesgloseRefrigerados(medida).resumen.kilos, 166.7)
+  assert.equal(state.obtenerOrigenRefrigerados(medida).manual, -5.7)
+  assert.equal(state.obtenerOrigenRefrigerados(medida).resumen.kilos, 166.7)
   state.registrarCapturaManual(medida, 0)
-  assert.deepEqual(state.obtenerDesgloseRefrigerados(medida), { total: 0 })
+  assert.deepEqual(state.obtenerOrigenRefrigerados(medida), { total: 0 })
   assert.equal(state.desgloseRefrigerados[medida], undefined)
 })
 
@@ -160,11 +160,31 @@ test('sumar el refri al abrir guarda la base original y no la vuelve a sumar', a
   await state.aplicarRefriAnteriorAutomaticamente()
   await state.aplicarRefriAnteriorAutomaticamente()
   assert.equal(state.escrituras, 1)
-  assert.equal(state.obtenerDesgloseRefrigerados('51/60').sinDetalle, 1129.56)
+  assert.equal(state.obtenerOrigenRefrigerados('51/60').sinDetalle, 1129.56)
   state.capturasRefrigerados = { '51/60': { fecha: 1, kilos: 1129.56 } }
-  const origen = state.obtenerDesgloseRefrigerados('51/60')
+  const origen = state.obtenerOrigenRefrigerados('51/60')
   assert.equal(origen.asistente.kilos, 1129.56)
   assert.equal(origen.refri.kilos, 617)
   assert.equal(origen.redondeo, 0.04)
   assert.equal(origen.total, 1746.6)
+})
+
+test('el desglose del asistente y el marcador del embarque cuentan el refri una sola vez', () => {
+  const modal = compiler.parseComponent(fs.readFileSync(path.join(__dirname, '../src/components/Existencias/KilosRefrigeradosModal.vue'), 'utf8'))
+  const mod = { exports: {} }
+  const script = transformSync(modal.script.content, { configFile: false, babelrc: false, plugins: ['@babel/plugin-transform-modules-commonjs'] })
+  new Function('require', 'module', 'exports', script.code)(() => ({}), mod, mod.exports)
+  const { lineasDesglose, fuentes } = mod.exports.default.computed
+  const parcial = [{ concepto: 'Porción de rezaga', kilos: 1129.56 }]
+  const completo = [...parcial, { concepto: 'Refri anterior', kilos: 617 }]
+  for (const desglose of [parcial, completo]) {
+    const estado = {
+      desglose, kilosRefrigeradosIniciales: 1746.6,
+      origen: { refri: { kilos: 617, fecha: '2026-12-16' }, sinDetalle: 1129.6 },
+      fechaCorta: () => '16/12/2026'
+    }
+    estado.lineasDesglose = lineasDesglose.call(estado)
+    assert.deepEqual(estado.lineasDesglose.map(fila => fila.kilos), [1129.56, 617])
+    assert.deepEqual(fuentes.call(estado), { redondeo: 0.04 })
+  }
 })

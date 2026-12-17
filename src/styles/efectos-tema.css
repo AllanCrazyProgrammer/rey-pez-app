@@ -25,6 +25,13 @@
       repeating-linear-gradient(116deg, transparent 0 22px, #7dfff98f 22px 23px);
   }
 
+  [data-tema="minimalista"] .con-efectos {
+    --entrada-titulo: none;
+    --gesto-icono: none;
+    --trazo: var(--rp-principal);
+    --dibujar: rp-onda .16s ease-out;
+    --textura: none;
+  }
   #app.con-efectos :is(.rp-portada, .puerto-embarques .portada, .titulo-embarque) h1 {
     animation: var(--entrada-titulo);
     transform-origin: left center;

@@ -1976,6 +1976,7 @@ curl "https://asistente-<hash>-uc.a.run.app/pedidos/limpio/refrigerados?fecha=20
   "pedidoId": "abc123",
   "fecha": "2026-10-21",
   "kilosRefrigerados": {"41/50 Selecta": 10},
+  "kilosRefrigeradosDesglose": {"41/50 Selecta": [{"concepto": "Salidas 12 / 1.20", "kilos": 10}]},
   "totalKilos": 10,
   "medidasPedido": ["41/50 Selecta", "21/25", "36/40 Maq Honduras"]
 }
@@ -1983,10 +1984,11 @@ curl "https://asistente-<hash>-uc.a.run.app/pedidos/limpio/refrigerados?fecha=20
 
 `medidasPedido` incluye etiquetas de clientes regulares y temporales, con ` Maq`
 para Ozuna maquila y la etiqueta personalizada (o Selecta/Honduras antiguos).
+`kilosRefrigeradosDesglose` es `{}` si el pedido no tiene desglose.
 
 ### POST /pedidos/limpio/refrigerados
 
-Edita únicamente el campo `kilosRefrigerados`, dentro de una transacción.
+Edita únicamente `kilosRefrigerados` y `kilosRefrigeradosDesglose`, dentro de una transacción.
 Acepta `pedidoId` o `fecha` con la misma resolución que GET. `medidas` debe ser
 un mapa no vacío o un arreglo no vacío de `{medida, kilos}`. Cada cantidad debe
 ser un número finito >= 0; `0` y `null` eliminan la clave.
@@ -2012,6 +2014,22 @@ si no hay coincidencia se usa la entrada con trim. Otras claves se conservan.
 `dryRun` es un boolean opcional (predeterminado `false`); con `true` devuelve el
 resultado y los cambios sin escribir.
 
+`desglose` (opcional) explica de dónde sale el número de cada medida; se muestra
+en el modal "Kilos Refrigerados". Es un mapa `{medida: [{concepto, kilos}]}`:
+`concepto` no vacío (máximo 160 caracteres) y `kilos` número finito (puede ser
+negativo).
+
+```json
+{"fecha":"2026-10-21","medidas":{"51/60":150},"desglose":{"51/60":[{"concepto":"Salidas 120 / 1.20","kilos":100},{"concepto":"Rezaga","kilos":50}]}}
+```
+
+- Reemplaza el desglose anterior de esa medida; un arreglo vacío lo quita.
+- Las medidas sin desglose en el POST conservan el que ya tenían.
+- Borrar una medida (`0` o `null`) borra también su desglose.
+- La clave se resuelve igual que en `medidas`. Si la medida no tiene kilos
+  refrigerados (ni guardados ni en el mismo POST) responde 400 `VALIDACION_ERROR`.
+- La suma no se valida contra los kilos: el modal agrega una fila "Diferencia".
+
 **Respuesta (200 OK):** incluye los campos del GET para el mapa resultante y:
 
 ```json
@@ -2035,7 +2053,7 @@ resultado y los cambios sin escribir.
 `anterior` es `null` si la clave no existía; `nuevo` es `null` al borrar.
 Errores con formato `{ "error": { "code": "...", "message": "..." } }`:
 400 `PEDIDO_O_FECHA_REQUERIDO` sin selector válido; 400 `VALIDACION_ERROR` por
-medidas, kilos o dryRun inválidos; 404 `PEDIDO_NO_ENCONTRADO` si falta el pedido
+medidas, kilos, desglose o dryRun inválidos; 404 `PEDIDO_NO_ENCONTRADO` si falta el pedido
 limpio (incluido ID de un pedido crudo). La autenticación responde 401 como las
 demás rutas.
 

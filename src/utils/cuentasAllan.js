@@ -162,6 +162,15 @@ export function analizarCuentasAllan({ entradas = [], ventas = [], abonos = [], 
   return { lotes, ventas: originales.reverse(), ventasSinLote, resumen, movimientos: libros, avisos };
 }
 
+// Deuda con su papá: libro aparte, no toca caja, utilidad ni proveedores.
+// Saldo = cargos − abonos.
+export function analizarDeudaPapa(movimientosPapa = []) {
+  const filas = movimientos(movimientosPapa);
+  const cargos = suma(filas.filter(m => m.tipo === 'cargo'), 'monto');
+  const abonado = suma(filas.filter(m => m.tipo === 'abono'), 'monto');
+  return { movimientos: filas, cargos, abonado, saldo: pesos(cargos - abonado) };
+}
+
 export function agruparProveedoresAllan(lotes, todos = false) {
   const grupos = new Map();
   for (const lote of lotes) {

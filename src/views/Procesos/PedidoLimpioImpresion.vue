@@ -638,7 +638,8 @@
       :medida="medidaSeleccionada"
       :total-kilos="totalKilosSeleccionados"
       :kilos-refrigerados-iniciales="obtenerKilosRefrigerados(medidaSeleccionada)"
-      :desglose="desgloseSeleccionado"
+      :desglose="obtenerDesgloseRefrigerados(medidaSeleccionada)"
+      :origen="origenSeleccionado"
       :cargando="cargandoOrigen || cargandoCapturas"
       :error-origen="errorOrigen || errorCapturas"
       @cerrar="cerrarModalKilosRefrigerados"
@@ -762,6 +763,11 @@ export default {
     kilosRefrigeradosGuardados: {
       type: Object,
       default: () => ({})
+    },
+    // { medida: [{ concepto, kilos }] }, lo escribe el asistente
+    kilosRefrigeradosDesglose: {
+      type: Object,
+      default: () => ({})
     }
   },
   data() {
@@ -772,6 +778,7 @@ export default {
       // ({ fecha, kilosPorMedida }). Evita sumarlo dos veces al recargar.
       refriAnteriorAplicado: null,
       desgloseRefrigerados: {},
+      conceptosAsistente: null,
       capturasRefrigerados: null,
       cargandoOrigen: false,
       cargandoCapturas: false,
@@ -825,8 +832,8 @@ export default {
     }
   },
   computed: {
-    desgloseSeleccionado() {
-      return this.modalKilosVisible ? this.obtenerDesgloseRefrigerados(this.medidaSeleccionada) : {}
+    origenSeleccionado() {
+      return this.modalKilosVisible ? this.obtenerOrigenRefrigerados(this.medidaSeleccionada) : {}
     },
     esAppNativa() {
       return Capacitor.isNativePlatform();
@@ -902,6 +909,7 @@ export default {
         const pedido = snap.exists() ? snap.data() : {}
         this.refriAnteriorAplicado = pedido.refriAnteriorAplicado || null
         this.desgloseRefrigerados = pedido.desgloseRefrigerados || {}
+        this.conceptosAsistente = pedido.kilosRefrigeradosDesglose || {}
       } catch (error) {
         this.errorOrigen = 'No se pudo consultar el origen guardado en el pedido.'
       } finally {
@@ -1322,7 +1330,10 @@ export default {
           ? { fecha: embarqueAnterior.fecha, kilosPorMedida: kilosRefriAnteriores }
           : null
         this.refriAnteriorAplicado = marcadorRefri
-        await this.persistirKilosRefrigerados({ refriAnteriorAplicado: marcadorRefri })
+        await this.persistirKilosRefrigerados({
+          refriAnteriorAplicado: marcadorRefri,
+          ...this.quitarConceptosAsistente(clavesPedido)
+        })
 
         const fechaAnteriorTexto = embarqueAnterior.fecha
           ? embarqueAnterior.fecha.split('-').reverse().join('/')
@@ -2222,22 +2233,29 @@ export default {
       this.totalKilosSeleccionados = medida.total;
       this.modalKilosVisible = true;
       await this._cargaOrigen
-      if (this.desgloseSeleccionado.sinDetalle) await this.cargarCapturasRefrigerados()
+      if (this.origenSeleccionado.sinDetalle && !this.obtenerDesgloseRefrigerados(this.medidaSeleccionada).length) {
+        await this.cargarCapturasRefrigerados()
+      }
     },
     cerrarModalKilosRefrigerados() {
       this.modalKilosVisible = false;
       this.medidaSeleccionada = '';
       this.totalKilosSeleccionados = 0;
     },
-    resolverClaveRefrigerados(medida) {
-      if (Object.prototype.hasOwnProperty.call(this.kilosRefrigerados, medida)) return medida
+    resolverClaveRefrigerados(medida, mapa = this.kilosRefrigerados) {
+      if (Object.prototype.hasOwnProperty.call(mapa, medida)) return medida
       const normalizada = normalizarClaveMedida(medida)
-      return Object.keys(this.kilosRefrigerados).find(clave => normalizarClaveMedida(clave) === normalizada)
+      return Object.keys(mapa).find(clave => normalizarClaveMedida(clave) === normalizada)
+    },
+    obtenerDesgloseRefrigerados(medida) {
+      const mapa = this.conceptosAsistente || this.kilosRefrigeradosDesglose || {}
+      const lineas = mapa[this.resolverClaveRefrigerados(medida, mapa)]
+      return Array.isArray(lineas) ? lineas : []
     },
     obtenerKilosRefrigerados(medida) {
       return Number(this.kilosRefrigerados[this.resolverClaveRefrigerados(medida)]) || 0
     },
-    obtenerDesgloseRefrigerados(medida) {
+    obtenerOrigenRefrigerados(medida) {
       const clave = this.resolverClaveRefrigerados(medida) || medida
       return desglosarRefrigerados({
         medida: clave,
@@ -2248,17 +2266,28 @@ export default {
         captura: this.capturasRefrigerados?.[normalizarClaveMedida(clave)]
       })
     },
+    quitarConceptosAsistente(claves) {
+      const mapa = this.conceptosAsistente || this.kilosRefrigeradosDesglose || {}
+      const restantes = Object.entries(mapa).filter(([medida]) => !claves.has(normalizarClaveMedida(medida)))
+      if (restantes.length === Object.keys(mapa).length) return null
+      this.conceptosAsistente = Object.fromEntries(restantes)
+      this.$emit('actualizar-desglose-refrigerados', this.conceptosAsistente)
+      return { kilosRefrigeradosDesglose: this.conceptosAsistente }
+    },
     registrarCapturaManual(clave, kilos) {
-      const origen = this.obtenerDesgloseRefrigerados(clave)
-      if (kilos === origen.total) return
+      if (kilos === this.obtenerKilosRefrigerados(clave)) return null
+      // Un nuevo importe sustituye los conceptos del asistente de esa medida.
+      const extras = this.quitarConceptosAsistente(new Set([normalizarClaveMedida(clave)]))
       if (!kilos) {
         this.$delete(this.kilosRefrigerados, clave)
-        this.$delete(this.desgloseRefrigerados, clave)
-        return
+        if (this.desgloseRefrigerados) this.$delete(this.desgloseRefrigerados, clave)
+        return extras
       }
+      const origen = extras ? { total: 0 } : this.obtenerOrigenRefrigerados(clave)
       const manual = Number(((origen.manual || 0) + kilos - origen.total).toFixed(6))
-      this.$set(this.desgloseRefrigerados, clave, { ...origen, total: kilos, manual })
+      this.desgloseRefrigerados = { ...this.desgloseRefrigerados, [clave]: { ...origen, total: kilos, manual } }
       this.$set(this.kilosRefrigerados, clave, kilos)
+      return extras
     },
     async guardarNuevaMedidaRefrigerada() {
       const medida = this.nuevaMedidaRefri.trim()
@@ -2275,8 +2304,8 @@ export default {
       this.guardandoMedidaRefri = true
       try {
         await this._cargaOrigen
-        this.registrarCapturaManual(clave, kilos)
-        await this.persistirKilosRefrigerados()
+        const extras = this.registrarCapturaManual(clave, kilos)
+        await this.persistirKilosRefrigerados(extras)
         this.mostrarFormularioRefri = false
         this.nuevaMedidaRefri = ''
         this.nuevosKilosRefri = ''
@@ -2287,12 +2316,12 @@ export default {
       }
     },
     async guardarKilosRefrigerados(datos) {
-      await this._cargaOrigen
+      if (this.cargandoOrigen) await this._cargaOrigen
       const clave = this.resolverClaveRefrigerados(datos.medida) || datos.medida
       const kilos = Number(datos.kilosRefrigerados)
       if (!Number.isFinite(kilos) || kilos < 0) return
-      this.registrarCapturaManual(clave, kilos)
-      this.persistirKilosRefrigerados().catch(() => {
+      const extras = this.registrarCapturaManual(clave, kilos)
+      await this.persistirKilosRefrigerados(extras).catch(() => {
         // El método ya registra el detalle; se evita una promesa rechazada sin manejar.
       });
     },

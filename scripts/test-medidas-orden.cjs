@@ -1,5 +1,5 @@
-// Chips 'Medidas del pedido' (móvil): 'Falta reportar' con el pedido completo → borde amarillo
-// y al final, antes de las hechas. Usa los módulos reales y el computed real de ClienteProductos.vue.
+// Los temas distinguen las mismas cuatro etapas de Medidas del pedido.
+// Se usan los módulos reales y el computed de ClienteProductos.vue.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -23,23 +23,25 @@ function cliente(productos) {
   });
 }
 
-test('grupos: hecho, falta-reportar solo con pedido completo, resto pendiente', () => {
+test('cada medida distingue si falta pesar, completar el pedido o reportar', () => {
   assert.equal(orden.grupoMedidaMovil({ cubierto: true, etiqueta: 'Reportado' }), 'hecho');
   assert.equal(orden.grupoMedidaMovil({ cubierto: true, etiqueta: 'Completo' }), 'hecho');
   assert.equal(orden.grupoMedidaMovil({ cubierto: false, etiqueta: 'Falta reportar', pedidoCubierto: true }), 'falta-reportar');
-  assert.equal(orden.grupoMedidaMovil({ cubierto: false, etiqueta: 'Falta reportar', pedidoCubierto: false }), 'pendiente');
+  assert.equal(orden.grupoMedidaMovil({ cubierto: false, etiqueta: 'Falta reportar', pedidoCubierto: false }), 'incompleto');
+  assert.equal(orden.grupoMedidaMovil({ cubierto: false, etiqueta: 'Pendiente · Reportado' }), 'incompleto');
+  assert.equal(orden.grupoMedidaMovil({ cubierto: false, sinPesar: true, etiqueta: 'Falta reportar' }), 'pendiente');
   assert.equal(orden.grupoMedidaMovil({ cubierto: false, etiqueta: 'Pendiente' }), 'pendiente');
   assert.equal(orden.grupoMedidaMovil({ cubierto: false, etiqueta: 'Sin referencia' }), 'pendiente');
 });
 
-test('orden pendientes → falta reportar → hechas, estable dentro de cada grupo', () => {
+test('orden pendientes → incompletas → falta reportar → hechas, estable dentro de cada grupo', () => {
   const r = orden.ordenarMedidasMovil([
     { id: 'h1', cubierto: true }, { id: 'f1', etiqueta: 'Falta reportar', pedidoCubierto: true },
-    { id: 'p1', etiqueta: 'Pendiente' }, { id: 'f2', etiqueta: 'Falta reportar', pedidoCubierto: true },
-    { id: 'h2', cubierto: true }, { id: 'p2', etiqueta: 'Falta reportar', pedidoCubierto: false },
+    { id: 'i1', etiqueta: 'Falta reportar', pedidoCubierto: false }, { id: 'f2', etiqueta: 'Falta reportar', pedidoCubierto: true },
+    { id: 'h2', cubierto: true }, { id: 'p1', etiqueta: 'Pendiente' }, { id: 'i2', etiqueta: 'Pendiente · Reportado' },
   ]);
-  assert.deepEqual(r.map(o => o.id), ['p1', 'p2', 'f1', 'f2', 'h1', 'h2']);
-  assert.deepEqual(r.map(o => o.grupo), ['pendiente', 'pendiente', 'falta-reportar', 'falta-reportar', 'hecho', 'hecho']);
+  assert.deepEqual(r.map(o => o.id), ['p1', 'i1', 'i2', 'f1', 'f2', 'h1', 'h2']);
+  assert.deepEqual(r.map(o => o.grupo), ['pendiente', 'incompleto', 'incompleto', 'falta-reportar', 'falta-reportar', 'hecho', 'hecho']);
 });
 
 test('estadoMedidaProducto conserva si el pedido está completo cuando falta reportar', () => {
@@ -61,9 +63,10 @@ test('caso Golfo de la captura: completo pero falta reportar va al final y amari
   try {
     const o = c.opcionesMedidasMovil;
     assert.deepEqual(o.map(x => x.productoId), ['5160', 'incompleto', 'golfo', 'hecho']);
-    assert.deepEqual(o.map(x => x.grupo), ['pendiente', 'pendiente', 'falta-reportar', 'hecho']);
+    assert.deepEqual(o.map(x => x.grupo), ['pendiente', 'incompleto', 'falta-reportar', 'hecho']);
   } finally { c.$destroy(); }
   const vue = fs.readFileSync(path.resolve(__dirname, '..', archivo), 'utf8');
   assert.match(vue, /'falta-reportar': 'medida-falta-reportar'/);
+  assert.match(vue, /incompleto: 'medida-incompleto'/);
   assert.match(vue, /\.medida-movil-chip\.medida-falta-reportar \{ border: 2px solid #facc15; \}/);
 });

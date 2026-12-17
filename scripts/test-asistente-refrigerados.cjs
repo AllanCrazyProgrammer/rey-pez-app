@@ -108,5 +108,14 @@ conEmulador('demo-reypez-refrigerados', async ({ db, handlers }) => {
   }
   await db.collection('asistenteIdem').doc('otra-op').set({ operation: 'pedidos_limpio_create', response: {} });
   assert.equal((await post({ fecha: fechaNueva, medidas: { a: 1 }, idempotencyKey: 'otra-op' })).status, 409);
-  console.log('✓ Refrigerados: GET id/fecha, reemplazo, reintento, borrado, normalización, etiquetas, dryRun, validaciones, 404, crea el día faltante e idempotencyKey');
+
+  // Desglose contra Firestore real (las reglas finas están en tests/refrigerados-desglose.test.cjs).
+  r = await post({ pedidoId: ref.id, medidas: { '41/50 selecta': 30 }, desglose: { '41/50  SELECTA': [{ concepto: 'Salidas / 1.20', kilos: 30 }] } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const desgloseEsperado = { '41/50 Selecta': [{ concepto: 'Salidas / 1.20', kilos: 30 }] };
+  assert.deepEqual((await ref.get()).data().kilosRefrigeradosDesglose, desgloseEsperado);
+  assert.deepEqual((await get('?pedidoId=' + ref.id)).body.kilosRefrigeradosDesglose, desgloseEsperado);
+  await post({ pedidoId: ref.id, medidas: { '41/50 Selecta': 0 } });
+  assert.deepEqual((await ref.get()).data().kilosRefrigeradosDesglose, {});
+  console.log('✓ Refrigerados: GET id/fecha, reemplazo, reintento, borrado, normalización, etiquetas, dryRun, validaciones, 404, crea el día faltante, idempotencyKey y desglose');
 }).catch(err => { console.error(err); process.exitCode = 1; });

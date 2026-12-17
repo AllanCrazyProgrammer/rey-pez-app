@@ -5,7 +5,8 @@ const colecciones = {
   entradas: 'cuentasAllanCamaronEntradas',
   ventas: 'cuentasAllanCamaronVentas',
   abonos: 'cuentasAllanCamaronAbonos',
-  caja: 'cuentasAllanCamaronCaja'
+  caja: 'cuentasAllanCamaronCaja',
+  deudaPapa: 'cuentasAllanDeudaPapa'
 };
 
 const referencia = (tipo, registro) => registro
@@ -21,7 +22,7 @@ export async function leerCuentasAllan() {
   }
   // Tomar la revisión del lote antes de consultar los movimientos que protege.
   await leer('entradas');
-  await Promise.all(['ventas', 'abonos', 'caja'].map(leer));
+  await Promise.all(['ventas', 'abonos', 'caja', 'deudaPapa'].map(leer));
   return resultado;
 }
 

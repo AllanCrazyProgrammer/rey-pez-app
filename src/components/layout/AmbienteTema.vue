@@ -16,6 +16,7 @@
       </svg>
     </span>
 
+    <span v-else-if="estilo === 'minimalista'" class="subrayado"></span>
     <template v-else-if="estilo === 'manga'">
       <svg class="trazos" viewBox="0 0 640 180" preserveAspectRatio="none">
         <path fill="#0e0a09" d="M441 0H582L393 34 551 2 402 13ZM640 3 501 48 640 12ZM640 22 536 41 640 27ZM640 143 494 116 640 135ZM640 180H486L381 134 543 178 466 149 621 179 539 144 640 170ZM0 180H170L334 143 128 178 202 157 0 173ZM0 0H127L293 34 116 4 151 17 0 4Z"/>
@@ -63,6 +64,12 @@ export default {
   position: absolute; inset: 0; z-index: -1; pointer-events: none;
   overflow: hidden; border-radius: inherit; contain: strict;
 }
+.subrayado {
+  position: absolute; inset: auto 0 0; height: 2px;
+  background: var(--rp-principal); transform-origin: left;
+  animation: subrayar .34s ease-out both;
+}
+@keyframes subrayar { from { transform: scaleX(0); } }
 .sonar {
   position: absolute; height: 58%; aspect-ratio: 1; right: 4%; top: 7%;
   color: #70fff0; filter: drop-shadow(0 1px 3px #071533);

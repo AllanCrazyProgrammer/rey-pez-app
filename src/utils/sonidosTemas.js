@@ -164,10 +164,35 @@ function neon(contexto, accion, tecla) {
   return audio;
 }
 
+// Pulsos breves sin eco para que no se superpongan durante la captura.
+function minimalista(contexto, accion, tecla) {
+  const [duracion, primera, segunda] = {
+    tecla: [0.046, 415 + (tecla * 17 % 59) * 5],
+    borrar: [0.061, 330],
+    navegacion: [0.098, 523.25, 659.25],
+    boton: [0.09, 587.33],
+    apertura: [0.32, 392, 587.33],
+    explosion: [0.21, 659.25, 523.25],
+    'mision-cumplida': [0.42, 523.25, 783.99]
+  }[accion];
+  const { audio, tocar } = instrumento(contexto, duracion, 1);
+  function pulso(nota, inicio, largo) {
+    tocar(inicio, largo, 0.003, 0.32, (t, x) => {
+      const fase = VUELTA * nota * t;
+      return (Math.sin(fase) + 0.14 * Math.sin(2 * fase)) * Math.exp(-3.5 * x);
+    });
+  }
+  pulso(primera, 0, segunda ? duracion * 0.5 : duracion);
+  if (segunda) pulso(segunda, duracion * 0.4, duracion * 0.6);
+  return audio;
+}
+
+const instrumentos = { manga: tinta, vaporwave: neon, minimalista };
+
 export function sintetizarTema(contexto, tipo, tema) {
-  if (tema !== 'manga' && tema !== 'vaporwave') return null;
+  if (!Object.prototype.hasOwnProperty.call(instrumentos, tema)) return null;
   const accion = tipo.startsWith('tecla:') ? 'tecla' : tipo;
   if (!['tecla', 'borrar', 'navegacion', 'boton', 'apertura', 'explosion', 'mision-cumplida'].includes(accion)) return null;
   const tecla = tipo.codePointAt(6) || 0;
-  return tema === 'manga' ? tinta(contexto, accion, tecla) : neon(contexto, accion, tecla);
+  return instrumentos[tema](contexto, accion, tecla);
 }

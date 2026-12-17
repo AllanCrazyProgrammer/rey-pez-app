@@ -11,46 +11,50 @@
           <h4>Origen de los refrigerados</h4>
           <p v-if="cargando" role="status">Consultando el desglose…</p>
           <template v-else>
-            <div v-if="desglose.asistente" class="fuente">
+            <div v-for="(linea, i) in lineasDesglose" :key="'concepto-' + i" class="linea fuente">
+              <span>{{ linea.concepto }}</span>
+              <strong>{{ kg(linea.kilos) }}</strong>
+            </div>
+            <div v-if="fuentes.asistente" class="fuente">
               <div class="linea">
                 <strong>Captura del asistente</strong>
-                <strong>{{ kg(desglose.asistente.kilos) }}</strong>
+                <strong>{{ kg(fuentes.asistente.kilos) }}</strong>
               </div>
-              <small>{{ fechaHora(desglose.asistente.fecha) }}</small>
+              <small>{{ fechaHora(fuentes.asistente.fecha) }}</small>
             </div>
-            <div v-if="desglose.resumen" class="fuente">
+            <div v-if="fuentes.resumen" class="fuente">
               <div class="linea">
                 <strong>Resumen del Día</strong>
-                <strong>{{ kg(desglose.resumen.kilos) }}</strong>
+                <strong>{{ kg(fuentes.resumen.kilos) }}</strong>
               </div>
-              <small>{{ fechaCorta(desglose.resumen.fecha) }} · Salida ÷ rendimiento</small>
-              <div v-for="(fila, i) in desglose.resumen.filas" :key="i" class="linea detalle">
+              <small>{{ fechaCorta(fuentes.resumen.fecha) }} · Salida ÷ rendimiento</small>
+              <div v-for="(fila, i) in fuentes.resumen.filas" :key="i" class="linea detalle">
                 <span>{{ fila.medida }} · {{ fila.maquila ? 'Maquila ' : '' }}{{ fila.proveedor }}</span>
                 <span>{{ kg(fila.total) }} ÷ {{ fila.rendimiento }} ≈ {{ kg(fila.total / fila.rendimiento, 2) }}</span>
               </div>
             </div>
-            <div v-if="desglose.refri" class="fuente">
+            <div v-if="fuentes.refri" class="fuente">
               <div class="linea">
                 <strong>Refri del embarque anterior</strong>
-                <strong>{{ kg(desglose.refri.kilos) }}</strong>
+                <strong>{{ kg(fuentes.refri.kilos) }}</strong>
               </div>
-              <small>{{ fechaCorta(desglose.refri.fecha) }}</small>
-              <div v-for="(fila, i) in desglose.refri.filas" :key="i" class="linea detalle">
+              <small>{{ fechaCorta(fuentes.refri.fecha) }}</small>
+              <div v-for="(fila, i) in fuentes.refri.filas" :key="i" class="linea detalle">
                 <span>{{ [fila.medida, fila.etiqueta, fila.proveedor, fila.tipo].filter(Boolean).join(' · ') }}<template v-if="fila.agua"> · Neto {{ fila.agua }}</template></span>
-                <span v-if="desglose.refri.filas.length > 1">{{ kg(fila.kilos) }}</span>
+                <span v-if="fuentes.refri.filas.length > 1">{{ kg(fila.kilos) }}</span>
               </div>
             </div>
-            <div v-if="desglose.sinDetalle" class="linea fuente">
-              <span>{{ desglose.sinDetalle < 0 ? 'Ajuste sin identificar' : 'Saldo sin desglose' }}</span>
-              <strong>{{ kg(desglose.sinDetalle) }}</strong>
+            <div v-if="fuentes.sinDetalle" class="linea fuente">
+              <span>{{ fuentes.sinDetalle < 0 ? 'Ajuste sin identificar' : 'Saldo sin desglose' }}</span>
+              <strong>{{ kg(fuentes.sinDetalle) }}</strong>
             </div>
-            <div v-if="desglose.redondeo" class="linea fuente">
+            <div v-if="fuentes.redondeo" class="linea fuente">
               <span>Redondeo</span>
-              <strong>{{ conSigno(desglose.redondeo) }}</strong>
+              <strong>{{ conSigno(fuentes.redondeo) }}</strong>
             </div>
-            <div v-if="desglose.manual" class="linea fuente">
-              <span>{{ desglose.manual === desglose.total ? 'Captura manual' : 'Ajuste manual' }}</span>
-              <strong>{{ conSigno(desglose.manual) }}</strong>
+            <div v-if="fuentes.manual" class="linea fuente">
+              <span>{{ fuentes.manual === fuentes.total ? 'Captura manual' : 'Ajuste manual' }}</span>
+              <strong>{{ conSigno(fuentes.manual) }}</strong>
             </div>
             <p v-if="errorOrigen" role="status">{{ errorOrigen }}</p>
             <div class="linea total-origen">
@@ -140,7 +144,7 @@ import { formatearFechaCorta } from '@/utils/formatters'
 export default {
   name: 'KilosRefrigeradosModal',
   props: {
-    desglose: { type: Object, default: () => ({}) },
+    origen: { type: Object, default: () => ({}) },
     cargando: { type: Boolean, default: false },
     errorOrigen: { type: String, default: '' },
     mostrar: {
@@ -158,6 +162,11 @@ export default {
     kilosRefrigeradosIniciales: {
       type: Number,
       default: 0
+    },
+    // Componentes del cálculo: [{ concepto, kilos }]
+    desglose: {
+      type: Array,
+      default: () => []
     }
   },
   data() {
@@ -171,6 +180,26 @@ export default {
     },
     kilosFaltantes() {
       return Math.round((this.totalKilos - this.kilosRefrigerados) * 10) / 10;
+    },
+    lineasDesglose() {
+      const lineas = this.desglose.map(({ concepto, kilos }) => ({ concepto, kilos: Number(kilos) || 0 }));
+      if (!lineas.length) return lineas;
+      // Cuadrar con el total guardado; se redondea para ignorar el ruido de punto flotante
+      const suma = lineas.reduce((total, linea) => total + linea.kilos, 0);
+      const diferencia = Math.round((this.kilosRefrigeradosIniciales - suma) * 1e6) / 1e6;
+      // Algunos pedidos ya incluían el refri en los conceptos del asistente.
+      // Si falta exactamente ese importe, se muestra con la fecha del embarque.
+      const refri = this.origen?.refri
+      if (refri && Math.round((suma + refri.kilos) * 10) / 10 === this.kilosRefrigeradosIniciales) {
+        lineas.push({ concepto: 'Refri del embarque del ' + this.fechaCorta(refri.fecha), kilos: refri.kilos })
+      } else if (Math.abs(diferencia) > 0.05) lineas.push({ concepto: 'Diferencia', kilos: diferencia });
+      return lineas;
+    },
+    fuentes() {
+      if (!this.lineasDesglose.length) return this.origen
+      // La API detalla el mismo total que el historial y el marcador.
+      const suma = this.lineasDesglose.reduce((total, linea) => total + linea.kilos, 0)
+      return { redondeo: Number((this.kilosRefrigeradosIniciales - suma).toFixed(6)) }
     }
   },
   watch: {

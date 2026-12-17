@@ -5,10 +5,11 @@ const path = require('node:path');
 const compiler = require('vue-template-compiler');
 const { chromium } = require('playwright');
 const { loadSource } = require('../scripts/helpers/embarques-source.cjs');
+const { TEMAS } = loadSource('src/stores/tema.js');
 const { colorCliente, tintaCliente } = loadSource('src/constants/coloresClientes.js');
 
 const leer = archivo => fs.readFileSync(path.resolve(__dirname, '../src', archivo), 'utf8');
-const estilos = ['puerto', 'aplicacion', 'modulos', 'cuentas', 'temas']
+const estilos = ['puerto', 'aplicacion', 'modulos', 'cuentas', 'temas', 'minimalista-modulos', 'tema-minimalista']
   .map(nombre => leer('styles/' + nombre + '.css').replace(/^@import .*$/gm, '')).join('\n');
 
 // Montar las tarjetas y las tablas reales sin iniciar las suscripciones a Firebase.
@@ -34,12 +35,14 @@ function ejemplo(nombre, detalle) {
   };
 }
 
-for (const tema of ['default', 'manga', 'vaporwave']) {
+for (const { id: tema } of TEMAS) {
   test('Lorena y Catarro conservan el contraste de importes y distinguen fletes y abonos con el tema ' + tema,
     () => comprobarContraste(tema));
 }
 
-async function comprobarContraste(tema) {
+test('Lorena y Catarro conservan la legibilidad en Minimalista oscuro', () => comprobarContraste('minimalista', 'oscuro'));
+
+async function comprobarContraste(tema, modo) {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
     for (const nombre of ['Veronica', 'Catarro']) {
@@ -48,6 +51,7 @@ async function comprobarContraste(tema) {
         const { css, template } = ejemplo(nombre, detalle);
         await page.setContent('<div id="app"><div class="rey-puerto"><div id="ejemplo"></div></div></div>');
         if (tema !== 'default') await page.evaluate(id => { document.documentElement.dataset.tema = id; }, tema);
+        if (modo) await page.evaluate(m => { document.documentElement.dataset.modo = m; }, modo);
         await page.addStyleTag({ content: '*{box-sizing:border-box}body{margin:0}' + estilos + css });
         await page.addScriptTag({ path: require.resolve('vue/dist/vue.js') });
         await page.evaluate(({ template, nombre }) => {
@@ -83,7 +87,7 @@ async function comprobarContraste(tema) {
             });
           });
           assert.equal(valores.length, detalle ? 14 : 10, nombre + JSON.stringify(valores));
-          for (const v of valores) assert.ok(v.contraste >= 4.5, nombre + ' ' + width + ' ' + JSON.stringify(v));
+          for (const v of valores) assert.ok(v.contraste >= (tema === 'minimalista' ? 7 : 4.5), nombre + ' ' + width + ' ' + JSON.stringify(v));
           const fondo = tipo => valores.find(v => v.texto.includes(tipo)).fondo;
           assert.notEqual(fondo('Flete'), fondo('Abono'));
         }

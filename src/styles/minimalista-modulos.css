@@ -1,0 +1,374 @@
+/* Las etiquetas de cliente se mantienen sobre su propia tinta. */
+@media screen {
+  :root[data-tema="minimalista"] #app :is(.cuentas-mexico-container .card.rp-cliente,
+    .rp-cuenta h1, .rp-cuenta .new-cuenta-btn, .precio-historial-btn.rp-cliente) {
+    box-shadow: none;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  :root[data-tema="minimalista"] #app :is(button.rp-cliente, .boton-cuenta, .rp-cuenta .new-cuenta-btn):hover {
+    filter: none;
+    outline: 2px solid var(--rp-principal);
+    outline-offset: 1px;
+  }
+  :root[data-tema="minimalista"] #app .precio-historial-btn .nav-icon { filter: grayscale(1); }
+  :root[data-tema="minimalista"] #app .cuentas-mexico-container .saldos-cuentas :is(.saldos-estado,
+    .saldos-error, .signo, .cifra-saldo, .cifra-total, .editado-en, .nombre-cuenta span) {
+    color: var(--rp-texto);
+    font-family: var(--rp-fuente);
+    letter-spacing: normal;
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .cuentas-mexico-container .pestana-saldos.activa {
+    color: var(--rp-sobre-principal);
+    background: var(--rp-principal);
+  }
+  :root[data-tema="minimalista"] #app .cuentas-mexico-container .saldos-tabla :is(thead th, .nombre-cuenta) {
+    font-size: .9rem;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  :root[data-tema="minimalista"] #app .cuentas-mexico-container .saldos-cuentas .btn-whatsapp { border-color: transparent; }
+  :root[data-tema="minimalista"] #app .rp-cuenta .menu-encabezado { margin-top: 16px; }
+  :root[data-tema="minimalista"] #app .rp-cuenta :is(.fecha-label, .fecha-display, .button-container button,
+    .add-btn, .add-product-button button, .tabla-venta th, .tabla-venta td, .ver-abonos-btn, .agregar-pestana) {
+    font-size: .92rem;
+  }
+  :root[data-tema="minimalista"] #app .rp-cuenta .back-button-container {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 0;
+    margin-bottom: 16px;
+  }
+  :root[data-tema="minimalista"] #app .rp-cuenta .back-button-container :is(.stash-button, .precio-historial-btn) {
+    padding: 9px 14px;
+    margin: 0;
+    font-size: .95rem;
+    min-height: 44px;
+    line-height: 1.25;
+  }
+  :root[data-tema="minimalista"] #app .rp-cuenta .cabecera-cuenta {
+    color: var(--rp-texto);
+    background: var(--rp-panel);
+    border: 1px solid var(--rp-borde);
+    border-left: 5px solid var(--cliente-color);
+    border-radius: var(--rp-radio);
+    padding: 16px;
+    margin-bottom: 18px;
+  }
+  :root[data-tema="minimalista"] #app .rp-cuenta :is(.fecha-actual, .fecha-actual span, .fecha-label,
+    .fecha-display, .ganancia-positiva, .ganancia-negativa, .saldo-cierre, .error-pendientes,
+    .cuenta-summary > span:nth-child(2) strong) {
+    color: var(--rp-texto);
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .rp-cuenta :is(.venta-encabezado, .fletes-info, .abonos-info,
+    .ajuste-info, .observacion-container, .estado-cuenta.pagado, .aviso-catarro, .nota-lock-status,
+    .resumen .total-abonado, .resumen .monto-inicial, .resumen .saldo, .deudas-catarro .estado,
+    .deudas-catarro .liquidada, .deudas-catarro .error, .deudas-catarro .exito) {
+    color: var(--rp-texto);
+    background: var(--rp-alto);
+    border-color: var(--rp-linea);
+  }
+  :root[data-tema="minimalista"] #app :is(.rp-cuenta .stash-button, .rp-cuenta .delete-observacion-btn,
+    .registros-cuenta .cuenta-actions .delete-btn, .registros-cuenta .pagination-btn, .deudas-catarro .anular,
+    .deudas-catarro .secundario, .rp-cuenta .nota-lock-btn, .rp-cuenta .pdf-button) {
+    background: var(--rp-control);
+    color: var(--rp-texto);
+    border: 1px solid var(--rp-linea);
+    box-shadow: none;
+    border-radius: var(--rp-radio);
+  }
+  :root[data-tema="minimalista"] #app .rp-cuenta :is(.estado-cuenta.no-pagado, .btn-reporte-semanal,
+    .deudas-catarro .principal) {
+    background: var(--rp-principal);
+    border-color: var(--rp-principal);
+    color: var(--rp-sobre-principal);
+  }
+  :root[data-tema="minimalista"] #app .rp-cuenta :is(.abono-total, .movimientos-cuenta > h2,
+    .movimientos-cuenta .abonos, .movimientos-cuenta .saldo-pendiente) { border-color: var(--rp-borde); }
+  :root[data-tema="minimalista"] #app .rp-cuenta .resumen-cuenta .tabla-saldo tr {
+    color: var(--rp-texto);
+    background: var(--rp-panel);
+    border-color: var(--rp-borde);
+  }
+  :root[data-tema="minimalista"] #app .rp-cuenta .resumen-cuenta .tabla-saldo :is(.subtotal, .subtotal-neto-row, .total) {
+    background: var(--rp-alto);
+    color: var(--rp-texto);
+    font-weight: 750;
+  }
+  :root[data-tema="minimalista"] #app .rp-cuenta .resumen-cuenta .tabla-saldo td strong { color: inherit; }
+  :root[data-tema="minimalista"] #app .rp-cuenta :is(.resumen-cuenta .tabla-saldo tr.abono, .abonos-info) {
+    background: var(--rp-activo);
+    color: var(--rp-texto);
+  }
+  :root[data-tema="minimalista"] #app .deudas-catarro .desglose-deuda > div {
+    background: var(--rp-panel);
+    border: 1px solid var(--rp-borde);
+    border-left: 4px solid var(--cliente-color);
+    color: var(--rp-texto);
+  }
+  :root[data-tema="minimalista"] #app .deudas-catarro .total-deuda {
+    color: var(--rp-texto);
+    background: var(--rp-activo);
+    border-color: var(--rp-linea);
+  }
+  :root[data-tema="minimalista"] #app .deudas-catarro :is(.desglose-deuda small, .resumen span, .editar-monto,
+    .pestanas small, .ayuda, .aviso, .detalle-abono span) {
+    font-size: .9rem;
+    line-height: 1.45;
+    color: var(--rp-suave);
+  }
+  :root[data-tema="minimalista"] #app .deudas-catarro .pestanas button[aria-selected="true"] {
+    background: var(--rp-activo);
+    border-color: var(--rp-principal);
+    color: var(--rp-texto);
+    box-shadow: inset 0 -3px var(--rp-principal);
+  }
+
+  /* Formularios y estados de los módulos que tenían una paleta propia. */
+  :root[data-tema="minimalista"] #app .balance .azul { --tono: var(--rp-texto); }
+  :root[data-tema="minimalista"] #app :is(.rp-hoja .legacy-warning, .pesadas-page .pesadas-alert,
+    .notes-container .status-msg, .rp-movimientos .auditoria-section, .rp-movimientos .auditoria-toggle,
+    .rp-movimientos .list .delete-btn, .bitacoras-container .foto-vacia, .rp-hoja .fila-totales) {
+    color: var(--rp-texto);
+    background: var(--rp-alto);
+    border-color: var(--rp-borde);
+    box-shadow: none;
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.pesadas-page .pesadas-heading p, .pesadas-heading h1 span,
+    .pesadas-day-controls label, .pesadas-back .pesadas-back-icon, .bitacoras-container :is(.room-name, .room-topline, .foto-vacia) i,
+    .bitacoras-container .foto-vacia span, .reporte-consumo .estado-carga, .alan-container .lock-sub,
+    .alan-container .lock-back) {
+    color: var(--rp-suave);
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .pesadas-page :is(.pesadas-empty, .pesadas-hint, .pesadas-status) {
+    font-size: .91rem;
+    line-height: 1.45;
+  }
+  :root[data-tema="minimalista"] #app :is(.rp-hoja .fila-totales td, .maria-page .table-scroll,
+    .analisis-stock-page .modo-selector, .analisis-stock-page .medidas-selector, .lock-card,
+    .rp-cuenta .actions-container, .taras-page .proveedores-lista, .marea-pills span, .preparacion-container .header) {
+    border-color: var(--rp-borde);
+  }
+  :root[data-tema="minimalista"] #app :is(.rp-hoja.container form > button, .rp-hoja .submit-btn, .lock-form .lock-btn,
+    .preparacion-container .btn-buscar, .prestamos-container .btn-nuevo-prestamo, .pablo-container .guardar,
+    .maria-page .filters button, .gestion-tripulantes .btn-agregar-primero, .asesor-page .preguntar-btn:enabled) {
+    color: var(--rp-sobre-principal);
+    background: var(--rp-principal);
+    border-color: var(--rp-principal);
+    box-shadow: none;
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.pablo-container .tipo-toggle button, .maria-page .tabs button):not(.selected, .active) {
+    color: var(--rp-texto);
+    background: var(--rp-panel);
+    border-color: var(--rp-linea);
+  }
+
+  /* Deudas, notas y asesor de inventario. */
+  :root[data-tema="minimalista"] #app :is(.lista-deudas, .nueva-deuda, .journal-page, .asesor-page) {
+    --green-dim: var(--rp-alto);
+    --cyan: var(--rp-texto);
+    --red: var(--rp-texto);
+    --panel: var(--rp-panel);
+  }
+  :root[data-tema="minimalista"] #app :is(.lista-deudas, .nueva-deuda) :is(.header-command small, .header-stats span,
+    .header-stats strong, .filtro-group label, .filtro-group small, .fecha-separator, .field-group span, .summary-list dd, .balance-row dd,
+    .label, .value, .deuda-info, .form-group label) {
+    color: var(--rp-texto);
+    text-shadow: none;
+    font-family: var(--rp-fuente);
+  }
+  :root[data-tema="minimalista"] #app .journal-page :is(.journal-subtitle, .journal-loading, .sidebar-title span,
+    .sidebar-title button, .empty-small, .cover-mark, .category-name, .entry-date, .entry-breadcrumb, .entry-content) {
+    color: var(--rp-suave);
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .journal-page .journal-header {
+    border-color: var(--rp-borde);
+    margin-top: 14px;
+  }
+  :root[data-tema="minimalista"] #app .asesor-page :is(.input-wrap, .historial-item, .mensaje, .sugerencia-chip,
+    .pie-btn, .terminal-status, .error-box) {
+    background: var(--rp-alto);
+    color: var(--rp-texto);
+    border-color: var(--rp-linea);
+    font: 500 .95rem/1.45 var(--rp-fuente);
+    letter-spacing: normal;
+    box-shadow: none;
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .asesor-page :is(.historial-cargando, .historial-item-titulo, .historial-item-fecha,
+    .chip-prefijo, .input-prompt, .mensaje-autor, .mensaje-texto, .status-item, .error-tag) {
+    color: var(--rp-texto);
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .asesor-page .led { background: var(--rp-principal); box-shadow: none; }
+
+  :root[data-tema="minimalista"] #app .sale-note :is(.precios-venta-toolbar, .flete-section, .total-general, .observaciones-resumen,
+    .client-balance-indicator, .resumen-saldos-inner, .mobile-actions-modal) {
+    color: var(--rp-texto);
+    background: var(--rp-panel);
+    border-color: var(--rp-borde);
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .sale-note :is(.catalogo-help, .folio-date p, label, .abonos-summary p,
+    .resumen-saldos-titulo, .resumen-saldos-label, .balance-text, .total-final, .modal-content p) {
+    color: var(--rp-texto);
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .sale-note :is(.total-line-sub, .total-line-nota, .resumen-saldos-value--destacado) {
+    color: var(--rp-texto) !important;
+    text-shadow: none;
+    border-color: var(--rp-borde) !important;
+  }
+  :root[data-tema="minimalista"] #app .sale-note button:not(.rp-cliente, .btn-guardar, .btn-primary, :disabled) {
+    background: var(--rp-control);
+    color: var(--rp-texto);
+    border: 1px solid var(--rp-linea);
+    border-radius: var(--rp-radio);
+    box-shadow: none;
+  }
+
+  /* Barcos conserva las etiquetas, sin los degradados bajo los títulos. */
+  :root[data-tema="minimalista"] #app :is(.lista-deudas-barcos, .nueva-deuda-barco, .entrada-producto-barco,
+    .resumen-mensual-barcos, .gestion-tripulantes) :is(.header-section, .resumen-card, .barco-info-card,
+    .btn-nav, .btn-hoy) {
+    background: var(--rp-panel);
+    color: var(--rp-texto);
+    border: 1px solid var(--rp-borde);
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.resumen-card .card-content h3, .resumen-card .card-content p,
+    .resumen-card .card-icon, .barco-details p, .no-deudas p, .no-deudas i, .no-tripulantes .icon-empty, .estado-mensaje p, .resumen-mensual-barcos .btn-nav i, .resumen-mensual-barcos .btn-hoy i) { color: var(--rp-texto); }
+  :root[data-tema="minimalista"] #app :is(.barcos-menu .barco-icon, .barcos-menu .icon, .header-section .icon, .card-icon, .fab-icon, .icon-empty,
+    .no-deudas i, .pesadas-heading .pesadas-button, .btn-open .btn-icon) { filter: grayscale(1); }
+  :root[data-tema="minimalista"] #app .fab-main {
+    background: var(--rp-principal);
+    box-shadow: 0 3px 9px #0002;
+  }
+  :root[data-tema="minimalista"] #app .fab-main i { color: var(--rp-sobre-principal); }
+
+  /* Los encabezados de barco llevan un gradiente inline y tinta blanca fija. */
+  :root[data-tema="minimalista"] #app :is(.lista-deudas-barcos, .nueva-deuda-barco, .entrada-producto-barco,
+    .resumen-mensual-barcos, .gestion-tripulantes) :is(.header-section, .barco-card, .barco-info-card) {
+    background: var(--rp-panel) !important;
+  }
+  :root[data-tema="minimalista"] #app .barco-card .card-content :is(h3, p) { color: var(--rp-texto) !important; }
+  :root[data-tema="minimalista"] #app .entrada-producto-barco .estado-mensaje,
+  :root[data-tema="minimalista"] #app .lista-deudas :is(.loading-state, .loading-state p) {
+    color: var(--rp-suave);
+    background: var(--rp-panel);
+  }
+
+  /* Controles de impresión. Las hojas y el resaltado de las tallas conservan sus colores. */
+  :root[data-tema="minimalista"] #app .impresion-container :is(.medidas-color-toggle, .resumen-tab-button,
+    .medidas-total-general, .medidas-vacio) {
+    color: var(--rp-texto);
+    background: var(--rp-control);
+    border-color: var(--rp-linea);
+    font-size: .95rem;
+  }
+  :root[data-tema="minimalista"] #app .impresion-container :is(.medidas-color-state, .medidas-total-label,
+    .medidas-total-valor, .medidas-total-unidad) { color: var(--rp-texto); }
+  :root[data-tema="minimalista"] #app .impresion-container .medidas-color-track { border-color: var(--rp-principal); background: var(--rp-alto); }
+  :root[data-tema="minimalista"] #app .impresion-container .medidas-color-track::after { background: var(--rp-principal); }
+  :root[data-tema="minimalista"] #app .impresion-container .medidas-color-toggle input:checked + .medidas-color-track::after { background: var(--rp-sobre-principal); }
+  :root[data-tema="minimalista"] #app .impresion-container :is(.resumen-header, .resumen-tab-button.activo,
+    .resumen-medidas-sacar-btn, .medidas-color-toggle input:checked + .medidas-color-track) {
+    color: var(--rp-sobre-principal);
+    background: var(--rp-principal);
+    border-color: var(--rp-principal);
+  }
+
+  /* Ventanas secundarias. Algunas se insertan fuera de #app. */
+  :root[data-tema="minimalista"] :is(body > .modal-overlay, .overlay-abonos-catarro, .analisis-overlay) { background: #0008; }
+  :root[data-tema="minimalista"] #app dialog.modal-overlay { background: transparent; box-shadow: none; }
+  :root[data-tema="minimalista"] #app :is(.modal-contenido, .modal-contenido > .modal-body,
+    .cuentas-container, .seccion-impresion, .dialogo-abonos-catarro, .analisis-modal, .analisis-header, .analisis-footer,
+    .analisis-modal .panel-filtros, .analisis-modal .panel-medidas, .analisis-modal .estado-vacio, .analisis-modal .grafica-card,
+    .analisis-modal .cliente-dias, .journal-page .content-input) {
+    background: var(--rp-panel);
+    color: var(--rp-texto);
+    border-color: var(--rp-borde);
+    box-shadow: none;
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.modal-contenido .modal-header, .modal-contenido .modal-footer,
+    .modal-contenido .alerta-error, .resumen-abonos > div, .journal-page .format-toolbar,
+    .cuentas-container .icono-wrapper, .offline-dialog .drive-notice) {
+    background: var(--rp-alto);
+    color: var(--rp-texto);
+    border-color: var(--rp-borde);
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app .modal-contenido .modal-header h2::before { content: none; }
+  :root[data-tema="minimalista"] #app :is(.modal-contenido, .cuentas-container, .dialogo-abonos-catarro, .analisis-modal)
+    :is(h2, h3, label, .ayuda, .estado, .fecha-impresion, .total-general, .promedio-general, .descripcion-boton, .separador, .mensaje-estado,
+    .filtros-abonos label, .resumen-abonos span, .resumen-abonos strong, .fecha-cuenta, .monto-abono, .descripcion-abono,
+    .header-texto p, .header-texto span, .filtros-titulo p, label span, .rango-flecha, .nota-exclusion, .nota-exclusion i,
+    .estado-vacio i, .estado-vacio p, .footer-rango, .footer-rango i, .cliente-instruccion, .cliente-datos small, .cliente-totales small) {
+    color: var(--rp-texto);
+    text-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.dialogo-abonos-catarro .resumen-abonos span, .filtros-abonos label,
+    .lista-abonos .fecha-cuenta, .analisis-modal .filtros-titulo p, .analisis-modal .nota-exclusion,
+    .analisis-modal label span, .analisis-modal .cliente-instruccion, .analisis-footer .footer-rango) {
+    font-size: .875rem;
+    line-height: 1.4;
+  }
+  :root[data-tema="minimalista"] #app :is(.modal-contenido .modal-header button, .modal-contenido .btn-secondary,
+    .analisis-modal .btn-cerrar-modal, .analisis-modal .btn-secundario, .calculadora-inicio .cerrar,
+    .cuentas-container .boton-calcular, .dialogo-abonos-catarro .cerrar-abonos, .filtros-abonos .limpiar-filtro,
+    .journal-page .format-toolbar button, .journal-page .photo-button, .modal-agenda .btn-agregar, .modal-agenda .btn-nav) {
+    background: var(--rp-control);
+    color: var(--rp-texto);
+    border-color: var(--rp-linea);
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.modal-contenido .modal-footer .btn-primary:enabled,
+    .analisis-modal .header-icono, .analisis-modal .filtros-titulo > span, .analisis-modal .btn-aplicar,
+    .analisis-modal .btn-pdf:enabled, .cuentas-container .btn-imprimir:enabled) {
+    background: var(--rp-principal);
+    color: var(--rp-sobre-principal);
+    border-color: var(--rp-principal);
+    box-shadow: none;
+  }
+  :root[data-tema="minimalista"] #app :is(.journal-page .journal-kicker, .journal-page .photo-panel-heading span,
+    .journal-page .saved, .journal-page .entry-editor .content-input, .journal-page .format-toolbar button) {
+    color: var(--rp-texto);
+    font-family: var(--rp-fuente);
+    letter-spacing: normal;
+  }
+  :root[data-tema="minimalista"] #app .journal-page :is(.journal-sidebar, .journal-kicker) {
+    margin-top: 14px;
+    border-color: var(--rp-borde);
+  }
+  :root[data-tema="minimalista"] body .modal-content :is(.cliente-filtro-btn, .cliente-btn):not(.rp-cliente) {
+    color: var(--rp-texto);
+    background: var(--rp-control);
+    border: 1px solid var(--rp-linea);
+  }
+  :root[data-tema="minimalista"] body .modal-content .rp-selector[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px var(--rp-tinta), 0 0 0 4px var(--rp-principal);
+  }
+  :root[data-tema="minimalista"] body .modal-content :is(.checkmark, .header-icon, .add-icon, .filter-icon, .save-icon) {
+    filter: grayscale(1) contrast(1.25);
+  }
+
+  :root[data-tema="minimalista"] #app .controles-section .btn-limpiar:enabled {
+    background: var(--rp-alto);
+    color: var(--rp-texto);
+    border-color: var(--rp-linea);
+  }
+  :root[data-tema="minimalista"] #app :is(.lista-abonos li, .seccion-impresion .total-general,
+    .journal-page .photo-panel, .offline-dialog .btn-cerrar) { border-color: var(--rp-borde); }
+  :root[data-tema="minimalista"] body .modal-content :is(.maquila-ozuna-guardar, .checkmark) { border-color: var(--rp-linea); }
+  :root[data-tema="minimalista"] body .modal-content input:checked ~ .checkmark { background: var(--rp-principal); }
+}

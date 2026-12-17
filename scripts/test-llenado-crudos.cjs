@@ -2,13 +2,13 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const Vue = require('vue');
 const { loadSource, vueOptions } = require('./helpers/embarques-source.cjs');
-const { tablaCrudos, resumenCrudosCliente } = loadSource('src/utils/embarqueCrudos.js');
+const { tablaCrudos, resumenCrudosCliente, textoFaltantes } = loadSource('src/utils/embarqueCrudos.js');
 const { totalesCrudo, formatearKilos } = loadSource('src/utils/embarqueTotales.js');
 const { embarquePedidoMixin } = loadSource('src/views/Embarques/mixins/embarquePedidoMixin.js');
 const { embarqueCrudosMixin } = loadSource('src/views/Embarques/mixins/embarqueCrudosMixin.js');
 const { actualizarCrudosCliente } = vueOptions('src/views/Embarques/NuevoEmbarque.vue', ['methods']).methods;
 const { editarPrecio, escribirCampo, presenciaCampo, abrirBarco, editandoBarco, terminarPulsacion, siguienteExtra, valoresExtra } =
-  vueOptions('src/views/Embarques/components/LlenadoCrudos.vue', ['methods'], { formatearKilos }).methods;
+  vueOptions('src/views/Embarques/components/LlenadoCrudos.vue', ['methods'], { formatearKilos, textoFaltantes }).methods;
 
 test('el pedido de 55 taras aparece antes del esqueleto sin crear capturas ni duplicar alias', () => {
   const pedidos = [{ tipo: 'crudo', pedidos: {
@@ -24,9 +24,29 @@ test('el pedido de 55 taras aparece antes del esqueleto sin crear capturas ni du
   })));
   assert.deepEqual(tabla.columnas.map(c => c.talla), ['Med c/c', 'Med-Esp c/c', 'Med-Gde c/c', 'Gde c/c', 'Extra c/c', 'Jumbo c/c', 'Cam s/c']);
   assert.deepEqual(tabla.columnas.map(c => c.pedido), [15, 5, 1, 12, 1, 4, 17]);
-  assert.deepEqual(tabla.total, { taras: 0, pedido: 55, kilos: 0 });
+  assert.deepEqual(tabla.total, { taras: 0, pedido: 55, kilos: 0, faltan: 55 });
   assert.ok(tabla.filas.every(f => f.celdas.every(c => !c.items.length)));
   assert.equal(JSON.stringify(indice), antes);
+});
+
+test('48 de 69 taras deja cuatro celdas por llenar y 21 faltantes, incluso sin crear partidas vacías', () => {
+  const cliente = (id, pedidos, cargadas) => {
+    const referencias = Object.fromEntries(Object.entries(pedidos).map(([talla, taras]) => [talla, { taras }]));
+    const items = Object.entries(cargadas).map(([talla, cantidad]) => ({ talla, taras: cantidad + '-19' }));
+    return { id, resumen: resumenCrudosCliente([{ items }], referencias) };
+  };
+  const tabla = tablaCrudos([
+    cliente('8a', { 'med-gde': 5, gde: 6, jumbo: 2, 'med ch': 6 }, { 'med-gde': 5, gde: 6, jumbo: 2, 'med ch': 6 }),
+    cliente('Catarro', { med: 3, 'med-esp': 3, gde: 3 }, { 'med-esp': 3, gde: 3 }),
+    cliente('Otilio', { med: 10, 'med-esp': 5, gde: 10, 'Cam s/c': 4 }, { 'med-esp': 5, gde: 10 }),
+    cliente('Veronica', { med: 4, gde: 4, jumbo: 4 }, { gde: 4, jumbo: 4 })
+  ]);
+  assert.deepEqual(tabla.total, { taras: 48, pedido: 69, faltan: 21, kilos: 960 });
+  assert.deepEqual(tabla.filas.map(f => f.subtotal.faltan), [0, 3, 14, 4]);
+  assert.deepEqual(tabla.columnas.map(c => c.faltan), [17, 0, 0, 0, 0, 4, 0]);
+  assert.deepEqual(tabla.filas.flatMap(f => f.celdas.filter(c => c.faltan).map(c => [f.id, c.talla, c.faltan])), [
+    ['Catarro', 'Med c/c', 3], ['Otilio', 'Med c/c', 10], ['Otilio', 'Cam s/c', 4], ['Veronica', 'Med c/c', 4]
+  ]);
 });
 
 test('varios bloques, barcos y sobrantes suman por talla sin cambiar las filas editables', () => {
@@ -42,7 +62,7 @@ test('varios bloques, barcos y sobrantes suman por talla sin cambiar las filas e
   assert.deepEqual([med.taras, med.kilos, med.cubierto, med.barcos], [5, 75, true, 'Norte · Sur']);
   assert.equal(med.items[0], item);
   assert.equal(tabla.columnas.length, 2);
-  assert.deepEqual(tabla.total, { ...totalesCrudo(grupos), pedido: 5 });
+  assert.deepEqual(tabla.total, { ...totalesCrudo(grupos), pedido: 5, faltan: 0 });
   assert.equal(JSON.stringify(grupos), antes);
 });
 
@@ -50,7 +70,7 @@ test('sin pedido se conservan las tallas comunes y las personalizadas, incluso a
   const grupos = [{ items: [{ talla: 'PacSC', taras: '3' }, { talla: '', taras: '1-19' }] }];
   const tabla = tablaCrudos([{ resumen: resumenCrudosCliente(grupos) }]);
   assert.equal(tabla.columnas.length, 9);
-  assert.deepEqual(tabla.total, { pedido: 0, taras: 4, kilos: 20 });
+  assert.deepEqual(tabla.total, { pedido: 0, taras: 4, kilos: 20, faltan: 0 });
   assert.equal(tabla.columnas.at(-2).talla, 'PacSC');
   assert.equal(tabla.columnas.at(-1).talla, '');
 });
@@ -220,12 +240,12 @@ test('la tabla y Medidas comparten las altas, las correcciones, la referencia lo
     assert.equal(editor.guardados, 1);
     item.taras = '2-19';
     assert.equal(editor.clientesParaCrudos['4'].resumen.get('med c/c').cubierto, true);
-    assert.deepEqual(editor.tabla.total, { taras: 2, pedido: 2, kilos: 40 });
+    assert.deepEqual(editor.tabla.total, { taras: 2, pedido: 2, kilos: 40, faltan: 0 });
     editor.pedidoReferenciaCrudosPorCliente = { 4: { med: { taras: 3 } } };
     assert.equal(editor.clientesParaCrudos['4'].resumen.get('med c/c').cubierto, false);
     editor.agregarCrudoItem('otro', 0, 'Med c/c');
     editor.clienteCrudos.otro[0].items[0].taras = '1-15';
-    assert.deepEqual(editor.tabla.total, { taras: 3, pedido: 3, kilos: 55 });
+    assert.deepEqual(editor.tabla.total, { taras: 3, pedido: 3, kilos: 55, faltan: 1 });
     assert.equal(editor.clientesParaCrudos['4'].resumen.get('med c/c').cubierto, false);
     editor.embarqueBloqueado = true;
     editor.agregarCrudoItem('4', 0);
@@ -234,7 +254,7 @@ test('la tabla y Medidas comparten las altas, las correcciones, la referencia lo
     assert.equal(editor.guardados, 2);
     editor.embarqueBloqueado = false;
     editor.eliminarCrudo(0, '4');
-    assert.deepEqual(editor.tabla.total, { taras: 1, pedido: 3, kilos: 15 });
+    assert.deepEqual(editor.tabla.total, { taras: 1, pedido: 3, kilos: 15, faltan: 3 });
   } finally { editor.$destroy(); }
 });
 
@@ -327,9 +347,9 @@ test('quitar el pedido de un cliente o la columna completa conserva el pedido or
     editor.embarqueBloqueado = false;
     editor.quitarPedidoCrudo('med c/c', '1');
     assert.equal(editor.clienteCrudos[1].length, 1);
-    assert.deepEqual(editor.tabla.total, { pedido: 5, taras: 6, kilos: 120 });
+    assert.deepEqual(editor.tabla.total, { pedido: 5, taras: 6, kilos: 120, faltan: 1 });
     editor.quitarPedidoCrudo('med c/c');
-    assert.deepEqual(editor.tabla.total, { pedido: 1, taras: 2, kilos: 40 });
+    assert.deepEqual(editor.tabla.total, { pedido: 1, taras: 2, kilos: 40, faltan: 1 });
     assert.deepEqual(editor.tabla.columnas.map(c => c.talla), ['Gde c/c']);
     editor.quitarPedidoCrudo('gde c/c');
     assert.equal(editor.tabla.columnas.some(c => c.clave === 'gde c/c' || c.clave === 'med c/c'), false);
@@ -373,7 +393,7 @@ test('las columnas nuevas se añaden al final, sin partidas vacías, y sobrevive
     assert.deepEqual(editor.tabla.columnas.map(c => c.talla), ['Med c/c', 'Acamaya', 'PacSC', 'Chico c/c']);
     assert.ok(!tallasParaAgregar(editor.tabla.columnas).includes('Acamaya'));
     assert.deepEqual(editor.clienteCrudos, {});
-    assert.deepEqual(editor.tabla.total, { pedido: 3, taras: 0, kilos: 0 });
+    assert.deepEqual(editor.tabla.total, { pedido: 3, taras: 0, kilos: 0, faltan: 3 });
     const { cambios } = fusionarDocEditor({ base: {}, local: editor.embarque, remoto: {} });
     assert.deepEqual(estadoDesdeDoc(cambios).columnasCrudos, { ...editor.embarque.columnasCrudos });
     editor.quitarPedidoCrudo('acamaya');

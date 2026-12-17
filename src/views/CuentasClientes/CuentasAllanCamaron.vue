@@ -50,6 +50,8 @@
         <RentabilidadAllan v-else-if="seccion === 'rentabilidad'" :lotes="lotes" />
         <CajaAllan v-else-if="seccion === 'caja'" :resumen="resumenGeneral" :movimientos="analisis.movimientos"
           :guardando="bloqueado" @nuevo="abrirMovimiento" @quitar="quitarCaja" />
+        <DeudaPapaAllan v-else-if="seccion === 'papa'" :deuda="deudaPapa" :hoy="hoy"
+          :guardando="bloqueado" @abonar="abonarPapa" @quitar="quitarAbonoPapa" />
         <section v-else class="lots-section">
           <div class="section-toolbar">
             <div>
@@ -310,8 +312,9 @@ import CobranzaAllan from './components/allan/CobranzaAllan.vue';
 import ProveedoresAllan from './components/allan/ProveedoresAllan.vue';
 import CajaAllan from './components/allan/CajaAllan.vue';
 import RentabilidadAllan from './components/allan/RentabilidadAllan.vue';
+import DeudaPapaAllan from './components/allan/DeudaPapaAllan.vue';
 import { formatearFechaCorta, formatearFechaInput, formatearMoneda, formatearNumeroMx } from '@/utils/formatters';
-import { analizarCuentasAllan, importe, pesos, numero } from '@/utils/cuentasAllan';
+import { analizarCuentasAllan, analizarDeudaPapa, importe, pesos, numero } from '@/utils/cuentasAllan';
 import { leerCuentasAllan, escribirAllan } from '@/services/cuentasAllan';
 
 const hoyLocal = () => formatearFechaInput(new Date());
@@ -327,8 +330,8 @@ const titulos = {
 
 export default {
   name: 'CuentasAllanCamaron',
-  components: { CuentasAllanResumen, LoteCompraCard, CobranzaAllan, ProveedoresAllan, CajaAllan, RentabilidadAllan },
-  secciones: { lotes: 'Lotes', cobranza: 'Cobranza', caja: 'Caja', proveedores: 'Proveedores', rentabilidad: 'Rentabilidad' },
+  components: { CuentasAllanResumen, LoteCompraCard, CobranzaAllan, ProveedoresAllan, CajaAllan, RentabilidadAllan, DeudaPapaAllan },
+  secciones: { lotes: 'Lotes', cobranza: 'Cobranza', caja: 'Caja', proveedores: 'Proveedores', rentabilidad: 'Rentabilidad', papa: 'Deuda con mi papá' },
   filtros: { abiertos: 'Con existencia o deuda', activos: 'Con existencia', deuda: 'Con deuda', todos: 'Todos' },
   metodos: ['Efectivo', 'Transferencia', 'Depósito', 'Otro', 'Sin especificar'],
   data() {
@@ -346,6 +349,7 @@ export default {
     },
     analisis() { return analizarCuentasAllan(this.registros || {}); },
     resumenGeneral() { return this.analisis.resumen; },
+    deudaPapa() { return analizarDeudaPapa(this.registros?.deudaPapa); },
     lotes() { return this.analisis.lotes; },
     clientes() {
       const nombres = new Map(this.analisis.ventas.map(v => [v.cliente.toLocaleLowerCase('es'), v.cliente]));
@@ -595,6 +599,17 @@ export default {
     quitarGasto({ lote, gasto }) {
       if (window.confirm('¿Quitar el gasto de ' + formatearMoneda(gasto.monto) + ' por ' + gasto.concepto + '?')) {
         this.guardar({ tipo: 'entradas', registro: lote, datos: { gastos: lote.gastos.filter(g => g.id !== gasto.id) } });
+      }
+    },
+    abonarPapa(datos) {
+      if (datos.monto <= 0 || datos.monto > this.deudaPapa.saldo) {
+        return alert('Revisa el monto. Debe ser positivo y no puede superar el saldo.');
+      }
+      return this.guardar({ tipo: 'deudaPapa', datos });
+    },
+    quitarAbonoPapa(registro) {
+      if (window.confirm('¿Quitar este abono a tu papá de ' + formatearMoneda(registro.monto) + '? El saldo volverá a subir.')) {
+        this.guardar({ tipo: 'deudaPapa', registro });
       }
     },
     quitarCaja(registro) {
