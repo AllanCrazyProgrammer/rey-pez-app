@@ -147,6 +147,15 @@ Reglas únicas en `src/utils/gananciasRendimientos.js` (pruebas:
 - Prueba con emulador: dev server con
   `VUE_APP_FIRESTORE_EMULATOR=127.0.0.1:<puerto>` y proyecto `demo-reypez`.
 
+## Acomodar según sacadas del día (Rendimientos)
+
+Botón de `src/views/Embarques/Rendimientos.vue` (la pantalla de la ruta; la carpeta
+`Rendimientos/` no está conectada). Llena `kilosCrudos` con las salidas del día; reglas en
+`src/utils/acomodarRendimientos.js` (pruebas: `node --test tests/acomodar-rendimientos.test.cjs`).
+Deja un borrador (`acomodo`): la pantalla se guarda sola, así que mientras exista,
+`persistirCamposRendimientos` quita `kilosCrudos` y no se guarda el total de ganancia
+hasta pulsar "Guardar".
+
 ## Saldos de cuentas (Cuentas México)
 
 Componente `src/components/Cuentas/SaldosCuentas.vue`, lógica pura en

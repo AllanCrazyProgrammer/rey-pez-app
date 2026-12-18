@@ -152,6 +152,7 @@ function partirHost(valor) {
       if (dep === './pesadas') return compilar('src/utils/pesadas.js', require);
       throw new Error(dep);
     });
+    if (id === '@/utils/acomodarRendimientos') return {};
     // Rendimientos separa la presentación en componentes. La matriz ejercita los métodos reales.
     if (id === './components/PesadasDelDiaModal.vue' || (id.startsWith('./components/rendimientos/') && id.endsWith('.vue'))) return {};
     if (id === './components/rendimientos/formatoRendimientos') return loadSource('src/views/Embarques/components/rendimientos/formatoRendimientos.js');

@@ -13,6 +13,15 @@
         <button type="button" @click="volverAEmbarque" class="btn-volver">
           <i class="fas fa-arrow-left"></i> Embarque
         </button>
+        <button
+          type="button"
+          class="btn-acomodar"
+          title="Llena los kilos en crudo con las salidas del día. No guarda: tú revisas y guardas."
+          :disabled="!embarqueData || acomodando"
+          @click="acomodarSegunSacadas"
+        >
+          <i class="fas fa-magic"></i> {{ acomodando ? 'Acomodando…' : 'Acomodar según sacadas del día' }}
+        </button>
         <button type="button" class="btn-pesadas" aria-label="Ver pesadas del día del embarque" @click="abrirPesadasDelDia">
           <i class="fas fa-balance-scale"></i> Ver pesadas
         </button>
@@ -77,6 +86,16 @@
       <button type="button" @click="reintentarCambiosPendientes">Usar lo de esta pantalla</button>
       <button type="button" @click="recargarPantalla">Usar lo del otro equipo</button>
     </div>
+    <div v-if="acomodoError" class="aviso-conflicto aviso-error" role="alert">
+      <p>{{ acomodoError }}</p>
+    </div>
+    <AvisosAcomodo
+      v-if="acomodo"
+      :avisos="acomodo.avisos"
+      :llenadas="Object.keys(acomodo.marcadas).length"
+      @guardar="guardarAcomodo"
+      @deshacer="deshacerAcomodo"
+    />
     
     <div class="resumen-header-row">
       <div class="resumen-tabs" role="tablist" aria-label="Vistas del embarque">
@@ -1294,6 +1313,8 @@ import CapturaMedidaFila from './components/rendimientos/CapturaMedidaFila.vue';
 import GananciaFila from './components/rendimientos/GananciaFila.vue';
 import GananciaCrudoDetalle from './components/rendimientos/GananciaCrudoDetalle.vue';
 import MaquilaGananciaInfo from './components/rendimientos/MaquilaGananciaInfo.vue';
+import AvisosAcomodo from './components/rendimientos/AvisosAcomodo.vue';
+import { acomodarRendimientos, filasRefriAnterior } from '@/utils/acomodarRendimientos';
 import {
   formatearPrecioVenta, dineroConSigno, iconoOrigenPrecio, textoOrigenCorto,
   describirOrigenPrecio, sumarKilosDetalle, puedeExcluirVenta
@@ -1372,6 +1393,7 @@ export default {
     GananciaFila,
     GananciaCrudoDetalle,
     MaquilaGananciaInfo,
+    AvisosAcomodo,
     MedidasParaHoyCards,
     PesadasDelDiaModal
   },
@@ -1462,6 +1484,12 @@ export default {
       _hidratandoRendimientos: false,
       avisoConflicto: '',
       avisoError: '',
+      // "Acomodar según sacadas del día": borrador sin guardar
+      // { marcadas: { [medida]: true }, previos: kilosCrudos guardados, avisos }.
+      // Mientras exista, los kilos en crudo no se guardan solos.
+      acomodo: null,
+      acomodando: false,
+      acomodoError: '',
       pesadasModal: {
         abierto: false,
         cargando: false,
@@ -1894,7 +1922,7 @@ export default {
         return;
       }
       const payload = this.payloadParaConservar(record, claves);
-      await this.persistirCamposRendimientos(payload, { forzar: true, reintentar: true });
+      await this.persistirCamposRendimientos(payload, { forzar: true, reintentar: true, kilosYaCapturados: true });
       this._clavesConservarMio = [];
       this._clavesEnConflicto = [];
       this.avisoConflicto = '';
@@ -1904,7 +1932,8 @@ export default {
     },
     payloadParaConservar(record, claves) {
       const payload = {};
-      const kilosGuardados = (record && record.docData && record.docData.kilosCrudos) || this.kilosCrudos || {};
+      const kilosGuardados = (record && record.docData && record.docData.kilosCrudos)
+        || (this.acomodo ? this.acomodo.previos : this.kilosCrudos) || {};
       const kilos = {};
       (claves || []).forEach(clave => {
         if (clave.indexOf('kilosCrudos.') === 0) {
@@ -2041,6 +2070,12 @@ export default {
     },
     async persistirCamposRendimientos(payload, opts = {}) {
       if (this._hidratandoRendimientos) return;
+      // Acomodo sin guardar: los demás campos sí se guardan, los kilos esperan a
+      // "Guardar" (salvo los que ya estaban capturados antes: sync y conflictos).
+      if (this.acomodo && !opts.kilosYaCapturados && payload && payload.kilosCrudos) {
+        payload = { ...payload };
+        delete payload.kilosCrudos;
+      }
       if (!payload || Object.keys(payload).length === 0) {
         return;
       }
@@ -2199,6 +2234,7 @@ export default {
     },
     aplicarEmbarqueCargado(embarqueData) {
       this._hidratandoRendimientos = true;
+      this.acomodo = null;
       this.fijarBaseRendimientos(embarqueData);
       this.embarqueData = embarqueData;
       this.nombresMedidasPersonalizados = this.deepClone(this.embarqueData.nombresMedidasPersonalizados || {});
@@ -2395,6 +2431,7 @@ export default {
           baseRev: baseFresca ? (Number(this._revBase) || 0) : (Number(record.baseRev ?? record.docData?.rev) || 0),
           baseCampos,
           sinBase: 'conflicto',
+          kilosYaCapturados: true,
           clavesBloqueadas: record.clavesEnConflicto || [],
         });
       } catch (error) {
@@ -4268,6 +4305,8 @@ export default {
     },
 
     async actualizarTotalGanancias() {
+      // Con un acomodo sin guardar el total es solo vista previa.
+      if (this.acomodo) return;
       const total = this.calcularTotalGeneralGanancias();
       const totalActual = Number(this.embarqueData?.totalGanancias);
       // Ganancia por cliente (la usa la cuenta de Lorena: mismos números).
@@ -5334,6 +5373,8 @@ export default {
         rendimientoManual: this.rendimientoManual[medida] === undefined ? null : this.rendimientoManual[medida],
         rendimientoManualVisible: refri && Boolean(this.analizarGanancia[medida]) && anterior === null,
         notaRefri,
+        acomodada: Boolean(this.acomodo && this.acomodo.marcadas[medida]),
+        kilosRefri: refri ? Number(valores) || 0 : 0,
         totalEmbarcado: Number(this.obtenerTotalEmbarcado(medida)) || 0,
         rendimiento: Number(this.getRendimiento(medida)) || 0,
         pendiente: this.requiereCompletarMedida(medida),
@@ -5351,6 +5392,111 @@ export default {
         edicionNombre: this.edicionNombreMedida && this.edicionNombreMedida.medida === medida
           ? this.edicionNombreMedida : null
       };
+    },
+
+    // ============ ACOMODAR SEGÚN SACADAS DEL DÍA ============
+
+    // Documentos de un día en sacadas o existenciasCrudos (misma consulta que el resumen).
+    async leerDocumentosDelDia(coleccion, fechaISO) {
+      const [year, month, day] = fechaISO.split('-').map(Number);
+      const snap = await getDocs(query(
+        collection(getFirestore(), coleccion),
+        where('fecha', '>=', new Date(year, month - 1, day)),
+        where('fecha', '<=', new Date(year, month - 1, day, 23, 59, 59, 999))
+      ));
+      return snap.docs.map(item => item.data() || {});
+    },
+
+    // Filas del cliente Refri en los camiones del día anterior (solo ese día vale,
+    // igual que en el pedido). null = no se pudo leer.
+    async leerRefriAnterior(fechaISO) {
+      try {
+        const [year, month, day] = fechaISO.split('-').map(Number);
+        const ayer = this.toLocalYMD(new Date(year, month - 1, day - 1));
+        const snap = await getDocs(query(collection(getFirestore(), 'embarques'), where('fecha', '==', ayer)));
+        return filasRefriAnterior(snap.docs
+          .map(item => ({ ...item.data(), id: item.id }))
+          .filter(embarque => embarque.borrador !== true));
+      } catch (error) {
+        console.warn('[Rendimientos] No se pudo leer el refri anterior:', error);
+        return null;
+      }
+    },
+
+    // Llena los kilos en crudo con las salidas del día y deja un borrador (no guarda).
+    async acomodarSegunSacadas() {
+      if (!this.embarqueData || this.acomodando) return;
+      this.acomodoError = '';
+      const fechaISO = this.obtenerFechaISODesdeValor(this.embarqueData.fecha);
+      if (!fechaISO) {
+        this.acomodoError = 'El embarque no tiene fecha: no se pueden buscar sus sacadas.';
+        return;
+      }
+      if (!navigator.onLine) {
+        this.acomodoError = 'Sin conexión: no se pueden leer las sacadas del día.';
+        return;
+      }
+
+      const embarque = this.embarqueData;
+      this.acomodando = true;
+      try {
+        const [sacadas, crudos, refriAnterior] = await Promise.all([
+          this.leerDocumentosDelDia('sacadas', fechaISO),
+          this.leerDocumentosDelDia('existenciasCrudos', fechaISO),
+          this.leerRefriAnterior(fechaISO)
+        ]);
+        // La pantalla se recargó mientras se leía: ese resultado ya no aplica.
+        if (this.embarqueData !== embarque) return;
+
+        const juntar = (registros, campo) => registros.flatMap(r => (Array.isArray(r[campo]) ? r[campo] : []));
+        const salidas = juntar(sacadas, 'salidas');
+        const salidasCrudos = juntar(crudos, 'salidas');
+        if (!salidas.length && !salidasCrudos.some(s => s && s.destino === 'macuil')) {
+          this.acomodoError = `No hay salidas registradas el ${fechaISO.split('-').reverse().join('/')}. No se cambió nada.`;
+          return;
+        }
+
+        // Lo escrito a mano hace un instante se guarda antes de abrir el borrador.
+        if (this.guardarCambiosEnTiempoReal.flush) this.guardarCambiosEnTiempoReal.flush();
+        const previos = this.acomodo ? this.acomodo.previos : this.deepClone(this.kilosCrudos);
+        const { kilosCrudos, avisos } = acomodarRendimientos({
+          salidas,
+          entradas: juntar(sacadas, 'entradas'),
+          salidasCrudos,
+          medidas: this.medidasUnicas.map(medida => ({ medida, embarcado: this.obtenerTotalEmbarcado(medida) })),
+          refriAnterior,
+          kilosActuales: this.kilosCrudos,
+          kilosGuardados: previos
+        });
+        const marcadas = {};
+        Object.keys(kilosCrudos).forEach(medida => { marcadas[medida] = true; });
+        // Primero el borrador: así el watcher de kilosCrudos ya no guarda.
+        this.acomodo = { marcadas, previos, avisos };
+        Object.entries(kilosCrudos).forEach(([medida, kilos]) => this.$set(this.kilosCrudos, medida, kilos));
+        this.activeVistaTab = 'captura';
+      } catch (error) {
+        console.error('[Rendimientos] No se pudo acomodar según sacadas:', error);
+        this.acomodoError = 'No se pudieron leer las sacadas del día. No se cambió nada; intenta de nuevo.';
+      } finally {
+        this.acomodando = false;
+      }
+    },
+
+    // Cierra el borrador y guarda por el camino de siempre.
+    async guardarAcomodo() {
+      this.acomodo = null;
+      await this.guardarCambiosEnTiempoReal();
+      await this.calcularGanancias();
+    },
+
+    async deshacerAcomodo() {
+      if (!this.acomodo) return;
+      // Son los valores que ya estaban guardados: no hace falta volver a escribirlos.
+      this._hidratandoRendimientos = true;
+      this.kilosCrudos = this.deepClone(this.acomodo.previos);
+      this.acomodo = null;
+      this.$nextTick(() => { this._hidratandoRendimientos = false; });
+      await this.calcularGanancias();
     },
 
     // Mismo efecto que el v-model + @input de la tarjeta clásica
@@ -5988,7 +6134,7 @@ export default {
     kilosCrudos: {
       handler() {
         if (this._hidratandoRendimientos) return;
-        this.guardarCambiosEnTiempoReal();
+        if (!this.acomodo) this.guardarCambiosEnTiempoReal();
         // Recalcular ganancias cuando cambien los kilos crudos
         this.$nextTick(async () => {
           await this.calcularGanancias();
@@ -6061,6 +6207,14 @@ export default {
 
 
 
+  },
+
+  beforeRouteLeave(to, from, next) {
+    if (this.acomodo && !window.confirm('Lo que acomodaste según sacadas no está guardado. ¿Salir sin guardar?')) {
+      next(false);
+      return;
+    }
+    next();
   },
 
   beforeDestroy() {
@@ -7535,7 +7689,12 @@ input {
   gap: 5px;
 }
 
+.header-actions .btn-acomodar { display: inline-flex; align-items: center; cursor: pointer; }
+.header-actions .btn-acomodar:disabled { opacity: .55; cursor: default; }
+.header-actions .btn-acomodar i { color: #60a5fa; }
+
 .header-actions .btn-volver,
+.header-actions .btn-acomodar,
 .header-actions .btn-pesadas,
 .header-actions .btn-nota,
 .header-actions .btn-costos,
@@ -7564,6 +7723,7 @@ input {
 }
 
 .header-actions .btn-volver:hover,
+.header-actions .btn-acomodar:hover:enabled,
 .header-actions .btn-pesadas:hover,
 .header-actions .btn-nota:hover,
 .header-actions .btn-costos:hover,

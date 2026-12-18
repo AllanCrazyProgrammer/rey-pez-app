@@ -37,6 +37,7 @@ test('automatic report reuses real screen calculations, includes current product
     './components/rendimientos/GananciaLimpioDetalle.vue': {}, './components/rendimientos/SinPrecioVenta.vue': {},
     './components/rendimientos/CapturaMedidaFila.vue': {}, './components/rendimientos/GananciaFila.vue': {}, './components/rendimientos/GananciaCrudoDetalle.vue': {},
     './components/rendimientos/MaquilaGananciaInfo.vue': {},
+    './components/rendimientos/AvisosAcomodo.vue': {}, '@/utils/acomodarRendimientos': {},
     './components/rendimientos/formatoRendimientos': formatoRendimientos,
     '@/utils/costoCrudoInventario': compile(fs.readFileSync('src/utils/costoCrudoInventario.js', 'utf8'), {}),
     '@/utils/resumenGanancias': compile(fs.readFileSync('src/utils/resumenGanancias.js', 'utf8'), {}),

@@ -1,5 +1,5 @@
 <template>
-  <div class="captura-fila" :class="{ 'captura-fila-pendiente': pendiente, 'captura-fila-oculta': oculta }">
+  <div class="captura-fila" :class="{ 'captura-fila-pendiente': pendiente, 'captura-fila-oculta': oculta, 'captura-fila-acomodada': acomodada }">
     <div class="cf-cabecera">
       <div class="cf-nombre">
         <input
@@ -22,6 +22,7 @@
           @click="$emit('editar-nombre')"
         >{{ nombre }} <span class="cf-lapiz" aria-hidden="true">✏️</span></button>
         <span v-if="esMaquila" class="cf-maquila">Maquila</span>
+        <span v-if="acomodada" class="cf-acomodada">De sacadas · sin guardar</span>
         <span v-if="pendiente" class="cf-pendiente">⚠ Completar</span>
       </div>
       <button
@@ -83,13 +84,14 @@
           >
         </label>
         <p v-else class="cf-nota">{{ notaRefri }}</p>
+        <p v-if="acomodada" class="cf-nota">Kilos en crudo (refri anterior): <strong>{{ formatearNumero(kilosRefri) }} kg</strong></p>
       </template>
 
       <label v-else class="cf-campo">
         <span class="cf-etiqueta-fija">Kilos en crudo</span>
         <input
           class="cf-input"
-          :class="{ 'cf-alerta': alertaKilos }"
+          :class="{ 'cf-input-acomodado': acomodada, 'cf-alerta': alertaKilos }"
           type="number"
           :value="kilos"
           placeholder="0"
@@ -142,6 +144,9 @@ export default {
     rendimientoManual: { type: [Number, String], default: null },
     rendimientoManualVisible: { type: Boolean, default: false },
     notaRefri: { type: String, default: '' },
+    // Llenada por "Acomodar según sacadas del día" y aún sin guardar
+    acomodada: { type: Boolean, default: false },
+    kilosRefri: { type: Number, default: 0 },
     totalEmbarcado: { type: Number, default: 0 },
     rendimiento: { type: Number, default: 0 },
     pendiente: { type: Boolean, default: false },
@@ -197,6 +202,7 @@ export default {
   color: #172033;
 }
 .captura-fila-pendiente { border-color: rgba(244, 63, 94, .65); box-shadow: 0 0 0 2px rgba(244, 63, 94, .14); }
+.captura-fila-acomodada { border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37, 99, 235, .25); }
 .captura-fila-oculta { opacity: .6; }
 
 .cf-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -259,6 +265,8 @@ export default {
 }
 .cf-input:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, .2); }
 .cf-input-nombre { font-size: 1.3rem; }
+.cf-acomodada { padding: 2px 10px; border-radius: 999px; background: #dbeafe; color: #1e40af; font-size: .85rem; font-weight: 800; }
+.cf-input-acomodado { border-color: #2563eb; background: #dbeafe; }
 .cf-alerta { border-color: #e11d48; background: #fff1f2; }
 .cf-nota { margin: 0; color: #64748b; font-size: 1rem; }
 

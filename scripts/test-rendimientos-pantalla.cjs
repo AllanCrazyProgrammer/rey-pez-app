@@ -125,6 +125,7 @@ function partirHost(valor) {
       if (dep === './pesadas') return compilar('src/utils/pesadas.js', require);
       throw new Error(dep);
     });
+    if (id === '@/utils/acomodarRendimientos') return {};
     if (id === './components/PesadasDelDiaModal.vue') return {};
     if (id.startsWith('./components/rendimientos/') && id.endsWith('.vue')) return {};
     if (id === './components/rendimientos/formatoRendimientos') return compilar('src/views/Embarques/components/rendimientos/formatoRendimientos.js', dep => {
