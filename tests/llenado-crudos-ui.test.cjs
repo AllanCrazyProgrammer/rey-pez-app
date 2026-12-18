@@ -17,7 +17,7 @@ const compilar = codigo => transformSync(codigo, {
 }).code;
 
 // Montar la hoja y sus cálculos sin cargar Firebase, precios ni colaboración.
-async function montar(pagina, bloqueado = false) {
+async function montar(pagina, bloqueado, otrosItems) {
   const modulos = ['embarqueCrudos', 'medidasPedidoCrudo', 'preciosHistoricos', 'embarquePedidoEstado',
     'embarqueTotales', 'embarquePesadas', 'progresoEmbarque'];
   const fuentes = Object.fromEntries(modulos.map(id => [id, compilar(leer('utils/' + id + '.js'))]));
@@ -25,7 +25,7 @@ async function montar(pagina, bloqueado = false) {
   await pagina.setContent('<div id="app"><main class="nuevo-embarque-container"><div id="hoja"></div></main></div>');
   await pagina.addStyleTag({ content: '*{box-sizing:border-box}' + estilos + sfc.styles[0].content });
   await pagina.addScriptTag({ path: require.resolve('vue/dist/vue.js') });
-  await pagina.evaluate(({ fuentes, template, bloqueado }) => {
+  await pagina.evaluate(({ fuentes, template, bloqueado, otrosItems }) => {
     function cargar(ruta) {
       const id = ruta.split('/').pop();
       if (id === 'CrudoItem.vue') return { render: h => h() };
@@ -34,6 +34,7 @@ async function montar(pagina, bloqueado = false) {
       new Function('require', 'exports', fuentes[id])(cargar, exports);
       return exports;
     }
+    const { Vue } = window;
     const { resumenCrudosCliente } = cargar('embarqueCrudos');
     const Hoja = Vue.extend({ ...cargar('hoja').default, template });
     Vue.directive('color-cliente', () => {});
@@ -44,7 +45,12 @@ async function montar(pagina, bloqueado = false) {
         clientes() {
           const grupos = [{ id: 'barco', items: this.items }];
           const pedido = { Med: { taras: 2 }, 'Cam s/c': { taras: 3 } };
-          return { 3: { id: '3', nombre: 'Otilio', grupos, resumen: resumenCrudosCliente(grupos, pedido) } };
+          const clientes = { 3: { id: '3', nombre: 'Otilio', grupos, resumen: resumenCrudosCliente(grupos, pedido) } };
+          if (otrosItems.length) {
+            const otrosGrupos = [{ id: 'otros', items: otrosItems }];
+            clientes[2] = { id: '2', nombre: 'Catarro', grupos: otrosGrupos, resumen: resumenCrudosCliente(otrosGrupos) };
+          }
+          return clientes;
         }
       },
       render(h) {
@@ -56,19 +62,64 @@ async function montar(pagina, bloqueado = false) {
       }
     });
     datos.$refs.tabla.abrir('3');
-  }, { fuentes, template: sfc.template.content, bloqueado });
+  }, { fuentes, template: sfc.template.content, bloqueado, otrosItems });
 }
 
-async function abrirHoja(t, bloqueado = false) {
+async function abrirHoja(t, bloqueado = false, otrosItems = []) {
   const executablePath = process.env.CHROME_PATH || ['/usr/bin/chromium', '/usr/bin/google-chrome'].find(existsSync);
   const browser = await chromium.launch({ executablePath });
   t.after(() => browser.close());
   const pagina = await browser.newPage({ viewport: { width: 320, height: 568 } });
   pagina.setDefaultTimeout(5000);
   await pagina.route('**/*', ruta => ruta.abort());
-  await montar(pagina, bloqueado);
+  await montar(pagina, bloqueado, otrosItems);
   return pagina;
 }
+
+test('Barco sugiere por prefijo en la misma columna y solo completa al aceptar', async t => {
+  const pagina = await abrirHoja(t, false, [
+    { id: 'c', talla: 'Med c/c', barco: 'Mar del Norte' },
+    { id: 'd', talla: 'Cam s/c', barco: 'Mar Azul' },
+    { id: 'e', talla: 'Cam s/c', barco: 'María Guadalupe' }
+  ]);
+  await pagina.setViewportSize({ width: 1200, height: 800 });
+  const celda = pagina.locator('tr[data-cliente="3"] td[data-talla="cam s/c"]');
+  await celda.locator('.taras-celda').click({ button: 'right' });
+  const campo = celda.locator('.barco-celda');
+  const sugerencia = celda.locator('.sugerencia-barco');
+  assert.equal(await sugerencia.count(), 0);
+  await campo.pressSequentially('mar');
+  assert.equal(await sugerencia.locator('span').innerText(), 'Mar Azul');
+  assert.equal(await sugerencia.locator('kbd').innerText(), 'Tab');
+  await campo.pressSequentially('i');
+  assert.equal(await sugerencia.locator('span').innerText(), 'María Guadalupe');
+  assert.equal(await campo.inputValue(), 'mari');
+  await campo.press('Tab');
+  assert.equal(await campo.inputValue(), 'María Guadalupe');
+  assert.ok(await campo.evaluate(el => el === document.activeElement));
+  assert.equal(await sugerencia.count(), 0);
+  await campo.press('Enter');
+  assert.equal(await celda.locator('.nombre-barco').innerText(), 'María Guadalupe');
+  assert.equal(await celda.locator('.taras-celda').count(), 1);
+  assert.match(await celda.innerText(), /Faltan 3/);
+
+  await celda.locator('.taras-celda').click({ button: 'right' });
+  for (const texto of ['   ', 'azul', 'mar azul', 'mar d']) {
+    await campo.fill(texto);
+    assert.equal(await sugerencia.count(), 0, texto);
+  }
+  await campo.press('Tab');
+  assert.ok(await campo.evaluate(el => el !== document.activeElement));
+  assert.equal(await campo.inputValue(), 'mar d');
+  await campo.fill('mar');
+  await campo.press('Shift+Tab');
+  assert.ok(await campo.evaluate(el => el !== document.activeElement));
+  assert.equal(await campo.inputValue(), 'mar');
+  assert.equal(await sugerencia.count(), 0);
+  await campo.fill('mar a');
+  await sugerencia.click();
+  assert.equal(await campo.inputValue(), 'Mar Azul');
+});
 
 test('Llenar crudos muestra, localiza y actualiza lo pendiente en ambos modos de Minimalista', async t => {
   const pagina = await abrirHoja(t);

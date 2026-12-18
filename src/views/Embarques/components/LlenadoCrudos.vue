@@ -143,11 +143,21 @@
                         <input type="text" class="barco-celda"
                           placeholder="Barco" autocomplete="off" spellcheck="false" enterkeyhint="done"
                           :aria-label="'Barco de ' + fila.nombre + ', ' + (celda.talla || 'sin talla') + (celda.items.length > 1 ? ', fila ' + (index + 1) : '')"
+                          :aria-describedby="barcoSugerido ? 'sugerencia-barco' : null"
                           :value="item && item.barco" v-campo-colaborativo="presenciaCampo(fila, item, 'barco')"
                           @focus="seleccionarCelda(fila, item); $event.target.select()"
-                          @input="escribirCampo(fila, celda, item, 'barco', $event.target.value)"
+                          @input="edicionBarco.sugerir = true; escribirCampo(fila, celda, item, 'barco', $event.target.value)"
+                          @blur="if (edicionBarco) edicionBarco.sugerir = false"
+                          @keydown.tab.exact="completarBarco($event, fila, celda, item)"
                           @keydown.enter.prevent="$event.target.blur()"
                           @keydown.esc.stop.prevent="$event.target.blur()">
+                        <div role="status">
+                          <button v-if="barcoSugerido" id="sugerencia-barco" class="sugerencia-barco"
+                              type="button" tabindex="-1" :aria-label="'Completar con ' + barcoSugerido + ' (Tab)'"
+                              @mousedown.prevent @click="completarBarco($event, fila, celda, item)">
+                            <span>{{ barcoSugerido }}</span> <kbd>Tab</kbd>
+                          </button>
+                        </div>
                         <div v-for="campo in extrasVisibles(item)" :key="campo" class="fila-extra">
                           <input class="extra-celda"
                             type="text" placeholder="1-10" autocomplete="off" enterkeyhint="done"
@@ -280,7 +290,7 @@
 <script>
 import CrudoItem from './CrudoItem.vue';
 import campoColaborativo from '@/directives/campoColaborativo';
-import { claveCrudo, tablaCrudos, tallasParaAgregar, textoFaltantes } from '@/utils/embarqueCrudos';
+import { claveCrudo, sugerirBarco, tablaCrudos, tallasParaAgregar, textoFaltantes } from '@/utils/embarqueCrudos';
 import { formatearKilos } from '@/utils/embarqueTotales';
 import { KILOS_POR_TARA_CRUDO } from '@/utils/progresoEmbarque';
 
@@ -309,6 +319,13 @@ export default {
   },
   computed: {
     tabla() { return tablaCrudos(Object.values(this.clientes), this.omisiones, this.columnasAdicionales); },
+    barcoSugerido() {
+      if (!this.edicionBarco?.sugerir) return '';
+      const { clienteId, clave, itemId } = this.edicionBarco;
+      const items = this.clientes[clienteId]?.resumen.get(clave)?.items || [];
+      const actual = itemId ? items.find(item => item.id === itemId) : items[0];
+      return sugerirBarco(this.tabla.filas, clave, actual?.barco);
+    },
     pendientes() {
       return this.tabla.filas.flatMap(fila => fila.celdas.filter(celda => celda.faltan).map(celda => ({ fila, celda })));
     },
@@ -408,7 +425,7 @@ export default {
         return;
       }
       this.$refs.tablaScroll.querySelector('.editor-celda :focus')?.blur();
-      this.edicionBarco = { clienteId: fila.id, clave: celda.clave, itemId: item?.id, extra: null };
+      this.edicionBarco = { clienteId: fila.id, clave: celda.clave, itemId: item?.id, extra: null, sugerir: false };
       this.$nextTick(() => {
         this.$refs.tablaScroll?.querySelector('.barco-celda')?.focus({ preventScroll: true });
       });
@@ -418,6 +435,13 @@ export default {
       if (!edicion || edicion.clienteId !== fila.id || edicion.clave !== celda.clave) return false;
       // Una celda vacía adquiere su ID al escribir el primer carácter.
       return edicion.itemId ? edicion.itemId === item?.id : celda.items.length <= 1;
+    },
+    completarBarco(evento, fila, celda, item) {
+      const barco = this.barcoSugerido;
+      if (!barco || evento.isComposing || this.embarqueBloqueado) return;
+      evento.preventDefault();
+      this.edicionBarco.sugerir = false;
+      this.escribirCampo(fila, celda, item, 'barco', barco);
     },
     alternarTallas() {
       if (this.menuTallas) return this.cerrarTallas();
@@ -827,6 +851,28 @@ tbody .nombre, .celda {
 }
 .campo-taras input::placeholder { color: var(--texto-suave); font-weight: 500; font-size: 19px; }
 .editor-celda { position: relative; }
+.editor-celda .sugerencia-barco {
+  display: block;
+  width: 0;
+  min-width: 100%;
+  margin-top: 4px;
+  padding: 5px 4px;
+  border: 1px solid var(--cian);
+  border-radius: 5px;
+  background: var(--panel-claro);
+  color: var(--cian);
+  font: 650 16px/1.2 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.sugerencia-barco kbd {
+  display: inline-block;
+  padding: 2px 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: 600 13px/1.1 system-ui, sans-serif;
+}
 thead th[tabindex] { cursor: context-menu; }
 .confirmar-baja {
   font-size: 19px;

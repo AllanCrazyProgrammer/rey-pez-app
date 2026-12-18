@@ -25,6 +25,23 @@ export function textoFaltantes(cantidad, conUnidad = false) {
   return conUnidad ? texto + (cantidad === 1 ? ' tara' : ' taras') : texto;
 }
 
+function claveBarco(texto) {
+  return texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+}
+
+export function sugerirBarco(filas, clave, texto) {
+  const prefijo = claveBarco(String(texto || '').trimStart());
+  if (!prefijo) return '';
+  for (const fila of filas) {
+    for (const item of fila.resumen.get(clave)?.items || []) {
+      const barco = String(item.barco || '').trim();
+      const nombre = claveBarco(barco);
+      if (nombre.length > prefijo.length && nombre.startsWith(prefijo)) return barco;
+    }
+  }
+  return '';
+}
+
 function nuevaCelda(talla) {
   const clave = claveCrudo(talla);
   return {
