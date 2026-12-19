@@ -26,6 +26,8 @@
           <button type="button" @click="$emit('reintentar-pedido')">Reintentar</button>
         </div>
         <div v-if="!embarqueBloqueado" class="herramientas">
+          <button type="button" aria-haspopup="dialog" :disabled="cargando || errorPedido"
+              @click="abrirConteo">Contar taras</button>
           <button type="button" aria-label="Agregar cliente" @click="$emit('nuevo-cliente')">+ Cliente</button>
           <button type="button" aria-label="Deshacer" title="Deshacer (Ctrl / ⌘ Z)" :disabled="!puedeDeshacer" @click="$emit('undo')">
             <i class="fas fa-undo" aria-hidden="true"></i>
@@ -33,6 +35,10 @@
           <button type="button" aria-label="Rehacer" title="Rehacer (Ctrl / ⌘ Shift Z)" :disabled="!puedeRehacer" @click="$emit('redo')">
             <i class="fas fa-redo" aria-hidden="true"></i>
           </button>
+        </div>
+        <div v-if="campoNumerico && !embarqueBloqueado" class="herramientas teclado-taras">
+          <button type="button" aria-label="Insertar guion" @mousedown.prevent @click="insertarSeparador('-')">−</button>
+          <button type="button" @mousedown.prevent @click="insertarSeparador('-19')">−19</button>
         </div>
         <label v-if="hayClientesSinDatos">
           <input type="checkbox" v-model="verTodos" aria-label="Todos los clientes"> <span>Todos<span class="aclaracion"> los clientes</span></span>
@@ -114,14 +120,14 @@
                     <div v-for="(item, index) in (celda.items.length ? celda.items : [null])"
                         :key="celda.items.length > 1 ? item.id : 'unico'" class="campo-taras"
                         @mousedown.right.prevent @contextmenu.stop="abrirBarco($event, fila, celda, item)">
-                      <input type="text" class="taras-celda" placeholder="Ej. 5-19"
+                      <input type="text" inputmode="numeric" class="taras-celda" placeholder="Ej. 5-19"
                         :id="item && 'taras-celda-' + item.id"
                         autocomplete="off" spellcheck="false" enterkeyhint="next"
                         :title="(item && item.barco ? item.barco + ' · ' : '') + 'Clic derecho para editar el barco, el precio o las taras extra'"
                         aria-keyshortcuts="Shift+F10"
                         :value="item && item.taras" :aria-label="etiquetaCelda(fila, celda, item, index)"
                         v-campo-colaborativo="presenciaCampo(fila, item, 'taras')"
-                        @focus="seleccionarCelda(fila, item); $event.target.select()"
+                        @focus="enfocarNumero(fila, item, $event.target)" @blur="campoNumerico = null"
                         @input="escribirCampo(fila, celda, item, 'taras', $event.target.value)"
                         @keydown.shift.f10.prevent="abrirBarco($event, fila, celda, item)"
                         @touchstart.passive="inicioPulsacion = $event.touches.length === 1 ? $event.timeStamp : null"
@@ -160,11 +166,11 @@
                         </div>
                         <div v-for="campo in extrasVisibles(item)" :key="campo" class="fila-extra">
                           <input class="extra-celda"
-                            type="text" placeholder="1-10" autocomplete="off" enterkeyhint="done"
+                            type="text" inputmode="numeric" placeholder="1-10" autocomplete="off" enterkeyhint="done"
                             :aria-label="campo === 'sobrante' ? 'Tara extra 1' : 'Tara extra 2'"
                             :data-extra="campo" :value="item && item[campo]"
                             v-campo-colaborativo="presenciaCampo(fila, item, campo)"
-                            @focus="seleccionarCelda(fila, item); $event.target.select()"
+                            @focus="enfocarNumero(fila, item, $event.target)" @blur="campoNumerico = null"
                             @input="escribirCampo(fila, celda, item, campo, $event.target.value)"
                             @keydown.enter.prevent="$event.target.blur()"
                             @keydown.esc.stop.prevent="$event.target.blur()">
@@ -223,6 +229,59 @@
         </table>
       </div>
     </section>
+
+    <dialog v-if="abierto && !embarqueBloqueado" ref="contador" class="pendientes-crudos contador"
+        aria-labelledby="titulo-contador" @cancel.stop>
+      <header>
+        <h3 id="titulo-contador">Contar taras de crudo</h3>
+        <button type="button" aria-label="Cerrar contador" @click="$refs.contador.close()">×</button>
+      </header>
+      <div class="conteo">
+        <p v-if="!medidasConteo.length">No hay pedidos de crudo para contar.</p>
+        <template v-else>
+          <label>Medida
+            <select v-model="medidaConteo" @change="clienteConteo = null; partidaConteo = ''">
+              <option value="" disabled>Elige una medida</option>
+              <option v-for="c in medidasConteo" :key="c.clave" :value="c.clave">
+                {{ c.talla }} · {{ c.faltan ? textoFaltantes(c.faltan) : 'Completa' }}
+              </option>
+            </select>
+          </label>
+          <label>Cliente
+            <select v-model="clienteConteo" :disabled="!medidaConteo" @change="partidaConteo = ''">
+              <option :value="null" disabled>Elige un cliente</option>
+              <option v-for="{ fila, celda } in clientesConteo" :key="fila.id" :value="fila.id">
+                {{ nombreCorto(fila) }} · {{ celda.taras }} / {{ celda.pedido }} {{ celda.cubierto ? '✓' : '' }}
+              </option>
+            </select>
+          </label>
+          <template v-if="conteo">
+            <label v-if="partidasConteo.length > 1">Barco para el conteo
+              <select v-model="partidaConteo">
+                <option disabled value="">Elige un barco</option>
+                <option v-for="(item, i) in partidasConteo" :key="item.id" :value="item.id">
+                  {{ item.barco || 'Fila ' + (i + 1) }} · {{ item.taras || 'Sin taras' }}
+                </option>
+              </select>
+            </label>
+            <div class="avance-conteo" role="status">
+              <strong>{{ conteo.celda.taras }} / {{ conteo.celda.pedido }}</strong> taras
+              <progress :value="conteo.celda.taras" :max="conteo.celda.pedido" aria-label="Taras preparadas"></progress>
+              <b v-if="conteo.celda.cubierto">✓ Pedido completo</b>
+              <span v-else>{{ textoFaltantes(conteo.celda.faltan, true) }}</span>
+            </div>
+            <div class="pasos">
+              <button type="button" :disabled="!puedeContar || !cantidadPartida" @click="contar(-1)">−1</button>
+              <button type="button" :disabled="!puedeContar || conteo.celda.faltan < 1" @click="contar(1)">+1</button>
+              <button type="button" :disabled="!puedeContar || pasoConteo < 2" @click="contar(pasoConteo)">+{{ pasoConteo > 1 ? pasoConteo : 5 }}</button>
+            </div>
+            <small v-if="conteo.celda.faltan % 1">Captura la fracción de tara manualmente en la tabla.</small>
+            <small v-else>Taras de 19 kg{{ itemConteo && itemConteo.barco ? ' · ' + itemConteo.barco : '' }}. Cada toque actualiza el embarque.</small>
+            <small v-if="estadoGuardado">{{ estadoGuardado }}</small>
+          </template>
+        </template>
+      </div>
+    </dialog>
 
     <dialog v-if="abierto && tabla.total.faltan" ref="pendientes" class="pendientes-crudos"
         aria-labelledby="titulo-pendientes" @click.self="$refs.pendientes.close()">
@@ -313,12 +372,34 @@ export default {
     editoresColaboracion: Array
   },
   data() {
-    return { columnaEditar: null, seleccionTalla: '', personalizada: '', agregados: [],
+    return { medidaConteo: '', clienteConteo: null, partidaConteo: '', campoNumerico: null,
+      columnaEditar: null, seleccionTalla: '', personalizada: '', agregados: [],
       menuTallas: false, tallaNueva: '', alturaLista: 300,
       baja: null, abierto: false, clienteId: null, itemId: null, verTodos: false, edicionBarco: null, inicioPulsacion: null };
   },
   computed: {
     tabla() { return tablaCrudos(Object.values(this.clientes), this.omisiones, this.columnasAdicionales); },
+    medidasConteo() { return this.tabla.columnas.filter(c => c.pedido > 0 && c.clave); },
+    clientesConteo() {
+      return this.tabla.filas.map(fila => ({ fila, celda: fila.resumen.get(this.medidaConteo) }))
+        .filter(({ celda }) => celda?.pedido > 0);
+    },
+    conteo() { return this.clientesConteo.find(({ fila }) => fila.id === this.clienteConteo); },
+    partidasConteo() {
+      // Nunca cambiar el peso de una captura manual ni sus sobrantes.
+      return (this.conteo?.celda.items || []).filter(item =>
+        !item.taras || (/^\d+-\d+$/.test(item.taras) && Number(String(item.taras).split('-')[1]) === KILOS_POR_TARA_CRUDO));
+    },
+    itemConteo() {
+      return this.partidasConteo.length <= 1 ? this.partidasConteo[0]
+        : this.partidasConteo.find(item => item.id === this.partidaConteo);
+    },
+    cantidadPartida() { return parseInt(this.itemConteo?.taras, 10) || 0; },
+    pasoConteo() { return Math.min(5, Math.floor(this.conteo?.celda.faltan || 0)); },
+    puedeContar() {
+      return !!this.conteo && !this.embarqueBloqueado && !this.cargando && !this.errorPedido &&
+        (!this.partidasConteo.length || !!this.itemConteo);
+    },
     barcoSugerido() {
       if (!this.edicionBarco?.sugerir) return '';
       const { clienteId, clave, itemId } = this.edicionBarco;
@@ -344,6 +425,30 @@ export default {
     }
   },
   methods: {
+    abrirConteo() {
+      this.medidaConteo = '';
+      this.clienteConteo = null;
+      this.partidaConteo = '';
+      this.$refs.contador.showModal();
+    },
+    contar(paso) {
+      if (!this.puedeContar || !paso || paso > this.pasoConteo || paso < -this.cantidadPartida) return;
+      const { fila, celda } = this.conteo;
+      const cantidad = this.cantidadPartida + paso;
+      const valor = cantidad ? cantidad + '-' + KILOS_POR_TARA_CRUDO : '';
+      this.escribirCampo(fila, celda, this.itemConteo, 'taras', valor);
+    },
+    enfocarNumero(fila, item, campo) {
+      this.seleccionarCelda(fila, item);
+      this.campoNumerico = campo;
+      campo.select();
+    },
+    insertarSeparador(texto) {
+      const campo = this.campoNumerico;
+      if (!campo || this.embarqueBloqueado || !/^\d+$/.test(campo.value)) return;
+      campo.setRangeText(texto, campo.value.length, campo.value.length, 'end');
+      campo.dispatchEvent(new Event('input', { bubbles: true }));
+    },
     textoFaltantes,
     nombreCorto(fila) { return fila.id === '1' && fila.nombre === 'Joselito' ? '8a' : fila.nombre; },
     filaTabla(id) {
@@ -695,6 +800,19 @@ button.estado-pedido:hover { box-shadow: inset 0 0 0 1px currentColor; }
   border-radius: 12px;
   overscroll-behavior: contain;
 }
+.conteo { display: grid; gap: 16px; padding: 16px; }
+.conteo label { display: grid; gap: 6px; font-weight: 650; min-width: 0; }
+.conteo select { width: 100%; min-width: 0; padding: 12px 8px; color: var(--texto); background: var(--campo); border: 1px solid var(--borde); border-radius: 8px; font: inherit; }
+.avance-conteo { text-align: center; }
+.avance-conteo strong { font-size: 2rem; }
+.avance-conteo b { color: var(--listo); }
+.avance-conteo progress { display: block; width: 100%; margin: 8px 0; accent-color: var(--listo); }
+.pasos { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px; }
+.contador .pasos button { min-height: 68px; border-radius: 10px; background: var(--panel-claro); font-size: 1.6rem; font-weight: 750; touch-action: manipulation; }
+.contador .pasos button:last-child:enabled { background: #08755b; color: white; }
+.contador .pasos button:disabled { opacity: .42; }
+.contador header button { font-size: 1.7rem; }
+@media (hover: hover) and (pointer: fine) { .resumen .teclado-taras { display: none; } }
 .pendientes-crudos::backdrop { background: #0009; }
 .pendientes-crudos header, .lista-pendientes button {
   display: grid;
@@ -983,6 +1101,7 @@ tfoot th { font-size: .82em; }
 .total > * { background: #27365f; color: var(--texto); box-shadow: inset 0 2px #526796; }
 .kilos-pedido > * { color: #dfd2ff; background: #2b2348; }
 .herramientas, .fila-extra { display: flex; gap: 5px; }
+.herramientas { flex-wrap: wrap; }
 .herramientas button, .fila-extra button, .quitar-barco {
   background: var(--panel-claro);
   border: 1px solid #526796;

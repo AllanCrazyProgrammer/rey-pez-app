@@ -40,11 +40,11 @@ async function montar(pagina, bloqueado, otrosItems) {
     Vue.directive('color-cliente', () => {});
     const datos = new Vue({
       el: '#hoja',
-      data: { bloqueado, items: [{ id: 'a', talla: 'Med', taras: '2-19' }] },
+      data: { bloqueado, pedidoCam: 3, items: [{ id: 'a', talla: 'Med', taras: '2-19' }] },
       computed: {
         clientes() {
           const grupos = [{ id: 'barco', items: this.items }];
-          const pedido = { Med: { taras: 2 }, 'Cam s/c': { taras: 3 } };
+          const pedido = { Med: { taras: 2 }, 'Cam s/c': { taras: this.pedidoCam } };
           const clientes = { 3: { id: '3', nombre: 'Otilio', grupos, resumen: resumenCrudosCliente(grupos, pedido) } };
           if (otrosItems.length) {
             const otrosGrupos = [{ id: 'otros', items: otrosItems }];
@@ -61,15 +61,16 @@ async function montar(pagina, bloqueado, otrosItems) {
         });
       }
     });
+    window.hojaPrueba = datos;
     datos.$refs.tabla.abrir('3');
   }, { fuentes, template: sfc.template.content, bloqueado, otrosItems });
 }
 
-async function abrirHoja(t, bloqueado = false, otrosItems = []) {
+async function abrirHoja(t, bloqueado = false, otrosItems = [], hasTouch = false) {
   const executablePath = process.env.CHROME_PATH || ['/usr/bin/chromium', '/usr/bin/google-chrome'].find(existsSync);
   const browser = await chromium.launch({ executablePath });
   t.after(() => browser.close());
-  const pagina = await browser.newPage({ viewport: { width: 320, height: 568 } });
+  const pagina = await browser.newPage({ hasTouch, viewport: { width: 320, height: 568 } });
   pagina.setDefaultTimeout(5000);
   await pagina.route('**/*', ruta => ruta.abort());
   await montar(pagina, bloqueado, otrosItems);
@@ -176,6 +177,83 @@ test('un embarque protegido permite localizar lo que falta sin taparlo ni habili
   const celda = pagina.locator('td[data-talla="cam s/c"]');
   assert.ok(await celda.evaluate(el => el === document.activeElement));
   assert.equal(await pagina.locator('.taras-celda').count(), 0);
+  assert.equal(await pagina.getByText('Contar taras', { exact: true }).count(), 0);
   assert.equal(await celda.locator('button').count(), 0);
   assert.equal(await celda.locator('.faltante').innerText(), 'Faltan 3');
+});
+
+test('cuenta de cinco en cinco por medida y cliente, retoma el avance y completa solo las restantes', async t => {
+  const pagina = await abrirHoja(t, false, [
+    { id: 'c', talla: 'Cam s/c', taras: '1-12', pedidoReferencia: { taras: 6 } }
+  ], true);
+  await pagina.evaluate(() => { window.hojaPrueba.pedidoCam = 13; });
+  const abrir = pagina.getByRole('button', { name: 'Contar taras', exact: true });
+  const contador = pagina.getByRole('dialog', { name: 'Contar taras de crudo' });
+  const medida = contador.getByLabel('Medida');
+  const cliente = contador.getByLabel('Cliente');
+  const boton = name => contador.getByRole('button', { name, exact: true });
+  const leer = () => pagina.evaluate(() => window.hojaPrueba.items.map(i => i.taras));
+  await abrir.tap();
+  assert.ok(await cliente.isDisabled());
+  await medida.selectOption('cam s/c');
+  await cliente.selectOption('3');
+  assert.ok(await contador.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await boton('+5').tap();
+  assert.deepEqual(await leer(), ['2-19', '5-19']);
+  await cliente.selectOption('2');
+  assert.match(await contador.innerText(), /1 \/ 6/);
+  await cliente.selectOption('3');
+  await boton('+5').tap();
+  await boton('−1').tap();
+  assert.deepEqual(await leer(), ['2-19', '9-19']);
+  await boton('Cerrar contador').tap();
+  await abrir.tap();
+  await medida.selectOption('cam s/c');
+  await cliente.selectOption('3');
+  await boton('+1').tap();
+  await boton('+3').tap();
+  assert.deepEqual(await leer(), ['2-19', '13-19']);
+  assert.match(await contador.innerText(), /Pedido completo/);
+  assert.ok(await boton('+5').isDisabled());
+  assert.ok(await boton('+1').isDisabled());
+  await medida.selectOption('med c/c');
+  assert.equal(await contador.locator('.pasos').count(), 0);
+  await boton('Cerrar contador').tap();
+  assert.equal(await pagina.locator('tr[data-cliente="3"] td[data-talla="cam s/c"]').getAttribute('class'), 'completa');
+});
+
+test('captura numérica táctil con separador para teclados sin guion', async t => {
+  const pagina = await abrirHoja(t, false, [], true);
+  const campo = pagina.locator('td[data-talla="cam s/c"] .taras-celda');
+  assert.equal(await campo.getAttribute('inputmode'), 'numeric');
+  await campo.tap();
+  await campo.fill('3');
+  await pagina.getByRole('button', { name: '−19' }).tap();
+  assert.equal(await campo.inputValue(), '3-19');
+  await campo.fill('1');
+  await pagina.getByRole('button', { name: 'Insertar guion' }).tap();
+  assert.equal(await campo.inputValue(), '1-');
+});
+
+test('el contador respeta otros pesos, sobrantes y el barco seleccionado', async t => {
+  const pagina = await abrirHoja(t);
+  await pagina.evaluate(() => {
+    window.hojaPrueba.pedidoCam = 14;
+    window.hojaPrueba.items.push(
+      { id: 'b1', talla: 'Cam s/c', barco: 'Norte', taras: '1-12' },
+      { id: 'b2', talla: 'Cam s/c', barco: 'Sur', taras: '2-19', sobrante: '1-8' },
+      { id: 'b3', talla: 'Cam s/c', barco: 'Mar', taras: '5-19' }
+    );
+  });
+  await pagina.getByRole('button', { name: 'Contar taras', exact: true }).click();
+  const contador = pagina.getByRole('dialog', { name: 'Contar taras de crudo' });
+  await contador.getByLabel('Medida').selectOption('cam s/c');
+  await contador.getByLabel('Cliente').selectOption('3');
+  const sumar = contador.getByRole('button', { name: '+5' });
+  assert.ok(await sumar.isDisabled());
+  await contador.getByLabel('Barco para el conteo').selectOption('b2');
+  await sumar.click();
+  assert.match(await contador.innerText(), /Pedido completo/);
+  assert.deepEqual(await pagina.evaluate(() => window.hojaPrueba.items.slice(1).map(i => [i.taras, i.sobrante || ''])),
+    [['1-12', ''], ['7-19', '1-8'], ['5-19', '']]);
 });
