@@ -2,7 +2,6 @@
   <section class="surtido">
     <header>
       <h3>Disponibilidad de crudos</h3>
-      <button type="button" :disabled="!listo" @click="abrir">Asociar medidas</button>
     </header>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!listo">Consultando existencias…</p>
@@ -20,49 +19,40 @@
               {{ fila.saldo < 0 ? 'Faltan ' + kg(-fila.saldo) : fila.saldo > 0 ? 'Sobran ' + kg(fila.saldo) : 'Alcanza justo' }}
             </b>
           </template>
+          <button type="button" aria-haspopup="dialog" :aria-label="'Asociar ' + formatear(fila.columna)"
+            @click="abrir(fila.columna)">Asociar</button>
         </div>
       </template>
       <dialog ref="modal" aria-labelledby="titulo-asociar" @cancel.prevent="cerrar">
         <form @submit.prevent="guardar(false)">
-          <h3 id="titulo-asociar">Asociar medidas</h3>
+          <h3 id="titulo-asociar">Asociar {{ formatear(destino) }}</h3>
           <p v-if="aviso" role="alert">{{ aviso }}</p>
-          <p v-if="cargando && !inventario.length">Cargando medidas…</p>
-          <p v-else-if="!inventario.length">Sin productos de crudos registrados.</p>
+          <p v-if="!inventario.length">No hay medidas con existencias disponibles.</p>
           <template v-else>
             <label>Proveedor
-              <select v-model="proveedor" :disabled="guardando" @change="seleccionar('')" required>
+              <select v-model="proveedor" :disabled="guardando" @change="producto = ''" required>
                 <option value="" disabled>Elige un proveedor</option>
                 <option v-for="nombre in proveedores" :key="nombre" :value="nombre">{{ nombre }}</option>
               </select>
             </label>
             <label>Medida en existencias
-              <select v-model="producto" :disabled="!proveedor || guardando" @change="seleccionar(producto)" required>
+              <select v-model="producto" :disabled="!proveedor || guardando" required>
                 <option value="" disabled>Elige una medida</option>
                 <option v-for="item in productos" :key="item.id" :value="item.id">
                   {{ item.nombre }} · {{ kg(item.kilos) }}{{ asociaciones[item.id] ? ' → ' + asociaciones[item.id] : '' }}
                 </option>
               </select>
             </label>
-            <template v-if="producto">
-              <label>Medida del pedido
-                <select v-model="destino" :disabled="guardando">
-                  <option value="" disabled>Elige una medida</option>
-                  <option v-for="nombre in opciones" :key="nombre" :value="nombre">{{ formatear(nombre) }}</option>
-                  <option :value="null">Otra medida…</option>
-                </select>
-              </label>
-              <label v-if="destino === null">Nueva medida del pedido
-                <input v-model.trim="personalizada" :disabled="guardando" maxlength="100" required placeholder="Ej. Especial">
-              </label>
-              <p>La asociación se guarda para todos los pedidos.</p>
-            </template>
+            <p v-if="actual && !yaAsociada">Al guardar, esta medida pasará de {{ formatear(actual) }} a {{ formatear(destino) }} en todos los pedidos.</p>
+            <p v-else-if="yaAsociada">Esta medida ya está asociada a {{ formatear(destino) }}.</p>
+            <p v-else>La asociación se guarda para todos los pedidos.</p>
           </template>
           <p v-if="enCache">Espera la sincronización para guardar.</p>
           <footer>
-            <button type="submit" :disabled="!puedeGuardar">{{ guardando ? 'Guardando…' : 'Guardar asociación' }}</button>
+            <button v-if="inventario.length && !yaAsociada" type="submit" :disabled="!puedeGuardar">{{ guardando ? 'Guardando…' : 'Guardar asociación' }}</button>
             <button type="button" :disabled="guardando" @click="cerrar">Cancelar</button>
-            <button v-if="producto && asociaciones[producto]" class="quitar" type="button"
-              :disabled="guardando || enCache" @click="guardar(true)">Quitar asociación</button>
+            <button v-if="yaAsociada" class="quitar" type="button"
+              :disabled="!puedeGuardar" @click="guardar(true)">Quitar asociación</button>
           </footer>
         </form>
       </dialog>
@@ -71,9 +61,9 @@
 </template>
 
 <script>
-import { collection, doc, getDocs, onSnapshot, setDoc, deleteField } from 'firebase/firestore'
+import { collection, doc, onSnapshot, setDoc, deleteField } from 'firebase/firestore'
 import { db } from '@/firebase'
-import { inventarioCrudos, compararPedido } from '@/utils/disponibilidadCrudos'
+import { inventarioCrudos, compararPedido, claveMedida } from '@/utils/disponibilidadCrudos'
 import { formatearMedidaPedidoCrudo } from '@/utils/medidasPedidoCrudo'
 
 const referencia = () => doc(db, 'configuracion', 'asociacionesPedidosCrudos')
@@ -83,8 +73,8 @@ export default {
   props: { columnas: Array, totales: Object },
   data() {
     return {
-      registros: null, asociaciones: null, catalogo: [], cargando: false,
-      proveedor: '', producto: '', destino: '', personalizada: '',
+      registros: null, asociaciones: null,
+      proveedor: '', producto: '', destino: '',
       inventarioLocal: true, configLocal: true, guardando: false,
       error: '', aviso: ''
     }
@@ -92,15 +82,15 @@ export default {
   computed: {
     listo() { return !!(this.registros && this.asociaciones && !this.error) },
     enCache() { return this.inventarioLocal || this.configLocal },
-    inventario() { return inventarioCrudos(this.registros || [], this.catalogo) },
+    inventario() { return inventarioCrudos(this.registros || []).filter(item => item.kilos > 0) },
     proveedores() { return [...new Set(this.inventario.map(item => item.proveedor))] },
     productos() { return this.inventario.filter(item => item.proveedor === this.proveedor) },
-    nombreDestino() { return this.destino === null ? this.personalizada.trim() : this.destino },
+    actual() { return this.asociaciones?.[this.producto] || '' },
+    yaAsociada() { return !!this.actual && claveMedida(this.actual) === claveMedida(this.destino) },
     puedeGuardar() {
-      return !this.guardando && !this.enCache && !!this.nombreDestino &&
+      return !this.guardando && !this.enCache && !!this.destino &&
         this.productos.some(item => item.id === this.producto)
     },
-    opciones() { return [...new Set([...this.columnas, ...Object.values(this.asociaciones)])] },
     filas() { return compararPedido(this.columnas, this.totales, this.inventario, this.asociaciones) },
     insuficiente() { return this.filas.some(f => f.asociada && f.saldo < 0) },
     resumen() {
@@ -128,37 +118,19 @@ export default {
   methods: {
     formatear: formatearMedidaPedidoCrudo,
     kg(valor) { return valor.toLocaleString('es-MX', { maximumFractionDigits: 6 }) + ' kg' },
-    async abrir() {
+    abrir(columna) {
       this.aviso = ''
+      this.destino = columna
       this.proveedor = ''
-      this.seleccionar('')
-      this.$refs.modal.showModal()
-      if (this.cargando) return
-      this.cargando = true
-      try {
-        const [proveedores, medidas] = await Promise.all(['proveedoresCrudos', 'medidasCrudos']
-          .map(nombre => getDocs(collection(db, nombre))))
-        const nombres = new Map(proveedores.docs.map(d => [d.id, d.data().nombre]))
-        this.catalogo = medidas.docs.map(d => ({
-          proveedor: nombres.get(d.data().proveedorId), nombre: d.data().nombre
-        }))
-      } catch {
-        this.aviso = 'No se pudo consultar el catálogo. Se muestran los productos con movimientos.'
-      } finally {
-        this.cargando = false
-      }
+      this.producto = ''
+      this.$nextTick(() => this.$refs.modal.showModal())
     },
     cerrar() {
       if (!this.guardando) this.$refs.modal.close()
     },
-    seleccionar(id) {
-      this.producto = id
-      this.destino = this.asociaciones[id] || ''
-      this.personalizada = ''
-    },
     async guardar(quitar) {
-      if (this.guardando || this.enCache || !this.producto || (!quitar && !this.puedeGuardar)) return
-      const medidas = { [this.producto]: quitar ? deleteField() : this.nombreDestino }
+      if (!this.puedeGuardar || quitar !== this.yaAsociada) return
+      const medidas = { [this.producto]: quitar ? deleteField() : this.destino }
       this.guardando = true
       try {
         await setDoc(referencia(), { medidas }, { merge: true })
@@ -195,7 +167,7 @@ dialog {
 }
 dialog::backdrop { background: #020617aa; }
 dialog label { display: block; margin-top: 16px; font-weight: 600; }
-dialog select, dialog input {
+dialog select {
   display: block;
   width: 100%;
   margin-top: 6px;
@@ -209,10 +181,13 @@ dialog p { font-size: .9rem; }
 dialog button { min-height: 44px; flex: 1 0 auto; }
 dialog .quitar { flex-basis: 100%; background: transparent; color: inherit; text-decoration: underline; }
 footer { margin-top: 14px; }
-button, input, select { padding: 10px; border-radius: 7px; font: inherit; max-width: 100%; box-sizing: border-box; }
+button, select { padding: 10px; border-radius: 7px; font: inherit; max-width: 100%; box-sizing: border-box; }
 button { background: #075985; color: white; border: 0; cursor: pointer; }
 button:disabled { opacity: .6; }
-input { border: 1px solid #94a3b8; }
+@media (max-width: 640px) {
+  .fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; justify-items: start; }
+  .fila button { grid-area: 1 / 2 / 3 / 3; min-height: 44px; }
+}
 .falta, .suficiente { display: inline-block; padding: 4px 8px; border-radius: 6px; }
 .falta { color: #991b1b; background: #fee2e2; }
 .suficiente { color: #166534; background: #dcfce7; }

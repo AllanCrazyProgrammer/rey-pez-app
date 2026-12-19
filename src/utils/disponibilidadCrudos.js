@@ -49,4 +49,4 @@ function compararPedido(columnas, totales, inventario, asociaciones) {
   })
 }
 
-module.exports = { inventarioCrudos, compararPedido }
+module.exports = { inventarioCrudos, compararPedido, claveMedida: clave }

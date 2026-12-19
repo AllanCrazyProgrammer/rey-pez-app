@@ -5,7 +5,7 @@ const { chromium } = require('playwright')
 const { parseComponent } = require('vue-template-compiler')
 const { transformSync } = require('@babel/core')
 
-test('asocia una medida personalizada antes de pedirla y oculta el resumen al imprimir', async t => {
+test('asocia desde cada fila solo productos con existencias y oculta el resumen al imprimir', async t => {
   const leer = ruta => readFileSync(__dirname + '/../src/' + ruta, 'utf8')
   const sfc = parseComponent(leer('components/Existencias/DisponibilidadCrudos.vue'))
   const script = transformSync(sfc.script.content, {
@@ -24,7 +24,6 @@ test('asocia una medida personalizada antes de pedirla y oculta el resumen al im
     const referencia = (_, nombre) => nombre
     const firestore = {
       doc: referencia, collection: referencia,
-      getDocs: async () => ({ docs: [] }),
       onSnapshot(nombre, opciones, callback) {
         const metadata = { fromCache: false }
         if (nombre === 'configuracion') {
@@ -32,7 +31,10 @@ test('asocia una medida personalizada antes de pedirla y oculta el resumen al im
           actualizar({})
         } else {
           const entradas = [{ producto: 'Pac', proveedor: 'A', kilos: 38 }, { producto: 'Otro', proveedor: 'B', kilos: 12 }]
-          callback({ metadata, docs: [{ data: () => ({ entradas }) }] })
+          entradas.push({ producto: 'Agotado', proveedor: 'A', kilos: 10 }, { producto: 'Sin stock', proveedor: 'C', kilos: 0 })
+          const salidas = [{ producto: 'Agotado', proveedor: 'A', kilos: 10 }]
+          window.actualizarStock = lista => callback({ metadata, docs: [{ data: () => ({ entradas: lista, salidas }) }] })
+          window.actualizarStock(entradas)
         }
         return () => {}
       },
@@ -54,46 +56,50 @@ test('asocia una medida personalizada antes de pedirla y oculta el resumen al im
       render(h) { return h(Componente, { props: { columnas: this.columnas, totales: this.totales } }) }
     })
   }, { script, template: sfc.template.content, calculos: leer('utils/disponibilidadCrudos.js'), lotes: leer('utils/existenciasCrudosVista.js') })
-  await page.getByRole('button', { name: 'Asociar medidas' }).click()
+  await page.evaluate(() => {
+    window.pedido.columnas = ['Especial', 'Med']
+    window.pedido.totales = { especial: { kilos: 38 }, med: { kilos: 57 } }
+  })
+  const abrir = nombre => page.getByRole('button', { name: 'Asociar ' + nombre, exact: true }).click()
   const modal = page.getByRole('dialog')
-  await modal.waitFor()
   const proveedor = modal.getByLabel('Proveedor')
   const medida = modal.getByLabel('Medida en existencias')
+  const opciones = async campo => (await campo.locator('option').allTextContents()).map(t => t.trim())
+  await abrir('Especial')
+  await modal.getByText('Asociar Especial').waitFor()
+  assert.equal(await modal.locator('select').count(), 2)
   assert.ok(await medida.isDisabled())
+  assert.deepEqual(await opciones(proveedor), ['Elige un proveedor', 'A', 'B'])
   await proveedor.selectOption('B')
-  assert.deepEqual((await medida.locator('option').allTextContents()).map(texto => texto.trim()), ['Elige una medida', 'Otro · 12 kg'])
+  assert.deepEqual(await opciones(medida), ['Elige una medida', 'Otro · 12 kg'])
   await medida.selectOption({ index: 1 })
   await proveedor.selectOption('A')
   assert.equal(await medida.inputValue(), '')
+  assert.deepEqual(await opciones(medida), ['Elige una medida', 'Pac · 38 kg'])
   await medida.selectOption({ index: 1 })
-  await modal.locator('select').last().selectOption({ label: 'Otra medida…' })
-  await page.locator('input').fill('Especial')
   assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth))
-  await page.getByText('Guardar asociación').click()
-  await modal.waitFor({ state: 'hidden' })
-  await page.evaluate(() => {
-    window.pedido.totales = { especial: { kilos: 38 } }
-    window.pedido.columnas = ['Especial']
-  })
-  await page.getByText('Alcanza justo').waitFor()
-  await page.evaluate(() => { window.pedido.totales.especial.kilos = 57 })
-  await page.getByText('Faltan 19 kg').waitFor()
-  assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
-  await page.getByText('Asociar medidas', { exact: true }).first().click()
-  await proveedor.selectOption('A')
-  await medida.selectOption({ index: 1 })
-  assert.equal(await modal.locator('select').last().inputValue(), 'Especial')
-  await page.evaluate(() => { window.pedido.columnas = ['Especial', 'Med']; window.pedido.totales = { especial: { kilos: 57 }, med: { kilos: 0 } } })
-  await modal.locator('select').last().selectOption('Med')
   await modal.getByText('Guardar asociación').click()
-  await page.getByText('Sin asociación').waitFor()
-  await page.getByRole('button', { name: 'Asociar medidas' }).click()
+  await page.getByText('Alcanza justo').waitFor()
+  assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
+  await abrir('Med')
   await proveedor.selectOption('A')
   await medida.selectOption({ index: 1 })
-  assert.equal(await modal.locator('select').last().inputValue(), 'Med')
+  await modal.getByText(/pasará de Especial a Med/).waitFor()
+  await modal.getByText('Guardar asociación').click()
+  await page.getByText('Faltan 19 kg').waitFor()
+  await abrir('Med')
+  await proveedor.selectOption('A')
+  await medida.selectOption({ index: 1 })
   await modal.getByText('Quitar asociación').click()
   await modal.waitFor({ state: 'hidden' })
-  await page.getByText('Sin asociación').waitFor()
+  assert.equal(await page.getByText('Sin asociación').count(), 2)
+  await abrir('Especial')
+  await proveedor.selectOption('A')
+  await medida.selectOption({ index: 1 })
+  await page.evaluate(() => window.actualizarStock([]))
+  await modal.getByText('No hay medidas con existencias disponibles.').waitFor()
+  assert.equal(await modal.locator('select').count(), 0)
+  await modal.getByText('Cancelar').click()
   await page.emulateMedia({ media: 'print' })
   assert.equal(await page.locator('.surtido').isVisible(), false)
 })
