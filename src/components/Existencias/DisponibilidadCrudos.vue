@@ -19,15 +19,25 @@
               {{ fila.saldo < 0 ? 'Faltan ' + kg(-fila.saldo) : fila.saldo > 0 ? 'Sobran ' + kg(fila.saldo) : 'Alcanza justo' }}
             </b>
           </template>
-          <button type="button" aria-haspopup="dialog" :aria-label="'Asociar ' + formatear(fila.columna)"
-            @click="abrir(fila.columna)">Asociar</button>
+          <button type="button" aria-haspopup="dialog"
+            :aria-label="(fila.asociada ? 'Asociar otra a ' : 'Asociar ') + formatear(fila.columna)"
+            @click="abrir(fila.columna)">{{ fila.asociada ? 'Asociar otra' : 'Asociar' }}</button>
         </div>
       </template>
       <dialog ref="modal" aria-labelledby="titulo-asociar" @cancel.prevent="cerrar">
-        <form @submit.prevent="guardar(false)">
+        <form @submit.prevent="guardar()">
           <h3 id="titulo-asociar">Asociar {{ formatear(destino) }}</h3>
           <p v-if="aviso" role="alert">{{ aviso }}</p>
+          <section v-if="vinculadas.length">
+            <h4>Medidas asociadas</h4>
+            <div v-for="item in vinculadas" :key="item.id" class="vinculo">
+              <span><b>{{ item.nombre }}</b> · {{ item.proveedor }}<br>{{ kg(item.kilos) }}</span>
+              <button type="button" :disabled="guardando || enCache"
+                :aria-label="'Quitar ' + item.nombre + ' de ' + item.proveedor" @click="guardar(item.id)">Quitar</button>
+            </div>
+          </section>
           <p v-if="!inventario.length">No hay medidas con existencias disponibles.</p>
+          <p v-else-if="!opciones.length">Ya asociaste todas las medidas disponibles.</p>
           <template v-else>
             <label>Proveedor
               <select v-model="proveedor" :disabled="guardando" @change="producto = ''" required>
@@ -43,16 +53,14 @@
                 </option>
               </select>
             </label>
-            <p v-if="actual && !yaAsociada">Al guardar, esta medida pasará de {{ formatear(actual) }} a {{ formatear(destino) }} en todos los pedidos.</p>
-            <p v-else-if="yaAsociada">Esta medida ya está asociada a {{ formatear(destino) }}.</p>
+            <p v-if="actual">Al guardar, esta medida pasará de {{ formatear(actual) }} a {{ formatear(destino) }} en todos los pedidos.</p>
+            <p v-else-if="vinculadas.length">Los kilos de la nueva medida se sumarán a los de las anteriores en todos los pedidos.</p>
             <p v-else>La asociación se guarda para todos los pedidos.</p>
           </template>
           <p v-if="enCache">Espera la sincronización para guardar.</p>
           <footer>
-            <button v-if="inventario.length && !yaAsociada" type="submit" :disabled="!puedeGuardar">{{ guardando ? 'Guardando…' : 'Guardar asociación' }}</button>
+            <button v-if="opciones.length" type="submit" :disabled="!puedeGuardar">{{ guardando ? 'Guardando…' : 'Guardar asociación' }}</button>
             <button type="button" :disabled="guardando" @click="cerrar">Cancelar</button>
-            <button v-if="yaAsociada" class="quitar" type="button"
-              :disabled="!puedeGuardar" @click="guardar(true)">Quitar asociación</button>
           </footer>
         </form>
       </dialog>
@@ -82,11 +90,20 @@ export default {
   computed: {
     listo() { return !!(this.registros && this.asociaciones && !this.error) },
     enCache() { return this.inventarioLocal || this.configLocal },
-    inventario() { return inventarioCrudos(this.registros || []).filter(item => item.kilos > 0) },
-    proveedores() { return [...new Set(this.inventario.map(item => item.proveedor))] },
-    productos() { return this.inventario.filter(item => item.proveedor === this.proveedor) },
+    existencias() { return inventarioCrudos(this.registros || []) },
+    inventario() { return this.existencias.filter(item => item.kilos > 0) },
+    vinculadas() {
+      if (!this.destino) return []
+      const destino = claveMedida(this.destino)
+      return this.existencias.filter(({ id }) => this.asociaciones[id] && claveMedida(this.asociaciones[id]) === destino)
+    },
+    opciones() {
+      const usadas = new Set(this.vinculadas.map(item => item.id))
+      return this.inventario.filter(item => !usadas.has(item.id))
+    },
+    proveedores() { return [...new Set(this.opciones.map(item => item.proveedor))] },
+    productos() { return this.opciones.filter(item => item.proveedor === this.proveedor) },
     actual() { return this.asociaciones?.[this.producto] || '' },
-    yaAsociada() { return !!this.actual && claveMedida(this.actual) === claveMedida(this.destino) },
     puedeGuardar() {
       return !this.guardando && !this.enCache && !!this.destino &&
         this.productos.some(item => item.id === this.producto)
@@ -128,9 +145,10 @@ export default {
     cerrar() {
       if (!this.guardando) this.$refs.modal.close()
     },
-    async guardar(quitar) {
-      if (!this.puedeGuardar || quitar !== this.yaAsociada) return
-      const medidas = { [this.producto]: quitar ? deleteField() : this.destino }
+    async guardar(idQuitar = null) {
+      if (this.guardando || this.enCache) return
+      if (idQuitar ? !this.vinculadas.some(item => item.id === idQuitar) : !this.puedeGuardar) return
+      const medidas = { [idQuitar || this.producto]: idQuitar ? deleteField() : this.destino }
       this.guardando = true
       try {
         await setDoc(referencia(), { medidas }, { merge: true })
@@ -179,7 +197,9 @@ dialog select {
 }
 dialog p { font-size: .9rem; }
 dialog button { min-height: 44px; flex: 1 0 auto; }
-dialog .quitar { flex-basis: 100%; background: transparent; color: inherit; text-decoration: underline; }
+.vinculo { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #94a3b866; }
+.vinculo span { flex: 1; overflow-wrap: anywhere; }
+.vinculo button { flex: none; background: transparent; color: inherit; text-decoration: underline; }
 footer { margin-top: 14px; }
 button, select { padding: 10px; border-radius: 7px; font: inherit; max-width: 100%; box-sizing: border-box; }
 button { background: #075985; color: white; border: 0; cursor: pointer; }

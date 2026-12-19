@@ -20,6 +20,7 @@ test('asocia desde cada fila solo productos con existencias y oculta el resumen 
   await page.addScriptTag({ path: require.resolve('vue/dist/vue.js') })
   await page.addStyleTag({ content: sfc.styles[0].content })
   await page.evaluate(({ script, template, calculos, lotes }) => {
+    const guardadas = {}
     let actualizar
     const referencia = (_, nombre) => nombre
     const firestore = {
@@ -39,7 +40,14 @@ test('asocia desde cada fila solo productos con existencias y oculta el resumen 
         return () => {}
       },
       deleteField: () => null,
-      setDoc: async (_, data) => actualizar({ medidas: Object.fromEntries(Object.entries(data.medidas).filter(([, v]) => v)) })
+      setDoc: async (_, data, opciones) => {
+        if (!opciones.merge) throw new Error('Se perderían las asociaciones anteriores')
+        for (const [id, valor] of Object.entries(data.medidas)) {
+          if (valor) guardadas[id] = valor
+          else delete guardadas[id]
+        }
+        actualizar({ medidas: { ...guardadas } })
+      }
     }
     function cargar(ruta) {
       if (ruta === 'firebase/firestore') return firestore
@@ -87,10 +95,22 @@ test('asocia desde cada fila solo productos con existencias y oculta el resumen 
   await modal.getByText(/pasará de Especial a Med/).waitFor()
   await modal.getByText('Guardar asociación').click()
   await page.getByText('Faltan 19 kg').waitFor()
-  await abrir('Med')
-  await proveedor.selectOption('A')
+  const otra = page.getByRole('button', { name: 'Asociar otra a Med', exact: true })
+  await otra.click()
+  await modal.getByText('Pac', { exact: true }).waitFor()
+  assert.deepEqual(await opciones(proveedor), ['Elige un proveedor', 'B'])
+  await proveedor.selectOption('B')
   await medida.selectOption({ index: 1 })
-  await modal.getByText('Quitar asociación').click()
+  await modal.getByText('Guardar asociación').click()
+  await page.getByText('Disponible 50 kg').waitFor()
+  await page.getByText('Faltan 7 kg').waitFor()
+  await otra.click()
+  assert.equal(await modal.getByRole('button', { name: /^Quitar/ }).count(), 2)
+  assert.equal(await modal.locator('select').count(), 0)
+  await modal.getByRole('button', { name: 'Quitar Otro de B' }).click()
+  await page.getByText('Disponible 38 kg').waitFor()
+  await otra.click()
+  await modal.getByRole('button', { name: 'Quitar Pac de A' }).click()
   await modal.waitFor({ state: 'hidden' })
   assert.equal(await page.getByText('Sin asociación').count(), 2)
   await abrir('Especial')
