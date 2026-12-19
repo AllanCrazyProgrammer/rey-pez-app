@@ -2,7 +2,7 @@
   <section class="surtido">
     <header>
       <h3>Disponibilidad de crudos</h3>
-      <button v-if="!editando" type="button" :disabled="!listo" @click="abrir">Asociar medidas</button>
+      <button type="button" :disabled="!listo" @click="abrir">Asociar medidas</button>
     </header>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!listo">Consultando existencias…</p>
@@ -22,27 +22,50 @@
           </template>
         </div>
       </template>
-      <form v-if="editando" @submit.prevent="guardar">
-        <h4>Asociar medidas</h4>
-        <p>Elige o escribe la medida del pedido para cada producto. Puedes usar medidas que aún no estén en la tabla. Deja el campo vacío para quitar la asociación.</p>
-        <p>Los cambios se aplican a todos los pedidos al guardar.</p>
-        <datalist id="medidas-pedido">
-          <option v-for="nombre in opciones" :key="nombre" :value="nombre" />
-        </datalist>
-        <p v-if="aviso" role="alert">{{ aviso }}</p>
-        <p v-if="!inventario.length">Sin productos de crudos registrados.</p>
-        <div class="lista">
-          <label v-for="item in inventario" :key="item.id" class="fila">
-            <span><b>{{ item.nombre }}</b> · {{ kg(item.kilos) }}<br>{{ item.proveedor }}</span>
-            <input v-model="cambios[item.id]" list="medidas-pedido" :disabled="guardando"
-              :placeholder="asociaciones[item.id] || 'Medida del pedido'" maxlength="100">
-          </label>
-        </div>
-        <footer>
-          <button type="submit" :disabled="guardando || enCache">{{ guardando ? 'Guardando…' : 'Guardar asociaciones' }}</button>
-          <button type="button" :disabled="guardando" @click="editando = false">Cancelar</button>
-        </footer>
-      </form>
+      <dialog ref="modal" aria-labelledby="titulo-asociar" @cancel.prevent="cerrar">
+        <form @submit.prevent="guardar(false)">
+          <h3 id="titulo-asociar">Asociar medidas</h3>
+          <p v-if="aviso" role="alert">{{ aviso }}</p>
+          <p v-if="cargando && !inventario.length">Cargando medidas…</p>
+          <p v-else-if="!inventario.length">Sin productos de crudos registrados.</p>
+          <template v-else>
+            <label>Proveedor
+              <select v-model="proveedor" :disabled="guardando" @change="seleccionar('')" required>
+                <option value="" disabled>Elige un proveedor</option>
+                <option v-for="nombre in proveedores" :key="nombre" :value="nombre">{{ nombre }}</option>
+              </select>
+            </label>
+            <label>Medida en existencias
+              <select v-model="producto" :disabled="!proveedor || guardando" @change="seleccionar(producto)" required>
+                <option value="" disabled>Elige una medida</option>
+                <option v-for="item in productos" :key="item.id" :value="item.id">
+                  {{ item.nombre }} · {{ kg(item.kilos) }}{{ asociaciones[item.id] ? ' → ' + asociaciones[item.id] : '' }}
+                </option>
+              </select>
+            </label>
+            <template v-if="producto">
+              <label>Medida del pedido
+                <select v-model="destino" :disabled="guardando">
+                  <option value="" disabled>Elige una medida</option>
+                  <option v-for="nombre in opciones" :key="nombre" :value="nombre">{{ formatear(nombre) }}</option>
+                  <option :value="null">Otra medida…</option>
+                </select>
+              </label>
+              <label v-if="destino === null">Nueva medida del pedido
+                <input v-model.trim="personalizada" :disabled="guardando" maxlength="100" required placeholder="Ej. Especial">
+              </label>
+              <p>La asociación se guarda para todos los pedidos.</p>
+            </template>
+          </template>
+          <p v-if="enCache">Espera la sincronización para guardar.</p>
+          <footer>
+            <button type="submit" :disabled="!puedeGuardar">{{ guardando ? 'Guardando…' : 'Guardar asociación' }}</button>
+            <button type="button" :disabled="guardando" @click="cerrar">Cancelar</button>
+            <button v-if="producto && asociaciones[producto]" class="quitar" type="button"
+              :disabled="guardando || enCache" @click="guardar(true)">Quitar asociación</button>
+          </footer>
+        </form>
+      </dialog>
     </template>
   </section>
 </template>
@@ -60,8 +83,9 @@ export default {
   props: { columnas: Array, totales: Object },
   data() {
     return {
-      registros: null, asociaciones: null, catalogo: [], cambios: {},
-      inventarioLocal: true, configLocal: true, editando: false, guardando: false,
+      registros: null, asociaciones: null, catalogo: [], cargando: false,
+      proveedor: '', producto: '', destino: '', personalizada: '',
+      inventarioLocal: true, configLocal: true, guardando: false,
       error: '', aviso: ''
     }
   },
@@ -69,6 +93,13 @@ export default {
     listo() { return !!(this.registros && this.asociaciones && !this.error) },
     enCache() { return this.inventarioLocal || this.configLocal },
     inventario() { return inventarioCrudos(this.registros || [], this.catalogo) },
+    proveedores() { return [...new Set(this.inventario.map(item => item.proveedor))] },
+    productos() { return this.inventario.filter(item => item.proveedor === this.proveedor) },
+    nombreDestino() { return this.destino === null ? this.personalizada.trim() : this.destino },
+    puedeGuardar() {
+      return !this.guardando && !this.enCache && !!this.nombreDestino &&
+        this.productos.some(item => item.id === this.producto)
+    },
     opciones() { return [...new Set([...this.columnas, ...Object.values(this.asociaciones)])] },
     filas() { return compararPedido(this.columnas, this.totales, this.inventario, this.asociaciones) },
     insuficiente() { return this.filas.some(f => f.asociada && f.saldo < 0) },
@@ -99,9 +130,11 @@ export default {
     kg(valor) { return valor.toLocaleString('es-MX', { maximumFractionDigits: 6 }) + ' kg' },
     async abrir() {
       this.aviso = ''
-      this.editando = true
-      this.cambios = { ...this.asociaciones }
-      this.originales = this.asociaciones
+      this.proveedor = ''
+      this.seleccionar('')
+      this.$refs.modal.showModal()
+      if (this.cargando) return
+      this.cargando = true
       try {
         const [proveedores, medidas] = await Promise.all(['proveedoresCrudos', 'medidasCrudos']
           .map(nombre => getDocs(collection(db, nombre))))
@@ -111,18 +144,25 @@ export default {
         }))
       } catch {
         this.aviso = 'No se pudo consultar el catálogo. Se muestran los productos con movimientos.'
+      } finally {
+        this.cargando = false
       }
     },
-    async guardar() {
-      const medidas = {}
-      for (const [id, valor] of Object.entries(this.cambios)) {
-        const nombre = valor.trim()
-        if (nombre !== (this.originales[id] || '')) medidas[id] = nombre || deleteField()
-      }
+    cerrar() {
+      if (!this.guardando) this.$refs.modal.close()
+    },
+    seleccionar(id) {
+      this.producto = id
+      this.destino = this.asociaciones[id] || ''
+      this.personalizada = ''
+    },
+    async guardar(quitar) {
+      if (this.guardando || this.enCache || !this.producto || (!quitar && !this.puedeGuardar)) return
+      const medidas = { [this.producto]: quitar ? deleteField() : this.nombreDestino }
       this.guardando = true
       try {
-        if (Object.keys(medidas).length) await setDoc(referencia(), { medidas }, { merge: true })
-        this.editando = false
+        await setDoc(referencia(), { medidas }, { merge: true })
+        this.$refs.modal?.close()
       } catch {
         this.aviso = 'No se pudieron guardar las asociaciones. Intenta de nuevo.'
       } finally {
@@ -140,14 +180,41 @@ header, .fila { justify-content: space-between; }
 header { margin-bottom: 12px; }
 h3 { margin: 0; font-size: 1.1rem; }
 .fila { margin-top: 8px; border-top: 1px solid #94a3b866; padding: 10px 0; overflow-wrap: anywhere; }
-.lista { max-height: 48vh; overflow: auto; }
+dialog {
+  width: min(420px, 92vw);
+  max-height: 88vh;
+  margin: auto;
+  padding: 20px;
+  box-sizing: border-box;
+  border: 1px solid var(--rp-borde, #94a3b8);
+  border-radius: 16px;
+  background: var(--rp-panel, white);
+  color: var(--rp-texto, #172033);
+  text-align: left;
+  overscroll-behavior: contain;
+}
+dialog::backdrop { background: #020617aa; }
+dialog label { display: block; margin-top: 16px; font-weight: 600; }
+dialog select, dialog input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  min-height: 44px;
+  color: inherit;
+  background: var(--rp-control, white);
+  border: 1px solid var(--rp-linea, #94a3b8);
+  font-weight: normal;
+}
+dialog p { font-size: .9rem; }
+dialog button { min-height: 44px; flex: 1 0 auto; }
+dialog .quitar { flex-basis: 100%; background: transparent; color: inherit; text-decoration: underline; }
 footer { margin-top: 14px; }
-button, input { padding: 10px; border-radius: 7px; font: inherit; max-width: 100%; box-sizing: border-box; }
+button, input, select { padding: 10px; border-radius: 7px; font: inherit; max-width: 100%; box-sizing: border-box; }
 button { background: #075985; color: white; border: 0; cursor: pointer; }
 button:disabled { opacity: .6; }
 input { border: 1px solid #94a3b8; }
 .falta, .suficiente { display: inline-block; padding: 4px 8px; border-radius: 6px; }
 .falta { color: #991b1b; background: #fee2e2; }
 .suficiente { color: #166534; background: #dcfce7; }
-@media print { .surtido { display: none !important; } }
+@media print { .surtido, dialog { display: none !important; } }
 </style>
