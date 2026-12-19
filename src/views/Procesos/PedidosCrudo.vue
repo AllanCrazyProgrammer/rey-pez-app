@@ -76,6 +76,8 @@
       <h3>Total Taras de Crudo: <span>{{ Math.floor(tarasCrudo) }} T</span></h3>
     </div>
 
+    <DisponibilidadCrudos :columnas="columnas" :totales="totalesColumnas" />
+
     <!-- <div class="desglose-medida">
       <h2>Desglose por Medida</h2>
       <table class="tabla-desglose">
@@ -126,6 +128,7 @@
 </template>
 
 <script>
+import DisponibilidadCrudos from '@/components/Existencias/DisponibilidadCrudos.vue'
 import { calcularTotalesPedidosCrudo } from '@/utils/pedidosCrudoTotales'
 import { db } from '@/firebase'
 import { formatearMedidaPedidoCrudo } from '@/utils/medidasPedidoCrudo'
@@ -133,6 +136,7 @@ import { collection, addDoc, Timestamp, doc, getDoc, updateDoc } from 'firebase/
 
 export default {
   name: 'PedidosCrudo',
+  components: { DisponibilidadCrudos },
   data() {
     return {
       fecha: new Date().toISOString().split('T')[0],
@@ -222,7 +226,7 @@ export default {
       }
 
       const nombreColumna = this.nuevaColumna.trim()
-      if (this.columnas.includes(nombreColumna)) {
+      if (this.columnas.some(c => c.toLowerCase() === nombreColumna.toLowerCase())) {
         alert('Esta columna ya existe')
         return
       }
