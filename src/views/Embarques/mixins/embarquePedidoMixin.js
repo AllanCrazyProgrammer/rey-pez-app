@@ -3,7 +3,7 @@ import { nuevoIdEdicion } from '@/utils/embarqueColaboracion';
 import { getFirestore, collection, onSnapshot, query, where } from 'firebase/firestore';
 import { crearNuevoProducto } from '@/constants/embarque';
 import { normalizarMedidaCrudoEmbarque } from '@/utils/medidasPedidoCrudo';
-import { medidaSinAnotaciones } from '@/utils/embarquePedidoEstado';
+import { medidaSinAnotaciones, nombrePedidoOriginal } from '@/utils/embarquePedidoEstado';
 
 export const embarquePedidoMixin = {
   data() {
@@ -309,7 +309,7 @@ export const embarquePedidoMixin = {
         const tipoPersonalizado = (entrada.tipoPersonalizado || '').toString().trim().toLowerCase();
         const nota = (entrada.nota || '').toString().trim().toLowerCase();
         // Incluir nombreAlternativoPDF para que kileado/sellado no colisionen con la variante "plain"
-        const nombreAlt = (entrada.nombreAlternativoPDF || '').toString().trim().toLowerCase();
+        const nombreAlt = (nombrePedidoOriginal(entrada) || entrada.nombreAlternativoPDF || medida).toString().trim().toLowerCase();
         const esOzuna = (entrada.clienteId || '').toString() === '4';
         const ventaKey = esOzuna && typeof entrada.esVenta === 'boolean'
           ? (entrada.esVenta ? 'venta' : 'maquila') : '';

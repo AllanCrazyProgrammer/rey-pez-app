@@ -353,7 +353,7 @@ export default {
             const productos = this.productos.filter(p => p.id).map(p => ({
                 clave: 'producto:' + p.id, productoId: p.id,
                 medida: p.nombreAlternativoPDF || p.medida || 'Producto nuevo',
-                ...estadoMedidaProducto(p, calcularTotalesPesadas(p), this.totalesAgrupadosPorClave[claveReferenciaProducto(p)] || calcularTotalesPesadas(p), referenciaPedidoProducto(p, this.pedidoReferenciaPorCliente[this.clienteId])),
+                ...estadoMedidaProducto(p, calcularTotalesPesadas(p), this.totalesAgrupadosPorClave[claveReferenciaProducto(p, this.pedidoReferenciaPorCliente?.[this.clienteId])] || calcularTotalesPesadas(p), referenciaPedidoProducto(p, this.pedidoReferenciaPorCliente?.[this.clienteId])),
                 categoria: /^s\/h2[o0]$/i.test(p.tipo || '') ? 'sin-agua' : /^c\/h2[o0]$/i.test(p.tipo || '') ? 'con-agua' : 'otro',
                 tipo: p.tipo === 'otro' ? (p.tipoPersonalizado || 'Otro') : (p.tipo || 'Limpio'),
             }));
@@ -419,7 +419,7 @@ export default {
             this.productos.forEach((producto, indice) => {
                 if (!producto || (!producto.medida && !producto.nombreAlternativoPDF)) return;
 
-                const clave = claveReferenciaProducto(producto);
+                const clave = claveReferenciaProducto(producto, this.pedidoReferenciaPorCliente?.[this.clienteId]);
                 if (!clave) return;
 
                 const { totalTaras, totalKilos } = this.pesadasPorProducto[indice];

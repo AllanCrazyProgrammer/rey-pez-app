@@ -1,3 +1,5 @@
+import { origenAntesDeEditarPDF } from '@/utils/embarquePedidoEstado';
+
 export const embarqueModalesMixin = {
   data() {
     return {
@@ -74,6 +76,9 @@ export const embarqueModalesMixin = {
       const productoActual = this.productoSeleccionado;
 
       const clienteId = productoActual.clienteId;
+
+      const origen = origenAntesDeEditarPDF(productoActual, this.pedidoReferenciaPorCliente?.[clienteId]);
+      if (origen) this.$set(productoActual, 'origenPedido', origen);
 
       if (nuevoNombre) {
         this.$set(productoActual, 'nombreAlternativoPDF', nuevoNombre);

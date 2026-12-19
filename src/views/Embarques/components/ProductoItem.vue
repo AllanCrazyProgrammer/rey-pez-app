@@ -481,7 +481,7 @@ export default {
             return this.producto.tipo || 'Sin Tipo';
         },
 
-        claveReferenciaProducto() { return claveReferenciaProducto(this.producto); },
+        claveReferenciaProducto() { return claveReferenciaProducto(this.producto, this.pedidoReferenciaCliente); },
 
         totalesCompartidos() {
             if (!this.claveReferenciaProducto || !this.totalesAgrupadosPorClave[this.claveReferenciaProducto]) {

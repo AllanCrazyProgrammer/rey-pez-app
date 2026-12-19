@@ -58,35 +58,64 @@ export function medidaSinAnotaciones(valor) {
   return String(valor || '').replace(/\([^()]*\)/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-export function claveReferenciaProducto(producto) {
-  const { medida, tipoDetectado } = normalizarMedidaReferencia(producto.nombreAlternativoPDF || producto.medida);
+function clavePorNombre(producto, nombre) {
+  const { medida, tipoDetectado } = normalizarMedidaReferencia(nombre);
   if (!medida) return null;
   const tipo = String(producto.tipo || tipoDetectado || '').trim().toLowerCase().replace(/h2o$/, 'h20');
   const personalizado = tipo === 'otro' ? String(producto.tipoPersonalizado || '').trim().toLowerCase() : '';
   return `${medida}__${tipo}__${personalizado}`;
 }
 
-// Derivar la referencia del índice actual evita guardar una copia que pueda
-// quedar obsoleta al renombrar una medida o al recibir datos de otra ventana.
-export function referenciaPedidoProducto(producto, indiceCliente) {
-  if (!indiceCliente) return producto.pedidoReferencia || null;
-  const nombres = [producto.nombreAlternativoPDF, producto.medida].filter(nombre => String(nombre || '').trim());
-  for (const nombre of nombres) {
-    const clave = claveReferenciaProducto({ ...producto, nombreAlternativoPDF: nombre });
-    const { medida, tipoDetectado } = normalizarMedidaReferencia(nombre);
-    const referencia = producto.tipo || tipoDetectado
-      ? indiceCliente.porClave?.[clave]
-      : indiceCliente.porMedida?.[medida];
-    if (referencia) return referencia;
-    // El índice conserva las anotaciones y resuelve esta equivalencia solo
-    // cuando identifica una única variante. Nunca sumar sellado con normal.
-    if (producto.tipo || tipoDetectado) {
-      const claveSinNota = claveReferenciaProducto({ ...producto, nombreAlternativoPDF: medidaSinAnotaciones(nombre) });
-      const original = indiceCliente.porClaveSinAnotaciones?.[claveSinNota];
-      if (original) return indiceCliente.porClave[original] || null;
+// La medida de captura puede cambiar de verdad. Un cambio del texto del PDF,
+// en cambio, conserva la variante del pedido (incluidos proveedor y sellado).
+export function nombrePedidoOriginal(producto) {
+  const origen = producto.origenPedido;
+  return origen && origen.medida === producto.medida ? origen.nombre : null;
+}
+
+function resolverPedidoProducto(producto, indice) {
+  const origen = nombrePedidoOriginal(producto);
+  const pdf = producto.nombreAlternativoPDF;
+  const medida = producto.medida;
+  // En embarques anteriores, acortar "51/60 ahumada" a "51/60" no debe
+  // transferir la partida del esqueleto al pedido sin etiqueta.
+  const acortado = producto.pedidoReferencia && pdf && String(medida || '').toLowerCase()
+    .startsWith(String(pdf).trim().toLowerCase() + ' ');
+  const nombres = origen ? [origen] : acortado ? [medida, pdf] : [pdf, medida];
+  for (const nombre of new Set(nombres)) {
+    const clave = clavePorNombre(producto, nombre);
+    if (!clave) continue;
+    if (!indice) return { nombre, clave, referencia: producto.pedidoReferencia || null };
+    const normalizada = normalizarMedidaReferencia(nombre);
+    const conTipo = producto.tipo || normalizada.tipoDetectado;
+    const referencia = conTipo ? indice.porClave?.[clave] : indice.porMedida?.[normalizada.medida];
+    if (referencia) return { nombre, clave, referencia };
+    // Solo usar una equivalencia sin anotaciones si identifica una única variante.
+    if (conTipo) {
+      const sinNota = clavePorNombre(producto, medidaSinAnotaciones(nombre));
+      const original = indice.porClaveSinAnotaciones?.[sinNota];
+      if (original && indice.porClave?.[original]) {
+        return { nombre, clave: original, referencia: indice.porClave[original] };
+      }
     }
   }
-  return null;
+  return { nombre: null, clave: clavePorNombre(producto, origen || pdf || medida),
+    referencia: indice ? null : producto.pedidoReferencia || null };
+}
+
+export function claveReferenciaProducto(producto, indice) {
+  return resolverPedidoProducto(producto, indice).clave;
+}
+
+export function referenciaPedidoProducto(producto, indice) {
+  return resolverPedidoProducto(producto, indice).referencia;
+}
+
+// Guardar únicamente la identidad. Las cantidades siguen viniendo del pedido del día.
+export function origenAntesDeEditarPDF(producto, indice) {
+  if (nombrePedidoOriginal(producto) || !producto.medida) return null;
+  const { nombre, referencia } = resolverPedidoProducto(producto, indice);
+  return referencia && nombre ? { medida: producto.medida, nombre } : null;
 }
 
 export function tarasCrudoPorTalla(items) {

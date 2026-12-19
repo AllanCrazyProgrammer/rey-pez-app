@@ -250,3 +250,55 @@ test('el encabezado muestra el día y la fecha del embarque sin desplazamiento d
   assert.match(texto, /jue/i); assert.match(texto, /22\/10\/2026/);
   assert.equal(h.computed.fechaResumen.call({ embarque: { fecha: '' } }), 'Sin fecha');
 });
+
+test('editar el PDF conserva las 10 T de ahumada, sin mezclar la medida normal ni las 15 T de otro tipo', async () => {
+  const { embarquePedidoMixin } = loadSource('src/views/Embarques/mixins/embarquePedidoMixin.js');
+  const { embarqueModalesMixin } = loadSource('src/views/Embarques/mixins/embarqueModalesMixin.js');
+  const construir = cantidad => embarquePedidoMixin.methods.construirIndicePedidoReferencia([{ tipo: 'limpio', otilio: [
+    { medida: '51/60', etiqueta: 'Ahumada', tipo: 'S/H20', esTara: true, kilos: cantidad },
+    { medida: '51/60', etiqueta: 'Ahumada', tipo: '1.3 y .2', esTara: true, kilos: 15 },
+    { medida: '51/60', tipo: 'S/H20', esTara: true, kilos: 30 }
+  ] }]);
+  const producto = { id: 'ahumada', clienteId: '3', medida: '51/60 ahumada', tipo: 's/h20', taras: [5, 5], pedidoReferencia: { taras: 10 } };
+  const normal = { id: 'normal', medida: '51/60', tipo: 's/h20', taras: [3] };
+  const productos = [producto, normal];
+  const c = cliente(productos);
+  const modal = {
+    ...embarqueModalesMixin.methods, embarque: { productos }, clientesModificados: {},
+    nombreAlternativoPendienteSync: new Map(), $set: Vue.set, $delete: Vue.delete,
+    $forceUpdate() {}, $nextTick: Vue.nextTick, guardarCambiosEnTiempoReal() {}
+  };
+  const tarjeta = vueOptions(base + 'ProductoItem.vue', ['computed'], pedido).computed;
+  try {
+    c.clienteId = '3';
+    c.pedidoReferenciaPorCliente = modal.pedidoReferenciaPorCliente = construir(10);
+    for (const nombre of ['51/60', 'Otro texto', '']) {
+      modal.abrirModalNombreAlternativo(producto);
+      await modal.guardarNombreAlternativo(nombre);
+      const contexto = { producto, pedidoReferenciaCliente: c.pedidoReferenciaPorCliente['3'] };
+      assert.equal(tarjeta.pedidoReferenciaEfectiva.call(contexto).taras, 10);
+      const clave = tarjeta.claveReferenciaProducto.call(contexto);
+      assert.equal(c.totalesAgrupadosPorClave[clave].totalTaras, 10);
+      assert.equal(c.opcionesMedidasMovil.find(o => o.productoId === 'ahumada').pedidoCubierto, true);
+      assert.equal(producto.nombreAlternativoPDF || '', nombre);
+    }
+    const recargado = JSON.parse(JSON.stringify(producto));
+    assert.equal(pedido.referenciaPedidoProducto(recargado, construir(12)['3']).taras, 12);
+    assert.equal(pedido.referenciaPedidoProducto(recargado, construir(0)['3']), null);
+    recargado.tipo = 'otro';
+    recargado.tipoPersonalizado = '1.3 y .2';
+    assert.equal(pedido.referenciaPedidoProducto(recargado, construir(12)['3']).taras, 15);
+    recargado.medida = '36/40';
+    assert.equal(pedido.referenciaPedidoProducto(recargado, construir(12)['3']), null);
+  } finally { c.$destroy(); }
+});
+
+test('si el PDF original identifica la variante, renombrarlo conserva la referencia y la agrupación', () => {
+  const indice = { porClave: { '51/60 sellado__s/h20__': { taras: 8 }, '51/60__s/h20__': { taras: 20 } } };
+  const p = { medida: '51/60', nombreAlternativoPDF: '51/60 sellado', tipo: 's/h20' };
+  p.origenPedido = pedido.origenAntesDeEditarPDF(p, indice);
+  p.nombreAlternativoPDF = 'Embalaje especial';
+  assert.equal(pedido.referenciaPedidoProducto(p, indice).taras, 8);
+  assert.equal(pedido.claveReferenciaProducto(p, indice), '51/60 sellado__s/h20__');
+  assert.equal(pedido.referenciaPedidoProducto(p, { porClave: {} }), null);
+});
