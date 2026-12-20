@@ -106,6 +106,13 @@ test('crudos de Lorena conserva los importes grandes y los decimales del precio'
   revisarTabla(pagina, ['$1,234.56', '$2,740,723', '$2,740,723']);
 });
 
+test('Lorena conserva el precio cero en limpio y crudos sólo en la hoja con importes', async () => {
+  const [pagina] = await nota([producto('31/35', 99, 0, { hilos: 'Negro' })],
+    [{ talla: 'Med c/c', taras: '2-19', precio: '0' }]);
+  revisarTabla(pagina, ['$0', '$0', '$0']);
+  revisarTabla(pagina.slice(pagina.findIndex(item => item.str === 'Cantidad')), ['$0', '$0', '$0']);
+});
+
 test('una nota de 500 caracteres puede continuar sin perder el producto ni su precio', async () => {
   const comentario = 'Pedido especial '.repeat(31) + 'FIN.';
   const paginas = await nota([producto('31/35', 99, 190, { hilos: 'Azul', nota: comentario })]);

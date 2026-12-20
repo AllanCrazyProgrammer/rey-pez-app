@@ -7,6 +7,12 @@ import {
   esFechaValida 
 } from './dateUtils';
 
+// El cero capturado tiene prioridad sobre el catálogo, incluso si viene como texto.
+export function tienePrecioVenta(precio) {
+  return Number.isFinite(precio) ||
+    (typeof precio === 'string' && precio.trim() !== '' && Number.isFinite(Number(precio)));
+}
+
 /**
  * Normaliza una medida para comparación
  */

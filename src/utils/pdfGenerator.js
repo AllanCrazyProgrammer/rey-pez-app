@@ -8,7 +8,7 @@ import { nombreArchivoNota, periodoNota } from './pdf/filename';
 import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 import { db } from '@/firebase';
 import { collection, query, getDocs } from 'firebase/firestore';
-import { normalizarNombreProductoPrecio } from './preciosHistoricos';
+import { normalizarNombreProductoPrecio, tienePrecioVenta } from './preciosHistoricos';
 import { claveCrudo } from './embarqueCrudos';
 import { prepararKilosCatarroParaNota, normalizarKilosCatarro, formatearKilosCatarro } from './kilosCatarro';
 
@@ -811,10 +811,10 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
         if (incluirPreciosCliente) {
           const promesasPrecios = productosAgrupados.map(async (producto) => {
             // Solo asignar precio automático si no lo tiene Y no fue borrado manualmente
-            if (!producto.precio && !producto.precioBorradoManualmente) {
+            if (!tienePrecioVenta(producto.precio) && !producto.precioBorradoManualmente) {
               const nombreProducto = producto.nombreAlternativoPDF || producto.medida;
               const precio = await obtenerPrecioProductoCatarro(nombreProducto, cargarPreciosPDF);
-              if (precio) {
+              if (tienePrecioVenta(precio)) {
                 producto.precio = precio;
               }
             }
@@ -864,10 +864,10 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
           const promesasPrecios = crudosConPrecios.map(async (crudo) => {
             const itemsConPrecios = await Promise.all(crudo.items.map(async (item) => {
               // Solo asignar precio automático si no lo tiene Y no fue borrado manualmente
-              if (!item.precio && !item.precioBorradoManualmente && item.talla) {
+              if (!tienePrecioVenta(item.precio) && !item.precioBorradoManualmente && item.talla) {
                 // Buscar precio basado en la talla del crudo
                 const precio = await obtenerPrecioProductoCatarro(item.talla, cargarPreciosPDF);
-                if (precio) {
+                if (tienePrecioVenta(precio)) {
                   item.precio = precio;
                 }
               }
@@ -936,7 +936,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
         ? productosAgrupadosParaTotales
         : productos;
       productosParaTotales.forEach(producto => {
-        if (producto.precio) {
+        if (tienePrecioVenta(producto.precio)) {
           let totalProducto = 0;
           if (producto.tipo === 'c/h20') {
             // Para productos c/h2o: calcular kilos reales usando taras × bolsas × valor_neto
@@ -985,7 +985,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
       
       if (embarque.clienteCrudos && embarque.clienteCrudos[clienteId]) {
         procesarCrudosDeFormaSegura(embarque.clienteCrudos, clienteId, clientesDisponibles, (item) => {
-          if (item.precio) {
+          if (tienePrecioVenta(item.precio)) {
             const kilos = parseFloat(calcularKilosCrudos(item, nombreCliente, multiplicadorLorenaGdeCc));
             // Usar exactamente los mismos kilos que se muestran en la tabla (redondeados)
             const esLorena = nombreCliente.toLowerCase().includes('lorena') || nombreCliente.toLowerCase().includes('veronica');
@@ -1335,7 +1335,7 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
   const hayNotas = productosConKilos.some(producto => producto.nota && producto.nota.trim() !== '');
   const hayHilos = productosConKilos.some(producto => producto.hilos);
   // Verificar si hay productos con precio y si se deben incluir precios para este cliente
-  const hayPrecios = incluirPreciosCliente && productosConKilos.some(producto => producto.precio && producto.precio.toString().trim() !== '');
+  const hayPrecios = incluirPreciosCliente && productosConKilos.some(producto => tienePrecioVenta(producto.precio));
   // Mostrar columna de precio si está activado "incluir precios"
   const mostrarColumnaPrecio = hayPrecios;
   // Mostrar columna de total solo si está activado "incluir precios" Y "cuenta en PDF"
@@ -1396,6 +1396,7 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
       const kilosMostrados = producto.kilosNotaCatarro !== undefined ? kilos : mostrarDecimales ?
         Number(kilos.toFixed(1)) : Math.round(kilos);
       
+      const conPrecio = tienePrecioVenta(producto.precio);
       const row = [
         // Mostrar un decimal para Ozuna y Lorena
         producto.kilosNotaCatarro !== undefined ? `${formatearKilosCatarro(kilos)} kg` : mostrarDecimales ? `${kilos.toFixed(1)} kg` : `${Math.round(kilos)} kg`,
@@ -1408,7 +1409,7 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
                   ...(producto.tipo === 'c/h20' ? { style: 'tipoConAgua' } : {})
                 }
               // Si no hay columna separada, crear texto con estilos separados para medida y precio
-              : (producto.precio 
+              : (conPrecio
                 ? {
                     text: [
                       { 
@@ -1436,7 +1437,7 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
 
       // Agregar columna de precio si está activado "incluir precios"
       if (mostrarColumnaPrecio) {
-        row.push(producto.precio 
+        row.push(conPrecio
           ? { text: `$${Number(producto.precio).toLocaleString('en-US')}`, style: 'precio' } 
           : '');
       }
@@ -1445,7 +1446,7 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
       if (mostrarColumnaTotal) {
         // Calcular el total correctamente según el tipo de producto
         let total = 0;
-        if (producto.precio) {
+        if (conPrecio) {
           if (producto.tipo === 'c/h20') {
             // Para productos c/h2o: calcular kilos reales usando taras × bolsas × valor_neto
             let kilosReales = 0;
@@ -1474,7 +1475,7 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
         const totalRedondeadoProducto = Math.round(total);
         const fontSizeTotalProducto = totalRedondeadoProducto >= 100000 ? 16 : 21;
         
-        row.push(producto.precio 
+        row.push(conPrecio
           ? { 
               text: `$${totalRedondeadoProducto.toLocaleString('en-US')}`, 
               color: '#FFFFFF',
@@ -1501,7 +1502,7 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
   });
 
   // Agregar fila con el gran total solo si está activado "cuenta en PDF"
-  if (mostrarColumnaTotal && granTotal > 0) {
+  if (mostrarColumnaTotal && granTotal >= 0) {
     // Crear una fila completa para el gran total
     const numColumnas = headerRow.length; 
     const filaGranTotal = [
@@ -1538,7 +1539,7 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
     // Agregar fila de Flete y Total para clientes especiales (Lorena/Catarro)
     const nombreLower = (nombreCliente || '').toLowerCase();
     const esClienteEspecial = nombreLower.includes('catarro');
-    if (esClienteEspecial) {
+    if (esClienteEspecial && granTotal > 0) {
       const fleteTarifa = 100; // limpio
       const flete = Math.round((totalTarasParaFlete || 0) * fleteTarifa);
       const totalConFlete = Math.max(0, Math.round(granTotal) - flete);
@@ -1737,7 +1738,7 @@ function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false
         
         if (kilos > 0) {
           itemsFiltrados.push(item);
-          if (incluirPreciosCliente && item.precio && item.precio.toString().trim() !== '') {
+          if (incluirPreciosCliente && tienePrecioVenta(item.precio)) {
             hayPrecios = true;
           }
         }
@@ -1800,21 +1801,22 @@ function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false
       calcularTarasTotales(item)
     ];
 
+    const conPrecio = tienePrecioVenta(item.precio);
     // Agregar precio formateado solo si la columna existe
     if (mostrarColumnaPrecio) {
-      row.push(item.precio ? { text: `$${Number(item.precio).toLocaleString('en-US')}`, style: 'precio' } : '');
+      row.push(conPrecio ? { text: `$${Number(item.precio).toLocaleString('en-US')}`, style: 'precio' } : '');
     }
 
     if (mostrarColumnaTotal) {
       // Agregar total si hay precios y está habilitada la cuenta en PDF
-      const total = item.precio ? kilosMostrados * Number(item.precio) : 0;
+      const total = conPrecio ? kilosMostrados * Number(item.precio) : 0;
       granTotal += total;
 
       // Ajustar tamaño de fuente si el total tiene 6 cifras o más
       const totalRedondeadoItem = Math.round(total);
       const fontSizeTotalItem = totalRedondeadoItem >= 100000 ? 16 : 21;
 
-      row.push(item.precio
+      row.push(conPrecio
         ? { 
             text: `$${totalRedondeadoItem.toLocaleString('en-US')}`, 
             color: '#FFFFFF',
@@ -1833,7 +1835,7 @@ function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false
   });
   
   // Agregar fila con el gran total si hay precios
-  if (mostrarColumnaTotal && granTotal > 0) {
+  if (mostrarColumnaTotal && granTotal >= 0) {
     const numColumnas = headerRow.length;
     const filaGranTotal = [
       {
@@ -1869,7 +1871,7 @@ function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false
     // Agregar Flete y Total solo para clientes especiales (Lorena/Catarro)
     const nombreLower = (nombreCliente || '').toLowerCase();
     const esClienteEspecial = nombreLower.includes('catarro');
-    if (esClienteEspecial) {
+    if (esClienteEspecial && granTotal > 0) {
       const fleteTarifa = 100; // crudo
       const flete = Math.round((totalTarasParaFlete || 0) * fleteTarifa);
       const totalConFlete = Math.max(0, Math.round(granTotal) - flete);
@@ -2781,7 +2783,7 @@ async function generarContenidoClientesSinPrecios(embarque, clientesDisponibles,
     
     // Sumar totales de productos limpios de este cliente
     productos.forEach(producto => {
-      if (producto.precio) {
+      if (tienePrecioVenta(producto.precio)) {
         let totalProducto = 0;
         if (producto.tipo === 'c/h20') {
           // Para productos c/h2o: calcular kilos reales usando taras × bolsas × valor_neto
@@ -2812,7 +2814,7 @@ async function generarContenidoClientesSinPrecios(embarque, clientesDisponibles,
     // Sumar totales de crudos de este cliente
     if (embarque.clienteCrudos && embarque.clienteCrudos[clienteId]) {
       procesarCrudosDeFormaSegura(embarque.clienteCrudos, clienteId, clientesDisponibles, (item) => {
-        if (item.precio) {
+        if (tienePrecioVenta(item.precio)) {
           const kilos = parseFloat(calcularKilosCrudos(item, nombreCliente, multiplicadorLorenaGdeCc));
           // Usar exactamente los mismos kilos que se muestran en la tabla (redondeados)
           const kilosMostrados = item.kilosNotaCatarro !== undefined ? kilos : Math.round(kilos);
@@ -2908,7 +2910,7 @@ function generarTablaProductosSinPrecios(productos, estiloCliente, nombreCliente
                   ...(producto.tipo === 'c/h20' ? { style: 'tipoConAgua' } : {})
                 }
               // Si solo está activado "incluir precios", crear texto con estilos separados para medida y precio
-              : (producto.precio 
+              : (tienePrecioVenta(producto.precio)
                 ? {
                     text: [
                       { 

@@ -45,7 +45,7 @@
                 </h3>
                 <div class="botones-encabezado">
                     <div class="botones-fila-superior">
-                        <button @click="abrirModalPrecio" class="btn-precio" :class="{ 'tiene-precio': producto.precio }">
+                        <button @click="abrirModalPrecio" class="btn-precio" :class="{ 'tiene-precio': tienePrecio }">
                             Precio
                         </button>
                         <button @click="abrirModalHilos" class="btn-hilos" :class="{ 'tiene-hilos': producto.hilos }">
@@ -71,7 +71,7 @@
                     :total-taras="totalesCompartidos.totalTaras"
                 />
                 <span
-                    v-if="producto.precio"
+                    v-if="tienePrecio"
                     class="precio-tag"
                     :class="{ 'precio-tag-especifico': producto.precioOrigen === 'especifico' }"
                 >
@@ -355,6 +355,7 @@ import { insertarFilaProducto, eliminarFilaProducto } from '@/utils/embarqueCola
 import PedidoReferencia from './PedidoReferencia.vue';
 import {
     obtenerDetallePrecioParaMedida,
+    tienePrecioVenta,
     normalizarMedida,
     PRECIO_MAQUILA_OZUNA_FALLBACK
 } from '@/utils/preciosHistoricos';
@@ -495,8 +496,10 @@ export default {
         tienePedidoReferencia() { return this.estadoPedidoReferencia.tieneReferencia; },
         pedidoCubierto() { return this.estadoPedidoReferencia.cubierto; },
 
+        tienePrecio() { return tienePrecioVenta(this.producto.precio); },
+
         mostrarIndicadoresProducto() {
-            return Boolean(this.producto.precio) || this.tienePedidoReferencia;
+            return this.tienePrecio || this.tienePedidoReferencia;
         },
 
         descripcionPrecio() {
