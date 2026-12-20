@@ -1264,6 +1264,47 @@ function agruparProductos(productos) {
   });
 }
 
+// En las notas de Lorena los importes deben caber completos incluso con Hilos y Notas.
+function ajustarImportesLorena(body, widths, mostrarTotal) {
+  const precio = 3;
+  const total = 4;
+  // Ancho útil de una columna porcentual en A4, descontando márgenes, bordes y relleno.
+  const anchoUtil = porcentaje => (595.28 - 2 * 40) * porcentaje / 100 - 11;
+  const porcentajes = widths.map(ancho => parseFloat(ancho));
+  const anchoPrecio = anchoUtil(porcentajes[precio]);
+  const anchoTotal = mostrarTotal ? anchoUtil(porcentajes[total]) : 0;
+
+  function ajustar(celda, ancho) {
+    if (!celda?.text) return;
+    // Cota en em para Roboto normal y negrita, incluyendo el signo y los separadores.
+    const unidades = [...celda.text].reduce((suma, c) => suma + (c === ',' || c === '.' ? 0.3 : 0.58), 0);
+    const limite = Math.floor(ancho / unidades);
+    if (celda.fontSize || limite < 20) celda.fontSize = Math.min(limite, celda.fontSize || 14);
+    celda.noWrap = true;
+  }
+
+  for (const fila of body.slice(1)) {
+    if (fila[0].colSpan) {
+      // El subtotal ocupa desde Total hasta el extremo derecho, incluidas las columnas opcionales.
+      const importe = fila.pop();
+      fila[0].colSpan = total;
+      importe.colSpan = widths.length - total;
+      fila.splice(total, 0, importe);
+      ajustar(importe, anchoUtil(porcentajes.slice(total).reduce((suma, ancho) => suma + ancho, 0)));
+    } else {
+      ajustar(fila[precio], anchoPrecio);
+      if (mostrarTotal) ajustar(fila[total], anchoTotal);
+      // Compactar las medidas largas sin partir el sufijo de agua entre dos líneas.
+      const medida = fila[1];
+      if (widths.length > 5 && medida.text?.length > 11) {
+        medida.fontSize = 12;
+        const sufijo = medida.text.match(/[cs]\/h2o$/i);
+        if (sufijo) medida.text = [medida.text.slice(0, sufijo.index), { text: sufijo[0], noWrap: true }];
+      }
+    }
+  }
+}
+
 function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarReglaOtilio = true, sumarKgCatarro = true, incluirPreciosCliente = true, cuentaEnPdfCliente = false) {
   // Filtrar productos que tengan kilos reales
   const productosConKilos = productos.filter(producto => {
@@ -1565,8 +1606,13 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
   }
 
   // Calcular los anchos según el número de columnas
+  const preciosLorena = estiloCliente.clave === 'clienteLorena' && mostrarColumnaPrecio;
   let widths;
-  if (mostrarColumnaPrecio && mostrarColumnaTotal) {
+  if (preciosLorena && mostrarColumnaTotal && (hayHilos || hayNotas)) {
+    widths = hayHilos && hayNotas
+      ? ['14%', '17%', '14%', '14%', '18%', '11%', '12%']
+      : ['15%', '21%', '15%', '15%', '19%', '15%'];
+  } else if (mostrarColumnaPrecio && mostrarColumnaTotal) {
     // Columnas base + Precio + Total (ambas columnas)
     if (hayHilos && hayNotas) {
       widths = ['10%', '20%', '20%', '15%', '15%', '10%', '10%'];
@@ -1601,9 +1647,20 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
     }
   }
 
+  // pdfmake descarta filas indivisibles más altas que una hoja. Permitir que el texto
+  // extenso continúe en otra página y mantener juntas las filas habituales de la cuenta.
+  const filasCortas = preciosLorena && body.every(fila => fila.every(celda => {
+    const texto = typeof celda === 'string' ? celda : celda.text || '';
+    return texto.length <= 80 && texto.split('\n').length <= 10;
+  }));
+  if (preciosLorena) {
+    ajustarImportesLorena(body, widths, mostrarColumnaTotal);
+  }
+
   return {
     table: {
       headerRows: 1,
+      dontBreakRows: filasCortas,
       widths: widths,
       body: body
     },
@@ -1869,10 +1926,15 @@ function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false
     widths = ['30%', '40%', '30%']; // Sin columna de precio
   }
 
+  const preciosLorena = estiloCliente.clave === 'clienteLorena' && mostrarColumnaPrecio;
+  if (preciosLorena) {
+    ajustarImportesLorena(body, widths, mostrarColumnaTotal);
+  }
+
   return {
     table: {
       headerRows: 1,
-      dontBreakRows: Boolean(hilos?.size),
+      dontBreakRows: preciosLorena || Boolean(hilos?.size),
       widths: widths,
       body: body
     },
