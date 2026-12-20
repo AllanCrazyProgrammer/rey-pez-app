@@ -40,15 +40,16 @@ async function montar(pagina, bloqueado, otrosItems) {
     Vue.directive('color-cliente', () => {});
     const datos = new Vue({
       el: '#hoja',
-      data: { bloqueado, pedidoCam: 3, items: [{ id: 'a', talla: 'Med', taras: '2-19' }],
-        hiloMed: 'Rojo', hiloCam: '', falla: false, guardados: 0 },
+      data: { bloqueado, otrosItems, pedidoCam: 3, items: [{ id: 'a', talla: 'Med', taras: '2-19' }],
+        hiloMed: 'Rojo', hiloCam: '', falla: false, guardados: 0, actualizaciones: [],
+        columnas: { extra: 'Extra c/c' } },
       computed: {
         clientes() {
           const grupos = [{ id: 'barco', items: this.items }];
           const pedido = { Med: { taras: 2 }, 'Cam s/c': { taras: this.pedidoCam } };
           const clientes = { 3: { id: '3', nombre: 'Otilio', grupos, resumen: resumenCrudosCliente(grupos, pedido) } };
-          if (otrosItems.length) {
-            const otrosGrupos = [{ id: 'otros', items: otrosItems }];
+          if (this.otrosItems.length) {
+            const otrosGrupos = [{ id: 'otros', items: this.otrosItems }];
             clientes[2] = { id: '2', nombre: 'Catarro', grupos: otrosGrupos, resumen: resumenCrudosCliente(otrosGrupos) };
           }
           return clientes;
@@ -58,7 +59,7 @@ async function montar(pagina, bloqueado, otrosItems) {
         return h(Hoja, {
           ref: 'tabla',
           props: {
-            clientes: this.clientes, embarqueBloqueado: this.bloqueado, columnasAdicionales: { extra: 'Extra c/c' },
+            clientes: this.clientes, embarqueBloqueado: this.bloqueado, columnasAdicionales: this.columnas,
             fechaEmbarque: '2026-12-20',
             origenesHilos: new Map([['3', new Map([
               ['med c/c', [{ taras: 2, hilo: this.hiloMed }]],
@@ -67,11 +68,18 @@ async function montar(pagina, bloqueado, otrosItems) {
             guardarHilos: async edicion => {
               if (this.falla) throw new Error('Sin conexión');
               this.guardados++;
-              this.hiloMed = edicion.medidas[0].hilo.trim();
-              this.hiloCam = edicion.medidas[1].hilo.trim();
+              for (const medida of edicion.medidas) {
+                if (medida.clave === 'med c/c') this.hiloMed = medida.hilo.trim();
+                else if (medida.clave === 'cam s/c') this.hiloCam = medida.hilo.trim();
+                else throw new Error('Una captura manual no se guarda en el pedido');
+              }
             }
           },
-          on: { 'agregar-crudo-item': (id, indice, talla, pedido, campos) => this.items.push({ id: 'b', talla, ...campos }) }
+          on: {
+            'agregar-columna': talla => this.$set(this.columnas, JSON.stringify(talla.toLowerCase()), talla),
+            'agregar-crudo-item': (id, indice, talla, pedido, campos) => this.items.push({ id: 'b', talla, ...campos }),
+            'update:crudos': id => this.actualizaciones.push(id)
+          }
         });
       }
     });
@@ -303,6 +311,65 @@ test('clic derecho y teclado editan hilos, conservan el borrador si falla y resp
   await nombre.click({ button: 'right' });
   assert.equal(await modal.count(), 0);
   assert.equal(await pagina.evaluate(() => hojaPrueba.guardados), 0);
+});
+
+test('una talla agregada con + admite hilo para el cliente que capturó taras, sin crear un pedido', async t => {
+  const pagina = await abrirHoja(t, false, [{ id: 'c', talla: 'Gde', taras: '3-19' }]);
+  await pagina.setViewportSize({ width: 1280, height: 760 });
+  await pagina.getByRole('button', { name: 'Agregar columna' }).click();
+  await pagina.getByLabel('Otra talla').fill('Med c/c venta');
+  await pagina.getByRole('button', { name: 'Agregar talla personalizada' }).click();
+  const fila = pagina.locator('tr[data-cliente="3"]');
+  const campo = fila.locator('td[data-talla="med c/c venta"] .taras-celda');
+  await campo.fill('17-19');
+  await campo.blur();
+  const nombre = fila.locator('.nombre');
+  const modal = pagina.locator('.hilos-crudos');
+  const color = modal.getByLabel('Hilo de Med c/c venta', { exact: true });
+  await nombre.click({ button: 'right' });
+  assert.equal(await modal.locator('input').count(), 3);
+  assert.match(await modal.innerText(), /17 taras/);
+  await color.fill(' Azul marino ');
+  await modal.getByText('Guardar hilos').click();
+  await modal.waitFor({ state: 'hidden' });
+  assert.deepEqual(await pagina.evaluate(() => [hojaPrueba.guardados, hojaPrueba.actualizaciones,
+    hojaPrueba.items[1].hiloCrudo, hojaPrueba.hiloMed]), [0, ['3'], 'Azul marino', 'Rojo']);
+  await pagina.locator('tr[data-cliente="2"] .nombre').click({ button: 'right' });
+  assert.equal(await color.count(), 0);
+  await modal.getByText('Cancelar').click();
+  await nombre.click({ button: 'right' });
+  assert.equal(await color.inputValue(), 'Azul marino');
+  await color.fill('');
+  await modal.getByLabel('Hilo de Med c/c', { exact: true }).fill('Verde');
+  await modal.getByText('Guardar hilos').click();
+  await modal.waitFor({ state: 'hidden' });
+  assert.equal(await campo.inputValue(), '17-19');
+  assert.deepEqual(await pagina.evaluate(() => [hojaPrueba.guardados, hojaPrueba.hiloMed, 'hiloCrudo' in hojaPrueba.items[1]]),
+    [1, 'Verde', false]);
+});
+
+test('una medida manual de varios barcos se edita una sola vez y respeta cambios simultáneos', async t => {
+  const pagina = await abrirHoja(t, false, [
+    { id: 'n', talla: 'Venta', taras: '10-19', barco: 'Norte', precio: 110 },
+    { id: 's', talla: 'Venta', taras: '6-19', sobrante: '1-8', barco: 'Sur', precio: 115 }
+  ], true);
+  const nombre = pagina.locator('tr[data-cliente="2"] .nombre');
+  const modal = pagina.locator('.hilos-crudos');
+  await nombre.click({ button: 'right' });
+  assert.equal(await modal.locator('input').count(), 1);
+  assert.match(await modal.innerText(), /17 taras/);
+  await modal.getByLabel('Hilo de Venta').fill('Negro');
+  await modal.getByText('Guardar hilos').tap();
+  await modal.waitFor({ state: 'hidden' });
+  assert.deepEqual(await pagina.evaluate(() => hojaPrueba.clientes[2].grupos[0].items.map(
+    ({ barco, taras, precio, hiloCrudo }) => [barco, taras, precio, hiloCrudo])),
+    [['Norte', '10-19', 110, 'Negro'], ['Sur', '6-19', 115, 'Negro']]);
+  await nombre.click({ button: 'right' });
+  await modal.getByLabel('Hilo de Venta').fill('Rojo');
+  await pagina.evaluate(() => { hojaPrueba.clientes[2].grupos[0].items[0].hiloCrudo = 'Azul'; });
+  await modal.getByText('Guardar hilos').tap();
+  await modal.getByRole('alert').waitFor();
+  assert.equal(await pagina.evaluate(() => hojaPrueba.clientes[2].grupos[0].items[0].hiloCrudo), 'Azul');
 });
 
 test('el contador respeta otros pesos, sobrantes y el barco seleccionado', async t => {

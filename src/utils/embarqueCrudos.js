@@ -46,7 +46,7 @@ function nuevaCelda(talla) {
   const clave = claveCrudo(talla);
   return {
     clave, talla: catalogo.get(clave) || normalizarMedidaCrudoEmbarque(talla),
-    items: [], ...totalesVacios(), cubierto: false
+    items: [], hiloManual: '', ...totalesVacios(), cubierto: false
   };
 }
 
@@ -68,7 +68,9 @@ export function resumenCrudosCliente(grupos = [], referencias = {}, pedidoConfir
   }
   for (const grupo of grupos) {
     for (const item of grupo.items || []) {
-      obtener(item.talla || item.medida).items.push(item);
+      const celda = obtener(item.talla || item.medida);
+      celda.items.push(item);
+      if (!celda.hiloManual && item.hiloCrudo) celda.hiloManual = item.hiloCrudo.trim();
     }
   }
   for (const celda of celdas.values()) {

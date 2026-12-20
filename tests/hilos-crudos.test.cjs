@@ -131,6 +131,34 @@ test('historial consulta sólo la fecha del embarque y respeta cliente, alias y 
   assert.equal(consultas.length, 1, 'la escucha del día evita volver a consultar el pedido');
 });
 
+test('el hilo del embarque sobrevive a la sincronización y se consulta en el historial sin modificar el pedido', async () => {
+  const { fusionarDocEditor } = loadSource('src/utils/embarqueFusion.js');
+  const { estadoDesdeDoc } = loadSource('src/utils/embarqueColaboracion.js');
+  const { resumenCrudosCliente } = loadSource('src/utils/embarqueCrudos.js');
+  const { hilosCrudosParaNota } = loadSource('src/utils/pdf/hilosCrudos.js', {
+    'firebase/firestore': { getFirestore: () => ({}), collection: () => 'pedidos', where: () => fecha,
+      query: () => ({}), getDocs: async () => ({ docs: [{ data: () => pedido }] }) }
+  });
+  const venta = { id: 'v', talla: 'Med c/c venta', taras: '17-19', precio: 110 };
+  const base = { fecha, clientes: [
+    { id: '3', nombre: 'Otilio', productos: [], crudos: [{ id: 'g', items: [venta] }] },
+    { id: '1', nombre: 'Joselito', productos: [], crudos: [{ id: 'otro', items: [{ ...venta, id: 'j' }] }] }
+  ] };
+  const local = structuredClone(base);
+  local.clientes[0].crudos[0].items[0].hiloCrudo = 'Amarillo';
+  const remoto = structuredClone(base);
+  remoto.clientes[0].crudos[0].items[0].barco = 'Mar';
+  const { campos } = fusionarDocEditor({ base, local, remoto });
+  const guardado = estadoDesdeDoc(campos);
+  const celda = resumenCrudosCliente(guardado.clienteCrudos[3]).get('med c/c venta');
+  assert.deepEqual([celda.hiloManual, celda.taras, celda.pedido, celda.items[0].barco], ['Amarillo', 17, 0, 'Mar']);
+  const hilos = await hilosCrudosParaNota(guardado, []);
+  assert.deepEqual(hilos.get('3').get('med c/c venta'), new Set(['Amarillo']));
+  assert.equal(hilos.get('1').has('med c/c venta'), false);
+  assert.equal(pedido.pedidos.Otilio['med c/c venta'], undefined);
+  assert.deepEqual((await hilosCrudosParaNota(guardado, [], [])).get('3').get('med c/c venta'), new Set(['Amarillo']));
+});
+
 test('una nota sólo de crudos lleva los hilos en las dos hojas, sin alterar cantidades ni precios', async t => {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   // pdfmake y los logos son reales. Simular el canvas y la entrega evita abrir el navegador.
@@ -187,4 +215,20 @@ test('una nota sólo de crudos lleva los hilos en las dos hojas, sin alterar can
   assert.equal(JSON.stringify(clienteCrudos), antes);
   recibir([{ fecha, tipo: 'crudo', pedidos: pedido.pedidos }]);
   assert.deepEqual(editor.pedidosConHilos, []);
+  editor.clienteCrudos[3] = [{ items: [
+    { talla: 'Med c/c venta', taras: '17-19', precio: 110, hiloCrudo: 'Amarillo' }
+  ] }];
+  await pdf.methods.generarPDFCliente.call(editor, '3');
+  const manual = await getDocument({ data: bytes }).promise;
+  try {
+    assert.equal(manual.numPages, 2);
+    for (let i = 1; i <= manual.numPages; i++) {
+      const pagina = await manual.getPage(i);
+      const texto = (await pagina.getTextContent()).items.map(item => item.str + (item.hasEOL ? ' ' : '')).join('').replace(/\s+/g, ' ');
+      assert.match(texto, /340 kg Med c\/c venta Hilo: Amarillo/);
+      assert.match(texto, /Taras de crudo: 17/);
+      if (i === 1) assert.match(texto, /\$37,400/);
+      else assert.doesNotMatch(texto, /\$/);
+    }
+  } finally { await manual.destroy(); }
 });

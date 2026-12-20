@@ -248,14 +248,14 @@
         </header>
         <div class="medidas-hilos">
           <p v-if="cargando || errorPedido">Espera a que se actualice el pedido del día.</p>
-          <p v-else-if="!edicionHilos.medidas.length">Este cliente aún no tiene medidas pedidas.</p>
+          <p v-else-if="!edicionHilos.medidas.length">Este cliente aún no tiene medidas pedidas ni capturadas.</p>
           <template v-else>
-            <p>El color se guarda en el pedido y aparece en la nota PDF. Deja el campo vacío para quitarlo.</p>
+            <p>El hilo aparecerá en la nota PDF. Deja el campo vacío para quitarlo.</p>
             <label v-for="(medida, i) in edicionHilos.medidas" :key="i">
               <span>{{ medida.talla }}
-                <small>{{ medida.taras }} {{ medida.taras === 1 ? 'tara' : 'taras' }}</small>
+                <small>{{ medida.taras }} {{ medida.taras === 1 ? 'tara' : 'taras' }}{{ medida.manual ? ' · Embarque' : '' }}</small>
               </span>
-              <input v-if="medida.origen" v-model="medida.hilo" :disabled="guardandoHilos"
+              <input v-if="medida.origen || medida.manual" v-model="medida.hilo" :disabled="guardandoHilos"
                   maxlength="50" placeholder="Color del hilo" :aria-label="'Hilo de ' + medida.talla">
               <small v-else>Pedido sin sincronizar</small>
             </label>
@@ -264,7 +264,7 @@
         </div>
         <footer>
           <button type="button" :disabled="guardandoHilos" @click="cerrarHilos">Cancelar</button>
-          <button v-if="edicionHilos.medidas.some(m => m.origen)" type="submit"
+          <button v-if="edicionHilos.medidas.some(m => m.origen || m.manual)" type="submit"
               :disabled="guardandoHilos || cargando || errorPedido">{{ guardandoHilos ? 'Guardando…' : 'Guardar hilos' }}</button>
         </footer>
       </form>
@@ -505,15 +505,24 @@ export default {
       if (this.embarqueBloqueado || !this.abierto || this.edicionHilos) return;
       const porTalla = this.origenesHilos?.get(fila.id);
       const medidas = [];
-      for (const { clave, talla, pedido } of fila.celdas) {
-        if (!pedido) continue;
+      for (const { clave, talla, pedido, items, taras, hiloManual } of fila.celdas) {
+        if (!pedido) {
+          if (clave && items.length) {
+            medidas.push({ clave, talla, taras, manual: true, hilo: hiloManual, inicial: hiloManual, hiloManual });
+          }
+          continue;
+        }
         const origenes = porTalla?.get(clave) || [];
         if (!origenes.length) medidas.push({ clave, talla, taras: pedido });
         // Dos pedidos para una misma talla pueden tener hilos distintos.
-        origenes.forEach((origen, i) => medidas.push({
-          clave, origen, taras: origen.taras, hilo: origen.hilo,
-          talla: origenes.length > 1 ? talla + ' · ' + (i + 1) : talla
-        }));
+        const usarManual = hiloManual && !origenes.some(origen => origen.hilo);
+        origenes.forEach((origen, i) => {
+          const hilo = usarManual && i === 0 ? hiloManual : origen.hilo;
+          medidas.push({
+            clave, origen, taras: origen.taras, hilo, inicial: hilo, hiloManual,
+            talla: origenes.length > 1 ? talla + ' · ' + (i + 1) : talla
+          });
+        });
       }
       this.errorHilos = '';
       this.edicionHilos = { fecha: this.fechaEmbarque, clienteId: fila.id, nombre: this.nombreCorto(fila), medidas };
@@ -527,16 +536,51 @@ export default {
     cerrarHilos() {
       if (!this.guardandoHilos) this.descartarHilos();
     },
+    cambiosHilosEmbarque(edicion, cambios) {
+      const fila = this.clientes[edicion.clienteId];
+      const actualizaciones = new Map();
+      for (const medida of cambios) {
+        if (!medida.manual && !medida.hiloManual) continue;
+        const celda = fila?.resumen.get(medida.clave);
+        // Consultar la captura actual, sin reemplazar barcos, precios o cantidades
+        // que hayan cambiado mientras estaba abierto el diálogo.
+        if (!celda?.items.length || (medida.manual && celda.pedido) || celda.hiloManual !== medida.hiloManual) {
+          throw new Error('La captura cambió');
+        }
+        // Si ya existe un pedido para esta talla, el color editado queda en el pedido.
+        actualizaciones.set(celda, medida.manual ? medida.hilo.trim() : '');
+      }
+      return actualizaciones;
+    },
     async aplicarHilos() {
       const edicion = this.edicionHilos;
       if (!edicion || this.embarqueBloqueado || this.guardandoHilos || this.cargando || this.errorPedido) return;
       this.guardandoHilos = true;
       this.errorHilos = '';
+      let pedidoGuardado = false;
       try {
-        await this.guardarHilos({ ...edicion, medidas: edicion.medidas.filter(m => m.origen) });
-        if (this.edicionHilos === edicion) this.descartarHilos();
+        const cambios = edicion.medidas.filter(m => (m.origen || m.manual) && m.hilo.trim() !== m.inicial);
+        const delPedido = cambios.filter(m => m.origen);
+        let manuales = this.cambiosHilosEmbarque(edicion, cambios);
+        if (delPedido.length) {
+          await this.guardarHilos({ ...edicion, medidas: delPedido });
+          if (this.edicionHilos !== edicion || this.embarqueBloqueado) return;
+          pedidoGuardado = true;
+          // El embarque pudo actualizarse mientras se guardaba el pedido.
+          if (manuales.size) manuales = this.cambiosHilosEmbarque(edicion, cambios);
+        }
+        for (const [celda, color] of manuales) {
+          for (const item of celda.items) {
+            if (color) this.$set(item, 'hiloCrudo', color);
+            else this.$delete(item, 'hiloCrudo');
+          }
+        }
+        if (manuales.size) this.$emit('update:crudos', edicion.clienteId, this.clientes[edicion.clienteId].grupos);
+        this.descartarHilos();
       } catch {
-        this.errorHilos = 'No se guardaron los hilos. Revisa la conexión y vuelve a abrir el pedido si cambió.';
+        this.errorHilos = pedidoGuardado
+          ? 'Se guardó el pedido, pero cambió el embarque. Vuelve a abrir los hilos para revisar las capturas.'
+          : 'No se guardaron los hilos. Revisa la conexión y vuelve a abrir los hilos si cambiaron los datos.';
       } finally {
         this.guardandoHilos = false;
       }
