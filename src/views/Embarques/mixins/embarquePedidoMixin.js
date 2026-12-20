@@ -1,6 +1,6 @@
 import { omitirCrudo, tallaDeEmbarque, claveCrudo as claveTalla } from '@/utils/embarqueCrudos';
 import { nuevoIdEdicion } from '@/utils/embarqueColaboracion';
-import { getFirestore, collection, onSnapshot, query, where } from 'firebase/firestore';
+import { getFirestore, collection, onSnapshot, query, where, doc, runTransaction, FieldPath, deleteField } from 'firebase/firestore';
 import { crearNuevoProducto } from '@/constants/embarque';
 import { normalizarMedidaCrudoEmbarque } from '@/utils/medidasPedidoCrudo';
 import { idClientePedido, medidaSinAnotaciones, nombrePedidoOriginal } from '@/utils/embarquePedidoEstado';
@@ -10,6 +10,7 @@ export const embarquePedidoMixin = {
     return {
       pedidoReferenciaPorCliente: {},
       pedidoReferenciaCrudosPorCliente: {},
+      pedidosCrudosDia: [],
       pedidosConHilos: null,
       pedidoReferenciaFecha: '',
       pedidoReferenciaCargando: false,
@@ -22,7 +23,70 @@ export const embarquePedidoMixin = {
     this.detenerReferenciaDelDia();
   },
 
+  computed: {
+    // La tabla agrupa tallas y permite renombrarlas. Conservar las claves del
+    // pedido original para escribir solo el color y no modificar las cantidades.
+    origenesHilosCrudos() {
+      const clientes = new Map();
+      for (const pedido of this.pedidosCrudosDia) {
+        for (const [nombre, medidas] of Object.entries(pedido.pedidos || {})) {
+          const id = this.resolverClienteIdPedido(nombre);
+          if (!id) continue;
+          if (!clientes.has(id)) clientes.set(id, new Map());
+          const porTalla = clientes.get(id);
+          for (const [medida, cantidad] of Object.entries(medidas || {})) {
+            const taras = this.normalizarCantidadPedido(cantidad);
+            if (taras <= 0) continue;
+            const clave = claveTalla(tallaDeEmbarque(medida, this.embarque.columnasCrudos));
+            if (!clave) continue;
+            if (!porTalla.has(clave)) porTalla.set(clave, []);
+            const hilo = pedido.hilosPorPedido?.[nombre]?.[medida];
+            porTalla.get(clave).push({
+              pedidoId: pedido.id, nombre, medida, taras, hilo: typeof hilo === 'string' ? hilo.trim() : ''
+            });
+          }
+        }
+      }
+      return clientes;
+    }
+  },
+
   methods: {
+    async guardarHilosCrudos({ fecha, clienteId, medidas }) {
+      const cambios = new Map();
+      for (const { clave, origen, hilo } of medidas) {
+        const color = hilo.trim();
+        if (color === origen.hilo) continue;
+        if (!cambios.has(origen.pedidoId)) cambios.set(origen.pedidoId, []);
+        cambios.get(origen.pedidoId).push({ clave, origen, color });
+      }
+      if (!cambios.size) return;
+      const db = getFirestore();
+      await runTransaction(db, async transaccion => {
+        // Leer todos los pedidos antes de escribir para no pisar una edición simultánea.
+        const documentos = await Promise.all([...cambios.keys()].map(id =>
+          transaccion.get(doc(db, 'pedidos', id))));
+        for (const documento of documentos) {
+          const pedido = documento.data();
+          if (this.embarqueBloqueado || this.embarque.fecha !== fecha || pedido?.fecha !== fecha ||
+              this.normalizarTexto(pedido.tipo) !== 'crudo') throw new Error('Pedido no disponible');
+          const campos = [];
+          for (const { clave, origen, color } of cambios.get(documento.id)) {
+            const { nombre, medida, taras, hilo } = origen;
+            const actual = pedido.hilosPorPedido?.[nombre]?.[medida] || '';
+            if (this.resolverClienteIdPedido(nombre) !== clienteId ||
+                claveTalla(tallaDeEmbarque(medida, this.embarque.columnasCrudos)) !== clave ||
+                omitirCrudo(this.embarque.omisionesCrudos, clienteId, clave) ||
+                this.normalizarCantidadPedido(pedido.pedidos?.[nombre]?.[medida]) !== taras ||
+                actual.trim() !== hilo) throw new Error('El pedido cambió');
+            // FieldPath conserva puntos, espacios y diagonales de las tallas personalizadas.
+            campos.push(new FieldPath('hilosPorPedido', nombre, medida), color || deleteField());
+          }
+          transaccion.update(documento.ref, ...campos);
+        }
+      });
+    },
+
     normalizarTexto(texto) {
       return (texto || '').toString().trim().toLowerCase();
     },
@@ -204,6 +268,7 @@ export const embarquePedidoMixin = {
       if (!dia || dia !== this.pedidoReferenciaFecha) {
         this.pedidoReferenciaPorCliente = {};
         this.pedidoReferenciaCrudosPorCliente = {};
+        this.pedidosCrudosDia = [];
         this.pedidosConHilos = null;
         this.pedidoReferenciaConfirmado = false;
       }
@@ -227,7 +292,8 @@ export const embarquePedidoMixin = {
           this.pedidoReferenciaCargando = false;
           // Una consulta parcial de caché no debe borrar el último pedido confirmado.
           if (snapshot.metadata.fromCache && this.pedidoReferenciaConfirmado) return;
-          const pedidos = snapshot.docs.map(doc => doc.data());
+          const pedidos = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+          this.pedidosCrudosDia = pedidos.filter(pedido => pedido.fecha === dia && this.normalizarTexto(pedido.tipo) === 'crudo');
           // Una caché inicial vacía no confirma que la nota deba salir sin hilos.
           const conHilos = pedidos.filter(pedido => Object.keys(pedido.hilosPorPedido || {}).length);
           this.pedidosConHilos = snapshot.metadata.fromCache && !conHilos.length ? null : conHilos;

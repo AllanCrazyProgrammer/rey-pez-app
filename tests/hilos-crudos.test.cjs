@@ -17,6 +17,92 @@ const grupos = () => [{ items: [
   { talla: 'Gde c/c', taras: '1-19', precio: 150, barco: 'Sur' }
 ] }];
 
+function editorHilos(datos) {
+  const eliminar = Symbol('quitar hilo');
+  const escrituras = [];
+  const firestore = {
+    getFirestore: () => ({}),
+    doc: (_, coleccion, id) => { assert.equal(coleccion, 'pedidos'); return id; },
+    FieldPath: class { constructor(...partes) { this.partes = partes; } },
+    deleteField: () => eliminar,
+    runTransaction: (_, ejecutar) => ejecutar({
+      get: async id => ({ id, ref: id, data: () => datos[id] }),
+      update(id, ...campos) {
+        escrituras.push(id);
+        for (let i = 0; i < campos.length; i += 2) {
+          const [campo, nombre, medida] = campos[i].partes;
+          assert.equal(campo, 'hilosPorPedido');
+          const hilos = datos[id][campo] ||= {};
+          const colores = hilos[nombre] ||= {};
+          if (campos[i + 1] === eliminar) delete colores[medida];
+          else colores[medida] = campos[i + 1];
+        }
+      }
+    })
+  };
+  const { embarquePedidoMixin: mixin } = loadSource('src/views/Embarques/mixins/embarquePedidoMixin.js',
+    { 'firebase/firestore': firestore });
+  const editor = {
+    ...mixin.data(), ...mixin.methods, embarque: { fecha, clienteCrudos: { 3: grupos() } },
+    clientesPersonalizados: [{ id: 'local', nombre: 'Mar' }],
+    escucharPedidosFecha(_, recibir) {
+      this.actualizar = () => recibir({ metadata: {}, docs: Object.entries(datos).map(([id, valor]) =>
+        ({ id, data: () => structuredClone(valor) })) });
+      this.actualizar();
+    }
+  };
+  editor.cargarPedidoReferenciaDelDia();
+  return { editor, escrituras, origenes: () => mixin.computed.origenesHilosCrudos.call(editor) };
+}
+
+test('Llenar crudos edita solo los hilos elegidos y la nota recibe los colores actualizados', async () => {
+  const datos = {
+    uno: structuredClone(pedido),
+    dos: { fecha, tipo: 'crudo', pedidos: { Otilio: { 'Med Esp c/c': 1, 'Especial 1.5': 3 } } },
+    anterior: { ...pedido, fecha: '2026-12-18' }
+  };
+  const { editor, escrituras, origenes } = editorHilos(datos);
+  editor.embarque.columnasCrudos = { '"extra c/c"': { talla: 'Extra c/c', origen: 'med-esp c/c' } };
+  const porCliente = origenes();
+  assert.equal(porCliente.get('1').get('extra c/c')[0].hilo, 'Rojo');
+  assert.equal(porCliente.get('local').get('cam s/c')[0].hilo, 'Verde');
+  const porTalla = porCliente.get('3');
+  assert.equal(porTalla.size, 2);
+  const [primero, segundo] = porTalla.get('extra c/c');
+  assert.equal(primero.hilo, 'Azul marino');
+  await editor.guardarHilosCrudos({ fecha, clienteId: '3', medidas: [
+    { clave: 'extra c/c', origen: primero, hilo: ' ' },
+    { clave: 'extra c/c', origen: segundo, hilo: ' Morado ' },
+    { clave: 'especial 1.5', origen: porTalla.get('especial 1.5')[0], hilo: 'Gris' }
+  ] });
+  assert.deepEqual(escrituras, ['uno', 'dos']);
+  assert.deepEqual(datos.uno.pedidos, pedido.pedidos);
+  assert.deepEqual(datos.uno.hilosPorPedido, { ...pedido.hilosPorPedido, Otilio: { gde: 'Quitar' } });
+  assert.deepEqual(datos.dos.hilosPorPedido, { Otilio: { 'Med Esp c/c': 'Morado', 'Especial 1.5': 'Gris' } });
+  editor.actualizar();
+  const { hilosCrudosParaNota } = loadSource('src/utils/pdf/hilosCrudos.js', { 'firebase/firestore': {} });
+  const hilos = await hilosCrudosParaNota(editor.embarque, [], editor.pedidosConHilos);
+  assert.deepEqual(hilos.get('3').get('extra c/c'), new Set(['Morado']));
+});
+
+test('un hilo cambiado por otro usuario, un embarque protegido o un cambio de fecha impiden sobrescribir', async () => {
+  const datos = { uno: structuredClone(pedido) };
+  const { editor, escrituras, origenes } = editorHilos(datos);
+  const clave = 'med-esp c/c';
+  const origen = origenes().get('3').get(clave)[0];
+  const guardar = () => editor.guardarHilosCrudos({ fecha, clienteId: '3', medidas: [{ clave, origen, hilo: 'Gris' }] });
+  editor.embarqueBloqueado = true;
+  await assert.rejects(guardar);
+  editor.embarqueBloqueado = false;
+  datos.uno.hilosPorPedido.Otilio['med-esp'] = 'Azul nuevo';
+  await assert.rejects(guardar, /cambió/);
+  editor.embarque.fecha = '2026-12-20';
+  editor.cargarPedidoReferenciaDelDia();
+  assert.equal(origenes().size, 0);
+  await assert.rejects(guardar, /disponible/);
+  assert.deepEqual(escrituras, []);
+});
+
 test('historial consulta sólo la fecha del embarque y respeta cliente, alias y cambios de talla', async () => {
   const consultas = [];
   const firestore = {

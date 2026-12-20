@@ -40,7 +40,8 @@ async function montar(pagina, bloqueado, otrosItems) {
     Vue.directive('color-cliente', () => {});
     const datos = new Vue({
       el: '#hoja',
-      data: { bloqueado, pedidoCam: 3, items: [{ id: 'a', talla: 'Med', taras: '2-19' }] },
+      data: { bloqueado, pedidoCam: 3, items: [{ id: 'a', talla: 'Med', taras: '2-19' }],
+        hiloMed: 'Rojo', hiloCam: '', falla: false, guardados: 0 },
       computed: {
         clientes() {
           const grupos = [{ id: 'barco', items: this.items }];
@@ -56,7 +57,20 @@ async function montar(pagina, bloqueado, otrosItems) {
       render(h) {
         return h(Hoja, {
           ref: 'tabla',
-          props: { clientes: this.clientes, embarqueBloqueado: this.bloqueado, columnasAdicionales: { extra: 'Extra c/c' } },
+          props: {
+            clientes: this.clientes, embarqueBloqueado: this.bloqueado, columnasAdicionales: { extra: 'Extra c/c' },
+            fechaEmbarque: '2026-12-20',
+            origenesHilos: new Map([['3', new Map([
+              ['med c/c', [{ taras: 2, hilo: this.hiloMed }]],
+              ['cam s/c', [{ taras: this.pedidoCam, hilo: this.hiloCam }]]
+            ])]]),
+            guardarHilos: async edicion => {
+              if (this.falla) throw new Error('Sin conexión');
+              this.guardados++;
+              this.hiloMed = edicion.medidas[0].hilo.trim();
+              this.hiloCam = edicion.medidas[1].hilo.trim();
+            }
+          },
           on: { 'agregar-crudo-item': (id, indice, talla, pedido, campos) => this.items.push({ id: 'b', talla, ...campos }) }
         });
       }
@@ -233,6 +247,62 @@ test('captura numérica táctil con separador para teclados sin guion', async t 
   await campo.fill('1');
   await pagina.getByRole('button', { name: 'Insertar guion' }).tap();
   assert.equal(await campo.inputValue(), '1-');
+});
+
+test('mantener pulsado un cliente abre sus hilos una vez, tocar selecciona y deslizar no abre', async t => {
+  const pagina = await abrirHoja(t, false, [{ id: 'otro', talla: 'Med', taras: '1-19' }], true);
+  const nombre = pagina.locator('tr[data-cliente="3"] .nombre');
+  const otro = pagina.locator('tr[data-cliente="2"] .nombre');
+  const modal = pagina.getByRole('dialog', { name: 'Hilos de Otilio', exact: true });
+  await otro.tap();
+  assert.equal(await otro.getAttribute('aria-pressed'), 'true');
+  assert.equal(await pagina.locator('.hilos-crudos').count(), 0);
+  const sesion = await pagina.context().newCDPSession(pagina);
+  const caja = await nombre.boundingBox();
+  const inicio = { x: caja.x + caja.width / 2, y: caja.y + caja.height / 2 };
+  const toque = (type, ...touchPoints) => sesion.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await toque('touchStart', inicio);
+  await toque('touchMove', { ...inicio, x: inicio.x - 28 });
+  await pagina.waitForTimeout(600);
+  await toque('touchEnd');
+  assert.equal(await pagina.locator('.hilos-crudos').count(), 0);
+  await toque('touchStart', inicio);
+  await modal.waitFor({ state: 'visible' });
+  await toque('touchEnd');
+  assert.equal(await modal.locator('input').count(), 2);
+  assert.equal(await modal.getByLabel('Hilo de Med c/c').inputValue(), 'Rojo');
+  assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await modal.getByLabel('Hilo de Cam s/c').fill('Azul');
+  await modal.getByRole('button', { name: 'Guardar hilos' }).tap();
+  await modal.waitFor({ state: 'hidden' });
+  assert.equal(await otro.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await pagina.evaluate(() => [hojaPrueba.guardados, hojaPrueba.hiloMed, hojaPrueba.hiloCam]), [1, 'Rojo', 'Azul']);
+  await nombre.tap();
+  assert.equal(await nombre.getAttribute('aria-pressed'), 'true');
+  assert.equal(await pagina.locator('.hilos-crudos').count(), 0);
+});
+
+test('clic derecho y teclado editan hilos, conservan el borrador si falla y respetan el bloqueo', async t => {
+  const pagina = await abrirHoja(t);
+  await pagina.setViewportSize({ width: 1200, height: 800 });
+  const nombre = pagina.locator('.nombre');
+  const modal = pagina.locator('.hilos-crudos');
+  await nombre.click({ button: 'right' });
+  await modal.getByLabel('Hilo de Med c/c').fill('Verde');
+  await pagina.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  await nombre.press('Shift+F10');
+  assert.equal(await modal.getByLabel('Hilo de Med c/c').inputValue(), 'Rojo');
+  await pagina.evaluate(() => { hojaPrueba.falla = true; });
+  await modal.getByLabel('Hilo de Med c/c').fill('Blanco');
+  await modal.getByText('Guardar hilos').click();
+  await modal.getByRole('alert').waitFor();
+  assert.equal(await modal.getByLabel('Hilo de Med c/c').inputValue(), 'Blanco');
+  await modal.getByText('Cancelar').click();
+  await pagina.evaluate(() => { hojaPrueba.bloqueado = true; });
+  await nombre.click({ button: 'right' });
+  assert.equal(await modal.count(), 0);
+  assert.equal(await pagina.evaluate(() => hojaPrueba.guardados), 0);
 });
 
 test('el contador respeta otros pesos, sobrantes y el barco seleccionado', async t => {

@@ -79,9 +79,17 @@
           </thead>
           <tbody>
             <tr v-for="fila in filasVisibles" :key="fila.id" :data-cliente="fila.id" v-color-cliente="fila">
-              <th class="rp-cliente" scope="row">
+              <th class="rp-cliente" scope="row"
+                  @contextmenu.prevent="abrirHilos(fila)"
+                  @touchstart.passive="iniciarPulsacionCliente($event, fila)"
+                  @touchmove.passive="moverPulsacionCliente"
+                  @touchcancel="cancelarPulsacionCliente"
+                  @touchend="terminarPulsacionCliente">
                 <button type="button" class="nombre" :aria-pressed="fila.id === clienteId ? 'true' : 'false'"
-                    @click="seleccionar(fila.id)">
+                    :title="embarqueBloqueado ? null : 'Mantén presionado o haz clic derecho para asignar hilos'"
+                    :aria-keyshortcuts="embarqueBloqueado ? null : 'Shift+F10'"
+                    @keydown.shift.f10.prevent="abrirHilos(fila)"
+                    @click="!edicionHilos && seleccionar(fila.id)">
                   {{ nombreCorto(fila) }}
                 </button>
               </th>
@@ -230,6 +238,38 @@
       </div>
     </section>
 
+    <dialog v-if="abierto && edicionHilos && !embarqueBloqueado" ref="dialogoHilos"
+        class="pendientes-crudos hilos-crudos" aria-labelledby="titulo-hilos-crudos"
+        @cancel.stop.prevent="cerrarHilos" @click.self="cerrarHilos">
+      <form @submit.prevent="aplicarHilos">
+        <header>
+          <h3 id="titulo-hilos-crudos">Hilos de {{ edicionHilos.nombre }}</h3>
+          <button type="button" aria-label="Cerrar hilos" :disabled="guardandoHilos" @click="cerrarHilos">×</button>
+        </header>
+        <div class="medidas-hilos">
+          <p v-if="cargando || errorPedido">Espera a que se actualice el pedido del día.</p>
+          <p v-else-if="!edicionHilos.medidas.length">Este cliente aún no tiene medidas pedidas.</p>
+          <template v-else>
+            <p>El color se guarda en el pedido y aparece en la nota PDF. Deja el campo vacío para quitarlo.</p>
+            <label v-for="(medida, i) in edicionHilos.medidas" :key="i">
+              <span>{{ medida.talla }}
+                <small>{{ medida.taras }} {{ medida.taras === 1 ? 'tara' : 'taras' }}</small>
+              </span>
+              <input v-if="medida.origen" v-model="medida.hilo" :disabled="guardandoHilos"
+                  maxlength="50" placeholder="Color del hilo" :aria-label="'Hilo de ' + medida.talla">
+              <small v-else>Pedido sin sincronizar</small>
+            </label>
+          </template>
+          <p v-if="errorHilos" role="alert">{{ errorHilos }}</p>
+        </div>
+        <footer>
+          <button type="button" :disabled="guardandoHilos" @click="cerrarHilos">Cancelar</button>
+          <button v-if="edicionHilos.medidas.some(m => m.origen)" type="submit"
+              :disabled="guardandoHilos || cargando || errorPedido">{{ guardandoHilos ? 'Guardando…' : 'Guardar hilos' }}</button>
+        </footer>
+      </form>
+    </dialog>
+
     <dialog v-if="abierto && !embarqueBloqueado" ref="contador" class="pendientes-crudos contador"
         aria-labelledby="titulo-contador" @cancel.stop>
       <header>
@@ -359,6 +399,8 @@ export default {
   directives: { campoColaborativo },
   props: {
     clientes: { type: Object, required: true },
+    origenesHilos: Map,
+    guardarHilos: Function,
     puedeDeshacer: Boolean,
     puedeRehacer: Boolean,
     omisiones: Object,
@@ -373,9 +415,17 @@ export default {
   },
   data() {
     return { medidaConteo: '', clienteConteo: null, partidaConteo: '', campoNumerico: null,
+      edicionHilos: null, guardandoHilos: false, errorHilos: '',
       columnaEditar: null, seleccionTalla: '', personalizada: '', agregados: [],
       menuTallas: false, tallaNueva: '', alturaLista: 300,
       baja: null, abierto: false, clienteId: null, itemId: null, verTodos: false, edicionBarco: null, inicioPulsacion: null };
+  },
+  beforeDestroy() {
+    this.cancelarPulsacionCliente();
+  },
+  watch: {
+    fechaEmbarque() { this.descartarHilos(); },
+    embarqueBloqueado(bloqueado) { if (bloqueado) this.descartarHilos(); }
   },
   computed: {
     tabla() { return tablaCrudos(Object.values(this.clientes), this.omisiones, this.columnasAdicionales); },
@@ -425,6 +475,72 @@ export default {
     }
   },
   methods: {
+    iniciarPulsacionCliente(evento, fila) {
+      this.cancelarPulsacionCliente();
+      if (this.embarqueBloqueado || evento.touches.length !== 1) return;
+      const { clientX, clientY } = evento.touches[0];
+      this._pulsacionCliente = {
+        clientX, clientY,
+        temporizador: setTimeout(() => this.abrirHilos(fila), 500)
+      };
+    },
+    moverPulsacionCliente(evento) {
+      const inicio = this._pulsacionCliente;
+      if (!inicio) return;
+      const punto = evento.touches[0];
+      if (evento.touches.length !== 1 || Math.hypot(punto.clientX - inicio.clientX, punto.clientY - inicio.clientY) > 10) {
+        this.cancelarPulsacionCliente();
+      }
+    },
+    cancelarPulsacionCliente() {
+      clearTimeout(this._pulsacionCliente?.temporizador);
+      this._pulsacionCliente = null;
+    },
+    terminarPulsacionCliente(evento) {
+      if (this.edicionHilos && evento.cancelable) evento.preventDefault();
+      this.cancelarPulsacionCliente();
+    },
+    abrirHilos(fila) {
+      this.cancelarPulsacionCliente();
+      if (this.embarqueBloqueado || !this.abierto || this.edicionHilos) return;
+      const porTalla = this.origenesHilos?.get(fila.id);
+      const medidas = [];
+      for (const { clave, talla, pedido } of fila.celdas) {
+        if (!pedido) continue;
+        const origenes = porTalla?.get(clave) || [];
+        if (!origenes.length) medidas.push({ clave, talla, taras: pedido });
+        // Dos pedidos para una misma talla pueden tener hilos distintos.
+        origenes.forEach((origen, i) => medidas.push({
+          clave, origen, taras: origen.taras, hilo: origen.hilo,
+          talla: origenes.length > 1 ? talla + ' · ' + (i + 1) : talla
+        }));
+      }
+      this.errorHilos = '';
+      this.edicionHilos = { fecha: this.fechaEmbarque, clienteId: fila.id, nombre: this.nombreCorto(fila), medidas };
+      this.$nextTick(() => this.$refs.dialogoHilos?.showModal());
+    },
+    descartarHilos() {
+      this.cancelarPulsacionCliente();
+      this.$refs.dialogoHilos?.close();
+      this.edicionHilos = null;
+    },
+    cerrarHilos() {
+      if (!this.guardandoHilos) this.descartarHilos();
+    },
+    async aplicarHilos() {
+      const edicion = this.edicionHilos;
+      if (!edicion || this.embarqueBloqueado || this.guardandoHilos || this.cargando || this.errorPedido) return;
+      this.guardandoHilos = true;
+      this.errorHilos = '';
+      try {
+        await this.guardarHilos({ ...edicion, medidas: edicion.medidas.filter(m => m.origen) });
+        if (this.edicionHilos === edicion) this.descartarHilos();
+      } catch {
+        this.errorHilos = 'No se guardaron los hilos. Revisa la conexión y vuelve a abrir el pedido si cambió.';
+      } finally {
+        this.guardandoHilos = false;
+      }
+    },
     abrirConteo() {
       this.medidaConteo = '';
       this.clienteConteo = null;
@@ -489,6 +605,7 @@ export default {
       this.$nextTick(() => this.$refs.dialogo.showModal());
     },
     cerrar() {
+      this.descartarHilos();
       this.menuTallas = false;
       this.$refs.dialogo.close();
       this.edicionBarco = null;
@@ -835,6 +952,44 @@ button.estado-pedido:hover { box-shadow: inset 0 0 0 1px currentColor; }
   font-size: 1rem;
 }
 .pendientes-crudos header button { width: 44px; height: 44px; border-radius: 6px; }
+.hilos-crudos { width: min(410px, 94vw); font-size: 1rem; overflow-wrap: anywhere; }
+.hilos-crudos header button { font-size: 1.6rem; }
+.medidas-hilos { padding: 0 16px; }
+.medidas-hilos p { margin: 12px 0; color: var(--texto-suave); font-size: .9rem; line-height: 1.4; }
+.medidas-hilos p[role="alert"] { color: var(--oro); }
+.medidas-hilos label {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--borde);
+  font-weight: 650;
+}
+.medidas-hilos small { display: block; color: var(--texto-suave); font-weight: 400; }
+.medidas-hilos input {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  color: var(--texto);
+  background: var(--campo);
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  font: inherit;
+}
+.hilos-crudos footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  background: var(--panel);
+  padding: 10px 16px;
+}
+.hilos-crudos footer button { min-height: 44px; padding: 8px 12px; border-radius: 6px; font-weight: 650; }
+.hilos-crudos button[type="submit"] { background: #08755b; color: white; }
 .lista-pendientes { container: faltantes / inline-size; font-size: 1rem; }
 .lista-pendientes button {
   grid-template-columns: max(28%, 5.2em) 1fr auto auto;
@@ -935,7 +1090,14 @@ tbody .nombre, .celda {
   font: inherit;
   font-weight: 750;
 }
-.nombre { min-width: 105px; max-width: 190px; overflow-wrap: anywhere; }
+.nombre {
+  min-width: 105px;
+  max-width: 190px;
+  overflow-wrap: anywhere;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 .nombre[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--cliente-tinta); }
 .celda { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: center; }
 .celda small {

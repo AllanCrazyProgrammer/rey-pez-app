@@ -188,6 +188,8 @@
     <LlenadoCrudos
       ref="llenadoCrudos"
       :clientes="clientesParaCrudos"
+      :origenes-hilos="origenesHilosCrudos"
+      :guardar-hilos="guardarHilosCrudos"
       :omisiones="embarque.omisionesCrudos"
       :columnas-adicionales="embarque.columnasCrudos"
       :puede-deshacer="undoStack.length > 0"
