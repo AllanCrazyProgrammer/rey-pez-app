@@ -138,6 +138,7 @@ import { useAuthStore } from '@/stores/auth';
 import GenerarPdfClienteModal from './components/modals/GenerarPdfClienteModal.vue';
 import { normalizarFechaISO, obtenerFechaActualISO } from '@/utils/dateUtils';
 import { generarNotaVentaPDF } from '@/utils/pdfGenerator';
+import { hilosCrudosParaNota } from '@/utils/pdf/hilosCrudos';
 import { embarqueTieneContenidoOperativoDoc } from '@/utils/embarqueContenido';
 import PortadaEmbarques from './components/PortadaEmbarques.vue';
 import TarjetaEmbarque from './components/TarjetaEmbarque.vue';
@@ -1009,6 +1010,7 @@ export default {
         clientesCuentaEnPdf: registro.clientesCuentaEnPdf || registro.docData?.clientesCuentaEnPdf || {},
         productos: registro.productos || registro.docData?.productos || [],
         clienteCrudos: registro.clienteCrudos || registro.crudos || registro.docData?.clienteCrudos || {},
+        columnasCrudos: registro.columnasCrudos || registro.docData?.columnasCrudos || {},
         kilosCrudos: registro.kilosCrudos || registro.docData?.kilosCrudos || {},
       };
     },
@@ -1103,18 +1105,19 @@ export default {
           producto => (producto.clienteId || '').toString() === clienteId
         );
 
-      if (!productosCliente || productosCliente.length === 0) {
-        this.modalGenerarPdf.error = 'El embarque seleccionado no tiene productos para ese cliente.';
-        return;
-      }
-
       const crudosCliente = clienteGuardado?.crudos
         || embarqueSeleccionado.clienteCrudos?.[clienteId]
         || embarqueSeleccionado.crudos?.[clienteId]
         || [];
 
+      if (!productosCliente.length && !crudosCliente.some(grupo => grupo?.items?.length)) {
+        this.modalGenerarPdf.error = 'El embarque seleccionado no tiene productos para ese cliente.';
+        return;
+      }
+
       const embarqueCliente = {
         fecha: embarqueSeleccionado.fecha,
+        columnasCrudos: embarqueSeleccionado.columnasCrudos,
         cargaCon: embarqueSeleccionado.cargaCon,
         productos: productosCliente,
         clienteCrudos: { [clienteId]: crudosCliente },
@@ -1131,6 +1134,7 @@ export default {
 
       this.modalGenerarPdf.error = '';
       try {
+        embarqueCliente.hilosCrudos = await hilosCrudosParaNota(embarqueCliente, clientesLista);
         await generarNotaVentaPDF(
           embarqueCliente,
           clientesLista,

@@ -24,6 +24,7 @@
       </button>
     </div>
 
+    <p class="ayuda-hilos">Haz clic derecho en el nombre del cliente para asignar hilos por medida.</p>
     <div class="tabla-pedidos">
       <table>
         <thead>
@@ -44,8 +45,14 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(cliente, index) in clientes" :key="index" v-color-cliente="cliente">
-            <th scope="row" class="rp-cliente" :class="'cliente-' + cliente.toLowerCase()">{{ cliente }}</th>
+          <tr v-for="cliente in clientes" :key="cliente" v-color-cliente="cliente">
+            <th scope="row" class="rp-cliente" :class="'cliente-' + cliente.toLowerCase()"
+                @contextmenu.prevent="abrirHilos(cliente)">
+              <button type="button" class="nombre-cliente" aria-haspopup="dialog"
+                      :title="'Asignar hilos de ' + cliente" @click="abrirHilos(cliente)">
+                {{ cliente }}
+              </button>
+            </th>
             <td v-for="columna in columnas" :key="columna">
               <input 
                 type="number" 
@@ -53,6 +60,8 @@
                 class="numero-input"
                 :aria-label="cliente + ', ' + formatearMedidaPedidoCrudo(columna)"
                 @input="handleInputChange(cliente, columna, $event)">
+              <small v-if="hilosActivos[cliente] && hilosActivos[cliente][columna.toLowerCase()]"
+                     class="hilo-asignado">{{ hilosActivos[cliente][columna.toLowerCase()] }}</small>
             </td>
           </tr>
           <tr class="fila-totales fila-total-taras">
@@ -70,6 +79,32 @@
         </tbody>
       </table>
     </div>
+
+    <dialog v-if="edicionHilos" ref="dialogoHilos" class="dialogo-hilos" aria-labelledby="titulo-hilos"
+            @close="edicionHilos = null" @click.self="$refs.dialogoHilos.close()">
+      <form @submit.prevent="aplicarHilos">
+        <h3 id="titulo-hilos">Hilos de {{ edicionHilos.cliente }}</h3>
+        <template v-if="edicionHilos.medidas.length">
+          <p class="ayuda-hilos">El color aparecerá en la nota PDF al guardar el pedido. Deja el campo vacío para quitarlo.</p>
+          <div class="medidas-hilos">
+            <label v-for="medida in edicionHilos.medidas" :key="medida.clave">
+              <span>{{ formatearMedidaPedidoCrudo(medida.columna) }}
+                <small>{{ medida.taras }} {{ medida.taras === 1 ? 'tara' : 'taras' }}</small>
+              </span>
+              <input v-model="medida.hilo" type="text" placeholder="Color del hilo" maxlength="50"
+                     :aria-label="'Hilo de ' + formatearMedidaPedidoCrudo(medida.columna)">
+            </label>
+          </div>
+        </template>
+        <p v-else>Este cliente aún no tiene medidas pedidas.</p>
+        <div class="acciones-hilos">
+          <button type="button" class="btn-cancelar" @click="$refs.dialogoHilos.close()">
+            {{ edicionHilos.medidas.length ? 'Cancelar' : 'Cerrar' }}
+          </button>
+          <button v-if="edicionHilos.medidas.length" type="submit" class="btn-guardar">Aplicar</button>
+        </div>
+      </form>
+    </dialog>
 
     <div class="kilos-info">
       <h3>Total Kilos de Crudo: <span>{{ Math.floor(kilosCrudo) }} kg</span></h3>
@@ -146,6 +181,8 @@ export default {
       nuevaColumna: '',
       pedidos: {},
       barcosPorPedido: {},
+      hilosPorPedido: {},
+      edicionHilos: null,
       isEditing: false,
       pedidoId: null
     }
@@ -165,6 +202,15 @@ export default {
     },
     columnas() {
       return [...this.columnasBase, ...this.columnasAdicionales]
+    },
+    hilosActivos() {
+      // Conservar el color al corregir una cantidad, pero no guardar hilos sin pedido.
+      const activos = {}
+      for (const [cliente, hilos] of Object.entries(this.hilosPorPedido)) {
+        const medidas = Object.entries(hilos).filter(([clave]) => this.pedidos[cliente]?.[clave] > 0)
+        if (medidas.length) activos[cliente] = Object.fromEntries(medidas)
+      }
+      return activos
     },
     kilosCrudo() {
       return this.tarasCrudo * 19
@@ -210,6 +256,26 @@ export default {
     normalizarNombreColumna(columna) {
       return columna.toLowerCase();
     },
+    abrirHilos(cliente) {
+      const medidas = this.columnas.map(columna => {
+        const clave = this.normalizarNombreColumna(columna)
+        return {
+          columna, clave, taras: this.pedidos[cliente][clave],
+          hilo: this.hilosPorPedido[cliente]?.[clave] || ''
+        }
+      }).filter(medida => medida.taras > 0)
+      this.edicionHilos = { cliente, medidas }
+      this.$nextTick(() => this.$refs.dialogoHilos.showModal())
+    },
+    aplicarHilos() {
+      const { cliente, medidas } = this.edicionHilos
+      const hilos = {}
+      for (const { clave, hilo } of medidas) {
+        if (hilo.trim()) hilos[clave] = hilo.trim()
+      }
+      this.$set(this.hilosPorPedido, cliente, hilos)
+      this.$refs.dialogoHilos.close()
+    },
     handleInputChange(cliente, columna, event) {
       const value = event.target.value;
       const columnaNormalizada = columna.toLowerCase();
@@ -253,6 +319,7 @@ export default {
         const nombreProp = this.normalizarNombreColumna(columna)
         this.clientes.forEach(cliente => {
           this.$delete(this.pedidos[cliente], nombreProp)
+          if (this.hilosPorPedido[cliente]) this.$delete(this.hilosPorPedido[cliente], nombreProp)
         })
       }
     },
@@ -289,6 +356,7 @@ export default {
         fecha: this.fecha,
         pedidos: this.construirPedidosLimpios(),
         barcosPorPedido: this.barcosPorPedido,
+        hilosPorPedido: this.hilosActivos,
         columnas: this.columnas,
         columnasAdicionales: this.columnasAdicionales,
         tipo: 'crudo',
@@ -361,6 +429,10 @@ export default {
                                       data.columnas?.filter(col => !this.columnasBase.includes(col)) || 
                                       []
           
+          // Incluir también clientes adicionales que ya vengan en el pedido.
+          this.clientes = [...new Set([...this.clientes, ...Object.keys(data.pedidos || {})])]
+          this.hilosPorPedido = data.hilosPorPedido || {}
+
                // Reinicializar pedidos con todas las columnas (base + adicionales)
                this.clientes.forEach(cliente => {
                  const pedidosCliente = {};
@@ -393,7 +465,7 @@ export default {
                  }
                }
           
-          this.barcosPorPedido = data.barcosPorPedido || this.initializeBarcosPorPedido()
+          this.barcosPorPedido = { ...this.initializeBarcosPorPedido(), ...data.barcosPorPedido }
         } else {
           alert('El pedido no existe')
           this.$router.push('/procesos/pedidos')
@@ -541,12 +613,88 @@ export default {
 }
 
 .tabla-pedidos {
-  margin-top: 20px;
+  margin-top: 8px;
   max-width: 100%;
   min-width: 0;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
+
+.ayuda-hilos,
+.medidas-hilos small {
+  color: var(--rp-suave);
+  font-size: .9rem;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.nombre-cliente {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.nombre-cliente:hover,
+.nombre-cliente:focus-visible {
+  text-decoration: underline;
+}
+
+.hilo-asignado {
+  display: block;
+  max-width: 7rem;
+  margin: 4px auto 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  font-size: .86rem;
+}
+
+.dialogo-hilos {
+  width: min(400px, 94vw);
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid var(--rp-borde);
+  border-radius: 12px;
+  background: var(--rp-panel);
+  color: var(--rp-texto);
+  box-shadow: 0 16px 50px #0005;
+}
+
+.dialogo-hilos::backdrop { background: #05091a99; }
+.dialogo-hilos form {
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+
+.dialogo-hilos h3 { margin: 0; font-size: 1.2rem; }
+.medidas-hilos { max-height: 45vh; overflow-y: auto; }
+.medidas-hilos label {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 6px;
+  border-top: 1px solid var(--rp-borde);
+  font-weight: 600;
+}
+
+.medidas-hilos small { display: block; font-weight: 400; }
+.medidas-hilos input {
+  min-width: 0;
+  font-size: 1rem;
+  padding: 10px;
+  border: 1px solid var(--rp-linea);
+  border-radius: 6px;
+  color: var(--rp-texto);
+  background: var(--rp-tinta);
+}
+
+.acciones-hilos { display: flex; justify-content: flex-end; gap: 10px; }
+.acciones-hilos button { width: auto; margin: 0; padding: 10px 16px; font-size: 1rem; }
 
 table {
   width: 100%;

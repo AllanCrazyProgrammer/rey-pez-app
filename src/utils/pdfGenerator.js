@@ -9,6 +9,7 @@ import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 import { db } from '@/firebase';
 import { collection, query, getDocs } from 'firebase/firestore';
 import { normalizarNombreProductoPrecio } from './preciosHistoricos';
+import { claveCrudo } from './embarqueCrudos';
 import { prepararKilosCatarroParaNota, normalizarKilosCatarro, formatearKilosCatarro } from './kilosCatarro';
 
 let activePdfMake = pdfMake;
@@ -144,6 +145,21 @@ async function obtenerPrecioProductoCatarro(nombreProducto, cargarPrecios = () =
   }
 }
 
+// Una nota puede contener sólo crudos. No incluir clientes vacíos del editor
+// ni crear productos ficticios para darles un encabezado.
+function agruparProductosDeNota(embarque) {
+  const grupos = Object.create(null);
+  for (const producto of embarque.productos) {
+    const id = producto.clienteId;
+    if (!grupos[id]) grupos[id] = [];
+    grupos[id].push(producto);
+  }
+  for (const id of Object.keys(embarque.clienteCrudos || {})) {
+    if (!grupos[id] && verificarKilosCrudos(embarque.clienteCrudos, id, '')) grupos[id] = [];
+  }
+  return grupos;
+}
+
 export async function generarNotaVentaPDF(embarque, clientesDisponibles, clientesJuntarMedidas, clientesReglaOtilio = {}, clientesIncluirPrecios = {}, clientesSumarKgCatarro = {}, clientesCuentaEnPdf = {}, options = {}) {
   // Una sola lectura por PDF, compartida incluso entre productos en paralelo.
   // Se renueva en cada generación para incluir precios recién agregados.
@@ -173,7 +189,7 @@ export async function generarNotaVentaPDF(embarque, clientesDisponibles, cliente
       if (!c) return '';
       return (c.nombreNotas || c.nombre || '').toString();
     };
-    const idsUnicos = Array.from(new Set(((embarque && embarque.productos) || []).map(p => String(p.clienteId)).filter(Boolean)));
+    const idsUnicos = Object.keys(agruparProductosDeNota(embarque));
     let esNotaVeronica = false;
     if (idsUnicos.length === 1) {
       const nombre = getNombreClienteLocal(idsUnicos[0]).toLowerCase();
@@ -648,14 +664,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
 
   embarque = prepararKilosCatarroParaNota(embarque, clientesDisponibles, clientesSumarKgCatarro);
 
-  // Agrupar productos por cliente
-  const productosPorCliente = embarque.productos.reduce((acc, producto) => {
-    if (!acc[producto.clienteId]) {
-      acc[producto.clienteId] = [];
-    }
-    acc[producto.clienteId].push(producto);
-    return acc;
-  }, {});
+  const productosPorCliente = agruparProductosDeNota(embarque);
 
   // Determinar si hay algún cliente Elizabeth o Catarro con precios Y con cuenta en PDF activada
   let hayClienteConCuentaEnPdf = false;
@@ -875,7 +884,7 @@ async function generarContenidoClientes(embarque, clientesDisponibles, clientesJ
             ...estiloCliente.encabezado,
             margin: [0, 5, 0, 5]
           },
-          generarTablaCrudos(crudosConPrecios, estiloCliente, incluirPreciosCliente, cuentaEnPdfCliente, multiplicadorLorenaGdeCc),
+          generarTablaCrudos(crudosConPrecios, estiloCliente, incluirPreciosCliente, cuentaEnPdfCliente, multiplicadorLorenaGdeCc, embarque.hilosCrudos?.get(clienteId)),
           { text: '\n' }
         );
 
@@ -1607,7 +1616,39 @@ function generarTablaProductos(productos, estiloCliente, nombreCliente, aplicarR
   };
 }
 
-function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false, cuentaEnPdfCliente = false, multiplicadorLorenaGdeCc = 20) {
+function celdaTallaCrudo(item, hilos) {
+  const talla = item.talla || item.medida || '';
+  const medida = {
+    text: talla.replace(/\s*c\/\s*c$/i, ' c/c'),
+    style: talla.toLowerCase().includes('c/c') ? 'tipoConAgua' : 'default',
+    noWrap: true
+  };
+  const colores = hilos?.get(claveCrudo(talla));
+  if (!colores?.size) return medida;
+  const texto = 'Hilo: ' + [...colores].join(' / ');
+  return {
+    stack: [
+      { ...medida, noWrap: false },
+      {
+        margin: [0, 2, 0, 1],
+        table: {
+          widths: ['auto'],
+          body: [
+            [{
+              text: texto, fontSize: 13, bold: true, color: '#FFFFFF', fillColor: '#000000',
+              wordBreak: /\S{14}/.test(texto) ? 'break-all' : 'normal'
+            }],
+            // Separar el subrayado negro del fondo para que se distinga al imprimir.
+            [{ stack: [], border: [false, false, false, true] }]
+          ]
+        },
+        layout: { defaultBorder: false, paddingTop: () => 1, paddingBottom: () => 1 }
+      }
+    ]
+  };
+}
+
+function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false, cuentaEnPdfCliente = false, multiplicadorLorenaGdeCc = 20, hilos) {
   // Obtener el nombre del cliente a partir del estilo
   const nombreCliente = obtenerNombreClienteDesdeEstilo(estiloCliente.clave);
   
@@ -1698,12 +1739,7 @@ function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false
     
     const row = [
       item.kilosNotaCatarro !== undefined ? `${formatearKilosCatarro(kilos)} kg` : esLorena ? `${kilos.toFixed(1)} kg` : `${kilosMostrados} kg`,
-      {
-        text: item.talla.replace(/\s*c\/\s*c$/i, ' c/c'),
-        // Aplicar estilo azul si la talla contiene "c/c" (que indica "con cascaron")
-        ...(item.talla && item.talla.toLowerCase().includes('c/c') ? { style: 'tipoConAgua' } : { style: 'default' }),
-        noWrap: true
-      },
+      celdaTallaCrudo(item, hilos),
       calcularTarasTotales(item)
     ];
 
@@ -1836,6 +1872,7 @@ function generarTablaCrudos(crudos, estiloCliente, incluirPreciosCliente = false
   return {
     table: {
       headerRows: 1,
+      dontBreakRows: Boolean(hilos?.size),
       widths: widths,
       body: body
     },
@@ -2238,7 +2275,7 @@ export async function generarNotaVentaSinPreciosPDF(embarque, clientesDisponible
       if (!c) return '';
       return (c.nombreNotas || c.nombre || '').toString();
     };
-    const idsUnicos = Array.from(new Set(((embarque && embarque.productos) || []).map(p => String(p.clienteId)).filter(Boolean)));
+    const idsUnicos = Object.keys(agruparProductosDeNota(embarque));
     let esNotaVeronica = false;
     if (idsUnicos.length === 1) {
       const nombre = getNombreClienteLocal(idsUnicos[0]).toLowerCase();
@@ -2457,14 +2494,7 @@ async function generarContenidoClientesSinPrecios(embarque, clientesDisponibles,
 
   embarque = prepararKilosCatarroParaNota(embarque, clientesDisponibles, clientesSumarKgCatarro);
 
-  // Agrupar productos por cliente
-  const productosPorCliente = embarque.productos.reduce((acc, producto) => {
-    if (!acc[producto.clienteId]) {
-      acc[producto.clienteId] = [];
-    }
-    acc[producto.clienteId].push(producto);
-    return acc;
-  }, {});
+  const productosPorCliente = agruparProductosDeNota(embarque);
 
   // Determinar si hay algún cliente Elizabeth o Catarro con precios Y con cuenta en PDF activada
   let hayClienteConCuentaEnPdf = false;
@@ -2642,7 +2672,7 @@ async function generarContenidoClientesSinPrecios(embarque, clientesDisponibles,
             ...estiloCliente.encabezado,
             margin: [0, 5, 0, 5]
           },
-          generarTablaCrudos(embarque.clienteCrudos[clienteId], estiloCliente, false, false, multiplicadorLorenaGdeCc),
+          generarTablaCrudos(embarque.clienteCrudos[clienteId], estiloCliente, false, false, multiplicadorLorenaGdeCc, embarque.hilosCrudos?.get(clienteId)),
           { text: '\n' }
         );
 

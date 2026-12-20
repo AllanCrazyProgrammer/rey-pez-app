@@ -1,6 +1,7 @@
 import { getFirestore, collection, getDocs } from 'firebase/firestore';
 import { normalizarFechaISO } from '@/utils/dateUtils';
 import { generarNotaVentaPDF } from '@/utils/pdfGenerator';
+import { hilosCrudosParaNota } from '@/utils/pdf/hilosCrudos';
 import EmbarquesOfflineService from '@/services/EmbarquesOfflineService';
 
 export const embarquePdfModalMixin = {
@@ -113,6 +114,7 @@ export const embarquePdfModalMixin = {
         clientesCuentaEnPdf: registro.clientesCuentaEnPdf || registro.docData?.clientesCuentaEnPdf || {},
         productos: registro.productos || registro.docData?.productos || [],
         clienteCrudos: registro.clienteCrudos || registro.crudos || registro.docData?.clienteCrudos || {},
+        columnasCrudos: registro.columnasCrudos || registro.docData?.columnasCrudos || {},
         kilosCrudos: registro.kilosCrudos || registro.docData?.kilosCrudos || {},
       };
     },
@@ -208,18 +210,19 @@ export const embarquePdfModalMixin = {
           producto => (producto.clienteId || '').toString() === clienteId
         );
 
-      if (!productosCliente || productosCliente.length === 0) {
-        this.modalGenerarPdf.error = 'El embarque seleccionado no tiene productos para ese cliente.';
-        return;
-      }
-
       const crudosCliente = clienteGuardado?.crudos
         || embarqueSeleccionado.clienteCrudos?.[clienteId]
         || embarqueSeleccionado.crudos?.[clienteId]
         || [];
 
+      if (!productosCliente.length && !crudosCliente.some(grupo => grupo?.items?.length)) {
+        this.modalGenerarPdf.error = 'El embarque seleccionado no tiene productos para ese cliente.';
+        return;
+      }
+
       const embarqueCliente = {
         fecha: embarqueSeleccionado.fecha,
+        columnasCrudos: embarqueSeleccionado.columnasCrudos,
         cargaCon: embarqueSeleccionado.cargaCon,
         productos: productosCliente,
         clienteCrudos: { [clienteId]: crudosCliente },
@@ -240,6 +243,7 @@ export const embarquePdfModalMixin = {
       this.modalGenerarPdf.error = '';
 
       try {
+        embarqueCliente.hilosCrudos = await hilosCrudosParaNota(embarqueCliente, clientesLista);
         await generarNotaVentaPDF(
           embarqueCliente,
           clientesLista,

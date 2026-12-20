@@ -1,0 +1,104 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { loadSource } = require('../scripts/helpers/embarques-source.cjs');
+
+const fecha = '2026-12-19';
+const pedido = {
+  fecha, tipo: 'crudo',
+  pedidos: { Otilio: { 'med-esp': 2, gde: 0 }, '8a': { 'med-esp': 1 }, Veronica: { gde: 1 }, Mar: { 'cam s/c': 2 } },
+  hilosPorPedido: {
+    Otilio: { 'med-esp': ' Azul marino ', gde: 'Quitar' }, '8a': { 'med-esp': 'Rojo' },
+    Veronica: { gde: 'Naranja' }, Mar: { 'cam s/c': 'Verde' }
+  }
+};
+const grupos = () => [{ items: [
+  { talla: 'Med Esp c/c', taras: '2-19', precio: 135, barco: 'Norte' },
+  { talla: 'Gde c/c', taras: '1-19', precio: 150, barco: 'Sur' }
+] }];
+
+test('historial consulta sólo la fecha del embarque y respeta cliente, alias y cambios de talla', async () => {
+  const consultas = [];
+  const firestore = {
+    getFirestore: () => ({}), collection: (_, nombre) => nombre,
+    where: (...args) => args, query: (...args) => args,
+    getDocs: async consulta => {
+      consultas.push(consulta);
+      return { docs: [{ data: () => pedido }] };
+    }
+  };
+  const { hilosCrudosParaNota } = loadSource('src/utils/pdf/hilosCrudos.js', { 'firebase/firestore': firestore });
+  const embarque = {
+    fecha, clienteCrudos: { 1: grupos(), 3: grupos(), 5: grupos(), local: grupos() },
+    columnasCrudos: { '"extra c/c"': { talla: 'Extra c/c', origen: 'gde c/c' } }
+  };
+  const hilos = await hilosCrudosParaNota(embarque, [{ id: 'local', nombre: 'Mar' }]);
+  assert.deepEqual(consultas, [['pedidos', ['fecha', '==', fecha]]]);
+  assert.deepEqual(hilos.get('1').get('med-esp c/c'), new Set(['Rojo']));
+  assert.deepEqual(hilos.get('3'), new Map([['med-esp c/c', new Set(['Azul marino'])]]));
+  assert.deepEqual(hilos.get('5').get('extra c/c'), new Set(['Naranja']));
+  assert.deepEqual(hilos.get('local').get('cam s/c'), new Set(['Verde']));
+
+  const otro = { ...pedido, hilosPorPedido: { Otilio: { 'med-esp': 'Morado' } } };
+  const juntos = await hilosCrudosParaNota(embarque, [], [pedido, otro, otro]);
+  assert.deepEqual(juntos.get('3').get('med-esp c/c'), new Set(['Azul marino', 'Morado']));
+  assert.equal(consultas.length, 1, 'la escucha del día evita volver a consultar el pedido');
+});
+
+test('una nota sólo de crudos lleva los hilos en las dos hojas, sin alterar cantidades ni precios', async t => {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  // pdfmake y los logos son reales. Simular el canvas y la entrega evita abrir el navegador.
+  const logo = readFileSync(require.resolve('../public/pdf/rey-pez.png')).toString('base64');
+  global.Image = class { set src(url) { this.onload(); } };
+  global.document = { createElement: () => ({
+    getContext: () => ({ drawImage() {} }), toDataURL: () => 'data:image/png;base64,' + logo
+  }) };
+  t.after(() => { delete global.Image; delete global.document; });
+  const { obtenerBufferPdf } = loadSource('src/utils/pdf/delivery.js');
+  let bytes;
+  const mocks = {
+    '@/firebase': {}, 'firebase/firestore': {},
+    './pdf/delivery': { obtenerBufferPdf, entregarPdf: async (pdf, nombre, modo, buffer) => {
+      bytes = new Uint8Array(buffer || await obtenerBufferPdf(pdf));
+    } },
+    '@/utils/pdf/resumenTaras': {}, '@/utils/pdf/resumenEmbarque': {}, '@/stores/ui': {},
+    '@/services/EmbarqueCuentasService': {}, '@/services/RendimientosReport': {}, '@/services/DriveNotasSync': {}
+  };
+  const { default: pdf } = loadSource('src/views/Embarques/mixins/pdfGenerationMixin.js', mocks);
+  const { embarquePedidoMixin } = loadSource('src/views/Embarques/mixins/embarquePedidoMixin.js', mocks);
+  const clienteCrudos = { 3: grupos(), 1: grupos() };
+  const antes = JSON.stringify(clienteCrudos);
+  let recibir;
+  const editor = {
+    ...embarquePedidoMixin.data(), ...embarquePedidoMixin.methods,
+    escucharPedidosFecha(dia, aplicar) {
+      recibir = (docs, fromCache = false) => aplicar({ metadata: { fromCache }, docs: docs.map(data => ({ data: () => data })) });
+    },
+    embarque: { fecha, productos: [] }, productosPorCliente: { 3: [] }, clienteCrudos,
+    clientesDisponibles: [{ id: '3', nombre: 'Otilio' }, { id: '1', nombre: 'Joselito' }],
+    clientesIncluirPrecios: { 3: true }, clientesCuentaEnPdf: { 3: true }
+  };
+  editor.cargarPedidoReferenciaDelDia();
+  recibir([], true);
+  assert.equal(editor.pedidosConHilos, null);
+  recibir([pedido, { ...pedido, fecha: '2026-12-18', hilosPorPedido: { Otilio: { 'med-esp': 'Otro día' } } }]);
+  await pdf.methods.generarPDFCliente.call(editor, '3');
+  const documento = await getDocument({ data: bytes }).promise;
+  try {
+    assert.equal(documento.numPages, 2);
+    for (let i = 1; i <= documento.numPages; i++) {
+      const pagina = await documento.getPage(i);
+      const texto = (await pagina.getTextContent()).items.map(item => item.str + (item.hasEOL ? ' ' : '')).join('').replace(/\s+/g, ' ');
+      assert.match(texto, /Cliente: Otilio/);
+      assert.match(texto, /40 kg Med Esp c\/c Hilo: Azul marino/);
+      assert.equal(texto.match(/Hilo:/g).length, 1);
+      assert.doesNotMatch(texto, /Rojo|Otro día|Quitar/);
+      assert.match(texto, /Taras de crudo: 3/);
+      if (i === 1) assert.match(texto, /\$8,400/);
+      else assert.doesNotMatch(texto, /\$/);
+    }
+  } finally { await documento.destroy(); }
+  assert.equal(JSON.stringify(clienteCrudos), antes);
+  recibir([{ fecha, tipo: 'crudo', pedidos: pedido.pedidos }]);
+  assert.deepEqual(editor.pedidosConHilos, []);
+});

@@ -22,12 +22,20 @@ const directiva = {};
 Vue.directive('color-cliente', directiva.aplicarColorCliente);
 const module = {exports:{}};
 (function(module){${totals}})(module);
+const medidas = {};
+(function(exports, require){${cargar('src/utils/medidasPedidoCrudo.js')}})(medidas, () => ({}));
 const exports = {};
 function require(name) {
+ if(name === '@/components/Existencias/DisponibilidadCrudos.vue') return {render: h => h()};
  if(name === '@/utils/pedidosCrudoTotales') return module.exports;
- if(name === '@/utils/medidasPedidoCrudo') return {formatearMedidaPedidoCrudo: value => value};
+ if(name === '@/utils/medidasPedidoCrudo') return medidas;
  if(name === '@/firebase') return {db:{}};
- if(name === 'firebase/firestore') return {};
+ if(name === 'firebase/firestore') return {
+  Timestamp: {now: () => 123}, collection() {}, doc() {},
+  addDoc(_, data) { window.guardado = structuredClone(data); return {id:'prueba'}; },
+  updateDoc(_, data) { Object.assign(window.guardado, structuredClone(data)); },
+  getDoc() { return {exists: () => true, data: () => structuredClone(window.guardado)}; }
+ };
  throw Error('Unexpected import: '+name);
 }
 ${script}
@@ -72,6 +80,16 @@ const html = `<!doctype html><html><head><meta name="viewport" content="width=de
   page.on('pageerror', error => errors.push(error.message));
   await page.setContent(html);
   await page.waitForSelector('.tabla-pedidos table');
+  await page.addStyleTag({ content: ['aplicacion', 'temas', 'tema-minimalista']
+   .map(nombre => fs.readFileSync(path.join(root, 'src/styles', nombre + '.css'), 'utf8').replace(/^@import .*$/gm, ''))
+   .join('\n') + 'body{background:var(--rp-fondo)}' });
+  await page.evaluate(() => {
+   const marco = document.createElement('div');
+   marco.className = 'rey-puerto';
+   app.$el.replaceWith(marco);
+   marco.appendChild(app.$el);
+   app.$el.classList.add('rp-hoja');
+  });
   for (const width of [390, 1440]) {
    await page.setViewportSize({width, height:844});
    const sizes = await page.evaluate(() => {
@@ -125,6 +143,57 @@ const html = `<!doctype html><html><head><meta name="viewport" content="width=de
   await quitar.press('Enter');
   assert.equal(await quitar.count(), 0);
   assert.equal(await page.evaluate(() => window.app.tarasCrudo), 3);
+  const abrir = nombre => page.getByRole('button', {name: nombre, exact: true}).click({button: 'right'});
+  const dialogo = page.getByRole('dialog');
+  const aplicar = () => dialogo.getByRole('button', {name: 'Aplicar'}).click();
+  await abrir('Otilio');
+  assert.match(await dialogo.innerText(), /no tiene medidas/);
+  await dialogo.getByText('Cerrar').click();
+  await page.getByLabel('Otilio, Med c/c', {exact:true}).fill('4');
+  await page.getByLabel('Otilio, Gde c/c', {exact:true}).fill('0');
+  await page.getByLabel('Nombre de la nueva columna').fill('Chico');
+  await page.getByRole('button', { name: 'Agregar Columna' }).click();
+  await page.getByLabel('Otilio, Chico c/c').fill('2');
+  await abrir('Otilio');
+  assert.equal(await dialogo.getByRole('textbox').count(), 2);
+  await dialogo.getByLabel('Hilo de Med c/c').fill('  Azul marino  ');
+  await dialogo.getByLabel('Hilo de Chico c/c').fill('Verde');
+  await page.evaluate(() => { document.documentElement.dataset.tema = 'minimalista'; });
+  await page.setViewportSize({width: 360, height: 640});
+  assert(await dialogo.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientWidth < innerWidth));
+  if (process.env.HILOS_SCREENSHOT) await page.screenshot({ path: process.env.HILOS_SCREENSHOT, animations: 'disabled' });
+  await aplicar();
+  await page.evaluate(() => { delete document.documentElement.dataset.tema; });
+  await abrir('8a');
+  assert.equal(await dialogo.getByRole('textbox').inputValue(), '');
+  await dialogo.getByRole('textbox').fill('Amarillo');
+  await aplicar();
+  await abrir('Otilio');
+  await dialogo.getByLabel('Hilo de Med c/c').fill('Descartar');
+  await page.keyboard.press('Escape');
+  await dialogo.waitFor({state: 'hidden'});
+  assert.deepEqual(await page.locator('.hilo-asignado').allTextContents(), ['Amarillo', 'Azul marino', 'Verde']);
+  const guardado = await page.evaluate(async () => {
+   app.barcosPorPedido.Otilio.med = 'Norte';
+   await app.guardarPedidoParaRegreso();
+   app.hilosPorPedido = {};
+   await app.cargarPedido(app.pedidoId);
+   return window.guardado;
+  });
+  assert.equal(guardado.taras, 9);
+  assert.equal(guardado.kilos, 171);
+  assert.equal(guardado.pedidos.Otilio.med, 4);
+  assert.deepEqual(guardado.hilosPorPedido, { '8a': {med:'Amarillo'}, Otilio: {med:'Azul marino', chico:'Verde'} });
+  await page.getByRole('button', {name: 'Otilio'}).press('Enter');
+  assert.equal(await dialogo.getByLabel('Hilo de Med c/c').inputValue(), 'Azul marino');
+  await dialogo.getByLabel('Hilo de Med c/c').fill('');
+  await aplicar();
+  await page.getByRole('button', {name: /^Eliminar columna Chico/}).click();
+  await page.getByLabel('8a, Med c/c', {exact:true}).fill('0');
+  await page.evaluate(() => app.guardarPedidoParaRegreso());
+  assert.deepEqual(await page.evaluate(() => window.guardado.hilosPorPedido), {});
+  assert.equal(await page.evaluate(() => window.guardado.barcosPorPedido.Otilio.med), 'Norte');
+  console.log('PASS hilos por medida y cliente, cancelar, editar, guardar, recargar y quitar');
   if (process.env.SCREENSHOT_PATH) {
    await page.setViewportSize({width:390, height:844});
    await page.evaluate(async () => {

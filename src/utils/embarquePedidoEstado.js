@@ -1,3 +1,16 @@
+// Los pedidos usan nombres y los embarques usan IDs, incluso si la ficha cambia de nombre.
+const clientesPedido = new Map([
+  ['joselito', '1'], ['8a', '1'], ['catarro', '2'], ['otilio', '3'],
+  ['ozuna', '4'], ['veronica', '5'], ['verónica', '5'], ['lorena', '5'],
+]);
+
+export function idClientePedido(nombre, clientes = []) {
+  const clave = String(nombre || '').trim().toLowerCase();
+  if (clientesPedido.has(clave)) return clientesPedido.get(clave);
+  const cliente = clientes.find(c => String(c?.nombre || '').trim().toLowerCase() === clave);
+  return cliente?.id?.toString() || null;
+}
+
 export function numeroPedido(valor) {
   const numero = Number(typeof valor === 'string' ? valor.replace(',', '.') : valor);
   return Number.isFinite(numero) ? numero : 0;

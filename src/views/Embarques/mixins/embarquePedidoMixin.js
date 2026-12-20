@@ -3,13 +3,14 @@ import { nuevoIdEdicion } from '@/utils/embarqueColaboracion';
 import { getFirestore, collection, onSnapshot, query, where } from 'firebase/firestore';
 import { crearNuevoProducto } from '@/constants/embarque';
 import { normalizarMedidaCrudoEmbarque } from '@/utils/medidasPedidoCrudo';
-import { medidaSinAnotaciones, nombrePedidoOriginal } from '@/utils/embarquePedidoEstado';
+import { idClientePedido, medidaSinAnotaciones, nombrePedidoOriginal } from '@/utils/embarquePedidoEstado';
 
 export const embarquePedidoMixin = {
   data() {
     return {
       pedidoReferenciaPorCliente: {},
       pedidoReferenciaCrudosPorCliente: {},
+      pedidosConHilos: null,
       pedidoReferenciaFecha: '',
       pedidoReferenciaCargando: false,
       pedidoReferenciaConfirmado: false,
@@ -43,17 +44,7 @@ export const embarquePedidoMixin = {
     },
 
     resolverClienteIdPedido(nombreCliente) {
-      const normalizado = this.normalizarTexto(nombreCliente);
-      const mapaPredefinidos = {
-        joselito: '1', '8a': '1', catarro: '2', otilio: '3',
-        ozuna: '4', veronica: '5', lorena: '5',
-      };
-      if (mapaPredefinidos[normalizado]) return mapaPredefinidos[normalizado];
-
-      const clientePersonalizado = (this.clientesPersonalizados || []).find(
-        cliente => this.normalizarTexto(cliente?.nombre) === normalizado
-      );
-      return clientePersonalizado ? clientePersonalizado.id.toString() : null;
+      return idClientePedido(nombreCliente, this.clientesPersonalizados || []);
     },
 
     construirIndicePedidoReferencia(pedidos = []) {
@@ -213,6 +204,7 @@ export const embarquePedidoMixin = {
       if (!dia || dia !== this.pedidoReferenciaFecha) {
         this.pedidoReferenciaPorCliente = {};
         this.pedidoReferenciaCrudosPorCliente = {};
+        this.pedidosConHilos = null;
         this.pedidoReferenciaConfirmado = false;
       }
       this.pedidoReferenciaFecha = dia;
@@ -236,6 +228,9 @@ export const embarquePedidoMixin = {
           // Una consulta parcial de caché no debe borrar el último pedido confirmado.
           if (snapshot.metadata.fromCache && this.pedidoReferenciaConfirmado) return;
           const pedidos = snapshot.docs.map(doc => doc.data());
+          // Una caché inicial vacía no confirma que la nota deba salir sin hilos.
+          const conHilos = pedidos.filter(pedido => Object.keys(pedido.hilosPorPedido || {}).length);
+          this.pedidosConHilos = snapshot.metadata.fromCache && !conHilos.length ? null : conHilos;
           this.pedidoReferenciaPorCliente = this.construirIndicePedidoReferencia(pedidos);
           this.pedidoReferenciaCrudosPorCliente = this.construirIndicePedidoReferenciaCrudos(pedidos);
           this.pedidoReferenciaConfirmado = !snapshot.metadata.fromCache;

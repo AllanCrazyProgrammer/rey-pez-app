@@ -1,5 +1,6 @@
 // mixins/pdfGenerationMixin.js
 import { generarNotaVentaPDF } from "@/utils/pdfGenerator";
+import { hilosCrudosParaNota } from '../../../utils/pdf/hilosCrudos';
 import { generarResumenTarasPDF } from "@/utils/pdf/resumenTaras";
 import { generarResumenEmbarquePDF } from "@/utils/pdf/resumenEmbarque";
 import { nombreArchivoNota, periodoNota } from '@/utils/pdf/filename';
@@ -53,7 +54,7 @@ export default {
 
     // Métodos privados para cada tipo específico de PDF
     async generarPDFCliente(clienteId) {
-      const clienteProductos = this.productosPorCliente[clienteId];
+      const clienteProductos = this.productosPorCliente[clienteId] || [];
       const clienteCrudos = this.clienteCrudos[clienteId];
 
       // Ordenar los productos antes de generar el PDF
@@ -68,6 +69,7 @@ export default {
 
       const embarqueCliente = {
         fecha: this.embarque.fecha,
+        columnasCrudos: this.embarque.columnasCrudos,
         cargaCon: this.embarque.cargaCon,
         productos: clienteProductos,
         clienteCrudos: { [clienteId]: clienteCrudos },
@@ -95,6 +97,7 @@ export default {
       }
 
       // Llamar directamente (importación estática) – funciona sin internet
+      embarqueCliente.hilosCrudos = await hilosCrudosParaNota(embarqueCliente, this.clientesDisponibles, this.pedidosConHilos);
       await generarNotaVentaPDF(
         embarqueCliente,
         this.clientesDisponibles,
@@ -121,12 +124,14 @@ export default {
 
       const embarqueCliente = {
         fecha: this.embarque.fecha,
+        columnasCrudos: this.embarque.columnasCrudos,
         cargaCon: this.embarque.cargaCon,
         productos: this.embarque.productos,
         clienteCrudos: this.clienteCrudos,
         kilosCrudos: this.embarque.kilosCrudos || {},
       };
 
+      embarqueCliente.hilosCrudos = await hilosCrudosParaNota(embarqueCliente, this.clientesDisponibles, this.pedidosConHilos);
       await generarNotaVentaPDF(
         embarqueCliente,
         this.clientesDisponibles,
@@ -239,6 +244,7 @@ export default {
             const clientesNota = clientes.some(cliente => String(cliente.id) === String(clienteId))
               ? clientes
               : [...clientes, { id: clienteId, nombre: this.obtenerNombreCliente(clienteId) }];
+            datosNota.hilosCrudos = await hilosCrudosParaNota(datosNota, clientesNota, this.pedidosConHilos);
             const nota = await generarNotaVentaPDF(
               datosNota,
               clientesNota,
