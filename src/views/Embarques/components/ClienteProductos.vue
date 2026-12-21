@@ -193,11 +193,14 @@
                 <h3>Crudos <span>{{ calcularTotalCrudoCliente }} T · {{ formatearKilos(calcularKilosCrudoCliente) }} kg</span></h3>
                 <ul v-if="crudosParaResumen.length">
                     <li v-for="celda in crudosParaResumen" :key="celda.clave">
-                        <strong>{{ celda.talla || 'Sin talla' }}
-                            <small v-if="celda.faltan" class="faltante" :class="{ parcial: celda.taras }">{{ textoFaltantes(celda.faltan) }}</small>
-                        </strong>
+                        <strong>{{ celda.talla || 'Sin talla' }}</strong>
                         <span>{{ celda.taras }}<template v-if="celda.pedido"> / {{ celda.pedido }}</template> T</span>
-                        <span>{{ formatearKilos(celda.kilos) }} kg</span>
+                        <span class="kilos">{{ formatearKilos(celda.kilos) }} kg</span>
+                        <div v-if="celda.faltan || celda.hilo || celda.precios.length" class="detalle-crudo">
+                            <span v-if="celda.faltan" class="faltante" :class="{ parcial: celda.taras }">{{ textoFaltantes(celda.faltan) }}</span>
+                            <span v-for="precio in celda.precios" :key="precio" class="precio-crudo">${{ precio }}</span>
+                            <span v-if="celda.hilo" class="hilo-crudo">Hilo: {{ celda.hilo }}</span>
+                        </div>
                     </li>
                 </ul>
                 <p v-else>Sin crudos cargados.</p>
@@ -222,6 +225,7 @@ import { ordenarMedidasMovil } from '@/utils/medidasMovilOrden';
 import { claveReferenciaProducto, estadoMedidaProducto, referenciaPedidoProducto } from '@/utils/embarquePedidoEstado';
 import { calcularTotalesPesadas } from '@/utils/embarquePesadas';
 import { textoFaltantes } from '@/utils/embarqueCrudos';
+import { tienePrecioVenta } from '@/utils/preciosHistoricos';
 import { totalesLimpio, totalesCrudo, formatearKilos } from '@/utils/embarqueTotales';
 
 import ProductoItem from './ProductoItem.vue';
@@ -295,6 +299,7 @@ export default {
             type: Map,
             default: () => new Map()
         },
+        hilosCrudos: Map,
         isGeneratingPdf: {
             type: Boolean,
             default: false
@@ -407,7 +412,19 @@ export default {
             return [...this.resumenCrudos.values()].filter(celda => celda.taras > 0);
         },
         crudosParaResumen() {
-            return [...this.resumenCrudos.values()].filter(celda => celda.taras > 0 || celda.faltan);
+            const filas = [];
+            for (const celda of this.resumenCrudos.values()) {
+                // Una talla puede reunir varios barcos y pedidos. Como en la nota,
+                // el hilo manual se usa cuando el pedido no tiene color.
+                const origenes = this.hilosCrudos?.get(celda.clave) || [];
+                const colores = new Set(origenes.map(origen => origen.hilo).filter(Boolean));
+                const hilo = [...colores].join(' / ') || celda.hiloManual;
+                const precios = [...new Set(celda.items.map(item => item.precio).filter(tienePrecioVenta).map(Number))];
+                if (celda.taras > 0 || celda.faltan || hilo || precios.length) {
+                    filas.push({ ...celda, hilo, precios });
+                }
+            }
+            return filas;
         },
         totalesCrudoCliente() { return totalesCrudo(this.crudos); },
         calcularTotalCrudoCliente() { return this.totalesCrudoCliente.taras; },
@@ -906,12 +923,25 @@ export default {
 }
 .resumen-crudos h3 span { color: #dfd2ff; font-size: 16px; }
 .resumen-crudos ul { padding: 0; margin: 0; }
-.resumen-crudos li { padding: 8px 4px; font-size: 15px; }
+.resumen-crudos li { flex-wrap: wrap; row-gap: 4px; padding: 8px 4px; font-size: 15px; }
 .resumen-crudos li + li { border-top: 1px solid var(--borde); }
-.resumen-crudos li strong { flex: 1; overflow-wrap: anywhere; }
-.resumen-crudos .faltante { display: block; font-size: 14px; font-weight: 700; color: var(--tara-pendiente, #ffadba); }
+.resumen-crudos li strong { flex: 1 1 8ch; overflow-wrap: anywhere; }
+.resumen-crudos .kilos { min-width: 7ch; text-align: right; color: var(--texto-suave); }
+.resumen-crudos .detalle-crudo {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    font-size: 14px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+.resumen-crudos .faltante { color: var(--tara-pendiente, #ffadba); }
 .resumen-crudos .faltante.parcial { color: var(--tara-parcial, #ffbc82); }
-.resumen-crudos li span:last-child { min-width: 7ch; text-align: right; color: var(--texto-suave); }
+.resumen-crudos .precio-crudo, .resumen-crudos .hilo-crudo { padding: 2px 6px; border-radius: 4px; }
+.resumen-crudos .precio-crudo { color: var(--tara-completa, #8af5bb); background: var(--tara-completa-fondo, #103628); }
+.resumen-crudos .hilo-crudo { color: white; background: black; }
 .resumen-crudos p { margin: 10px 4px 0; color: var(--texto-suave); }
 .productos-container.captura-individual > .producto:not(.resumen-crudos) { flex-basis: 100%; max-width: none; }
 .productos-container ::v-deep input:not([type="checkbox"]),

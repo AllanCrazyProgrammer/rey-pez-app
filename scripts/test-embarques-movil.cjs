@@ -5,11 +5,12 @@ const { vueOptions, loadSource } = require('./helpers/embarques-source.cjs');
 const base = 'src/views/Embarques/components/';
 const pedido = loadSource('src/utils/embarquePedidoEstado.js');
 const { resumenCrudosCliente, textoFaltantes } = loadSource('src/utils/embarqueCrudos.js');
+const { tienePrecioVenta } = loadSource('src/utils/preciosHistoricos.js');
 const { calcularTotalesPesadas } = loadSource('src/utils/embarquePesadas.js');
-const opciones = vueOptions(base + 'ClienteProductos.vue', ['data', 'computed'], { ...pedido, calcularTotalesPesadas, textoFaltantes, ...loadSource('src/utils/medidasMovilOrden.js') });
+const opciones = vueOptions(base + 'ClienteProductos.vue', ['data', 'computed'], { ...pedido, calcularTotalesPesadas, textoFaltantes, tienePrecioVenta, ...loadSource('src/utils/medidasMovilOrden.js') });
 function cliente(productos = [], crudos = []) {
   return new Vue({
-    data: () => ({ ...opciones.data(), productos, crudos, clienteId: 'c1', pedidoReferenciaCrudosPorCliente: {}, pedidoReferenciaPorCliente: {} }),
+    data: () => ({ ...opciones.data(), productos, crudos, clienteId: 'c1', hilosCrudos: undefined, pedidoReferenciaCrudosPorCliente: {}, pedidoReferenciaPorCliente: {} }),
     computed: {
       resumenCrudos() { return resumenCrudosCliente(this.crudos, this.pedidoReferenciaCrudosPorCliente[this.clienteId]); },
       crudosCargados: opciones.computed.crudosCargados,
@@ -114,6 +115,47 @@ test('el resumen y la etiqueta de crudos incluyen las tallas sin capturar y desc
     assert.deepEqual(estado(), [['hecho', '']]);
     c.crudos[0].items[0].taras = '';
     assert.deepEqual(estado(), [['incompleto', 'Faltan 3 taras']]);
+  } finally { c.$destroy(); }
+});
+
+test('el resumen muestra hilos del cliente con cero taras y conserva el precio cero', () => {
+  const c = cliente([], [{ items: [{ talla: 'Med', precio: 0 }, { talla: 'Gde', precio: ' ' }] }]);
+  try {
+    c.pedidoReferenciaCrudosPorCliente = { c1: { 'med-esp': { taras: 70 }, Gde: { taras: 26 }, Med: { taras: 50 } } };
+    c.hilosCrudos = new Map([
+      ['med-esp c/c', [{ hilo: 'Azul' }, { hilo: 'Azul' }, { hilo: 'Rojo' }]],
+      ['med c/c', [{ hilo: '' }]]
+    ]);
+    assert.deepEqual(c.crudosParaResumen.map(o => [o.talla, o.faltan, o.hilo, o.precios]), [
+      ['Med-Esp c/c', 70, 'Azul / Rojo', []], ['Gde c/c', 26, '', []], ['Med c/c', 50, '', [0]]
+    ]);
+    c.hilosCrudos = new Map();
+    Vue.delete(c.crudos[0].items[0], 'precio');
+    assert.ok(c.crudosParaResumen.every(o => !o.hilo && !o.precios.length));
+  } finally { c.$destroy(); }
+});
+
+test('el resumen agrupa precios de varios barcos y usa el hilo manual en ausencia de color del pedido', () => {
+  const grupos = [{ items: [
+    { talla: 'Med', barco: 'Norte', taras: '2-19', precio: 110, hiloCrudo: ' Negro ' },
+    { talla: 'Med c/c', barco: 'Sur', taras: '1-19', precio: '110.00' },
+    { talla: 'Med', taras: '1-19', precio: 125.5 },
+    { talla: 'Venta', precio: 0 },
+    { talla: 'Extra', precio: null }
+  ] }];
+  const antes = JSON.stringify(grupos);
+  const c = cliente([], grupos);
+  try {
+    assert.deepEqual(c.crudosParaResumen.map(o => [o.talla, o.taras, o.kilos, o.hilo, o.precios]), [
+      ['Med c/c', 4, 80, 'Negro', [110, 125.5]], ['Venta', 0, 0, '', [0]]
+    ]);
+    c.pedidoReferenciaCrudosPorCliente = { c1: { Med: { taras: 7 } } };
+    c.hilosCrudos = new Map([['med c/c', [{ hilo: 'Azul' }]]]);
+    assert.equal(c.crudosParaResumen[0].hilo, 'Azul');
+    assert.equal(c.crudosParaResumen[0].faltan, 3);
+    assert.equal(JSON.stringify(grupos), antes);
+    c.crudos[0].items[2].precio = 110;
+    assert.deepEqual(c.crudosParaResumen[0].precios, [110]);
   } finally { c.$destroy(); }
 });
 

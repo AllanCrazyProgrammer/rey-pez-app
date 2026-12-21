@@ -148,6 +148,7 @@
           :medidas-configuracion="medidasConfiguracion"
           :pedido-referencia-por-cliente="pedidoReferenciaPorCliente"
           :resumen-crudos="clientesParaCrudos[clienteId].resumen"
+          :hilos-crudos="origenesHilosCrudos.get(clienteId)"
           :is-generating-pdf="isGeneratingPdf" 
           :pdf-type="pdfType" 
           :is-creating-account="isCreatingAccount"
