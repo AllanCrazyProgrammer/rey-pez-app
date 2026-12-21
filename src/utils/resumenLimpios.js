@@ -1,4 +1,5 @@
 import { colorCliente, colorFichaCliente, tintaCliente } from '../constants/coloresClientes';
+import { esClienteRefri } from './gananciasRendimientos';
 
 // Función para identificar si un cliente es Verónica/Lorena
 function esClienteVeronica(clienteId, clientesPersonalizados = []) {
@@ -23,13 +24,24 @@ function esClienteVeronica(clienteId, clientesPersonalizados = []) {
   return false;
 }
 
-// Total de taras de limpios del embarque (mismo criterio que el resumen:
-// se omiten los clientes con 0 kilos)
+// Se conserva el total de todas las taras que aparecen en el desglose de limpios.
 export function calcularTotalTarasLimpios(productosPorCliente) {
-  return Object.values(productosPorCliente || {}).reduce((total, productos) => {
-    if (!Array.isArray(productos) || calcularTotalKilos(productos) <= 0) return total;
-    return total + calcularTotalTaras(productos);
-  }, 0);
+  return desglosarTarasLimpios(productosPorCliente).total;
+}
+
+export function desglosarTarasLimpios(productosPorCliente, clientesPersonalizados = [], resolverNombre) {
+  let total = 0;
+  let refrigeradas = 0;
+  for (const [clienteId, productos] of Object.entries(productosPorCliente || {})) {
+    if (!Array.isArray(productos) || calcularTotalKilos(productos) <= 0) continue;
+    const clienteRefri = esClienteRefri(obtenerNombreCliente(clienteId, clientesPersonalizados, productos, resolverNombre));
+    for (const producto of productos) {
+      const taras = calcularTotalTarasSimple(producto);
+      total += taras;
+      if (clienteRefri || producto.refrigerar) refrigeradas += taras;
+    }
+  }
+  return { total, refrigeradas };
 }
 
 // Conserva la posición de la escala y las fichas para quienes ya llaman a esta función.
@@ -71,8 +83,7 @@ export function generarResumenLimpios(productosPorCliente, _clienteColors, escal
     // Procesar hasta tres clientes por fila
     for (let j = 0; j < 3 && (i + j) < clientesExtra.length; j++) {
       const [clienteId, productos] = clientesExtra[i + j];
-      const nombreGuardado = productos.find(p => p.nombreCliente?.trim())?.nombreCliente;
-      const nombreCliente = nombreGuardado?.trim() || obtenerNombreCliente(clienteId, clientesPersonalizados);
+      const nombreCliente = obtenerNombreCliente(clienteId, clientesPersonalizados, productos);
       const fondoCliente = colorFichaCliente(clienteId, nombreCliente, clientesPersonalizados);
       const tarasCliente = calcularTotalTaras(productos);
       const kilosCliente = calcularTotalKilos(productos);
@@ -313,7 +324,11 @@ export function generarResumenLimpios(productosPorCliente, _clienteColors, escal
   return contenido;
 }
 
-function obtenerNombreCliente(clienteId, clientesPersonalizados = []) {
+function obtenerNombreCliente(clienteId, clientesPersonalizados = [], productos = [], resolverNombre) {
+  // El nombre guardado en este embarque tiene prioridad sobre el catálogo.
+  const nombreGuardado = productos.find(p => p.nombreCliente?.trim())?.nombreCliente;
+  if (nombreGuardado) return nombreGuardado.trim();
+
   // Convertir clienteId a string para comparación consistente
   const clienteIdStr = clienteId.toString();
 
@@ -343,7 +358,7 @@ function obtenerNombreCliente(clienteId, clientesPersonalizados = []) {
     '5': 'Lorena-D22'  // Verónica se muestra como Lorena-D22
   };
 
-  return nombres[clienteIdStr] || 'Sin nombre';
+  return resolverNombre?.(clienteId) || nombres[clienteIdStr] || 'Sin nombre';
 }
 
 // Funciones auxiliares
@@ -453,12 +468,7 @@ function calcularTotalKilos(productos) {
 }
 
 function calcularTotalTaras(productos) {
-  return productos.reduce((total, producto) => {
-    // Sumar las taras del producto
-    const tarasNormales = producto.taras ? producto.taras.reduce((sum, tara) => sum + (parseInt(tara) || 0), 0) : 0;
-    const tarasExtra = producto.tarasExtra ? producto.tarasExtra.reduce((sum, tara) => sum + (parseInt(tara) || 0), 0) : 0;
-    return total + tarasNormales + tarasExtra;
-  }, 0);
+  return productos.reduce((total, producto) => total + calcularTotalTarasSimple(producto), 0);
 }
 
 function formatearKilos(kilos) {

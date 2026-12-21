@@ -1,7 +1,8 @@
 import { colorFichaCliente, tintaCliente } from '../../constants/coloresClientes';
 import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';
-import { generarResumenLimpios, calcularTotalTarasLimpios } from '../resumenLimpios';
+import { esClienteRefri } from '../gananciasRendimientos';
+import { generarResumenLimpios, desglosarTarasLimpios } from '../resumenLimpios';
 import { obtenerBufferPdf } from './delivery';
 import { useUIStore } from '@/stores/ui';
 import { nombreArchivoResumen, periodoNota } from './filename';
@@ -195,10 +196,13 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
   // Preparar datos de la tabla
   const tableData = [];
   const clienteIds = new Set(embarque.crudos.map(c => c.clienteId));
+  const totalesPorMedida = medidasCrudos.map(() => 0);
+  let crudosRefrigerados = 0;
 
   clienteIds.forEach(clienteId => {
     const nombreCliente = obtenerNombreCliente(clienteId);
     const nombreMostrado = nombreCliente === 'Joselito' ? '8A' : nombreCliente;
+    const clienteRefri = esClienteRefri(nombreCliente);
 
     const row = [{
       text: nombreMostrado,
@@ -207,7 +211,7 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
     }];
 
     // Llenar datos para cada medida
-    medidasCrudos.forEach(medida => {
+    medidasCrudos.forEach((medida, indice) => {
       const crudosCliente = embarque.crudos.filter(c =>
         c.clienteId === clienteId &&
         c.medida.replace('c/c', '').trim() === medida
@@ -230,6 +234,12 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
         });
 
         const tarasOrdenadas = ordenarTaras(todasLasTaras);
+        // Contar antes de juntar clientes para distinguir las taras de Refri.
+        for (const tara of tarasOrdenadas) {
+          const cantidad = typeof tara === 'number' ? tara : parseInt(String(tara).split('-')[0], 10) || 0;
+          totalesPorMedida[indice] += cantidad;
+          if (clienteRefri) crudosRefrigerados += cantidad;
+        }
 
         // Crear un stack con las taras y, si existe, el precio
         const contenido = [{ text: tarasOrdenadas.join('\n'), style: 'dataCell' }];
@@ -263,44 +273,7 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
     alignment: 'center'
   }];
 
-  // Variable para almacenar el total general de todas las medidas
-  let totalGeneral = 0;
-
-  // Calcular el total para cada medidaa
-  medidasCrudos.forEach(medida => {
-    // Mapa para almacenar las taras visibles en la tabla
-    let tarasVisiblesPorMedida = [];
-
-    // Recorrer todos los clientes para esta medida
-    embarque.crudos.forEach(crudo => {
-      if (crudo.medida.replace('c/c', '').trim() === medida && crudo.taras && Array.isArray(crudo.taras)) {
-        // Añadir las taras válidas a la lista
-        const tarasValidas = crudo.taras.filter(tara => tara);
-        tarasVisiblesPorMedida = tarasVisiblesPorMedida.concat(tarasValidas);
-      }
-    });
-
-    // Ordenar las taras como se muestran en la tablaa
-    const tarasOrdenadas = ordenarTaras(tarasVisiblesPorMedida);
-
-    // Sumar el primer número de cada tara (la cantidad)
-    let totalTaras = 0;
-    tarasOrdenadas.forEach(tara => {
-      if (typeof tara === 'string' && tara.includes('-')) {
-        const cantidad = parseInt(tara.split('-')[0]);
-        if (!isNaN(cantidad)) {
-          totalTaras += cantidad;
-        }
-      } else if (typeof tara === 'number') {
-        totalTaras += tara;
-      } else if (typeof tara === 'string' && !isNaN(parseInt(tara))) {
-        totalTaras += parseInt(tara);
-      }
-    });
-
-    // Sumar al total general
-    totalGeneral += totalTaras;
-
+  totalesPorMedida.forEach(totalTaras => {
     totalesRow.push({
       text: totalTaras > 0 ? totalTaras.toString() : '',
       style: 'total',
@@ -375,10 +348,11 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
     }
   });
 
-  // Totales debajo de la tabla: crudos, limpios y gran total
-  const totalCrudos = totalGeneral;
-  const totalLimpios = calcularTotalTarasLimpios(productosPorCliente);
-  const granTotal = totalCrudos + totalLimpios;
+  // Los subtotales incluyen todo el desglose. Solo se envía lo que no queda en frío.
+  const totalCrudos = totalesPorMedida.reduce((suma, cantidad) => suma + cantidad, 0);
+  const limpios = desglosarTarasLimpios(productosPorCliente, clientesPersonalizados, obtenerNombreCliente);
+  const refrigeradas = crudosRefrigerados + limpios.refrigeradas;
+  const granTotal = totalCrudos + limpios.total - refrigeradas;
 
   const filaTotal = (etiqueta, valor, fontSize, conLinea = false) => [
     {
@@ -400,6 +374,7 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
   ];
 
   docDefinition.content.push({
+    unbreakable: true,
     columns: [
       {
         width: '*',
@@ -410,7 +385,8 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
         table: {
           body: [
             filaTotal('TOTAL CRUDOS:', totalCrudos, 18),
-            filaTotal('TOTAL LIMPIOS:', totalLimpios, 18),
+            filaTotal('TOTAL LIMPIOS:', limpios.total, 18),
+            filaTotal('MENOS TARAS REFRIGERADAS:', refrigeradas, 18),
             filaTotal('GRAN TOTAL:', granTotal, 22, true)
           ]
         },
