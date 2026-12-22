@@ -275,6 +275,7 @@ import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, getDocs, g
 import BuscadorMedidas from '@/components/Medidas/BuscadorMedidas.vue'
 import GestionProveedores from '@/components/Proveedores/GestionProveedores.vue'
 import { formatearFecha } from '@/utils/formatters';
+import { netoPorBolsas } from '@/utils/rendimientosCalculos';
 
 export default {
   name: 'Preparacion',
@@ -868,12 +869,9 @@ export default {
           })
           .reduce((subtotal, producto) => {
             // INCLUIR productos refrigerados en el cálculo (igual que en Rendimientos.vue)
-            let kilosProducto = 0;
-            if (producto.tipo === 'c/h20') {
-              const totalBolsas = this.calcularTotalBolsas(producto);
-              const valorNeto = parseFloat(producto.camaronNeto) || 0.65;
-              kilosProducto = totalBolsas * valorNeto;
-            } else {
+            const neto = netoPorBolsas(producto);
+            let kilosProducto = neto?.kilos;
+            if (!neto) {
               const sumaKilos = producto.kilos.reduce((sum, kilo) => sum + (Number(kilo) || 0), 0);
               const sumaTaras = this.calcularTotalTaras(producto);
               const descuentoTaras = producto.restarTaras ? sumaTaras * 3 : 0;
@@ -918,20 +916,6 @@ export default {
     // Método para verificar si es una medida mix
     esMedidaMix(medida) {
       return medida.toLowerCase().includes('mix');
-    },
-
-    calcularTotalBolsas(producto) {
-      const reporteTaras = producto.reporteTaras || [];
-      const reporteBolsas = producto.reporteBolsas || [];
-      let sumaTotalKilos = 0;
-
-      for (let i = 0; i < reporteTaras.length; i++) {
-        const taras = parseInt(reporteTaras[i]) || 0;
-        const bolsa = parseInt(reporteBolsas[i]) || 0;
-        sumaTotalKilos += taras * bolsa;
-      }
-
-      return sumaTotalKilos;
     },
 
     calcularTotalTaras(producto) {

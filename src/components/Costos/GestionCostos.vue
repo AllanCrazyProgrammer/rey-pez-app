@@ -342,6 +342,7 @@ import { debounce } from 'lodash';
 import CostoModal from './CostoModal.vue';
 import CostoProveedorModal from './CostoProveedorModal.vue';
 import { formatearFecha } from '@/utils/formatters';
+import { netoPorBolsas } from '@/utils/rendimientosCalculos';
 import {
   resolverCostoMedida,
   calcularCostoFinalKg,
@@ -600,16 +601,12 @@ export default {
             }
           })
           .reduce((subtotal, producto) => {
-            if (producto.tipo === 'c/h20') {
-              const totalBolsas = this.calcularTotalBolsas(producto);
-              const valorNeto = parseFloat(producto.camaronNeto) || 0.65;
-              return subtotal + (totalBolsas * valorNeto);
-            } else {
-              const sumaKilos = producto.kilos.reduce((sum, kilo) => sum + (Number(kilo) || 0), 0);
-              const sumaTaras = this.calcularTotalTaras(producto);
-              const descuentoTaras = producto.restarTaras ? sumaTaras * 3 : 0;
-              return subtotal + (sumaKilos - descuentoTaras);
-            }
+            const neto = netoPorBolsas(producto);
+            if (neto) return subtotal + neto.kilos;
+            const sumaKilos = producto.kilos.reduce((sum, kilo) => sum + (Number(kilo) || 0), 0);
+            const sumaTaras = this.calcularTotalTaras(producto);
+            const descuentoTaras = producto.restarTaras ? sumaTaras * 3 : 0;
+            return subtotal + (sumaKilos - descuentoTaras);
           }, 0);
       }, 0);
     },
@@ -618,20 +615,6 @@ export default {
       const tarasNormales = (producto.taras || []).reduce((sum, tara) => sum + (Number(tara) || 0), 0);
       const tarasExtra = (producto.tarasExtra || []).reduce((sum, tara) => sum + (Number(tara) || 0), 0);
       return tarasNormales + tarasExtra;
-    },
-
-    calcularTotalBolsas(producto) {
-      const reporteTaras = producto.reporteTaras || [];
-      const reporteBolsas = producto.reporteBolsas || [];
-      let sumaTotalKilos = 0;
-
-      for (let i = 0; i < reporteTaras.length; i++) {
-        const taras = parseInt(reporteTaras[i]) || 0;
-        const bolsa = parseInt(reporteBolsas[i]) || 0;
-        sumaTotalKilos += taras * bolsa;
-      }
-
-      return sumaTotalKilos;
     },
 
     esMedidaMix(medida) {

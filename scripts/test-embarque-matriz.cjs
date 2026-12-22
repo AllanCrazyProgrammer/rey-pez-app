@@ -166,6 +166,7 @@ function partirHost(valor) {
     alert: (mensaje) => { alertas.push(mensaje); },
   }).default;
   const Costos = compilar('src/components/Costos/GestionCostos.vue', (id) => {
+    if (id === '@/utils/rendimientosCalculos') return require('../src/utils/rendimientosCalculos');
     if (id === 'firebase/firestore') return firestore;
     if (id === '@/services/embarqueEscritura') return escritura;
     if (id === '@/utils/embarqueRevision') return revision;

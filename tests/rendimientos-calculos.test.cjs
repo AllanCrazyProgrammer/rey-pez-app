@@ -8,15 +8,21 @@ const { transformSync } = require('@babel/core')
 const compiler = require('vue-template-compiler')
 
 const root = path.resolve(__dirname, '..')
-function cargarModulo(file) {
-  const code = transformSync(fs.readFileSync(path.join(root, file), 'utf8'), {
+function cargarModulo(file, dependencias = {}) {
+  const source = fs.readFileSync(path.join(root, file), 'utf8')
+  const code = transformSync(file.endsWith('.vue') ? compiler.parseComponent(source).script.content : source, {
     configFile: false, babelrc: false, plugins: ['@babel/plugin-transform-modules-commonjs']
   }).code
   const module = { exports: {} }
-  new Function('require', 'module', 'exports', code)(() => ({}), module, module.exports)
+  new Function('require', 'module', 'exports', code)(id => dependencias[id] || {}, module, module.exports)
   return module.exports
 }
 const u = cargarModulo('src/utils/rendimientosCalculos.js')
+const deps = {
+  '@/utils/rendimientosCalculos': u,
+  '@/utils/gananciasRendimientos': cargarModulo('src/utils/gananciasRendimientos.js')
+}
+const pantalla = cargarModulo('src/views/Embarques/Rendimientos.vue', deps).default
 
 test('formatos de kilos, precios y números', () => {
   assert.equal(u.formatearKg(1234.56), '1,234.6')
@@ -40,6 +46,65 @@ test('totales de kilos, taras y bolsas de un producto', () => {
   assert.equal(u.calcularTotalTaras(producto), 3)
   assert.equal(u.calcularTotalBolsas(producto), 3 * 10 + 2 * 5)
   assert.equal(u.calcularTotalBolsas({}), 0)
+})
+
+const ahumada = {
+  medida: '51/60 ahumada', tipo: 'otro', tipoPersonalizado: '1.3 y .2', precio: 198,
+  kilos: [165], taras: [5], restarTaras: true, camaronNeto: 0.65,
+  reporteTaras: ['3', 2], reporteBolsas: [22, '17']
+}
+
+test('51/60 ahumada usa las 100 bolsas del reporte para rendimiento, ganancia y desglose del PDF', () => {
+  const ctx = Object.assign(pantalla.data(), pantalla.methods)
+  ctx.embarqueData = { clientes: [{ nombre: 'Joselito', productos: [ahumada] }] }
+  ctx.kilosCrudos = { [ahumada.medida]: 156 }
+  assert.equal(ctx.obtenerTotalEmbarcado(ahumada.medida), 130)
+  assert.equal(ctx.getRendimiento(ahumada.medida), 1.2)
+  const ganancia = ctx.calcularPrecioYGanancias(ahumada.medida, '2026-12-20', 150, 110)
+  const [detalle] = ganancia.detallesPorCliente
+  assert.equal(detalle.totalEmbarcado, 130)
+  assert.equal(detalle.bolsas, 100)
+  assert.equal(detalle.factorBolsa, 1.3)
+  assert.equal(ganancia.gananciaTotal, (198 - 150) * 130)
+})
+
+test('Costos y Preparación usan el mismo neto de bolsas que Rendimientos', () => {
+  const embarqueData = { clientes: [{ nombre: 'Joselito', productos: [ahumada] }] }
+  for (const ruta of ['components/Costos/GestionCostos.vue', 'views/Procesos/Preparacion.vue']) {
+    const ctx = { ...cargarModulo('src/' + ruta, deps).default.methods, embarqueData }
+    assert.equal(ctx.obtenerTotalEmbarcado(ahumada.medida), 130, ruta)
+  }
+})
+
+test('el neto reconoce las variantes del glaseo, aunque todavía no haya pesadas', () => {
+  for (const tipoPersonalizado of ['1.3 y .2', ' 1.3 Y 0.2 ', '1.3 y 1.2', '1,3y,2']) {
+    const producto = { ...ahumada, tipoPersonalizado, kilos: [], reporteTaras: [5], reporteBolsas: [25] }
+    assert.equal(u.calcularTotalKilos(producto), 162.5, tipoPersonalizado)
+  }
+  assert.equal(u.calcularTotalKilos({ ...ahumada, tipo: '1.3 y .2', tipoPersonalizado: '' }), 130)
+  assert.equal(u.calcularTotalKilos({ ...ahumada, reporteBolsas: [] }), 0)
+  assert.equal(u.calcularTotalKilos({ ...ahumada, reporteBolsas: [20, ''] }), 78)
+})
+
+test('no aplica el 1.3 a otras presentaciones ni descuenta taras de las bolsas', () => {
+  for (const tipoPersonalizado of ['1.35 y .15', '1.5 y .3', '1.3 y .25', 'otro']) {
+    assert.equal(u.calcularTotalKilos({ ...ahumada, tipoPersonalizado }), 150)
+  }
+  assert.equal(u.calcularTotalKilos({ ...ahumada, tipo: 's/h20', tarasExtra: [2] }), 150)
+  assert.equal(u.calcularTotalKilos({ ...ahumada, tipo: 'c/h20', camaronNeto: '0.7' }), 70)
+  assert.equal(u.calcularTotalKilos({ ...ahumada, tipo: 'c/h20', camaronNeto: null }), 65)
+})
+
+test('suma los netos de la misma medida antes de tomar los kilos enteros para el rendimiento', () => {
+  const ctx = Object.assign(pantalla.data(), pantalla.methods)
+  const producto = { ...ahumada, reporteTaras: [5], reporteBolsas: [25] }
+  ctx.embarqueData = { clientes: [
+    { nombre: 'Joselito', productos: [producto] },
+    { nombre: 'Otilio', productos: [producto, { ...ahumada, tipo: 's/h20' }] }
+  ] }
+  ctx.kilosCrudos = { [ahumada.medida]: 570 }
+  assert.equal(ctx.obtenerTotalEmbarcado(ahumada.medida), 162.5 + 162.5 + 150)
+  assert.equal(ctx.getRendimiento(ahumada.medida), 1.2)
 })
 
 test('kilos en crudo: combinar suma; fusionar solo llena medidas vacías', () => {

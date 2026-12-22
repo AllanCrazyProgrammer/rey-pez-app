@@ -1373,6 +1373,7 @@ import {
   normalizarFecha,
   obtenerClienteIdParaPrecios,
   obtenerNombreClienteDeId,
+  netoPorBolsas,
   calcularTotalKilos,
   calcularTotalTaras,
   calcularTotalBolsas,
@@ -1523,9 +1524,7 @@ export default {
       for (const cliente of this.embarqueData?.clientes || []) {
         for (const producto of cliente.productos || []) {
           if (!producto.medida) continue;
-          const kilos = producto.tipo === 'c/h20'
-            ? this.calcularTotalBolsas(producto) * (parseFloat(producto.camaronNeto) || 0.65)
-            : this.calcularTotalKilos(producto);
+          const kilos = this.calcularTotalKilos(producto);
           embarcado.push({ medida: producto.medida, kilos });
         }
       }
@@ -1550,9 +1549,7 @@ export default {
           } else if (nombreMinusculas.includes('51/60') && nombreMinusculas.includes('sellado')) {
             nombre = '51/60';
           }
-          const kilosNetos = producto.tipo === 'c/h20'
-            ? this.calcularTotalBolsas(producto) * (parseFloat(producto.camaronNeto) || 0.65)
-            : this.calcularTotalKilos(producto);
+          const kilosNetos = this.calcularTotalKilos(producto);
           kilosPorNombre[nombre] = (kilosPorNombre[nombre] || 0) + kilosNetos;
         }
       }
@@ -1729,6 +1726,7 @@ export default {
     normalizarFecha,
     obtenerClienteIdParaPrecios,
     obtenerNombreClienteDeId,
+    netoPorBolsas,
     calcularTotalKilos,
     calcularTotalTaras,
     calcularTotalBolsas,
@@ -4340,7 +4338,7 @@ export default {
         const precio = delEmbarque || this.obtenerPrecioVentaParaFecha(
           medidaPrecio, fechaEmbarque, this.obtenerClienteIdParaPrecios(cliente.nombre || '')
         );
-        const enBolsas = producto.tipo === 'c/h20';
+        const neto = this.netoPorBolsas(producto);
         return {
           cliente: cliente.nombre,
           // Nombre como sale en la nota de cliente (PDF) y exclusión manual
@@ -4352,9 +4350,9 @@ export default {
           origen: precio ? precio.origen : null,
           fecha: precio ? precio.fecha : '',
           desdeEmbarque: Boolean(delEmbarque),
-          // c/h2o: bolsas × neto, para mostrar la cuenta en el PDF
-          bolsas: enBolsas ? this.calcularTotalBolsas(producto) : 0,
-          factorBolsa: enBolsas ? (parseFloat(producto.camaronNeto) || 0.65) : 0
+          // Bolsas × neto para mostrar la cuenta en el PDF.
+          bolsas: neto?.bolsas || 0,
+          factorBolsa: neto?.factorBolsa || 0
         };
       });
 
@@ -4379,9 +4377,7 @@ export default {
             ? mismaMedida && cliente.nombre === 'Ozuna' && !producto.esVenta
             : mismaMedida && (cliente.nombre !== 'Ozuna' || producto.esVenta);
           if (!incluir) return;
-          const kilos = producto.tipo === 'c/h20'
-            ? this.calcularTotalBolsas(producto) * (parseFloat(producto.camaronNeto) || 0.65)
-            : this.calcularTotalKilos(producto);
+          const kilos = this.calcularTotalKilos(producto);
           // También las líneas sin pesar (0 kg): con el esqueleto del
           // embarque ya se pueden revisar precios y costos.
           lineas.push({ cliente, kilos: kilos > 0 ? kilos : 0, producto });
@@ -4948,70 +4944,13 @@ export default {
                      (cliente.nombre !== 'Ozuna' || p.esVenta);
             }
           })
-          .reduce((subtotal, producto) => {
-            if (producto.tipo === 'c/h20') {
-              const totalBolsas = this.calcularTotalBolsas(producto);
-              const valorNeto = parseFloat(producto.camaronNeto) || 0.65;
-              return subtotal + (totalBolsas * valorNeto);
-            } else {
-              // Mantener el mismo total de kilos mostrado en el embarque: el
-              // descuento de 3 kg sólo corresponde a las taras normales.
-              return subtotal + this.calcularTotalKilos(producto);
-            }
-          }, 0);
+          .reduce((subtotal, producto) => subtotal + this.calcularTotalKilos(producto), 0);
       }, 0);
     },
 
     obtenerTotalParaRendimiento(medida) {
-      if (!this.embarqueData || !this.embarqueData.clientes) return 0;
-      
-      const medidaNormalizada = medida.toLowerCase();
-      const productos = this.embarqueData.clientes.flatMap(cliente => 
-        cliente.productos.filter(p => 
-          p.medida && p.medida.toLowerCase() === medidaNormalizada
-        )
-      );
-
-      const tieneCH20 = productos.some(p => p.tipo === 'c/h20');
-      
-      if (tieneCH20) {
-        return this.obtenerTotalEmbarcado(medida);
-      } else {
-        return this.obtenerTotalReal(medida);
-      }
+      return this.obtenerTotalEmbarcado(medida);
     },
-
-    obtenerTotalReal(medida) {
-      if (!this.embarqueData || !this.embarqueData.clientes) return 0;
-      
-      const esOzuna = medida.includes('Maquila Ozuna');
-      const medidaBase = medida.replace(' Maquila Ozuna', '').toLowerCase().trim();
-      
-      return this.embarqueData.clientes.reduce((total, cliente) => {
-        return total + cliente.productos
-          .filter(p => {
-            if (!p.medida) return false;
-            
-            // Si la medida original es de Ozuna
-            if (esOzuna) {
-              // Solo incluir si el producto es de cliente Ozuna y NO es una venta
-              return p.medida.toLowerCase().trim() === medidaBase && 
-                     cliente.nombre === 'Ozuna' && 
-                     !p.esVenta;
-            } else {
-              // Solo incluir si el producto coincide con la medida y NO es de Ozuna o es de Ozuna pero es VENTA
-              return p.medida.toLowerCase().trim() === medidaBase && 
-                     (cliente.nombre !== 'Ozuna' || p.esVenta);
-            }
-          })
-          .reduce((subtotal, producto) => {
-            return subtotal + this.calcularTotalKilos(producto);
-          }, 0);
-      }, 0);
-    },
-
-
-
 
     calcularRendimiento(medida) {
       if (this.esMedidaRefri(medida) && this.analizarGanancia[medida]) {

@@ -148,7 +148,26 @@ export function obtenerNombreClienteDeId(clienteId) {
   return mapeo[clienteId] || clienteId;
 }
 
+// Un reporte vacío aporta cero kilos. Solo las presentaciones que se
+// calculan por pesada devuelven null y usan la báscula y el descuento de taras.
+export function netoPorBolsas(producto) {
+  const tipo = String(producto.tipo || '').trim().toLowerCase();
+  let factorBolsa;
+  if (tipo === 'c/h20') {
+    factorBolsa = parseFloat(producto.camaronNeto) || 0.65;
+  } else {
+    // El esqueleto guarda el glaseo en «Otro». Solo el primer peso es neto.
+    const glaseo = tipo === 'otro' ? String(producto.tipoPersonalizado || '').trim() : tipo;
+    if (!/^1[.,]3\s*y\s*[01]?[.,]2$/i.test(glaseo)) return null;
+    factorBolsa = 1.3;
+  }
+  const bolsas = calcularTotalBolsas(producto);
+  return { bolsas, factorBolsa, kilos: bolsas * factorBolsa };
+}
+
 export function calcularTotalKilos(producto) {
+  const neto = netoPorBolsas(producto);
+  if (neto) return neto.kilos;
   if (!producto.kilos) return 0;
   
   const sumaKilos = producto.kilos.reduce((total, kilo) => total + (Number(kilo) || 0), 0);
