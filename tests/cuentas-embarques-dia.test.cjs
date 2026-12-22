@@ -48,7 +48,15 @@ test('cada cliente tiene una sola cuenta por día y un mismo embarque solo entra
     const a = carga('uno');
     const b = carga('dos', 20, 90);
     await crear(a);
-    await crear([{ ...a, fecha: fecha + 'T12:00:00Z' }, b]);
+    let preguntas = 0;
+    const confirmar = mensaje => {
+      preguntas++;
+      assert.match(mensaje, /¿Deseas fusionar este embarque/);
+      assert.match(mensaje, /20\/12\/2026/);
+      return true;
+    };
+    await crear([{ ...a, fecha: fecha + 'T12:00:00Z' }, b], null, confirmar);
+    assert.equal(preguntas, 1);
     const antes = escrituras.length;
     await crear(b);
     assert.equal(escrituras.length, antes);
@@ -78,7 +86,7 @@ test('Lorena conserva el costo de cada carga, abonos, ajuste, observación y pro
     abonos: [{ monto: 200, stashItemId: 'a' }], cobros: [{ monto: 50 }],
     observacion: 'pendiente', ajusteManual: -80, notaBloqueada: true,
   });
-  await servicio.crearCuentaVeronica(b);
+  await servicio.crearCuentaVeronica(b, null, () => true);
   const final = notas.get(clave);
   assert.deepEqual(final.items.map(i => i.costo), [40, 65]);
   assert.equal(final.totalGeneral, 1050);
@@ -95,7 +103,7 @@ test('Catarro redondea la suma una vez y encadena fletes, pagos y correcciones',
   await servicio.crearCuentaCatarro(carga('uno', 1, 200.30));
   Object.assign(notas.get(clave), { abonos: [{ monto: 30 }], correcciones: [{ monto: 5 }] });
   notas.set('cuentasCatarro/siguiente', { fecha: '2026-12-21', totalGeneralVenta: 100, abonos: [] });
-  await servicio.crearCuentaCatarro(carga('dos', 1, 200.30));
+  await servicio.crearCuentaCatarro(carga('dos', 1, 200.30), null, () => true);
   const cuenta = notas.get(clave);
   assert.equal(cuenta.totalGeneralVenta, 401);
   assert.deepEqual(cuenta.cobros.map(c => c.monto), [100, 100]);
@@ -109,8 +117,12 @@ test('la nota PDF de Ozuna suma y luego actualiza solo su embarque, sin perder a
   const cuenta = notas.get('cuentasOzuna/' + fecha);
   cuenta.abonos.push({ monto: 40, descripcion: 'Efectivo' });
   cuenta.cobros.push({ monto: 20 });
-  const imprimir = (id, kg) => servicio.sincronizarCuentaOzunaParaNota(carga(id, kg), id);
-  assert.equal((await imprimir('b', 20)).datos.totalGeneral, 3000);
+  const imprimir = (id, kg, confirmar) => servicio.sincronizarCuentaOzunaParaNota(carga(id, kg), id, confirmar);
+  const cancelada = await imprimir('b', 20, () => false);
+  assert.equal(cancelada.accion, 'cancelar');
+  assert.equal(cancelada.datos, null);
+  assert.equal(notas.get('cuentasOzuna/' + fecha), cuenta);
+  assert.equal((await imprimir('b', 20, () => true)).datos.totalGeneral, 3000);
   assert.equal((await imprimir('a', 10)).accion, 'reusar');
   const { datos } = await imprimir('a', 12);
   assert.equal(datos.totalGeneral, 3200);
@@ -137,9 +149,14 @@ test('una cuenta anterior sin origen solo admite la suma confirmada y mantiene s
   delete cuenta.embarqueIds;
   notas.clear();
   notas.set('cuentasVeronica/antigua', cuenta);
-  await assert.rejects(servicio.crearCuentaVeronica(carga('dos')), { code: 'cuenta-sin-origen' });
+  const respuesta = await servicio.crearCuentaVeronica(carga('dos'), null, mensaje => {
+    assert.match(mensaje, /no identifica todos sus embarques/);
+    return false;
+  });
+  assert.equal(respuesta, null);
+  assert.equal(notas.get('cuentasVeronica/antigua'), cuenta);
   await assert.rejects(servicio.crearCuentaSegura('cuentasVeronica', fecha, {}, 'Veronica'), { code: 'cuenta-duplicada' });
-  assert.equal(await servicio.crearCuentaVeronica(carga('dos'), null, 'antigua'), 'antigua');
+  assert.equal(await servicio.crearCuentaVeronica(carga('dos'), null, () => true), 'antigua');
   await servicio.crearCuentaVeronica(carga('dos'));
   assert.equal(notas.size, 1);
   assert.equal(notas.get('cuentasVeronica/antigua').totalGeneralVenta, 2000);
@@ -180,4 +197,73 @@ test('una pestaña abierta antes de la segunda carga no puede borrar sus partida
   assert.deepEqual(cuenta.items, [1, 2]);
   await veronicaCuentas.update(fecha, { items: [1, 2, 3] }, ['a', 'b']);
   assert.deepEqual(cuenta.items, [1, 2, 3]);
+});
+
+test('Crear cuenta de Lorena pregunta antes de escribir, cancelar no abre ni modifica y aceptar fusiona una sola vez', async t => {
+  const { servicio, notas, escrituras } = entorno();
+  const { embarqueCuentasMixin: mixin } = loadSource('src/views/Embarques/mixins/embarqueCuentasMixin.js', {
+    '@/services/EmbarqueCuentasService': servicio,
+    '@/services/cuentas.service': {},
+    '@/stores/ui': {},
+  });
+  const fechaCaso = '2026-12-21';
+  const clave = 'cuentasVeronica/' + fechaCaso;
+  const preguntas = [], rutas = [], avisos = [];
+  let aceptar = false;
+  const ventana = global.window, alerta = global.alert;
+  global.window = {
+    location: { origin: 'https://reypez.test' },
+    confirm(mensaje) {
+      preguntas.push(mensaje);
+      assert.equal(escrituras.length, 1);
+      return aceptar;
+    },
+    open: ruta => rutas.push(ruta),
+  };
+  global.alert = mensaje => avisos.push(mensaje);
+  t.after(() => { global.window = ventana; global.alert = alerta; });
+  const vista = { ...mixin.data(), ...mixin.methods, $router: {}, clienteCrudos: {}, embarque: { fecha: fechaCaso } };
+  const pulsar = async (id, kilos) => {
+    vista.embarqueId = id;
+    vista.embarque.productos = carga(id, kilos).productos;
+    await vista.crearCuentaVeronica('5', vista.embarque.productos, []);
+    assert.equal(vista.isCreatingAccount, false);
+  };
+  await pulsar('primero', 10);
+  assert.equal(preguntas.length, 0);
+  const original = structuredClone(notas.get(clave));
+  rutas.length = avisos.length = 0;
+  await pulsar('segundo', 15);
+  assert.equal(preguntas.length, 1);
+  assert.match(preguntas[0], /fusionar este embarque con la cuenta de Lorena \/ Verónica del 21\/12\/2026/);
+  assert.match(preguntas[0], /\$1,000\.00[\s\S]+\$2,500\.00/);
+  assert.deepEqual(notas.get(clave), original);
+  assert.equal(escrituras.length, 1);
+  assert.deepEqual(rutas, []);
+  assert.deepEqual(avisos, []);
+  aceptar = true;
+  await pulsar('segundo', 15);
+  assert.equal(preguntas.length, 2);
+  assert.equal(notas.size, 1);
+  assert.equal(notas.get(clave).totalGeneralVenta, 2500);
+  assert.deepEqual(rutas, ['https://reypez.test/cuentas-veronica/2026-12-21?edit=true']);
+  await pulsar('segundo', 15);
+  assert.equal(preguntas.length, 2);
+  assert.equal(escrituras.length, 2);
+});
+
+test('se conserva el abono recibido durante la pregunta y se rechaza una fusión si cambió la venta', async () => {
+  const { servicio, notas } = entorno();
+  const clave = 'cuentasVeronica/' + fecha;
+  await servicio.crearCuentaVeronica(carga('a'));
+  await servicio.crearCuentaVeronica(carga('b'), null, () => {
+    notas.get(clave).abonos.push({ monto: 250 });
+    return true;
+  });
+  assert.equal(notas.get(clave).nuevoSaldoAcumulado, 1750);
+  await assert.rejects(servicio.crearCuentaVeronica(carga('c'), null, async () => {
+    await servicio.crearCuentaVeronica(carga('d'), null, () => true);
+    return true;
+  }), /cuenta cambió/);
+  assert.deepEqual(notas.get(clave).embarqueIds, ['a', 'b', 'd']);
 });

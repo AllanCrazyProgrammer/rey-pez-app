@@ -30,7 +30,7 @@
     </div>
 
     <div v-if="bulkResultado" class="bulk-result" :class="{ 'bulk-result-error': bulkResultado.errores > 0 }">
-      Listo: {{ bulkResultado.creadas }} creadas, {{ bulkResultado.errores }} con error de {{ bulkResultado.total }} totales.
+      {{ bulkResultado.creadas }} guardadas, {{ bulkResultado.omitidas }} omitidas y {{ bulkResultado.errores }} con error de {{ bulkResultado.total }} en total.
     </div>
 
     <div class="herramientas-grid">
@@ -583,7 +583,8 @@ export default {
       this.creatingFecha = fechaNormalizada;
       try {
         const embarques = await EmbarqueCuentasService.obtenerEmbarquesDelDia(fechaNormalizada, '4');
-        await EmbarqueCuentasService.crearCuentaOzuna(embarques, skipOpen ? null : this.$router);
+        const id = await EmbarqueCuentasService.crearCuentaOzuna(embarques, skipOpen ? null : this.$router);
+        if (!id) return false;
         if (!skipOpen) await this.loadCuentas();
         return true;
       } catch (error) {
@@ -652,15 +653,14 @@ export default {
       for (let i = 0; i < fechas.length; i++) {
         this.bulkProgress = { actual: i + 1, total: fechas.length };
         try {
-          await this.crearNota(fechas[i], { skipOpen: true, silent: true });
-          creadas++;
+          if (await this.crearNota(fechas[i], { skipOpen: true, silent: true })) creadas++;
         } catch (error) {
           errores++;
           console.error(`Error creando nota para fecha ${fechas[i]}:`, error);
         }
       }
 
-      this.bulkResultado = { creadas, errores, total: fechas.length };
+      this.bulkResultado = { creadas, errores, omitidas: fechas.length - creadas - errores, total: fechas.length };
       this.creandoTodas = false;
 
       await this.loadCuentas();

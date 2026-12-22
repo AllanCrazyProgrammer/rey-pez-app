@@ -14,7 +14,8 @@ import {
   obtenerFechaActualISO,
   esFechaValida
 } from '../utils/dateUtils';
-import { puedeAgregarEmbarque, idsDeCuenta, embarquesDeCliente } from '../utils/cuentasPorEmbarque';
+import { origenDeCuenta, idsDeCuenta, embarquesDeCliente } from '../utils/cuentasPorEmbarque';
+import { formatCurrency, formatearFechaCorta } from '../utils/formatters';
 import { acumularLote, sumarMontos, redondearCentavos } from '../utils/dinero';
 import { obtenerSobrantesDeItem } from '../utils/sobrantesCrudos';
 import { usarKilosDecimalesCatarro, calcularKilosProductoCatarro, calcularKilosCrudoCatarro } from '../utils/kilosCatarro';
@@ -2188,7 +2189,7 @@ async function guardarDiaCatarro(db, fecha, decidir, duplicada) {
     if (cuentas.some(c => c.id === fecha && c.fecha !== fecha)) throw duplicada();
     const notas = cuentas.filter(c => c.fecha === fecha).map(({ id, ...data }) => ({ id, data }));
     const decision = decidir(notas);
-    if (decision.accion === 'reusar') return decision;
+    if (decision.accion !== 'crear' && decision.accion !== 'actualizar') return decision;
     const crear = decision.accion === 'crear';
     const id = crear ? fecha : decision.id;
     try {
@@ -2285,7 +2286,7 @@ function agregarPartidas(nombre, previa, nueva, embarqueId) {
   return datos;
 }
 
-function combinarDia(nombre, notas, cargas, confirmarAnterior) {
+function combinarDia(nombre, notas, cargas) {
   const fecha = cargas[0].datos.fecha;
   if (notas.length > 1) throw errorDuplicado(nombre, fecha);
   const id = notas[0]?.id || fecha;
@@ -2308,13 +2309,15 @@ function combinarDia(nombre, notas, cargas, confirmarAnterior) {
       if (cargas.length === 1) throw new Error('El embarque no tiene kilos para esta cuenta.');
       continue;
     }
-    const sinOrigen = cuenta && !puedeAgregarEmbarque(cuenta, embarqueId);
+    const sinOrigen = cuenta && origenDeCuenta(cuenta).origenIncompleto;
     if (sinOrigen) {
-      if (!cuenta.items?.length || (!ozuna && !cuenta.itemsVenta?.length)) throw errorDuplicado(nombre, fecha);
-      if (confirmarAnterior !== id || cargas.length > 1) {
-        throw Object.assign(new Error(`La cuenta de ${nombre} del ${fecha} tiene partidas sin identificar. ` +
-          'Comprueba que este embarque aún no esté incluido antes de sumarlo.'),
-        { code: 'cuenta-sin-origen', cuentaId: id });
+      if (cargas.length > 1) {
+        throw new Error('La cuenta no identifica todos sus embarques. Abre el embarque que falta y pulsa «Crear cuenta» para fusionarlo.');
+      }
+      // Una venta global sin partidas se perdería al recalcular desde las filas.
+      if ((!cuenta.items?.length && Number(cuenta.totalGeneral)) ||
+          (!ozuna && !cuenta.itemsVenta?.length && Number(cuenta.totalGeneralVenta))) {
+        throw new Error('La cuenta contiene importes sin desglose. Revisa sus partidas antes de fusionarla.');
       }
     }
     if (ozuna) {
@@ -2331,11 +2334,54 @@ function combinarDia(nombre, notas, cargas, confirmarAnterior) {
   return { accion: original ? 'actualizar' : 'crear', id, datos: cuenta };
 }
 
-async function crearDesdeEmbarques(nombre, entrada, router, confirmarAnterior) {
+function propuestaFusion(nombre, fecha, nota, decision) {
+  if (!nota || decision.accion !== 'actualizar') return null;
+  const { embarqueIds, origenIncompleto } = origenDeCuenta(nota.data);
+  // Una nota vacía (por ejemplo, un abono anticipado) aún no tiene otro embarque.
+  if (!embarqueIds.length && !origenIncompleto) return null;
+  const nuevos = idsDeCuenta(decision.datos).filter(id => !embarqueIds.includes(id));
+  if (!nuevos.length) return null;
+
+  const cliente = nombre === 'Veronica' ? 'Lorena / Verónica' : nombre;
+  const campo = nombre === 'Ozuna' ? 'totalGeneral' : 'totalGeneralVenta';
+  const actual = nota.data[campo];
+  const fusionado = decision.datos[campo];
+  const aviso = origenIncompleto
+    ? 'Esta cuenta no identifica todos sus embarques. Comprueba que la carga no esté incluida.'
+    : 'La cuenta ya incluye otro embarque.';
+  const cargas = nuevos.length === 1 ? 'este embarque' : `estos ${nuevos.length} embarques`;
+  return {
+    clave: JSON.stringify([nota.id, embarqueIds, nuevos, origenIncompleto, actual, fusionado]),
+    mensaje: `¿Deseas fusionar ${cargas} con la cuenta de ${cliente} del ${formatearFechaCorta(fecha)}?\n\n` +
+      `${aviso}\n\nImporte actual   ${formatCurrency(actual)}\nImporte al fusionar   ${formatCurrency(fusionado)}\n\n` +
+      'Se conservarán los abonos y ajustes de la cuenta.',
+  };
+}
+
+// Firestore puede repetir una transacción. Preguntar fuera de ella y, al aceptar,
+// leer de nuevo para conservar abonos recientes y no sumar dos veces la carga.
+async function guardarConConfirmacion(nombre, fecha, decidir, confirmar = mensaje => window.confirm(mensaje)) {
+  const guardar = autorizada => guardarCuentaDia('cuentas' + nombre, nombre, fecha, notas => {
+    const decision = decidir(notas);
+    const propuesta = propuestaFusion(nombre, fecha, notas[0], decision);
+    if (propuesta && !autorizada) return { accion: 'confirmar', propuesta };
+    if (autorizada && decision.accion !== 'reusar' && autorizada !== propuesta?.clave) {
+      throw new Error('La cuenta cambió mientras confirmabas. Revisa la cuenta y vuelve a intentarlo.');
+    }
+    return decision;
+  });
+  const resultado = await guardar();
+  if (resultado.accion !== 'confirmar') return resultado;
+  if (!await confirmar(resultado.propuesta.mensaje)) return { accion: 'cancelar', datos: null };
+  return guardar(resultado.propuesta.clave);
+}
+
+async function crearDesdeEmbarques(nombre, entrada, router, confirmar) {
   const cargas = await prepararDia(nombre, entrada);
   const fecha = cargas[0].datos.fecha;
-  const { id } = await guardarCuentaDia('cuentas' + nombre, nombre, fecha,
-    notas => combinarDia(nombre, notas, cargas, confirmarAnterior));
+  const { id, accion } = await guardarConConfirmacion(nombre, fecha,
+    notas => combinarDia(nombre, notas, cargas), confirmar);
+  if (accion === 'cancelar') return null;
   if (router) {
     const ruta = `/cuentas-${nombre.toLowerCase()}/${id}?edit=true`;
     if (nombre === 'Catarro' && window.desktop) await router.push(ruta);
@@ -2350,13 +2396,13 @@ export const crearCuentaOzuna = (...args) => crearDesdeEmbarques('Ozuna', ...arg
 export const crearCuentaOtilio = (...args) => crearDesdeEmbarques('Otilio', ...args);
 export const crearCuentaVeronica = (...args) => crearDesdeEmbarques('Veronica', ...args);
 
-export async function sincronizarCuentaOzunaParaNota(embarqueData, embarqueId) {
+export async function sincronizarCuentaOzunaParaNota(embarqueData, embarqueId, confirmar) {
   const [{ datos }] = await prepararDia('Ozuna', embarqueData);
-  return guardarCuentaDia('cuentasOzuna', 'Ozuna', datos.fecha, notas => {
+  return guardarConConfirmacion('Ozuna', datos.fecha, notas => {
     const decision = decidirCuentaOzunaNota(notas, datos, embarqueId);
     if (decision.accion !== 'manual') validarPreciosCuentaOzuna(decision.datos);
     return decision;
-  });
+  }, confirmar);
 }
 
 export default {

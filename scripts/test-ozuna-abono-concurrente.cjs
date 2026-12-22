@@ -301,7 +301,10 @@ async function notasDeHoy(real, db) {
       const crear = 'crearCuenta' + nombre;
       const primero = { ...EMBARQUE, fecha, embarqueId: 'primero', clientesSumarKgCatarro: { '2': false } };
       const segundo = { ...primero, embarqueId: 'segundo' };
-      await Promise.all([equipoA[crear](primero), equipoB[crear](segundo)]);
+      let preguntas = 0;
+      const confirmar = () => { preguntas++; return true; };
+      await Promise.all([equipoA[crear](primero, null, confirmar), equipoB[crear](segundo, null, confirmar)]);
+      assert.equal(preguntas, 1, 'solo el equipo que encuentra otra carga debe preguntar');
       await equipoA[crear](primero);
       const notas = await real.getDocs(real.collection(db, 'cuentas' + nombre));
       assert.equal(notas.size, 1);

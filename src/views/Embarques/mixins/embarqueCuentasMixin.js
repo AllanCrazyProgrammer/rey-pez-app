@@ -182,13 +182,8 @@ export const embarqueCuentasMixin = {
       try {
         const datos = this.construirDatosCuentaResumen(clienteId, productos, crudos);
         const crear = EmbarqueCuentasService['crearCuenta' + nombre];
-        try {
-          await crear(datos, this.$router);
-        } catch (error) {
-          if (error.code !== 'cuenta-sin-origen') throw error;
-          if (!window.confirm(error.message + '\n\n¿Agregar este embarque a la cuenta del día?')) return;
-          await crear(datos, this.$router, error.cuentaId);
-        }
+        const id = await crear(datos, this.$router);
+        if (!id) return;
         alert(`La cuenta de ${nombre === 'Veronica' ? 'Lorena / Verónica' : nombre} ya incluye este embarque.`);
       } catch (error) {
         alert(`No se pudo guardar la cuenta de ${nombre}. ${error.message}`);

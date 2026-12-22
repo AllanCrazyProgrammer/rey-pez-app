@@ -221,7 +221,7 @@ export default {
       try {
         const embarques = await EmbarqueCuentasService.obtenerEmbarquesDelDia(fechaNormalizada, '2');
         const id = await EmbarqueCuentasService.crearCuentaCatarro(embarques, null);
-        this.editarCuenta(id);
+        if (id) this.editarCuenta(id);
       } catch (error) {
         this.errorCreacion = error.code === 'cuenta-duplicada'
           ? 'Esta cuenta ya fue creada. Abre la cuenta existente desde la lista.'

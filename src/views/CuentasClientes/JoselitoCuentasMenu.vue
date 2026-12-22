@@ -314,7 +314,8 @@ export default {
       this.creatingFecha = fechaNormalizada;
       try {
         const embarques = await EmbarqueCuentasService.obtenerEmbarquesDelDia(fechaNormalizada, '1');
-        await EmbarqueCuentasService.crearCuentaJoselito(embarques, this.$router);
+        const id = await EmbarqueCuentasService.crearCuentaJoselito(embarques, this.$router);
+        if (!id) return;
 
         if (this.lastSaveMessage !== 'Cuenta del día guardada y abierta en nueva pestaña' || !this.showSaveMessage) {
           this.lastSaveMessage = 'Cuenta del día guardada y abierta en nueva pestaña';

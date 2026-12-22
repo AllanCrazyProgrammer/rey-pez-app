@@ -45,7 +45,7 @@
             <span class="cuenta-icono"><i class="fas fa-exclamation"></i></span>
             <div>
               <strong>Cuenta de {{ cuenta.nombre }}</strong>
-              <small>{{ cuenta.agregar ? 'Se sumará este embarque a la cuenta existente.' : 'Se creará la cuenta con este embarque.' }}</small>
+              <small>{{ cuenta.agregar ? 'Podrás decidir si deseas fusionar este embarque con la cuenta existente.' : 'Se creará la cuenta con este embarque.' }}</small>
             </div>
           </div>
         </div>

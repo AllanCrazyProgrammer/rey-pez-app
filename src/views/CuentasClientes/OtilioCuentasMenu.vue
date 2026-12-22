@@ -617,7 +617,8 @@ export default {
       this.creatingFecha = fechaNormalizada;
       try {
         const embarques = await EmbarqueCuentasService.obtenerEmbarquesDelDia(fechaNormalizada, '3');
-        await EmbarqueCuentasService.crearCuentaOtilio(embarques, this.$router);
+        const id = await EmbarqueCuentasService.crearCuentaOtilio(embarques, this.$router);
+        if (!id) return;
 
         if (this.lastSaveMessage !== 'Cuenta del día guardada' || !this.showSaveMessage) {
           this.lastSaveMessage = 'Cuenta del día guardada';
