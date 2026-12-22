@@ -99,3 +99,18 @@ test('crear Catarro desde el resumen conserva la opción de kilos del editor', a
   assert.equal(creadas[0].clientesSumarKgCatarro['2'], false);
   assert.notEqual(creadas[0].clientesSumarKgCatarro, instance.clientesSumarKgCatarro);
 });
+
+test('el resumen ofrece sumar solo clientes con carga nueva y envía el id del embarque', async () => {
+  const { instance, creadas } = cargar({ consultar: async () => ({ embarqueIds: ['primero'] }) });
+  instance.embarqueId = 'segundo';
+  instance.productosPorCliente['2'] = [{ kilos: [15], medida: '41/50', precio: 70 }];
+  assert.equal(await instance.verificarCuentasResumenAntesDeGenerar(90), false);
+  assert.equal(instance.cuentasFaltantesResumen.length, 1);
+  assert.equal(instance.cuentasFaltantesResumen[0].id, 'catarro');
+  assert.equal(instance.cuentasFaltantesResumen[0].agregar, true);
+  await instance.crearCuentasFaltantesYGenerarResumen();
+  assert.equal(creadas[0].embarqueId, 'segundo');
+  instance.embarqueId = 'primero';
+  assert.equal(await instance.verificarCuentasResumenAntesDeGenerar(90), true);
+  assert.equal(instance.mostrarModalCuentasResumen, false);
+});

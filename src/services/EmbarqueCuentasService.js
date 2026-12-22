@@ -2,21 +2,23 @@ import { getFirestore, collection, doc, query, where, getDocs, orderBy, limit, r
 import {
   decidirCuentaOzunaNota,
   esNotaOzunaPendienteDeEmbarque,
+  integrarEmbarqueOzuna,
   fusionarNotaOzunaConEmbarque,
   validarPreciosCuentaOzuna
 } from '../utils/ozunaCuentaNota';
 import { saldoAcumuladoAntesDeFecha } from '../utils/ozunaCuentasSaldo';
 import { PRODUCTO_PRECIO_MAQUILA_OZUNA, PRECIO_MAQUILA_OZUNA_FALLBACK } from '../utils/preciosHistoricos';
 import {
-  formatDate,
+  normalizarFechaValor,
   normalizarFechaISO,
   obtenerFechaActualISO,
   esFechaValida
 } from '../utils/dateUtils';
-import { acumularLote } from '../utils/dinero';
+import { puedeAgregarEmbarque, idsDeCuenta, embarquesDeCliente } from '../utils/cuentasPorEmbarque';
+import { acumularLote, sumarMontos, redondearCentavos } from '../utils/dinero';
 import { obtenerSobrantesDeItem } from '../utils/sobrantesCrudos';
 import { usarKilosDecimalesCatarro, calcularKilosProductoCatarro, calcularKilosCrudoCatarro } from '../utils/kilosCatarro';
-import { redondearTotalVentaCatarro } from '../utils/saldosCatarro';
+import { redondearTotalVentaCatarro, ventaCatarro } from '../utils/saldosCatarro';
 import { leerCuentasCatarro, confirmarCambiosCatarro } from './movimientosCatarro';
 
 /**
@@ -756,14 +758,12 @@ const prepararItemsVentaJoselito = (productos, clienteCrudos = {}, preciosVenta 
  * @param {Object} embarqueData - Datos del embarque
  * @returns {Object} - Datos formateados para crear la cuenta
  */
-const prepararDatosCuentaJoselito = async (embarqueData) => {
+const prepararDatosCuentaJoselito = (embarqueData, preciosVenta, saldoAcumuladoAnterior) => {
   const { fecha, productos, clienteCrudos } = embarqueData;
   
   // Obtener los crudos del cliente Joselito
   const crudosJoselito = clienteCrudos ? (clienteCrudos['1'] || []) : [];
   
-  // Obtener los precios de venta más recientes según la fecha del embarque
-  const preciosVenta = await obtenerPreciosVenta('joselito', fecha);
   
   // Preparar items y calcular totales
   const items = prepararItemsJoselito(productos, { '1': crudosJoselito }, preciosVenta);
@@ -773,8 +773,6 @@ const prepararDatosCuentaJoselito = async (embarqueData) => {
   const totalGeneral = items.reduce((sum, item) => sum + (item.total || 0), 0);
   const totalGeneralVenta = itemsVenta.reduce((sum, item) => sum + (item.totalVenta || 0), 0);
   
-  // Obtener saldo acumulado anterior
-  const saldoAcumuladoAnterior = await obtenerSaldoAcumuladoAnterior('cuentasJoselito', fecha);
   
   return {
     fecha,
@@ -798,7 +796,7 @@ const prepararDatosCuentaJoselito = async (embarqueData) => {
  * @param {Object} embarqueData - Datos del embarque
  * @returns {Object} - Datos formateados para crear la cuenta
  */
-const prepararDatosCuentaCatarro = async (embarqueData) => {
+const prepararDatosCuentaCatarro = (embarqueData, preciosVenta) => {
   const { fecha, productos, clienteCrudos } = embarqueData;
   const conservarDecimales = usarKilosDecimalesCatarro(fecha);
   const sumarKg = embarqueData.clientesSumarKgCatarro?.['2'] !== false;
@@ -806,8 +804,6 @@ const prepararDatosCuentaCatarro = async (embarqueData) => {
   // Obtener los crudos del cliente Catarro
   const crudosCatarro = clienteCrudos ? (clienteCrudos['2'] || []) : [];
   
-  // Obtener los precios de venta más recientes según la fecha del embarque
-  const preciosVenta = await obtenerPreciosVenta('catarro', fecha);
   
   console.log(`[DEBUG] Creando cuenta de Catarro para fecha: ${fecha}`);
   console.log(`[DEBUG] Precios de venta cargados para fecha ${fecha}:`, Array.from(preciosVenta.entries()));
@@ -1082,14 +1078,12 @@ const prepararDatosCuentaCatarro = async (embarqueData) => {
  * @param {Object} embarqueData - Datos del embarque
  * @returns {Promise<Object>} - Datos preparados para la cuenta
  */
-const prepararDatosCuentaOzuna = async (embarqueData) => {
+const prepararDatosCuentaOzuna = (embarqueData, preciosVenta, saldoAcumuladoAnterior) => {
   const { fecha, productos, clienteCrudos } = embarqueData;
   
   // Obtener los crudos del cliente Ozuna (suponiendo que su ID es '4')
   const crudosOzuna = clienteCrudos ? (clienteCrudos['4'] || []) : [];
   
-  // Obtener los precios de venta más recientes según la fecha del embarque
-  const preciosVenta = await obtenerPreciosVenta('ozuna', fecha);
   // Maquila sin precio en la línea: "Precio maquila Ozuna" del catálogo a la fecha
   // del embarque (el mismo que propone el embarque) o $21.
   const precioMaquilaCatalogo = Number(preciosVenta.get(normalizarMedida(PRODUCTO_PRECIO_MAQUILA_OZUNA)));
@@ -1219,9 +1213,6 @@ const prepararDatosCuentaOzuna = async (embarqueData) => {
   // Calcular total general
   const totalGeneral = items.reduce((sum, item) => sum + (item.total || 0), 0);
   
-  // Saldo anterior calculado igual que en Cuentas Ozuna (suma de todos los días
-  // previos), no con el `nuevoSaldoAcumulado` guardado, que puede estar desfasado.
-  const saldoAcumuladoAnterior = await obtenerSaldoAnteriorOzuna(fecha);
   const abonos = [];
   if (tarasVentaLimpio > 0) {
     abonos.push({
@@ -1255,14 +1246,12 @@ const prepararDatosCuentaOzuna = async (embarqueData) => {
  * @param {Object} embarqueData - Datos del embarque
  * @returns {Promise<Object>} - Datos preparados para la cuenta
  */
-const prepararDatosCuentaOtilio = async (embarqueData) => {
+const prepararDatosCuentaOtilio = (embarqueData, preciosVenta, saldoAcumuladoAnterior) => {
   const { fecha, productos, clienteCrudos } = embarqueData;
   
   // Obtener los crudos del cliente Otilio (su ID es '3')
   const crudosOtilio = clienteCrudos ? (clienteCrudos['3'] || []) : [];
   
-  // Obtener los precios de venta más recientes según la fecha del embarque
-  const preciosVenta = await obtenerPreciosVenta('otilio', fecha);
   
   // Preparar los items de la cuenta (tabla de costos)
   const items = [];
@@ -1566,8 +1555,6 @@ const prepararDatosCuentaOtilio = async (embarqueData) => {
   const totalGeneral = itemsConsolidados.reduce((sum, item) => sum + (item.total || 0), 0);
   const totalGeneralVenta = itemsVentaConsolidados.reduce((sum, item) => sum + (item.totalVenta || 0), 0);
   
-  // Obtener saldo acumulado anterior
-  const saldoAcumuladoAnterior = await obtenerSaldoAcumuladoAnterior('cuentasOtilio', fecha);
   
   // Para Otilio, todas las taras se calculan a $70
   const fleteTotal = (totalTarasLimpio + totalTarasCrudo) * 70;
@@ -1599,87 +1586,6 @@ const prepararDatosCuentaOtilio = async (embarqueData) => {
     observacion: '',
     ultimaActualizacion: new Date().toISOString()
   };
-};
-
-/**
- * Crea una cuenta nueva de forma atómica usando la fecha como ID del documento.
- *
- * Garantías:
- * - Si ya existe una cuenta con ese ID, la transacción falla con un mensaje
- *   claro y NO se toca la cuenta existente. (El patrón anterior con
- *   `setDoc(..., {merge:false})` NUNCA lanza `already-exists`: sobrescribía en
- *   silencio la cuenta del día, perdiendo abonos y ajustes manuales.)
- * - También detecta cuentas legacy de la misma fecha guardadas con ID aleatorio
- *   (creadas con addDoc desde el editor de cuentas).
- * - Dos dispositivos creando la cuenta a la vez: solo uno gana; el otro recibe
- *   el error de duplicado, sin pisar datos.
- *
- * Los errores por duplicado llevan `error.code === 'cuenta-duplicada'` para que
- * los llamadores puedan distinguirlos programáticamente.
- *
- * @param {string} nombreColeccion - Colección destino (ej. 'cuentasJoselito')
- * @param {string} fechaISO - Fecha normalizada YYYY-MM-DD (será el ID del doc)
- * @param {Object} datosCuenta - Datos de la cuenta a crear
- * @param {string} nombreCliente - Nombre del cliente para mensajes de error
- * @returns {Promise<string>} - El ID de la cuenta creada (la fecha)
- */
-export const crearCuentaSegura = async (nombreColeccion, fechaISO, datosCuenta, nombreCliente) => {
-  const db = getFirestore();
-
-  const errorDuplicado = () => {
-    const error = new Error(
-      `Ya existe una cuenta de ${nombreCliente} registrada para la fecha ${fechaISO}. ` +
-      'No se pueden crear cuentas duplicadas.'
-    );
-    error.code = 'cuenta-duplicada';
-    return error;
-  };
-
-  // Detectar cuentas legacy con ID aleatorio para la misma fecha
-  const cuentasMismaFecha = await getDocs(
-    query(collection(db, nombreColeccion), where('fecha', '==', fechaISO))
-  );
-  if (!cuentasMismaFecha.empty) {
-    throw errorDuplicado();
-  }
-
-  // El campo `fecha` del documento debe coincidir con el ID: las cadenas de
-  // saldos y la detección de duplicados consultan por este campo.
-  const datos = { ...datosCuenta, fecha: fechaISO };
-
-  const docRef = doc(db, nombreColeccion, fechaISO);
-  try {
-    if (nombreColeccion === 'cuentasCatarro') {
-      let cuentas;
-      try {
-        cuentas = await leerCuentasCatarro(db);
-      } catch {
-        throw new Error('No se pudo verificar el saldo anterior de Catarro. No se creó la cuenta.');
-      }
-      await confirmarCambiosCatarro(db, cuentas, new Map([[fechaISO, datos]]),
-        { crear: fechaISO, duplicada: errorDuplicado });
-      return fechaISO;
-    }
-    await runTransaction(db, async (transaction) => {
-      const snapshot = await transaction.get(docRef);
-      if (snapshot.exists()) {
-        throw errorDuplicado();
-      }
-      transaction.set(docRef, datos);
-    });
-  } catch (error) {
-    // La transacción requiere conexión; traducir el error técnico a algo accionable.
-    if (error?.code === 'unavailable' || /offline|network/i.test(String(error?.message))) {
-      throw new Error(
-        `No hay conexión con el servidor. La cuenta de ${nombreCliente} NO se creó ` +
-        'para evitar duplicados; intenta de nuevo cuando tengas internet.'
-      );
-    }
-    throw error;
-  }
-
-  console.log(`Cuenta de ${nombreCliente} creada con ID:`, fechaISO);
-  return fechaISO;
 };
 
 /**
@@ -1716,246 +1622,11 @@ const validarItemsVentaConPrecio = (datosCuenta, nombreCliente) => {
 };
 
 /**
- * Crea una cuenta de cliente Joselito a partir de los datos de un embarque
- * @param {Object} embarqueData - Datos del embarque
- * @param {Object} router - Router de Vue para navegar después de crear la cuenta
- * @returns {Promise<string>} - El ID de la cuenta creada
- */
-export const crearCuentaJoselito = async (embarqueData, router) => {
-  try {
-    console.log('Iniciando creación de cuenta Joselito desde embarque');
-
-    // Normalizar la fecha para usarla como ID del documento
-    const fechaNormalizada = normalizarFechaISO(embarqueData?.fecha);
-
-    // Preparar los datos para la cuenta
-    const datosCuenta = await prepararDatosCuentaJoselito(embarqueData);
-
-    // Validar precios y crear de forma atómica (falla si ya existe una cuenta para la fecha)
-    validarItemsVentaConPrecio(datosCuenta, 'Joselito');
-    await crearCuentaSegura('cuentasJoselito', fechaNormalizada, datosCuenta, 'Joselito');
-
-    // Abrir la cuenta en una nueva pestaña en lugar de navegar directamente
-    if (router) {
-      const rutaCompleta = `${window.location.origin}/cuentas-joselito/${fechaNormalizada}?edit=true`;
-      window.open(rutaCompleta, '_blank');
-    }
-
-    return fechaNormalizada;
-  } catch (error) {
-    console.error('Error al crear cuenta de Joselito:', error);
-    throw error;
-  }
-};
-
-/**
- * Crea una cuenta de cliente Catarro a partir de los datos de un embarque
- * @param {Object} embarqueData - Datos del embarque
- * @param {Object} router - Router de Vue para navegar después de crear la cuenta
- * @returns {Promise<string>} - El ID de la cuenta creada
- */
-export const crearCuentaCatarro = async (embarqueData, router) => {
-  try {
-    console.log('Iniciando creación de cuenta Catarro desde embarque');
-
-    // Normalizar la fecha para usarla como ID del documento
-    const fechaNormalizada = normalizarFechaISO(embarqueData?.fecha);
-
-    // Preparar los datos para la cuenta
-    const datosCuenta = await prepararDatosCuentaCatarro(embarqueData);
-
-    // Validar precios y crear de forma atómica (falla si ya existe una cuenta para la fecha)
-    validarItemsVentaConPrecio(datosCuenta, 'Catarro');
-    await crearCuentaSegura('cuentasCatarro', fechaNormalizada, datosCuenta, 'Catarro');
-
-    // Abrir la cuenta en una nueva pestaña en lugar de navegar directamente
-    if (router) {
-      const ruta = `/cuentas-catarro/${fechaNormalizada}?edit=true`;
-      if (window.desktop) await router.push(ruta);
-      else window.open(`${window.location.origin}${ruta}`, '_blank');
-    }
-
-    return fechaNormalizada;
-  } catch (error) {
-    console.error('Error al crear cuenta de Catarro:', error);
-    throw error;
-  }
-};
-
-function errorCuentaOzunaDuplicada(fechaISO) {
-  const error = new Error(
-    `Ya existe una cuenta de Ozuna registrada para la fecha ${fechaISO}. ` +
-    'No se pueden crear cuentas duplicadas.'
-  );
-  error.code = 'cuenta-duplicada';
-  return error;
-}
-
-function traducirFalloDeRedOzuna(error) {
-  if (error?.code === 'unavailable' || /offline|network/i.test(String(error?.message || ''))) {
-    return new Error(
-      'No hay conexión con el servidor. La cuenta de Ozuna NO se creó ' +
-      'para evitar duplicados; intenta de nuevo cuando tengas internet.'
-    );
-  }
-  return error;
-}
-
-/**
- * La consulta descubre ids (no siempre iguales a la fecha). La decisión y la
- * escritura van dentro de la transacción, leyendo otra vez cada documento: si
- * entra un abono después de la consulta, el commit falla y se fusiona la
- * versión fresca. No se usa el arreglo de abonos de la consulta.
- */
-async function aplicarCuentaOzuna(db, fecha, decidir) {
-  const consulta = await getDocs(
-    query(collection(db, 'cuentasOzuna'), where('fecha', '==', fecha))
-  );
-  const ids = [...new Set(consulta.docs.map((item) => item.id))];
-  try {
-    return await runTransaction(db, async (tx) => {
-      const refs = ids.map((id) => doc(db, 'cuentasOzuna', id));
-      if (!ids.includes(fecha)) refs.push(doc(db, 'cuentasOzuna', fecha));
-      const snaps = [];
-      for (const ref of refs) snaps.push(await tx.get(ref));
-      const canon = snaps.find((snap) => snap.id === fecha);
-      if (canon && canon.exists() && canon.data().fecha !== fecha) {
-        throw errorCuentaOzunaDuplicada(fecha);
-      }
-      const notas = snaps
-        .filter((snap) => snap.exists() && snap.data().fecha === fecha)
-        .map((snap) => ({ id: snap.id, data: snap.data() }));
-      const decision = decidir(notas);
-      if (decision.accion === 'crear') {
-        tx.set(doc(db, 'cuentasOzuna', fecha), decision.datos);
-        decision.id = fecha;
-      } else if (decision.accion === 'actualizar') {
-        tx.update(doc(db, 'cuentasOzuna', decision.id), decision.datos);
-      } else if (decision.accion === 'rechazar') {
-        throw errorCuentaOzunaDuplicada(fecha);
-      }
-      return decision.resultado === undefined ? decision.id : decision.resultado;
-    });
-  } catch (error) {
-    throw traducirFalloDeRedOzuna(error);
-  }
-}
-
-/**
- * Crea una cuenta de cliente Ozuna a partir de los datos de un embarque
- * @param {Object} embarqueData - Datos del embarque
- * @param {Object} router - Router de Vue para navegar después de crear la cuenta
- * @returns {Promise<string>} - El ID de la cuenta creada
- */
-export const crearCuentaOzuna = async (embarqueData, router) => {
-  try {
-    console.log('Iniciando creación de cuenta Ozuna desde embarque');
-
-    // Normalizar la fecha para usarla como ID del documento
-    const fechaNormalizada = normalizarFechaISO(embarqueData?.fecha);
-
-    // Preparar los datos para la cuenta
-    const datosCuenta = await prepararDatosCuentaOzuna(embarqueData);
-
-    // Sin precio en algún renglón no se crea. El alta o la fusión del placeholder
-    // ocurren en una transacción.
-    validarPreciosCuentaOzuna(datosCuenta);
-    const db = getFirestore();
-    const id = await aplicarCuentaOzuna(db, fechaNormalizada, (notas) => {
-      const placeholder = notas.filter((nota) => esNotaOzunaPendienteDeEmbarque(nota.data));
-      // El abono del asistente pudo crear la nota antes del embarque.
-      // Se completa esa misma nota (aunque su id no sea la fecha) y se conserva
-      // el abono. Cualquier otra cuenta de la fecha sigue siendo duplicado.
-      if (notas.length === 1 && placeholder.length === 1) {
-        return {
-          accion: 'actualizar',
-          id: placeholder[0].id,
-          resultado: placeholder[0].id,
-          datos: fusionarNotaOzunaConEmbarque(
-            placeholder[0].data,
-            { ...datosCuenta, fecha: fechaNormalizada },
-            null
-          )
-        };
-      }
-      if (notas.length) return { accion: 'rechazar' };
-      return {
-        accion: 'crear',
-        resultado: fechaNormalizada,
-        datos: { ...datosCuenta, fecha: fechaNormalizada }
-      };
-    });
-
-    // Abrir la cuenta en una nueva pestaña en lugar de navegar directamente
-    if (router) {
-      const rutaCompleta = `${window.location.origin}/cuentas-ozuna/${id}?edit=true`;
-      window.open(rutaCompleta, '_blank');
-    }
-
-    return id;
-  } catch (error) {
-    console.error('Error al crear cuenta de Ozuna:', error);
-    throw error;
-  }
-};
-
-/**
- * Cuenta del día de Ozuna para la nota PDF: la crea la primera vez y solo la
- * reescribe si cambiaron los datos del embarque (ver ozunaCuentaNota.js).
- * La lectura que arma abonos y saldos es la de la transacción, no la consulta previa.
- */
-export const sincronizarCuentaOzunaParaNota = async (embarqueData, embarqueId) => {
-  const fecha = normalizarFechaISO(embarqueData?.fecha);
-  const nueva = { ...(await prepararDatosCuentaOzuna({ ...embarqueData, fecha })), fecha };
-  const db = getFirestore();
-  return aplicarCuentaOzuna(db, fecha, (notas) => {
-    const decision = decidirCuentaOzunaNota(notas, nueva, embarqueId);
-    // Lo que sale del embarque no se guarda ni se imprime sin precio. Una cuenta
-    // editada a mano ('manual') no se toca y se imprime tal cual.
-    if (decision.accion !== 'manual') validarPreciosCuentaOzuna(decision.datos);
-    return { ...decision, resultado: decision };
-  });
-};
-
-/**
- * Crea una cuenta de cliente Otilio a partir de los datos de un embarque
- * @param {Object} embarqueData - Datos del embarque
- * @param {Object} router - Router de Vue para navegar después de crear la cuenta
- * @returns {Promise<string>} - El ID de la cuenta creada
- */
-export const crearCuentaOtilio = async (embarqueData, router) => {
-  try {
-    console.log('Iniciando creación de cuenta Otilio desde embarque');
-
-    // Normalizar la fecha para usarla como ID del documento
-    const fechaNormalizada = normalizarFechaISO(embarqueData?.fecha);
-
-    // Preparar los datos para la cuenta
-    const datosCuenta = await prepararDatosCuentaOtilio(embarqueData);
-
-    // Validar precios y crear de forma atómica (falla si ya existe una cuenta para la fecha)
-    validarItemsVentaConPrecio(datosCuenta, 'Otilio');
-    await crearCuentaSegura('cuentasOtilio', fechaNormalizada, datosCuenta, 'Otilio');
-
-    // Abrir la cuenta en una nueva pestaña en lugar de navegar directamente
-    if (router) {
-      const rutaCompleta = `${window.location.origin}/cuentas-otilio/${fechaNormalizada}?edit=true`;
-      window.open(rutaCompleta, '_blank');
-    }
-
-    return fechaNormalizada;
-  } catch (error) {
-    console.error('Error al crear cuenta de Otilio:', error);
-    throw error;
-  }
-};
-
-/**
  * Prepara los datos necesarios para crear una cuenta de Veronica desde un embarque
  * @param {Object} embarqueData - Datos del embarque
  * @returns {Object} - Datos formateados para crear la cuenta
  */
-const prepararDatosCuentaVeronica = async (embarqueData) => {
+const prepararDatosCuentaVeronica = (embarqueData, preciosVenta, saldoAcumuladoAnterior) => {
   const { fecha, productos, clienteCrudos } = embarqueData;
   const fechaNormalizada = normalizarFechaISO(fecha);
   
@@ -1968,8 +1639,6 @@ const prepararDatosCuentaVeronica = async (embarqueData) => {
   
   console.log(`[DEBUG] Crudos de Veronica encontrados:`, crudosVeronica);
   
-  // Obtener los precios de venta más recientes según la fecha del embarque
-  const preciosVenta = await obtenerPreciosVenta('veronica', fechaNormalizada);
   
   console.log(`[DEBUG] Creando cuenta de Veronica para fecha: ${fechaNormalizada}`);
   console.log(`[DEBUG] Precios de venta cargados para fecha ${fechaNormalizada}:`, Array.from(preciosVenta.entries()));
@@ -2428,8 +2097,6 @@ const prepararDatosCuentaVeronica = async (embarqueData) => {
   const totalGeneral = items.reduce((sum, item) => sum + item.total, 0);
   const totalGeneralVenta = itemsVenta.reduce((sum, item) => sum + item.totalVenta, 0);
   
-  // Obtener saldo acumulado anterior
-  const saldoAcumuladoAnterior = await obtenerSaldoAcumuladoAnterior('cuentasVeronica', fecha);
   
   // Para Verónica, no calcular flete automáticamente - se maneja manualmente
   const cobros = [];
@@ -2465,43 +2132,235 @@ const prepararDatosCuentaVeronica = async (embarqueData) => {
   return resultado;
 };
 
-/**
- * Crea una cuenta de cliente Veronica a partir de los datos de un embarque
- * @param {Object} embarqueData - Datos del embarque
- * @param {Object} router - Router de Vue para navegar después de crear la cuenta
- * @returns {Promise<string>} - El ID de la cuenta creada
- */
-export const crearCuentaVeronica = async (embarqueData, router) => {
+function errorDuplicado(nombre, fecha) {
+  return Object.assign(new Error(`Ya existe una cuenta de ${nombre} para el ${fecha}. Revisa la cuenta del día.`),
+    { code: 'cuenta-duplicada' });
+}
+
+// La consulta descubre los identificadores antiguos. Se vuelve a leer dentro de
+// la transacción, incluida la fecha aunque aún no exista, para incorporar abonos
+// o embarques que otro dispositivo haya guardado desde la consulta.
+async function guardarCuentaDia(coleccion, nombre, fecha, decidir) {
+  const db = getFirestore();
+  const duplicada = () => errorDuplicado(nombre, fecha);
   try {
-    console.log('Iniciando creación de cuenta Veronica desde embarque');
-    console.log('Datos de embarque recibidos en crearCuentaVeronica:', embarqueData);
-
-    // Normalizar la fecha para usarla como ID del documento
-    const fechaNormalizada = normalizarFechaISO(embarqueData?.fecha);
-
-    // Preparar los datos para la cuenta
-    console.log('Llamando a prepararDatosCuentaVeronica...');
-    const datosCuenta = await prepararDatosCuentaVeronica(embarqueData);
-    console.log('Datos de cuenta preparados:', datosCuenta);
-
-    // Validar precios y crear de forma atómica (falla si ya existe una cuenta para la fecha)
-    validarItemsVentaConPrecio(datosCuenta, 'Veronica');
-    await crearCuentaSegura('cuentasVeronica', fechaNormalizada, datosCuenta, 'Veronica');
-
-    // Abrir la cuenta en una nueva pestaña en lugar de navegar directamente
-    if (router) {
-      const rutaCompleta = `${window.location.origin}/cuentas-veronica/${fechaNormalizada}?edit=true`;
-      window.open(rutaCompleta, '_blank');
+    if (coleccion === 'cuentasCatarro') {
+      return await guardarDiaCatarro(db, fecha, decidir, duplicada);
     }
-
-    return fechaNormalizada;
+    const consulta = await getDocs(query(collection(db, coleccion), where('fecha', '==', fecha)));
+    const ids = [...new Set([fecha, ...consulta.docs.map(d => d.id)])];
+    const ref = id => doc(db, coleccion, id);
+    return await runTransaction(db, async tx => {
+      const snaps = await Promise.all(ids.map(id => tx.get(ref(id))));
+      const notas = [];
+      for (const snap of snaps) {
+        if (!snap.exists()) continue;
+        if (normalizarFechaValor(snap.data().fecha) !== fecha) throw duplicada();
+        notas.push({ id: snap.id, data: snap.data() });
+      }
+      const decision = decidir(notas);
+      if (decision.accion === 'crear') {
+        tx.set(ref(fecha), decision.datos);
+        decision.id = fecha;
+      } else if (decision.accion === 'actualizar') {
+        tx.update(ref(decision.id), decision.datos);
+      }
+      return decision;
+    });
   } catch (error) {
-    console.error('❌ Error al crear cuenta de Veronica:', error);
+    if (error?.code === 'unavailable' || /offline|network/i.test(String(error?.message))) {
+      throw new Error(`No hay conexión. No se guardó la cuenta de ${nombre}. Intenta de nuevo cuando tengas internet.`);
+    }
     throw error;
   }
+}
+
+async function guardarDiaCatarro(db, fecha, decidir, duplicada) {
+  // La cadena de saldos de Catarro se verifica al confirmar. Si cambió entre
+  // las dos lecturas, preparar la suma otra vez sobre la versión más reciente.
+  for (let intento = 0; ; intento++) {
+    let cuentas;
+    try {
+      cuentas = await leerCuentasCatarro(db);
+    } catch {
+      throw new Error('No se pudo verificar el saldo anterior de Catarro. No se guardó la cuenta.');
+    }
+    if (cuentas.some(c => c.id === fecha && c.fecha !== fecha)) throw duplicada();
+    const notas = cuentas.filter(c => c.fecha === fecha).map(({ id, ...data }) => ({ id, data }));
+    const decision = decidir(notas);
+    if (decision.accion === 'reusar') return decision;
+    const crear = decision.accion === 'crear';
+    const id = crear ? fecha : decision.id;
+    try {
+      const { items, itemsVenta, cobros, totalGeneral, totalGeneralVenta, ultimaActualizacion, embarqueIds } = decision.datos;
+      const cambios = crear ? decision.datos : {
+        items, itemsVenta, cobros, totalGeneral, totalGeneralVenta, ultimaActualizacion, embarqueIds,
+        ...(decision.datos.origenIncompleto ? { origenIncompleto: true } : {}),
+      };
+      await confirmarCambiosCatarro(db, cuentas, new Map([[id, cambios]]),
+        crear ? { crear: id, duplicada } : {});
+      return { ...decision, id };
+    } catch (error) {
+      if (intento >= 2 || !['cuenta-modificada', 'cuenta-duplicada'].includes(error.code)) throw error;
+    }
+  }
+}
+
+// El editor de notas manuales sigue siendo exclusivamente de alta.
+export async function crearCuentaSegura(coleccion, fecha, datos, nombre) {
+  const resultado = await guardarCuentaDia(coleccion, nombre, fecha, notas => {
+    if (notas.length) throw errorDuplicado(nombre, fecha);
+    return { accion: 'crear', datos: { ...datos, fecha } };
+  });
+  return resultado.id;
+}
+
+const preparadores = {
+  Joselito: prepararDatosCuentaJoselito,
+  Catarro: prepararDatosCuentaCatarro,
+  Otilio: prepararDatosCuentaOtilio,
+  Ozuna: prepararDatosCuentaOzuna,
+  Veronica: prepararDatosCuentaVeronica,
 };
 
+// Consultar el día completo, incluso con fechas guardadas como Timestamp.
+// El límite de la lista de pendientes no debe truncar los embarques de la nota.
+export async function obtenerEmbarquesDelDia(fecha, clienteId) {
+  const ref = collection(getFirestore(), 'embarques');
+  const inicio = new Date(fecha + 'T00:00:00Z');
+  const fin = new Date(inicio.getTime() + 86400000);
+  const resultados = await Promise.all([
+    getDocs(query(ref, where('fecha', '>=', fecha), where('fecha', '<', fecha + '\uf8ff'))),
+    getDocs(query(ref, where('fecha', '>=', inicio), where('fecha', '<', fin))),
+  ]);
+  if (resultados.some(r => r.metadata?.fromCache)) throw new Error('Conéctate para consultar todos los embarques del día.');
+  return embarquesDeCliente(resultados.flatMap(r => r.docs), clienteId, fecha);
+}
+
+async function prepararDia(nombre, entrada) {
+  const fuentes = Array.isArray(entrada) ? entrada : [entrada];
+  const fecha = normalizarFechaValor(fuentes[0]?.fecha);
+  if (!fecha || fuentes.some(d => normalizarFechaValor(d.fecha) !== fecha)) {
+    throw new Error('Selecciona embarques de una misma fecha válida.');
+  }
+  // Consultar el catálogo y el saldo una vez, pero calcular cada embarque por
+  // separado para respetar sus precios, rendimientos, taras y reglas de kilos.
+  const [precios, anterior] = await Promise.all([
+    obtenerPreciosVenta(nombre.toLowerCase(), fecha),
+    nombre === 'Catarro' ? 0 : nombre === 'Ozuna' ? obtenerSaldoAnteriorOzuna(fecha)
+      : obtenerSaldoAcumuladoAnterior('cuentas' + nombre, fecha),
+  ]);
+  return fuentes.map(fuente => {
+    const id = String(fuente.embarqueId || fuente.id || '');
+    return {
+      embarqueId: id === 'nuevo' ? '' : id,
+      datos: preparadores[nombre]({ ...fuente, fecha }, precios, anterior),
+    };
+  });
+}
+
+function agregarPartidas(nombre, previa, nueva, embarqueId) {
+  const marcar = filas => filas.map(f => ({ ...f, embarqueId }));
+  const items = [...(previa?.items || []), ...marcar(nueva.items)];
+  const itemsVenta = [...(previa?.itemsVenta || []), ...marcar(nueva.itemsVenta)];
+  const cobros = [...(previa?.cobros || []), ...marcar(nueva.cobros)];
+  const totalGeneralVenta = nombre === 'Catarro'
+    ? ventaCatarro({ itemsVenta }) : sumarMontos(itemsVenta.map(i => i.totalVenta));
+  const datos = {
+    ...(previa || nueva),
+    embarqueIds: [...idsDeCuenta(previa), embarqueId],
+    items, itemsVenta, cobros, totalGeneralVenta,
+    totalGeneral: sumarMontos(items.map(i => i.total)),
+    ultimaActualizacion: nueva.ultimaActualizacion,
+  };
+  if (nombre !== 'Catarro') {
+    const descuentos = [...cobros, ...(datos.correcciones || []), ...(datos.abonos || [])];
+    const ajuste = nombre === 'Veronica' ? Number(datos.ajusteManual) || 0 : 0;
+    datos.saldoAcumuladoAnterior = nueva.saldoAcumuladoAnterior;
+    const saldo = redondearCentavos(nueva.saldoAcumuladoAnterior + totalGeneralVenta + ajuste
+      - sumarMontos(descuentos.map(f => f.monto)));
+    datos.estadoPagado = saldo <= 0.01;
+    datos.nuevoSaldoAcumulado = datos.estadoPagado ? 0 : saldo;
+  }
+  return datos;
+}
+
+function combinarDia(nombre, notas, cargas, confirmarAnterior) {
+  const fecha = cargas[0].datos.fecha;
+  if (notas.length > 1) throw errorDuplicado(nombre, fecha);
+  const id = notas[0]?.id || fecha;
+  const original = notas[0]?.data;
+  let cuenta = original;
+  for (const { datos, embarqueId } of cargas) {
+    if (embarqueId && idsDeCuenta(cuenta).includes(embarqueId)) continue;
+    const ozuna = nombre === 'Ozuna';
+    if (ozuna) validarPreciosCuentaOzuna(datos);
+    else validarItemsVentaConPrecio(datos, nombre);
+    if (!embarqueId) {
+      // Sin un identificador estable no se puede distinguir un reintento.
+      if (!cuenta) cuenta = datos;
+      else if (ozuna && esNotaOzunaPendienteDeEmbarque(cuenta)) {
+        cuenta = fusionarNotaOzunaConEmbarque(cuenta, datos, null);
+      } else throw errorDuplicado(nombre, fecha);
+      continue;
+    }
+    if (!datos.items.length && !datos.itemsVenta?.length) {
+      if (cargas.length === 1) throw new Error('El embarque no tiene kilos para esta cuenta.');
+      continue;
+    }
+    const sinOrigen = cuenta && !puedeAgregarEmbarque(cuenta, embarqueId);
+    if (sinOrigen) {
+      if (!cuenta.items?.length || (!ozuna && !cuenta.itemsVenta?.length)) throw errorDuplicado(nombre, fecha);
+      if (confirmarAnterior !== id || cargas.length > 1) {
+        throw Object.assign(new Error(`La cuenta de ${nombre} del ${fecha} tiene partidas sin identificar. ` +
+          'Comprueba que este embarque aún no esté incluido antes de sumarlo.'),
+        { code: 'cuenta-sin-origen', cuentaId: id });
+      }
+    }
+    if (ozuna) {
+      cuenta = sinOrigen
+        ? integrarEmbarqueOzuna(cuenta, datos, embarqueId, idsDeCuenta(cuenta))
+        : decidirCuentaOzunaNota(cuenta ? [{ id, data: cuenta }] : [], datos, embarqueId).datos;
+    } else {
+      cuenta = agregarPartidas(nombre, cuenta, datos, embarqueId);
+    }
+    if (sinOrigen) cuenta.origenIncompleto = true;
+  }
+  if (!cuenta) throw new Error('El embarque no tiene kilos para esta cuenta.');
+  if (cuenta === original) return { accion: 'reusar', id };
+  return { accion: original ? 'actualizar' : 'crear', id, datos: cuenta };
+}
+
+async function crearDesdeEmbarques(nombre, entrada, router, confirmarAnterior) {
+  const cargas = await prepararDia(nombre, entrada);
+  const fecha = cargas[0].datos.fecha;
+  const { id } = await guardarCuentaDia('cuentas' + nombre, nombre, fecha,
+    notas => combinarDia(nombre, notas, cargas, confirmarAnterior));
+  if (router) {
+    const ruta = `/cuentas-${nombre.toLowerCase()}/${id}?edit=true`;
+    if (nombre === 'Catarro' && window.desktop) await router.push(ruta);
+    else window.open(`${window.location.origin}${ruta}`, '_blank');
+  }
+  return id;
+}
+
+export const crearCuentaJoselito = (...args) => crearDesdeEmbarques('Joselito', ...args);
+export const crearCuentaCatarro = (...args) => crearDesdeEmbarques('Catarro', ...args);
+export const crearCuentaOzuna = (...args) => crearDesdeEmbarques('Ozuna', ...args);
+export const crearCuentaOtilio = (...args) => crearDesdeEmbarques('Otilio', ...args);
+export const crearCuentaVeronica = (...args) => crearDesdeEmbarques('Veronica', ...args);
+
+export async function sincronizarCuentaOzunaParaNota(embarqueData, embarqueId) {
+  const [{ datos }] = await prepararDia('Ozuna', embarqueData);
+  return guardarCuentaDia('cuentasOzuna', 'Ozuna', datos.fecha, notas => {
+    const decision = decidirCuentaOzunaNota(notas, datos, embarqueId);
+    if (decision.accion !== 'manual') validarPreciosCuentaOzuna(decision.datos);
+    return decision;
+  });
+}
+
 export default {
+  obtenerEmbarquesDelDia,
   crearCuentaSegura,
   crearCuentaJoselito,
   crearCuentaCatarro,
@@ -2509,4 +2368,4 @@ export default {
   sincronizarCuentaOzunaParaNota,
   crearCuentaOtilio,
   crearCuentaVeronica
-}; 
+};

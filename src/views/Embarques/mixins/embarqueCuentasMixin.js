@@ -4,7 +4,7 @@ import { catarrosCuentas, ozunaCuentas, veronicaCuentas } from '@/services/cuent
 import { normalizarFechaISO } from '@/utils/dateUtils';
 import {
   CUENTAS_AUTOMATICAS_RESUMEN,
-  cuentasFaltantesParaResumen,
+  faltaEmbarqueEnCuenta,
 } from '@/utils/cuentasResumenEmbarque';
 import { esClienteCatarro as clienteEsCatarro } from '@/constants/clientesConfig';
 
@@ -65,13 +65,14 @@ export const embarqueCuentasMixin = {
       };
     },
 
-    async existeCuentaParaResumen(servicio, fecha) {
-      const cuentaConIdFecha = await servicio.getById(fecha);
-      if (cuentaConIdFecha) return true;
-
-      // Compatibilidad con cuentas antiguas creadas con un ID aleatorio.
-      const cuentasConFecha = await servicio.getByFecha(fecha);
-      return cuentasConFecha.length > 0;
+    async cuentaPendienteResumen(cuenta, fecha) {
+      const datos = this.construirDatosCuentaResumen(cuenta.clienteId);
+      if (datos.embarqueId && !faltaEmbarqueEnCuenta({}, datos)) return null;
+      const servicio = SERVICIOS_CUENTA_RESUMEN[cuenta.id];
+      const existente = await servicio.getById(fecha) || (await servicio.getByFecha(fecha))[0];
+      if (!existente) return cuenta;
+      if (faltaEmbarqueEnCuenta(existente, datos)) return { ...cuenta, agregar: true };
+      return null;
     },
 
     async verificarCuentasResumenAntesDeGenerar(escala) {
@@ -92,19 +93,13 @@ export const embarqueCuentasMixin = {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
 
         const fecha = normalizarFechaISO(this.embarque?.fecha);
-        const existencia = await Promise.race([
-          Promise.all(CUENTAS_AUTOMATICAS_RESUMEN.map((cuenta) =>
-            this.existeCuentaParaResumen(SERVICIOS_CUENTA_RESUMEN[cuenta.id], fecha)
-          )),
+        const pendientes = await Promise.race([
+          Promise.all(CUENTAS_AUTOMATICAS_RESUMEN.map(cuenta => this.cuentaPendienteResumen(cuenta, fecha))),
           new Promise((_, reject) => {
             timeout = setTimeout(() => reject(new Error('La consulta de cuentas no respondió.')), 5000);
           }),
         ]);
-        const existePorId = {};
-        CUENTAS_AUTOMATICAS_RESUMEN.forEach((cuenta, index) => {
-          existePorId[cuenta.id] = existencia[index];
-        });
-        const faltantes = cuentasFaltantesParaResumen(existePorId);
+        const faltantes = pendientes.filter(Boolean);
 
         if (faltantes.length === 0) return true;
 
@@ -121,11 +116,12 @@ export const embarqueCuentasMixin = {
       }
     },
 
-    construirDatosCuentaResumen(clienteId) {
+    construirDatosCuentaResumen(clienteId, productos, crudos) {
       return {
         ...this.embarque,
-        productos: this.productosPorCliente[clienteId] || [],
-        clienteCrudos: { [clienteId]: this.clienteCrudos[clienteId] || [] },
+        embarqueId: this.embarqueId || this.embarque.id || this.$route?.params?.id,
+        productos: productos || this.productosPorCliente[clienteId] || [],
+        clienteCrudos: { [clienteId]: crudos || this.clienteCrudos[clienteId] || [] },
         clientesSumarKgCatarro: { ...this.clientesSumarKgCatarro },
         productosTotales: this.embarque.productos,
         clienteCrudosTotales: this.clienteCrudos,
@@ -146,20 +142,7 @@ export const embarqueCuentasMixin = {
           const cuenta = this.cuentasFaltantesResumen[0];
           const datosCuenta = this.construirDatosCuentaResumen(cuenta.clienteId);
 
-          try {
-            const crearCuenta = CREADORES_CUENTA_RESUMEN[cuenta.id];
-            if (!crearCuenta) {
-              throw new Error(`No hay creación automática de cuenta para ${cuenta.nombre || cuenta.id}.`);
-            }
-            await crearCuenta(datosCuenta);
-          } catch (error) {
-            // Si otro dispositivo la creó después de la verificación, ya se
-            // cumplió el objetivo y podemos continuar con la siguiente.
-            if (error?.code !== 'cuenta-duplicada') {
-              throw error;
-            }
-          }
-
+          await CREADORES_CUENTA_RESUMEN[cuenta.id](datosCuenta);
           this.cuentasFaltantesResumen = this.cuentasFaltantesResumen.slice(1);
         }
 
@@ -193,119 +176,41 @@ export const embarqueCuentasMixin = {
       this.errorCuentasResumen = '';
     },
 
-    async crearCuentaJoselito(clienteId, clienteProductos, clienteCrudos) {
+    async guardarCuentaCliente(nombre, clienteId, productos, crudos) {
+      if (this.isCreatingAccount) return;
+      this.isCreatingAccount = true;
       try {
-        this.isCreatingAccount = true;
-        const embarqueCliente = {
-          ...this.embarque,
-          productos: clienteProductos,
-          clienteCrudos: { '1': clienteCrudos },
-          productosTotales: this.embarque.productos,
-          clienteCrudosTotales: this.clienteCrudos,
-          costosPorMedida: { ...this.costosPorMedida },
-          aplicarCostoExtra: { ...this.aplicarCostoExtra },
-          costoExtra: this.costoExtra,
-        };
-        await EmbarqueCuentasService.crearCuentaJoselito(embarqueCliente, this.$router);
+        const datos = this.construirDatosCuentaResumen(clienteId, productos, crudos);
+        const crear = EmbarqueCuentasService['crearCuenta' + nombre];
+        try {
+          await crear(datos, this.$router);
+        } catch (error) {
+          if (error.code !== 'cuenta-sin-origen') throw error;
+          if (!window.confirm(error.message + '\n\n¿Agregar este embarque a la cuenta del día?')) return;
+          await crear(datos, this.$router, error.cuentaId);
+        }
+        alert(`La cuenta de ${nombre === 'Veronica' ? 'Lorena / Verónica' : nombre} ya incluye este embarque.`);
       } catch (error) {
-        console.error('Error al crear cuenta para Joselito:', error);
-        alert(`Error al crear cuenta para Joselito: ${error.message}`);
+        alert(`No se pudo guardar la cuenta de ${nombre}. ${error.message}`);
       } finally {
         this.isCreatingAccount = false;
       }
     },
 
-    async crearCuentaCatarro(clienteId, clienteProductos, clienteCrudos) {
-      try {
-        this.isCreatingAccount = true;
-        const embarqueCliente = {
-          ...this.embarque,
-          productos: clienteProductos,
-          clienteCrudos: { '2': clienteCrudos },
-          clientesSumarKgCatarro: { ...this.clientesSumarKgCatarro },
-          productosTotales: this.embarque.productos,
-          clienteCrudosTotales: this.clienteCrudos,
-          costosPorMedida: { ...this.costosPorMedida },
-          aplicarCostoExtra: { ...this.aplicarCostoExtra },
-          costoExtra: this.costoExtra,
-        };
-        await EmbarqueCuentasService.crearCuentaCatarro(embarqueCliente, this.$router);
-        alert('Cuenta de Catarro creada exitosamente.');
-      } catch (error) {
-        console.error('Error al crear cuenta para Catarro:', error);
-        alert(`Error al crear cuenta para Catarro: ${error.message}`);
-      } finally {
-        this.isCreatingAccount = false;
-      }
+    crearCuentaJoselito(clienteId, productos, crudos) {
+      return this.guardarCuentaCliente('Joselito', '1', productos, crudos);
     },
-
-    async crearCuentaOzuna(clienteId, clienteProductos, clienteCrudos) {
-      try {
-        this.isCreatingAccount = true;
-        const embarqueCliente = {
-          ...this.embarque,
-          productos: clienteProductos,
-          clienteCrudos: { '4': clienteCrudos },
-          productosTotales: this.embarque.productos,
-          clienteCrudosTotales: this.clienteCrudos,
-          costosPorMedida: { ...this.costosPorMedida },
-          aplicarCostoExtra: { ...this.aplicarCostoExtra },
-          costoExtra: this.costoExtra,
-        };
-        await EmbarqueCuentasService.crearCuentaOzuna(embarqueCliente, this.$router);
-        alert('Cuenta de Ozuna creada exitosamente y abierta en una nueva pestaña.');
-      } catch (error) {
-        console.error('Error al crear cuenta para Ozuna:', error);
-        alert(`Error al crear cuenta para Ozuna: ${error.message}`);
-      } finally {
-        this.isCreatingAccount = false;
-      }
+    crearCuentaCatarro(clienteId, productos, crudos) {
+      return this.guardarCuentaCliente('Catarro', '2', productos, crudos);
     },
-
-    async crearCuentaOtilio(clienteId, clienteProductos, clienteCrudos) {
-      try {
-        this.isCreatingAccount = true;
-        const embarqueCliente = {
-          ...this.embarque,
-          productos: clienteProductos,
-          clienteCrudos: { '3': clienteCrudos },
-          productosTotales: this.embarque.productos,
-          clienteCrudosTotales: this.clienteCrudos,
-          costosPorMedida: { ...this.costosPorMedida },
-          aplicarCostoExtra: { ...this.aplicarCostoExtra },
-          costoExtra: this.costoExtra,
-        };
-        await EmbarqueCuentasService.crearCuentaOtilio(embarqueCliente, this.$router);
-        alert('Cuenta de Otilio creada exitosamente y abierta en una nueva pestaña.');
-      } catch (error) {
-        console.error('Error al crear cuenta para Otilio:', error);
-        alert(`Error al crear cuenta para Otilio: ${error.message}`);
-      } finally {
-        this.isCreatingAccount = false;
-      }
+    crearCuentaOtilio(clienteId, productos, crudos) {
+      return this.guardarCuentaCliente('Otilio', '3', productos, crudos);
     },
-
-    async crearCuentaVeronica(clienteId, clienteProductos, clienteCrudos) {
-      try {
-        this.isCreatingAccount = true;
-        const embarqueCliente = {
-          ...this.embarque,
-          productos: clienteProductos,
-          clienteCrudos: { '5': clienteCrudos },
-          productosTotales: this.embarque.productos,
-          clienteCrudosTotales: this.clienteCrudos,
-          costosPorMedida: { ...this.costosPorMedida },
-          aplicarCostoExtra: { ...this.aplicarCostoExtra },
-          costoExtra: this.costoExtra,
-        };
-        await EmbarqueCuentasService.crearCuentaVeronica(embarqueCliente, this.$router);
-        alert('Cuenta de Veronica creada exitosamente y abierta en una nueva pestaña.');
-      } catch (error) {
-        console.error('Error al crear cuenta para Veronica:', error);
-        alert(`Error al crear cuenta para Veronica: ${error.message}`);
-      } finally {
-        this.isCreatingAccount = false;
-      }
+    crearCuentaOzuna(clienteId, productos, crudos) {
+      return this.guardarCuentaCliente('Ozuna', '4', productos, crudos);
+    },
+    crearCuentaVeronica(clienteId, productos, crudos) {
+      return this.guardarCuentaCliente('Veronica', '5', productos, crudos);
     },
   },
 };

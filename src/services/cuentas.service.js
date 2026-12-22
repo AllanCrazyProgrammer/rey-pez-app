@@ -6,6 +6,7 @@ import {
   getDoc,
   addDoc,
   updateDoc,
+  runTransaction,
   deleteDoc,
   query,
   orderBy,
@@ -15,6 +16,7 @@ import {
   writeBatch,
   startAfter,
 } from 'firebase/firestore';
+import { idsDeCuenta } from '../utils/cuentasPorEmbarque';
 import { juntarPaginas } from '../utils/paginas';
 import { saldoAnteriorCatarro } from '../utils/saldosCatarro';
 import { leerCuentasCatarro } from './movimientosCatarro';
@@ -100,8 +102,20 @@ const createCuentasService = (coleccion) => ({
     return await addDoc(this._ref(), data);
   },
 
-  async update(id, data) {
-    await updateDoc(this._docRef(id), data);
+  async update(id, data, embarquesAlAbrir) {
+    const ref = this._docRef(id);
+    if (!embarquesAlAbrir) return updateDoc(ref, data);
+    // Otra pestaña puede haber sumado un embarque mientras el editor estaba
+    // abierto. No dejar que el autoguardado reponga el arreglo anterior.
+    await runTransaction(db, async tx => {
+      const actual = await tx.get(ref);
+      const ids = idsDeCuenta(actual.data());
+      if (ids.length !== embarquesAlAbrir.length || ids.some(id => !embarquesAlAbrir.includes(id))) {
+        throw Object.assign(new Error('La cuenta ya incluye otros embarques. Vuelve a abrirla antes de guardar.'),
+          { code: 'embarques-modificados' });
+      }
+      tx.update(ref, data);
+    });
   },
 
   async delete(id) {

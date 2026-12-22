@@ -91,8 +91,8 @@
               <button @click="editarCuenta(cuenta.id)" class="edit-btn">Editar</button>
               <button @click="borrarCuenta(cuenta.id)" class="delete-btn">Borrar</button>
             </template>
-            <button v-else type="button" class="nota-pendiente-hint" :disabled="creatingFecha !== null" @click="crearNota(cuenta.fecha)">
-              {{ creatingFecha === cuenta.fecha ? 'Creando...' : 'Crear nota' }}
+            <button v-if="cuenta.missingNota || cuenta.faltanEmbarques" type="button" class="nota-pendiente-hint" :disabled="creatingFecha !== null" @click="crearNota(cuenta.fecha)">
+              {{ creatingFecha === cuenta.fecha ? 'Guardando...' : cuenta.missingNota ? 'Crear nota' : 'Sumar embarques' }}
             </button>
           </div>
         </li>
@@ -117,10 +117,11 @@
 
 <script>
 import { db } from '@/firebase';
-import { collection, query, orderBy, doc, onSnapshot, where, updateDoc, getDoc } from 'firebase/firestore';
+import { collection, query, orderBy, doc, onSnapshot, where, updateDoc } from 'firebase/firestore';
 import EmbarqueCuentasService from '@/services/EmbarqueCuentasService';
 import { normalizarFechaValor } from '@/utils/dateUtils';
-import { INICIO_CUENTAS_PENDIENTES_CATARRO, cuentasPendientesCatarro, combinarEmbarquesCatarro } from '@/utils/cuentasPendientesCatarro';
+import { INICIO_CUENTAS_PENDIENTES_CATARRO, cuentasPendientesCatarro } from '@/utils/cuentasPendientesCatarro';
+import { origenDeCuenta } from '@/utils/cuentasPorEmbarque';
 import PapeleraService from '@/services/PapeleraService';
 import DeudasCatarro from '@/components/Cuentas/DeudasCatarro.vue';
 import ModalAbonosCatarro from '@/components/Cuentas/ModalAbonosCatarro.vue';
@@ -162,7 +163,9 @@ export default {
       return Math.max(0, -centavosCatarro(this.cuentas[0]?.nuevoSaldoAcumulado));
     },
     cuentasConPendientes() {
-      return [...this.cuentas, ...cuentasPendientesCatarro(this.cuentas, this.embarques)]
+      const cuentas = this.cuentas.map(c => ({ ...c }));
+      const faltantes = cuentasPendientesCatarro(cuentas, this.embarques);
+      return [...cuentas, ...faltantes]
         .sort((a, b) => b.fecha.localeCompare(a.fecha));
     },
     cuentasFiltradas() {
@@ -216,11 +219,8 @@ export default {
       this.creatingFecha = fechaNormalizada;
       this.errorCreacion = '';
       try {
-        const fuentes = this.embarques.filter(embarque => normalizarFechaValor(embarque.fecha) === fechaNormalizada);
-        const documentos = await Promise.all(fuentes.map(embarque => getDoc(doc(db, 'embarques', embarque.id))));
-        const actuales = documentos.filter(documento => documento.exists()).map(documento => documento.data());
-        const datos = combinarEmbarquesCatarro(actuales, fechaNormalizada);
-        const id = await EmbarqueCuentasService.crearCuentaCatarro(datos, null);
+        const embarques = await EmbarqueCuentasService.obtenerEmbarquesDelDia(fechaNormalizada, '2');
+        const id = await EmbarqueCuentasService.crearCuentaCatarro(embarques, null);
         this.editarCuenta(id);
       } catch (error) {
         this.errorCreacion = error.code === 'cuenta-duplicada'
@@ -244,6 +244,7 @@ export default {
         this.unsubscribe = onSnapshot(q, (querySnapshot) => {
           const cadena = encadenarSaldosCatarro(querySnapshot.docs.map(documentoCatarro));
           this.cuentas = cadena.reverse().map((cuenta) => ({
+            ...origenDeCuenta(cuenta),
             id: cuenta.id,
             fecha: cuenta.fecha,
             saldoHoy: ventaCatarro(cuenta),

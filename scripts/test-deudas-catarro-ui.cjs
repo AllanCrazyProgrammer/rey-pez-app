@@ -29,7 +29,7 @@ function componente(file) {
     const componentes = {
       deudas: componente('src/components/Cuentas/DeudasCatarro.vue'),
       menu: componente('src/views/CuentasClientes/CatarroCuentasMenu.vue'),
-      utilidades: Object.fromEntries(['dateUtils', 'cuentasPendientesCatarro', 'saldosCatarro', 'dinero', '../constants/clientesConfig'].map(nombre => [nombre,
+      utilidades: Object.fromEntries(['dateUtils', 'cuentasPorEmbarque', 'embarqueContenido', 'cuentasPendientesCatarro', 'saldosCatarro', 'dinero', '../constants/clientesConfig'].map(nombre => [nombre,
         babel.transformSync(fs.readFileSync(path.join(root, `src/utils/${nombre}.js`), 'utf8'), {
           configFile: false, babelrc: false, plugins: ['@babel/plugin-transform-modules-commonjs'],
         }).code])),
@@ -100,9 +100,15 @@ function componente(file) {
       const mocks = {
         '@/services/deudasCatarro.service': servicio,
         '@/utils/dateUtils': { ...cargarUtilidad('dateUtils'), obtenerFechaActualISO: () => '2026-10-16' },
+        '@/utils/cuentasPorEmbarque': cargarUtilidad('cuentasPorEmbarque'),
         '@/utils/cuentasPendientesCatarro': cargarUtilidad('cuentasPendientesCatarro'),
         '@/services/EmbarqueCuentasService': {
-          async crearCuentaCatarro(datos) {
+          async obtenerEmbarquesDelDia(fecha, clienteId) {
+            const docs = window.embarquesPrueba.map(data => ({ id: data.id, data: () => data }));
+            return cargarUtilidad('cuentasPorEmbarque').embarquesDeCliente(docs, clienteId, fecha);
+          },
+          async crearCuentaCatarro(embarques) {
+            const datos = embarques[0];
             if (window.fallarCreacion) { window.fallarCreacion = false; throw new Error('Sin conexión'); }
             window.cuentaCreada = datos;
             await window.cargarCuentas([...(window.cuentasPrueba || []), { id: datos.fecha, fecha: datos.fecha, estadoPagado: true }]);

@@ -147,13 +147,13 @@
             <button v-if="!cuenta.missingNota" @click="editarCuenta(cuenta.id)" class="edit-btn">Editar</button>  
             <button v-if="!cuenta.missingNota" @click="borrarCuenta(cuenta.id)" class="delete-btn">Borrar</button>
             <button
-              v-else
+              v-if="cuenta.missingNota || cuenta.faltanEmbarques"
               class="nota-pendiente-hint"
               type="button"
               :disabled="creatingFecha === normalizarFechaValor(cuenta.fecha)"
               @click="crearNota(cuenta.fecha)"
             >
-              {{ creatingFecha === normalizarFechaValor(cuenta.fecha) ? 'Creando...' : 'Crear nota' }}
+              {{ creatingFecha === normalizarFechaValor(cuenta.fecha) ? 'Guardando...' : cuenta.missingNota ? 'Crear nota' : 'Sumar embarques' }}
             </button>
           </div>
         </li>
@@ -234,6 +234,7 @@
 import { db } from '@/firebase';
 import { collection, query, orderBy, doc, onSnapshot, updateDoc, getDocs, limit, writeBatch } from 'firebase/firestore';
 import EmbarqueCuentasService from '@/services/EmbarqueCuentasService';
+import { embarquesDeCliente, marcarEmbarquesPendientes, origenDeCuenta } from '@/utils/cuentasPorEmbarque';
 import PapeleraService from '@/services/PapeleraService';
 import PreciosHistorialModal from '@/components/Precios/PreciosHistorialModal.vue';
 import StashModalV2 from '@/components/Pedidos/StashModalV2.vue';
@@ -279,7 +280,7 @@ export default {
       lastUpdateTimestamp: 0,
       isApplyingUpdates: false,
       queuedUpdates: null,
-      embarquesOtilioFechas: [],
+      embarquesOtilio: [],
       embarquesCacheTimestamp: 0,
       embarquesCacheTTL: 30000,
       embarquesFetchPromise: null,
@@ -316,40 +317,14 @@ export default {
   },
   methods: {
     normalizarFechaValor,
-    tieneContenidoProducto(producto = {}) {
-      return Boolean(
-        producto &&
-        (producto.medida || (
-          Array.isArray(producto.kilos) &&
-          producto.kilos.some(k => Number(k) > 0)
-        ))
-      );
-    },
-    esClienteOtilio(cliente = {}) {
-      const clienteId = (cliente.id ?? cliente.clienteId ?? '').toString();
-      const nombreCliente = (cliente.nombre || '').toLowerCase();
-      return clienteId === '3' || nombreCliente.includes('otilio');
-    },
-    clienteOtilioConDatos(cliente = {}) {
-      if (!this.esClienteOtilio(cliente)) return false;
-      const tieneProductos = Array.isArray(cliente.productos) &&
-        cliente.productos.some(producto => this.tieneContenidoProducto(producto));
-      const tieneCrudos = Array.isArray(cliente.crudos) && cliente.crudos.length > 0;
-      return tieneProductos || tieneCrudos;
-    },
-    productoRaizOtilioConDatos(producto = {}) {
-      const clienteId = (producto.clienteId ?? producto.cliente ?? '').toString();
-      if (clienteId !== '3') return false;
-      return this.tieneContenidoProducto(producto);
-    },
-    async obtenerFechasEmbarquesOtilio(force = false) {
+    async obtenerEmbarquesOtilio(force = false) {
       const ahora = Date.now();
       const cacheVigente = !force &&
         this.embarquesCacheTimestamp > 0 &&
         (ahora - this.embarquesCacheTimestamp) < this.embarquesCacheTTL;
 
       if (cacheVigente) {
-        return this.embarquesOtilioFechas;
+        return this.embarquesOtilio;
       }
 
       if (this.embarquesFetchPromise) {
@@ -362,26 +337,9 @@ export default {
           query(embarquesRef, orderBy('fecha', 'desc'), limit(200))
         );
 
-        const fechas = [];
-        embarquesSnapshot.forEach(docSnap => {
-          const data = docSnap.data() || {};
-          const fechaEmbarque = this.normalizarFechaValor(data.fecha);
-          if (!fechaEmbarque) return;
-
-          const clientes = data.clientes || [];
-          const productosRaiz = data.productos || [];
-          const tieneOtilio =
-            clientes.some(cliente => this.clienteOtilioConDatos(cliente)) ||
-            productosRaiz.some(producto => this.productoRaizOtilioConDatos(producto));
-
-          if (tieneOtilio) {
-            fechas.push(fechaEmbarque);
-          }
-        });
-
-        this.embarquesOtilioFechas = Array.from(new Set(fechas));
+        this.embarquesOtilio = embarquesDeCliente(embarquesSnapshot.docs, '3');
         this.embarquesCacheTimestamp = Date.now();
-        return this.embarquesOtilioFechas;
+        return this.embarquesOtilio;
       })();
 
       try {
@@ -433,7 +391,7 @@ export default {
         const cuentasRef = collection(db, 'cuentasOtilio');
         const q = query(cuentasRef, orderBy('fecha', 'asc'));
 
-        this.obtenerFechasEmbarquesOtilio().catch(() => {});
+        this.obtenerEmbarquesOtilio().catch(() => {});
 
         this.unsubscribe = onSnapshot(q, async (querySnapshot) => {
           const cuentasActualizadas = querySnapshot.docs.map((doc) => {
@@ -451,6 +409,7 @@ export default {
               : null;
 
             return {
+              ...origenDeCuenta(data),
               id: doc.id,
               fecha: fechaNormalizada || data.fecha,
               saldoHoy: data.totalGeneralVenta || 0,
@@ -508,10 +467,8 @@ export default {
             }
           }
 
-          const fechasConNota = new Set(cuentasOrdenadas.map(c => this.normalizarFechaValor(c.fecha)));
-          const fechasEmbarquesOtilio = await this.obtenerFechasEmbarquesOtilio().catch(() => []);
-          const faltantes = fechasEmbarquesOtilio
-            .filter(fechaEmbarque => fechaEmbarque && !fechasConNota.has(fechaEmbarque))
+          const embarques = await this.obtenerEmbarquesOtilio().catch(() => []);
+          const faltantes = marcarEmbarquesPendientes(cuentasOrdenadas, embarques)
             .map(fechaEmbarque => ({
               id: `missing-${fechaEmbarque}`,
               fecha: fechaEmbarque,
@@ -659,42 +616,11 @@ export default {
 
       this.creatingFecha = fechaNormalizada;
       try {
-        const embarquesRef = collection(db, 'embarques');
-        const embarquesSnapshot = await getDocs(query(embarquesRef, orderBy('fecha', 'desc'), limit(300)));
-        const embarqueDoc = embarquesSnapshot.docs.find(docSnap => {
-          const data = docSnap.data() || {};
-          return this.normalizarFechaValor(data.fecha) === fechaNormalizada;
-        });
+        const embarques = await EmbarqueCuentasService.obtenerEmbarquesDelDia(fechaNormalizada, '3');
+        await EmbarqueCuentasService.crearCuentaOtilio(embarques, this.$router);
 
-        if (!embarqueDoc) {
-          alert('No se encontró un embarque para esta fecha. Crea la nota manualmente.');
-          return;
-        }
-
-        const data = embarqueDoc.data() || {};
-        const clientes = data.clientes || [];
-        const clienteOtilio = clientes.find(cliente => this.clienteOtilioConDatos(cliente));
-
-        const productosOtilio = clienteOtilio?.productos || [];
-        const crudosOtilio = clienteOtilio?.crudos || [];
-
-        const clienteCrudosTotales = data.clienteCrudos || data.clientesCrudos || {};
-        const embarqueCliente = {
-          ...data,
-          fecha: fechaNormalizada,
-          productos: productosOtilio,
-          clienteCrudos: { '3': crudosOtilio },
-          productosTotales: data.productos || [],
-          clienteCrudosTotales: Object.keys(clienteCrudosTotales).length ? clienteCrudosTotales : { '3': crudosOtilio },
-          costosPorMedida: data.costosPorMedida || {},
-          aplicarCostoExtra: data.aplicarCostoExtra || {},
-          costoExtra: data.costoExtra
-        };
-
-        await EmbarqueCuentasService.crearCuentaOtilio(embarqueCliente, this.$router);
-
-        if (this.lastSaveMessage !== 'Cuenta creada desde embarque' || !this.showSaveMessage) {
-          this.lastSaveMessage = 'Cuenta creada desde embarque';
+        if (this.lastSaveMessage !== 'Cuenta del día guardada' || !this.showSaveMessage) {
+          this.lastSaveMessage = 'Cuenta del día guardada';
           this.showSaveMessage = true;
           if (this.saveMessageTimer) clearTimeout(this.saveMessageTimer);
           this.saveMessageTimer = setTimeout(() => {

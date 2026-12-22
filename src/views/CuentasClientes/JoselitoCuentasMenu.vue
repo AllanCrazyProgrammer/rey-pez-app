@@ -113,13 +113,13 @@
             <button v-if="!cuenta.missingNota" @click="editarCuenta(cuenta.id)" class="edit-btn">Editar</button>  
             <button v-if="!cuenta.missingNota" @click="borrarCuenta(cuenta.id)" class="delete-btn">Borrar</button>
             <button
-              v-else
+              v-if="cuenta.missingNota || cuenta.faltanEmbarques"
               class="nota-pendiente-hint"
               type="button"
               :disabled="creatingFecha === normalizarFechaValor(cuenta.fecha)"
               @click="crearNota(cuenta.fecha)"
             >
-              {{ creatingFecha === normalizarFechaValor(cuenta.fecha) ? 'Creando...' : 'Crear nota' }}
+              {{ creatingFecha === normalizarFechaValor(cuenta.fecha) ? 'Guardando...' : cuenta.missingNota ? 'Crear nota' : 'Sumar embarques' }}
             </button>
           </div>
         </li>
@@ -156,6 +156,7 @@
 import { db } from '@/firebase';
 import { collection, query, orderBy, doc, onSnapshot, updateDoc, getDocs, limit } from 'firebase/firestore';
 import EmbarqueCuentasService from '@/services/EmbarqueCuentasService';
+import { embarquesDeCliente, marcarEmbarquesPendientes, origenDeCuenta } from '@/utils/cuentasPorEmbarque';
 import PapeleraService from '@/services/PapeleraService';
 import PreciosHistorialModal from '@/components/Precios/PreciosHistorialModal.vue';
 import StashModalV2 from '@/components/Pedidos/StashModalV2.vue';
@@ -219,6 +220,7 @@ export default {
               sum + (parseFloat(abono.monto) || 0), 0);
 
             return {
+              ...origenDeCuenta(data),
               id: doc.id,
               fecha: fechaNormalizada || data.fecha,
               saldoHoy: data.totalGeneralVenta || 0,
@@ -281,49 +283,14 @@ export default {
           }
 
           // Buscar embarques de Joselito que no tengan nota
-          const fechasConNota = new Set(cuentasOrdenadas.map(c => this.normalizarFechaValor(c.fecha)));
           const embarquesRef = collection(db, 'embarques');
           const embarquesSnapshot = await getDocs(query(embarquesRef, orderBy('fecha', 'desc'), limit(200)));
 
-          const faltantes = [];
-          embarquesSnapshot.forEach(docSnap => {
-            const data = docSnap.data() || {};
-            const fechaEmbarque = this.normalizarFechaValor(data.fecha);
-            if (!fechaEmbarque || fechasConNota.has(fechaEmbarque)) return;
-
-            const clientes = data.clientes || [];
-            const productosRaiz = data.productos || [];
-
-            const tieneJoselito = clientes.some(cliente => {
-              const clienteId = (cliente.id ?? cliente.clienteId ?? '').toString();
-              const nombreCliente = (cliente.nombre || '').toLowerCase();
-              const esJoselito = clienteId === '1' || nombreCliente.includes('joselito');
-              const tieneProductos = Array.isArray(cliente.productos) && cliente.productos.some(p => p && (p.medida || (Array.isArray(p.kilos) && p.kilos.some(k => Number(k) > 0))));
-              const tieneCrudos = Array.isArray(cliente.crudos) && cliente.crudos.length > 0;
-              return esJoselito && (tieneProductos || tieneCrudos);
-            }) || productosRaiz.some(producto => {
-              const clienteId = (producto.clienteId ?? producto.cliente ?? '').toString();
-              const tieneContenido = producto && (producto.medida || (Array.isArray(producto.kilos) && producto.kilos.some(k => Number(k) > 0)));
-              return clienteId === '1' && tieneContenido;
-            });
-
-            if (tieneJoselito) {
-              faltantes.push({
-                id: `missing-${fechaEmbarque}`,
-                fecha: fechaEmbarque,
-                saldoHoy: 0,
-                totalCobros: 0,
-                totalAbonos: 0,
-                totalNota: 0,
-                nuevoSaldoAcumulado: 0,
-                saldoAcumuladoAnterior: 0,
-                abonos: [],
-                tieneObservacion: false,
-                observacion: '',
-                missingNota: true
-              });
-            }
-          });
+          const embarques = embarquesDeCliente(embarquesSnapshot.docs, '1');
+          const faltantes = marcarEmbarquesPendientes(cuentasOrdenadas, embarques).map(fecha => ({
+            id: `missing-${fecha}`, fecha, missingNota: true, estadoPagado: false,
+            saldoHoy: 0, totalNota: 0, totalAbonos: 0, totalCobros: 0, abonos: [], abonosConFecha: [],
+          }));
 
           const consolidadas = [...cuentasOrdenadas, ...faltantes].sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
           this.cuentas = consolidadas;
@@ -340,75 +307,17 @@ export default {
     editarCuenta(id) {
       this.$router.push(`/cuentas-joselito/${id}?edit=true`);
     },
-    mapProductosConNombreAlternativo(productos = []) {
-      return (productos || []).map(prod => {
-        // Respetar exactamente los espacios definidos en el nombre alternativo
-        // sin recortes ni trims.
-        const nombreAlt = prod.nombreAlternativoPDF
-          ?? prod.nombreAlternativo
-          ?? prod.medidaMostrar
-          ?? prod.displayMedida
-          ?? null;
-        const medidaFinal = (nombreAlt !== undefined && nombreAlt !== null)
-          ? nombreAlt
-          : prod.medida;
-        return {
-          ...prod,
-          medida: medidaFinal,
-          medidaOriginal: medidaFinal
-        };
-      });
-    },
     async crearNota(fecha) {
       const fechaNormalizada = this.normalizarFechaValor(fecha) || new Date().toISOString().split('T')[0];
       if (this.creatingFecha === fechaNormalizada) return;
 
       this.creatingFecha = fechaNormalizada;
       try {
-        const embarquesRef = collection(db, 'embarques');
-        // Consulta amplia para evitar problemas de tipo (Timestamp vs string)
-        const embarquesSnapshot = await getDocs(query(embarquesRef, orderBy('fecha', 'desc'), limit(300)));
-        const embarqueDoc = embarquesSnapshot.docs.find(docSnap => {
-          const data = docSnap.data() || {};
-          return this.normalizarFechaValor(data.fecha) === fechaNormalizada;
-        });
+        const embarques = await EmbarqueCuentasService.obtenerEmbarquesDelDia(fechaNormalizada, '1');
+        await EmbarqueCuentasService.crearCuentaJoselito(embarques, this.$router);
 
-        if (!embarqueDoc) {
-          alert('No se encontró un embarque para esta fecha. Crea la nota manualmente.');
-          return;
-        }
-
-        const data = embarqueDoc.data() || {};
-        const clientes = data.clientes || [];
-        const clienteJoselito = clientes.find(cliente => {
-          const clienteId = (cliente.id ?? cliente.clienteId ?? '').toString();
-          const nombreCliente = (cliente.nombre || '').toLowerCase();
-          const esJoselito = clienteId === '1' || nombreCliente.includes('joselito');
-          const tieneProductos = Array.isArray(cliente.productos) && cliente.productos.some(p => p && (p.medida || (Array.isArray(p.kilos) && p.kilos.some(k => Number(k) > 0))));
-          const tieneCrudos = Array.isArray(cliente.crudos) && cliente.crudos.length > 0;
-          return esJoselito && (tieneProductos || tieneCrudos);
-        });
-
-        const productosJoselito = this.mapProductosConNombreAlternativo(clienteJoselito?.productos || []);
-        const crudosJoselito = clienteJoselito?.crudos || [];
-
-        const clienteCrudosTotales = data.clienteCrudos || data.clientesCrudos || {};
-        const embarqueCliente = {
-          ...data,
-          fecha: fechaNormalizada,
-          productos: productosJoselito,
-          clienteCrudos: { '1': crudosJoselito },
-          productosTotales: data.productos || [],
-          clienteCrudosTotales: Object.keys(clienteCrudosTotales).length ? clienteCrudosTotales : { '1': crudosJoselito },
-          costosPorMedida: data.costosPorMedida || {},
-          aplicarCostoExtra: data.aplicarCostoExtra || {},
-          costoExtra: data.costoExtra
-        };
-
-        await EmbarqueCuentasService.crearCuentaJoselito(embarqueCliente, this.$router);
-
-        if (this.lastSaveMessage !== 'Cuenta creada desde embarque y abierta en nueva pestaña' || !this.showSaveMessage) {
-          this.lastSaveMessage = 'Cuenta creada desde embarque y abierta en nueva pestaña';
+        if (this.lastSaveMessage !== 'Cuenta del día guardada y abierta en nueva pestaña' || !this.showSaveMessage) {
+          this.lastSaveMessage = 'Cuenta del día guardada y abierta en nueva pestaña';
           this.showSaveMessage = true;
           if (this.saveMessageTimer) clearTimeout(this.saveMessageTimer);
           this.saveMessageTimer = setTimeout(() => {

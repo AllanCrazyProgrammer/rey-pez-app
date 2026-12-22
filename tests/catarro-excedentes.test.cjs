@@ -14,6 +14,7 @@ const compile = source => babel.transformSync(source, { configFile: false, babel
 const sources = {
   '@/services/movimientosCatarro': compile(fs.readFileSync(path.join(root, 'src/services/movimientosCatarro.js'), 'utf8')),
   '@/constants/coloresClientes': compile(fs.readFileSync(path.join(root, 'src/constants/coloresClientes.js'), 'utf8')),
+  '@/utils/cuentasPorEmbarque': compile(fs.readFileSync(path.join(root, 'src/utils/cuentasPorEmbarque.js'), 'utf8')),
   '@/utils/dinero': compile(fs.readFileSync(path.join(root, 'src/utils/dinero.js'), 'utf8')),
   '@/utils/saldosCatarro': compile(fs.readFileSync(path.join(root, 'src/utils/saldosCatarro.js'), 'utf8')),
   '@/utils/fechaAbonoCatarro': compile(fs.readFileSync(path.join(root, 'src/utils/fechaAbonoCatarro.js'), 'utf8')),

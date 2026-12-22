@@ -202,13 +202,13 @@
               {{ esMarcada(cuenta) ? 'Quitar marca' : '✓ Cuadré aquí' }}
             </button>
             <button
-              v-else
+              v-if="cuenta.missingNota || cuenta.faltanEmbarques"
               class="nota-pendiente-hint"
               type="button"
               :disabled="creatingFecha === normalizarFechaValor(cuenta.fecha)"
               @click="crearNota(cuenta.fecha)"
             >
-              {{ creatingFecha === normalizarFechaValor(cuenta.fecha) ? 'Creando...' : 'Crear nota' }}
+              {{ creatingFecha === normalizarFechaValor(cuenta.fecha) ? 'Guardando...' : cuenta.missingNota ? 'Crear nota' : 'Sumar embarques' }}
             </button>
           </div>
         </li>
@@ -279,6 +279,7 @@
 import { db } from '@/firebase';
 import { collection, getDocs, getDoc, setDoc, query, orderBy, doc, limit, runTransaction } from 'firebase/firestore';
 import EmbarqueCuentasService from '@/services/EmbarqueCuentasService';
+import { embarquesDeCliente, marcarEmbarquesPendientes, origenDeCuenta } from '@/utils/cuentasPorEmbarque';
 import PapeleraService from '@/services/PapeleraService';
 import { formatNumber, formatearFecha as formatDate } from '@/utils/formatters';
 import { normalizarFechaValor } from '@/utils/dateUtils';
@@ -397,23 +398,6 @@ export default {
     formatNumber,
     formatDate,
     normalizarFechaValor,
-    mapProductosConNombreAlternativo(productos = []) {
-      return (productos || []).map(prod => {
-        const nombreAlt = prod.nombreAlternativoPDF
-          ?? prod.nombreAlternativo
-          ?? prod.medidaMostrar
-          ?? prod.displayMedida
-          ?? null;
-        const medidaFinal = (nombreAlt !== undefined && nombreAlt !== null)
-          ? nombreAlt
-          : prod.medida;
-        return {
-          ...prod,
-          medida: medidaFinal,
-          medidaOriginal: medidaFinal
-        };
-      });
-    },
     async loadCuentas() {
       try {
         this.isLoading = true;
@@ -438,6 +422,7 @@ export default {
           const abonosConFecha = abonosConFechaOzuna(data.abonos);
           const totalNota = totalesPorId.get(docSnap.id) ?? netoDiaCuentaOzuna(data);
           return {
+            ...origenDeCuenta(data),
             id: docSnap.id,
             fecha: this.normalizarFechaValor(data.fecha) || data.fecha,
             saldoHoy: data.totalGeneral || 0,
@@ -449,46 +434,14 @@ export default {
           };
         });
 
-        const fechasConNota = new Set(cuentasActualizadas.map(c => this.normalizarFechaValor(c.fecha)));
         const embarquesRef = collection(db, 'embarques');
         const embarquesSnapshot = await getDocs(query(embarquesRef, orderBy('fecha', 'desc'), limit(200)));
 
-        const faltantes = [];
-        embarquesSnapshot.forEach(docSnap => {
-          const data = docSnap.data() || {};
-          const fechaEmbarque = this.normalizarFechaValor(data.fecha);
-          if (!fechaEmbarque || fechasConNota.has(fechaEmbarque)) return;
-
-          const clientes = data.clientes || [];
-          const productosRaiz = data.productos || [];
-
-          const tieneOzuna = clientes.some(cliente => {
-            const clienteId = (cliente.id ?? cliente.clienteId ?? '').toString();
-            const nombreCliente = (cliente.nombre || '').toLowerCase();
-            const esOzuna = clienteId === '4' || nombreCliente.includes('ozuna');
-            const tieneProductos = Array.isArray(cliente.productos) && cliente.productos.some(p => p && (p.medida || (Array.isArray(p.kilos) && p.kilos.some(k => Number(k) > 0))));
-            const tieneCrudos = Array.isArray(cliente.crudos) && cliente.crudos.length > 0;
-            return esOzuna && (tieneProductos || tieneCrudos);
-          }) || productosRaiz.some(producto => {
-            const clienteId = (producto.clienteId ?? producto.cliente ?? '').toString();
-            const tieneContenido = producto && (producto.medida || (Array.isArray(producto.kilos) && producto.kilos.some(k => Number(k) > 0)));
-            return clienteId === '4' && tieneContenido;
-          });
-
-          if (tieneOzuna) {
-            faltantes.push({
-              id: `missing-${fechaEmbarque}`,
-              fecha: fechaEmbarque,
-              saldoHoy: 0,
-              totalNota: 0,
-              estadoPagado: false,
-              totalAbonos: 0,
-              abonosConFecha: [],
-              totalCobros: 0,
-              missingNota: true
-            });
-          }
-        });
+        const embarques = embarquesDeCliente(embarquesSnapshot.docs, '4');
+        const faltantes = marcarEmbarquesPendientes(cuentasActualizadas, embarques).map(fecha => ({
+          id: `missing-${fecha}`, fecha, missingNota: true, estadoPagado: false,
+          saldoHoy: 0, totalNota: 0, totalAbonos: 0, totalCobros: 0, abonos: [], abonosConFecha: [],
+        }));
 
         this.cuentas = [...cuentasActualizadas, ...faltantes].sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
         console.log("Cuentas cargadas:", this.cuentas);
@@ -629,64 +582,9 @@ export default {
 
       this.creatingFecha = fechaNormalizada;
       try {
-        const embarquesRef = collection(db, 'embarques');
-        const embarquesSnapshot = await getDocs(query(embarquesRef, orderBy('fecha', 'desc'), limit(300)));
-        const embarqueDoc = embarquesSnapshot.docs.find(docSnap => {
-          const data = docSnap.data() || {};
-          return this.normalizarFechaValor(data.fecha) === fechaNormalizada;
-        });
-
-        if (!embarqueDoc) {
-          if (!silent) alert('No se encontró un embarque para esta fecha. Crea la nota manualmente.');
-          throw new Error('No se encontró un embarque para esta fecha');
-        }
-
-        const data = embarqueDoc.data() || {};
-        const clientes = data.clientes || [];
-        const clienteOzuna = clientes.find(cliente => {
-          const clienteId = (cliente.id ?? cliente.clienteId ?? '').toString();
-          const nombreCliente = (cliente.nombre || '').toLowerCase();
-          const esOzuna = clienteId === '4' || nombreCliente.includes('ozuna');
-          const tieneProductos = Array.isArray(cliente.productos) && cliente.productos.some(p => p && (p.medida || (Array.isArray(p.kilos) && p.kilos.some(k => Number(k) > 0))));
-          const tieneCrudos = Array.isArray(cliente.crudos) && cliente.crudos.length > 0;
-          return esOzuna && (tieneProductos || tieneCrudos);
-        });
-
-        const productosOzuna = this.mapProductosConNombreAlternativo(clienteOzuna?.productos || []);
-        const crudosOzuna = clienteOzuna?.crudos || [];
-
-        const tieneProductosConDatos = productosOzuna.some(producto => {
-          const sumaKilos = Array.isArray(producto?.kilos)
-            ? producto.kilos.reduce((sum, kilo) => sum + (Number(kilo) || 0), 0)
-            : (Number(producto?.kilos) || 0);
-          return Boolean((producto?.medida && String(producto.medida).trim()) || sumaKilos > 0);
-        });
-
-        const tieneCrudosConDatos = crudosOzuna.some(crudo => {
-          const items = Array.isArray(crudo?.items) ? crudo.items : [];
-          return items.length > 0;
-        });
-
-        if (!tieneProductosConDatos && !tieneCrudosConDatos) {
-          if (!silent) alert('No se detectaron productos o crudos de Ozuna para esta fecha. Verifica el embarque antes de crear la nota.');
-          throw new Error('No se detectaron productos o crudos de Ozuna');
-        }
-
-        const clienteCrudosTotales = data.clienteCrudos || data.clientesCrudos || {};
-        const embarqueCliente = {
-          ...data,
-          fecha: fechaNormalizada,
-          productos: productosOzuna,
-          clienteCrudos: { '4': crudosOzuna },
-          productosTotales: data.productos || [],
-          clienteCrudosTotales: Object.keys(clienteCrudosTotales).length ? clienteCrudosTotales : { '4': crudosOzuna },
-          costosPorMedida: data.costosPorMedida || {},
-          aplicarCostoExtra: data.aplicarCostoExtra || {},
-          costoExtra: data.costoExtra
-        };
-
-        const routerArg = skipOpen ? null : this.$router;
-        await EmbarqueCuentasService.crearCuentaOzuna(embarqueCliente, routerArg);
+        const embarques = await EmbarqueCuentasService.obtenerEmbarquesDelDia(fechaNormalizada, '4');
+        await EmbarqueCuentasService.crearCuentaOzuna(embarques, skipOpen ? null : this.$router);
+        if (!skipOpen) await this.loadCuentas();
         return true;
       } catch (error) {
         console.error('Error al crear la nota desde embarque:', error);

@@ -17,7 +17,7 @@
         </div>
         <div>
           <p class="titulo-etiqueta">Antes de generar el resumen</p>
-          <h2 id="cuentas-resumen-titulo">Faltan cuentas del embarque</h2>
+          <h2 id="cuentas-resumen-titulo">Cuentas del embarque</h2>
         </div>
         <button
           type="button"
@@ -32,8 +32,8 @@
 
       <div class="cuentas-resumen-body">
         <p class="mensaje-principal">
-          No se encontraron las siguientes cuentas para
-          <strong>{{ fecha || 'la fecha del embarque' }}</strong>:
+          Este embarque está pendiente en las cuentas del
+          <strong>{{ fecha || 'día' }}</strong>:
         </p>
 
         <div class="cuentas-lista">
@@ -45,13 +45,13 @@
             <span class="cuenta-icono"><i class="fas fa-exclamation"></i></span>
             <div>
               <strong>Cuenta de {{ cuenta.nombre }}</strong>
-              <small>Se creará con la información actual del embarque.</small>
+              <small>{{ cuenta.agregar ? 'Se sumará este embarque a la cuenta existente.' : 'Se creará la cuenta con este embarque.' }}</small>
             </div>
           </div>
         </div>
 
         <p class="aclaracion">
-          ¿Deseas crear {{ cuentas.length === 1 ? 'esta cuenta' : 'estas cuentas' }} antes de ver el resumen?
+          ¿Deseas guardar las cuentas antes de ver el resumen?
         </p>
 
         <div v-if="error" class="mensaje-error" role="alert">
@@ -70,7 +70,7 @@
         <button type="button" class="btn-modal btn-crear" :disabled="cargando" @click="$emit('confirmar')">
           <span v-if="cargando" class="loader-modal"></span>
           <i v-else class="fas fa-check-circle"></i>
-          {{ cargando ? 'Creando cuentas...' : 'Crear cuentas y resumen' }}
+          {{ cargando ? 'Guardando cuentas...' : 'Guardar cuentas y resumen' }}
         </button>
       </footer>
     </section>

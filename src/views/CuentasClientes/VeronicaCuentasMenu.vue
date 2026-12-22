@@ -157,13 +157,13 @@
             <button v-if="!cuenta.missingNota" @click="abrirAjusteModal(cuenta)" class="adjust-btn">Ajuste manual</button>
             <button v-if="!cuenta.missingNota" @click="borrarCuenta(cuenta.id)" class="delete-btn">Borrar</button>
             <button
-              v-else
+              v-if="cuenta.missingNota || cuenta.faltanEmbarques"
               class="nota-pendiente-hint"
               type="button"
               :disabled="creatingFecha === normalizarFechaValor(cuenta.fecha)"
               @click="crearNota(cuenta.fecha)"
             >
-              {{ creatingFecha === normalizarFechaValor(cuenta.fecha) ? 'Creando...' : 'Crear nota' }}
+              {{ creatingFecha === normalizarFechaValor(cuenta.fecha) ? 'Guardando...' : cuenta.missingNota ? 'Crear nota' : 'Sumar embarques' }}
             </button>
           </div>
         </li>
@@ -292,6 +292,7 @@
 import { db } from '@/firebase';
 import { collection, query, orderBy, doc, onSnapshot, updateDoc, getDocs, limit, writeBatch } from 'firebase/firestore';
 import EmbarqueCuentasService from '@/services/EmbarqueCuentasService';
+import { embarquesDeCliente, marcarEmbarquesPendientes, origenDeCuenta } from '@/utils/cuentasPorEmbarque';
 import PapeleraService from '@/services/PapeleraService';
 import PreciosHistorialModal from '@/components/Precios/PreciosHistorialModal.vue';
 import StashModalV2 from '@/components/Pedidos/StashModalV2.vue';
@@ -340,7 +341,7 @@ export default {
       lastUpdateTimestamp: 0,
       isApplyingUpdates: false,
       queuedUpdates: null,
-      embarquesVeronicaFechas: [],
+      embarquesVeronica: [],
       embarquesCacheTimestamp: 0,
       embarquesCacheTTL: 30000,
       embarquesFetchPromise: null,
@@ -434,40 +435,14 @@ export default {
       });
     },
     normalizarFechaValor,
-    tieneContenidoProducto(producto = {}) {
-      return Boolean(
-        producto &&
-        (producto.medida || (
-          Array.isArray(producto.kilos) &&
-          producto.kilos.some(k => Number(k) > 0)
-        ))
-      );
-    },
-    esClienteVeronica(cliente = {}) {
-      const clienteId = (cliente.id ?? cliente.clienteId ?? '').toString();
-      const nombreCliente = (cliente.nombre || '').toLowerCase();
-      return clienteId === '5' || nombreCliente.includes('veronica') || nombreCliente.includes('lorena');
-    },
-    clienteVeronicaConDatos(cliente = {}) {
-      if (!this.esClienteVeronica(cliente)) return false;
-      const tieneProductos = Array.isArray(cliente.productos) &&
-        cliente.productos.some(producto => this.tieneContenidoProducto(producto));
-      const tieneCrudos = Array.isArray(cliente.crudos) && cliente.crudos.length > 0;
-      return tieneProductos || tieneCrudos;
-    },
-    productoRaizVeronicaConDatos(producto = {}) {
-      const clienteId = (producto.clienteId ?? producto.cliente ?? '').toString();
-      if (clienteId !== '5') return false;
-      return this.tieneContenidoProducto(producto);
-    },
-    async obtenerFechasEmbarquesVeronica(force = false) {
+    async obtenerEmbarquesVeronica(force = false) {
       const ahora = Date.now();
       const cacheVigente = !force &&
         this.embarquesCacheTimestamp > 0 &&
         (ahora - this.embarquesCacheTimestamp) < this.embarquesCacheTTL;
 
       if (cacheVigente) {
-        return this.embarquesVeronicaFechas;
+        return this.embarquesVeronica;
       }
 
       if (this.embarquesFetchPromise) {
@@ -480,26 +455,9 @@ export default {
           query(embarquesRef, orderBy('fecha', 'desc'), limit(200))
         );
 
-        const fechas = [];
-        embarquesSnapshot.forEach(docSnap => {
-          const data = docSnap.data() || {};
-          const fechaEmbarque = this.normalizarFechaValor(data.fecha);
-          if (!fechaEmbarque) return;
-
-          const clientes = data.clientes || [];
-          const productosRaiz = data.productos || [];
-          const tieneVeronica =
-            clientes.some(cliente => this.clienteVeronicaConDatos(cliente)) ||
-            productosRaiz.some(producto => this.productoRaizVeronicaConDatos(producto));
-
-          if (tieneVeronica) {
-            fechas.push(fechaEmbarque);
-          }
-        });
-
-        this.embarquesVeronicaFechas = Array.from(new Set(fechas));
+        this.embarquesVeronica = embarquesDeCliente(embarquesSnapshot.docs, '5');
         this.embarquesCacheTimestamp = Date.now();
-        return this.embarquesVeronicaFechas;
+        return this.embarquesVeronica;
       })();
 
       try {
@@ -550,7 +508,7 @@ export default {
         const cuentasRef = collection(db, 'cuentasVeronica');
         const q = query(cuentasRef, orderBy('fecha', 'asc'));
 
-        this.obtenerFechasEmbarquesVeronica().catch(() => {});
+        this.obtenerEmbarquesVeronica().catch(() => {});
 
         this.unsubscribe = onSnapshot(q, async (querySnapshot) => {
           const cuentasActualizadas = querySnapshot.docs.map((doc) => {
@@ -563,6 +521,7 @@ export default {
             const medidas = this.extraerMedidasDeCuenta(data);
 
             return {
+              ...origenDeCuenta(data),
               id: doc.id,
               fecha: fechaNormalizada || data.fecha,
               saldoHoy: data.totalGeneralVenta || 0,
@@ -626,10 +585,8 @@ export default {
               : 0;
           }
 
-          const fechasConNota = new Set(cuentasOrdenadas.map(c => this.normalizarFechaValor(c.fecha)));
-          const fechasEmbarquesVeronica = await this.obtenerFechasEmbarquesVeronica().catch(() => []);
-          const faltantes = fechasEmbarquesVeronica
-            .filter(fechaEmbarque => fechaEmbarque && !fechasConNota.has(fechaEmbarque))
+          const embarques = await this.obtenerEmbarquesVeronica().catch(() => []);
+          const faltantes = marcarEmbarquesPendientes(cuentasOrdenadas, embarques)
             .map(fechaEmbarque => ({
               id: `missing-${fechaEmbarque}`,
               fecha: fechaEmbarque,
@@ -800,42 +757,11 @@ export default {
 
       this.creatingFecha = fechaNormalizada;
       try {
-        const embarquesRef = collection(db, 'embarques');
-        const embarquesSnapshot = await getDocs(query(embarquesRef, orderBy('fecha', 'desc'), limit(300)));
-        const embarqueDoc = embarquesSnapshot.docs.find(docSnap => {
-          const data = docSnap.data() || {};
-          return this.normalizarFechaValor(data.fecha) === fechaNormalizada;
-        });
+        const embarques = await EmbarqueCuentasService.obtenerEmbarquesDelDia(fechaNormalizada, '5');
+        await EmbarqueCuentasService.crearCuentaVeronica(embarques, this.$router);
 
-        if (!embarqueDoc) {
-          alert('No se encontró un embarque para esta fecha. Crea la nota manualmente.');
-          return;
-        }
-
-        const data = embarqueDoc.data() || {};
-        const clientes = data.clientes || [];
-        const clienteVeronica = clientes.find(cliente => this.clienteVeronicaConDatos(cliente));
-
-        const productosVeronica = clienteVeronica?.productos || [];
-        const crudosVeronica = clienteVeronica?.crudos || [];
-
-        const clienteCrudosTotales = data.clienteCrudos || data.clientesCrudos || {};
-        const embarqueCliente = {
-          ...data,
-          fecha: fechaNormalizada,
-          productos: productosVeronica,
-          clienteCrudos: { '5': crudosVeronica },
-          productosTotales: data.productos || [],
-          clienteCrudosTotales: Object.keys(clienteCrudosTotales).length ? clienteCrudosTotales : { '5': crudosVeronica },
-          costosPorMedida: data.costosPorMedida || {},
-          aplicarCostoExtra: data.aplicarCostoExtra || {},
-          costoExtra: data.costoExtra
-        };
-
-        await EmbarqueCuentasService.crearCuentaVeronica(embarqueCliente, this.$router);
-
-        if (this.lastSaveMessage !== 'Cuenta creada desde embarque y abierta en nueva pestaña' || !this.showSaveMessage) {
-          this.lastSaveMessage = 'Cuenta creada desde embarque y abierta en nueva pestaña';
+        if (this.lastSaveMessage !== 'Cuenta del día guardada y abierta en nueva pestaña' || !this.showSaveMessage) {
+          this.lastSaveMessage = 'Cuenta del día guardada y abierta en nueva pestaña';
           this.showSaveMessage = true;
           if (this.saveMessageTimer) clearTimeout(this.saveMessageTimer);
           this.saveMessageTimer = setTimeout(() => {

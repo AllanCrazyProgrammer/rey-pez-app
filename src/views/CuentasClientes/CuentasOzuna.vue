@@ -133,8 +133,10 @@
 
 <script>
 import { db } from '@/firebase';
+import { ozunaCuentas } from '@/services/cuentas.service';
+import { idsDeCuenta } from '@/utils/cuentasPorEmbarque';
 import { CLIENTE_COLORS, tintaCliente } from '@/constants/coloresClientes';
-import { collection, addDoc, doc, getDoc, updateDoc, query, where, getDocs, orderBy } from 'firebase/firestore';
+import { collection, addDoc, doc, getDoc, query, where, getDocs, orderBy } from 'firebase/firestore';
 import BackButton from '@/components/layout/BackButton.vue';
 import PreciosClienteButton from '@/components/Precios/PreciosClienteButton.vue';
 import { formatNumber } from '@/utils/formatters';
@@ -167,6 +169,7 @@ export default {
       presionTimer: null,
       autoSaveTimeout: null,
       currentDocId: null,
+      embarquesAlAbrir: [],
       cuentaCargando: false,
       cuentasOzunaCache: []
     }
@@ -250,7 +253,7 @@ export default {
         };
 
         if (this.currentDocId) {
-          await updateDoc(doc(db, 'cuentasOzuna', this.currentDocId), notaData);
+          await ozunaCuentas.update(this.currentDocId, notaData, this.embarquesAlAbrir);
           console.log('Auto-guardado exitoso (actualización)');
           return;
         }
@@ -261,7 +264,7 @@ export default {
 
         if (!querySnapshot.empty) {
           this.currentDocId = querySnapshot.docs[0].id;
-          await updateDoc(doc(db, 'cuentasOzuna', this.currentDocId), notaData);
+          await ozunaCuentas.update(this.currentDocId, notaData, this.embarquesAlAbrir);
           console.log('Auto-guardado exitoso (actualización)');
         } else {
           const docRef = await addDoc(collection(db, 'cuentasOzuna'), notaData);
@@ -269,6 +272,7 @@ export default {
           console.log('Auto-guardado exitoso (nuevo documento)');
         }
       } catch (error) {
+        if (error.code === 'embarques-modificados') alert(error.message);
         console.error('Error en auto-guardado:', error);
       }
     },
@@ -296,6 +300,7 @@ export default {
 
         const data = cuentaDoc.data();
         this.currentDocId = id;
+        this.embarquesAlAbrir = idsDeCuenta(data);
         this.fechaSeleccionada = normalizarFechaOzuna(data.fecha) || data.fecha || this.obtenerFechaActual();
         this.items = data.items || [];
         this.cobros = data.cobros || [];
@@ -375,7 +380,7 @@ export default {
         };
 
         if (this.currentDocId) {
-          await updateDoc(doc(db, 'cuentasOzuna', this.currentDocId), notaData);
+          await ozunaCuentas.update(this.currentDocId, notaData, this.embarquesAlAbrir);
           console.log('Cuenta actualizada exitosamente');
         } else {
           const docRef = await addDoc(collection(db, 'cuentasOzuna'), notaData);
@@ -387,7 +392,7 @@ export default {
         this.$router.push('/cuentas-ozuna');
       } catch (error) {
         console.error('Error al guardar la cuenta:', error);
-        alert('Error al guardar la cuenta');
+        alert(error.code === 'embarques-modificados' ? error.message : 'Error al guardar la cuenta');
       }
     },
     iniciarPresion(index) {

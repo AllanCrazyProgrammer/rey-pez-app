@@ -508,6 +508,7 @@ import {
   validarAbonosCatarro,
 } from '@/utils/fechaAbonoCatarro';
 import SelectorMetodoPagoCatarro from '@/components/Cuentas/SelectorMetodoPagoCatarro.vue';
+import { idsDeCuenta } from '@/utils/cuentasPorEmbarque';
 import { crearCuentaSegura as crearCuentaSeguraEnColeccion } from '@/services/EmbarqueCuentasService';
 import {
   joselitoCuentas,
@@ -541,6 +542,7 @@ export default {
   data() {
     return {
       items: [],
+      embarquesAlAbrir: null,
       newItem: { kilos: null, medida: '', costo: null, precioVenta: null },
       saldoAcumuladoAnterior: 0,
       cobros: [],
@@ -710,7 +712,7 @@ export default {
   watch: {
     fechaSeleccionada: {
       async handler(newFecha, oldFecha) {
-        if (!newFecha || newFecha === oldFecha) return;
+        if (!newFecha || newFecha === oldFecha || this._cargandoCuenta) return;
         if (this.clienteId === 'catarro') {
           this.saldoAcumuladoAnterior = saldoAnteriorCatarro(this.cuentasCatarro, newFecha, this.$route.params.id);
           return;
@@ -950,9 +952,11 @@ export default {
     },
 
     async loadExistingCuenta(id) {
+      this._cargandoCuenta = true;
       try {
         const data = await this.service.getById(id);
         if (!data) throw new Error('No se encontró la cuenta con el ID proporcionado');
+        if (this.clienteId !== 'otilioIndependiente') this.embarquesAlAbrir = idsDeCuenta(data);
         await this.$nextTick(() => {
           this.items = (data.items || []).map(item => {
             const kilos = parseFloat(item.kilos) || 0;
@@ -982,6 +986,9 @@ export default {
         });
       } catch (error) {
         console.error('Error al cargar la cuenta existente:', error);
+      } finally {
+        await this.$nextTick();
+        this._cargandoCuenta = false;
       }
     },
 
@@ -1168,7 +1175,7 @@ export default {
         const id = this.$route.params.id;
         const isEditing = this.$route.query.edit === 'true';
         if (id && isEditing) {
-          await this.service.update(id, notaData);
+          await this.service.update(id, notaData, this.embarquesAlAbrir);
           await this.actualizarCuentasPosteriores(this.fechaSeleccionada);
         } else {
           await this.crearCuentaSegura(notaData);
@@ -1182,7 +1189,7 @@ export default {
           return;
         }
         console.error('Error al guardar la cuenta:', error);
-        this.showMessage('Error al guardar la cuenta');
+        this.showMessage(error.code === 'embarques-modificados' ? error.message : 'Error al guardar la cuenta');
       } finally {
         this.isGuardando = false;
       }
@@ -1711,6 +1718,7 @@ export default {
     },
 
     handleDataChange() {
+      if (this._cargandoCuenta) return;
       if (this.clienteId === 'catarro') {
         clearTimeout(this.autoSaveTimer);
         if (this.$route.params.id && this.cambiosCatarro() && !this.cargandoCatarro && !this.errorCatarro) {
@@ -1781,8 +1789,14 @@ export default {
       try {
         const id = this.$route.params.id;
         const notaData = {
-          items: this.items.map(item => { const k = parseFloat(item.kilos) || 0; return { kilos: k, medida: item.medida, costo: item.costo, total: k * (item.costo || 0) }; }),
-          itemsVenta: this.itemsVenta.map(item => { const k = parseFloat(item.kilosVenta) || 0; return { kilosVenta: k, medida: item.medida, precioVenta: item.precioVenta, totalVenta: k * (item.precioVenta || 0), ganancia: item.ganancia, ...(item.verificado !== undefined ? { verificado: item.verificado } : {}) }; }),
+          items: this.items.map(item => {
+            const kilos = parseFloat(item.kilos) || 0;
+            return { ...item, kilos, total: kilos * (item.costo || 0) };
+          }),
+          itemsVenta: this.itemsVenta.map(item => {
+            const kilosVenta = parseFloat(item.kilosVenta) || 0;
+            return { ...item, kilosVenta, totalVenta: kilosVenta * (item.precioVenta || 0) };
+          }),
           totalGeneral: this.totalGeneral,
           totalGeneralVenta: this.totalGeneralVenta,
           nuevoSaldoAcumulado: this.nuevoSaldoAcumulado,
@@ -1794,12 +1808,12 @@ export default {
           observacion: this.observacion,
           ultimaActualizacion: new Date().toISOString(),
         };
-        await this.service.update(id, notaData);
+        await this.service.update(id, notaData, this.embarquesAlAbrir);
         this.lastSaveMessage = '';
         this.showSaveMessage = false;
       } catch (error) {
         if (error.code === 'resource-exhausted') throw error;
-        this.showMessage('Error en auto-guardado');
+        this.showMessage(error.code === 'embarques-modificados' ? error.message : 'Error en auto-guardado');
       }
     },
 
@@ -2105,6 +2119,7 @@ export default {
         if (!id) return;
         await this.service.update(id, {
           itemsVenta: this.itemsVenta.map(item => ({
+            ...(item.embarqueId && { embarqueId: item.embarqueId }),
             kilosVenta: Number(item.kilosVenta) || 0,
             medida: String(item.medida || ''),
             precioVenta: Number(item.precioVenta) || 0,
@@ -2112,7 +2127,7 @@ export default {
             ganancia: Number(item.ganancia) || 0,
             verificado: Boolean(item.verificado),
           })),
-        });
+        }, this.embarquesAlAbrir);
         this.showMessage('Verificación guardada', 2000);
       } catch (error) {
         console.error('Error al guardar verificación:', error);

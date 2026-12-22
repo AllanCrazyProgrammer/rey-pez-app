@@ -1,3 +1,4 @@
+import { marcarEmbarquesPendientes } from './cuentasPorEmbarque';
 import { normalizarFechaValor } from './dateUtils';
 import { esClienteCatarro, ID_CLIENTE_CATARRO } from '../constants/clientesConfig';
 
@@ -29,12 +30,12 @@ export function datosCuentaCatarroDesdeEmbarque(embarque) {
 }
 
 export function cuentasPendientesCatarro(cuentas, embarques) {
-  const existentes = new Set(cuentas.map(cuenta => normalizarFechaValor(cuenta.fecha)));
-  const fechas = new Set(embarques.map(embarque => {
+  const fuentes = embarques.map(embarque => {
     const datos = datosCuentaCatarroDesdeEmbarque(embarque);
-    return datos && datos.fecha;
-  }).filter(fecha => fecha && fecha >= INICIO_CUENTAS_PENDIENTES_CATARRO && !existentes.has(fecha)));
-  return [...fechas].map(fecha => ({ id: `missing-${fecha}`, fecha, missingNota: true, estadoPagado: false }));
+    return datos && { fecha: datos.fecha, embarqueId: embarque.id };
+  }).filter(d => d && d.fecha >= INICIO_CUENTAS_PENDIENTES_CATARRO);
+  const fechas = marcarEmbarquesPendientes(cuentas, fuentes);
+  return fechas.map(fecha => ({ id: `missing-${fecha}`, fecha, missingNota: true, estadoPagado: false }));
 }
 
 export function combinarEmbarquesCatarro(embarques, fecha) {

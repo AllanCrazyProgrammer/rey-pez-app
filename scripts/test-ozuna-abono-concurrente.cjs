@@ -293,6 +293,33 @@ async function notasDeHoy(real, db) {
     assert.equal((await real.getDoc(real.doc(db, 'cuentasOzuna', FECHA))).exists(), false);
     console.log('✓ una cuenta manual de la fecha no se pisa ni se duplica');
 
+    await vaciar(real, db);
+    const equipoA = servicioCon(real, db, db2, null);
+    const equipoB = servicioCon(real, db2, db, null);
+    const fecha = '2026-12-20';
+    for (const [clienteId, nombre] of [['5', 'Veronica'], ['4', 'Ozuna'], ['2', 'Catarro']]) {
+      const crear = 'crearCuenta' + nombre;
+      const primero = { ...EMBARQUE, fecha, embarqueId: 'primero', clientesSumarKgCatarro: { '2': false } };
+      const segundo = { ...primero, embarqueId: 'segundo' };
+      await Promise.all([equipoA[crear](primero), equipoB[crear](segundo)]);
+      await equipoA[crear](primero);
+      const notas = await real.getDocs(real.collection(db, 'cuentas' + nombre));
+      assert.equal(notas.size, 1);
+      const cuenta = notas.docs[0].data();
+      assert.deepEqual(cuenta.embarqueIds.slice().sort(), ['primero', 'segundo']);
+      assert.equal(cuenta.items.length, 2);
+      assert.equal(cuenta.totalGeneral, 2100);
+      for (const [id, dia] of [['primero', fecha], ['segundo', new Date(fecha + 'T12:00:00Z')]]) {
+        await real.setDoc(real.doc(db, 'embarques', id), {
+          fecha: dia, clientes: [{ id: clienteId, productos: EMBARQUE.productos }],
+        });
+      }
+      const fuentes = await equipoB.obtenerEmbarquesDelDia(fecha, clienteId);
+      assert.deepEqual(fuentes.map(f => f.embarqueId).sort(), ['primero', 'segundo']);
+      await equipoB[crear](fuentes);
+      assert.equal((await real.getDoc(notas.docs[0].ref)).data().items.length, 2);
+      console.log('✓ ' + nombre + ' suma dos embarques simultáneos y no duplica al repetir desde el menú');
+    }
     console.log(`PASS ozuna abono concurrente (${projectId})`);
   } finally {
     if (app2) await deleteApp(app2).catch(() => {});

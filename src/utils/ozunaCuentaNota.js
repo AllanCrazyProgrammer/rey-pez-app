@@ -7,6 +7,7 @@
  */
 import { textoClientePDF } from '../constants/coloresClientes';
 import { formatNumber } from './formatters';
+import { idsDeCuenta, puedeAgregarEmbarque } from './cuentasPorEmbarque';
 
 export const OZUNA_CLIENTE_ID = '4';
 const ABONO_AUTOMATICO = /^Venta de (limpio|crudo): /;
@@ -104,6 +105,32 @@ const totales = (cuenta) => {
   return { totalGeneral, totalSaldo: saldo, nuevoSaldoAcumulado: saldo };
 };
 
+// Cada impresión puede cambiar solo el embarque que la originó. Los abonos
+// manuales no pertenecen a ningún embarque y se conservan en la nota diaria.
+export function integrarEmbarqueOzuna(guardada, nueva, embarqueId, ids) {
+  const marcar = fila => ({ ...fila, embarqueId });
+  const origenAnterior = fila => fila.embarqueId || (!guardada.origenIncompleto && ids.length === 1 ? ids[0] : null);
+  const conservar = filas => (filas || [])
+    .filter(fila => origenAnterior(fila) !== embarqueId)
+    .map(fila => ({ ...fila, embarqueId: origenAnterior(fila) }));
+  const datos = {
+    ...guardada,
+    embarqueId: null, // No atribuir toda la nota a una sola carga en versiones anteriores.
+    embarqueIds: [...new Set([...ids, embarqueId])],
+    items: [...conservar(guardada.items), ...nueva.items.map(marcar)],
+    abonos: [
+      ...conservar((guardada.abonos || []).filter(esAbonoAutomaticoOzuna)),
+      ...(nueva.abonos || []).map(marcar),
+      ...(guardada.abonos || []).filter(a => !esAbonoAutomaticoOzuna(a)),
+    ],
+    saldoAcumuladoAnterior: nueva.saldoAcumuladoAnterior,
+    ultimaActualizacion: nueva.ultimaActualizacion,
+  };
+  // Una edición manual previa sigue protegida al sumar una segunda carga.
+  if (guardada.firmaEmbarque === firmaCuentaOzuna(guardada)) datos.firmaEmbarque = firmaCuentaOzuna(datos);
+  return { ...datos, ...totales(datos) };
+}
+
 /**
  * Decide qué hacer con la cuenta del día.
  * @param {Array<{id:string,data:object}>} existentes cuentas de esa fecha
@@ -114,6 +141,7 @@ const totales = (cuenta) => {
 export function decidirCuentaOzunaNota(existentes, nueva, embarqueId) {
   const firma = firmaCuentaOzuna(nueva);
   const origen = { embarqueId: String(embarqueId || ''), firmaEmbarque: firma };
+  if (embarqueId && embarqueId !== 'nuevo') origen.embarqueIds = [origen.embarqueId];
   if (!existentes.length) return { accion: 'crear', datos: { ...nueva, ...origen } };
 
   const { id, data: guardada } = existentes[0];
@@ -131,7 +159,15 @@ export function decidirCuentaOzunaNota(existentes, nueva, embarqueId) {
       aviso,
     };
   }
-  const ligada = data.firmaEmbarque && String(data.embarqueId || '') === origen.embarqueId;
+  const ids = idsDeCuenta(data);
+  const agregar = existentes.length === 1 && puedeAgregarEmbarque(data, origen.embarqueId);
+  if (agregar && !ids.length) {
+    return { accion: 'actualizar', id, datos: fusionarNotaOzunaConEmbarque(data, nueva, origen) };
+  }
+  if (agregar && nueva.items.length) {
+    return { accion: 'actualizar', id, datos: integrarEmbarqueOzuna(data, nueva, origen.embarqueId, ids) };
+  }
+  const ligada = data.firmaEmbarque && ids.includes(origen.embarqueId);
   // Sin firma o editada a mano en Cuentas Ozuna: no se pisan sus renglones.
   if (!ligada || firmaCuentaOzuna(data) !== data.firmaEmbarque) {
     return {
@@ -139,7 +175,12 @@ export function decidirCuentaOzunaNota(existentes, nueva, embarqueId) {
       aviso: [aviso, `La cuenta de Ozuna del ${nueva.fecha} fue creada o editada a mano; se imprimió tal cual y no se modificó.`].filter(Boolean).join(' '),
     };
   }
-  if (data.firmaEmbarque === firma) {
+  const esMultiple = ids.length > 1;
+  const firmaAnterior = esMultiple ? firmaCuentaOzuna({
+    items: data.items.filter(i => i.embarqueId === origen.embarqueId),
+    abonos: data.abonos.filter(a => a.embarqueId === origen.embarqueId),
+  }) : data.firmaEmbarque;
+  if (firmaAnterior === firma) {
     return saldoCambio
       ? { accion: 'actualizar', id, datos: conSaldo, aviso }
       : { accion: 'reusar', id, datos: guardada, aviso };
@@ -148,7 +189,8 @@ export function decidirCuentaOzunaNota(existentes, nueva, embarqueId) {
   // Cambió el embarque: se reemplazan items y abonos automáticos; se conservan cobros y abonos manuales.
   return {
     accion: 'actualizar', id,
-    datos: fusionarNotaOzunaConEmbarque(data, nueva, origen),
+    datos: esMultiple ? integrarEmbarqueOzuna(data, nueva, origen.embarqueId, ids)
+      : fusionarNotaOzunaConEmbarque(data, nueva, origen),
     aviso,
   };
 }
