@@ -2,6 +2,7 @@ import { colorFichaCliente, tintaCliente } from '../../constants/coloresClientes
 import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';
 import { esClienteRefri } from '../gananciasRendimientos';
+import { tienePrecioVenta } from '../preciosHistoricos';
 import { generarResumenLimpios, desglosarTarasLimpios } from '../resumenLimpios';
 import { obtenerBufferPdf } from './delivery';
 import { useUIStore } from '@/stores/ui';
@@ -96,6 +97,45 @@ const ordenarTaras = (taras) => {
   }, []);
 };
 
+// Una misma medida puede venir de varios barcos o tener distintos precios.
+function agruparPartidas(crudos) {
+  const partidas = new Map();
+  for (const crudo of crudos) {
+    const barco = String(crudo.barco ?? '').trim();
+    const precio = tienePrecioVenta(crudo.precio) ? Number(crudo.precio) : null;
+    const clave = JSON.stringify([barco, precio]);
+    if (!partidas.has(clave)) partidas.set(clave, { barco, precio, taras: [] });
+    if (Array.isArray(crudo.taras)) partidas.get(clave).taras.push(...crudo.taras.filter(Boolean));
+  }
+  return partidas.values();
+}
+
+function etiquetaBarco(barco, fontSize) {
+  return {
+    margin: [0, 2, 0, 0],
+    table: {
+      widths: ['100%'],
+      body: [
+        [{
+          text: barco, alignment: 'center', bold: true, fontSize,
+          fillColor: '#000000', color: '#FFFFFF'
+        }],
+        // Dejar una pequeña separación blanca entre el fondo y el subrayado.
+        [{ stack: [] }]
+      ]
+    },
+    layout: {
+      hLineWidth: i => i === 2 ? 1 : 0,
+      hLineColor: () => '#000000',
+      vLineWidth: () => 0,
+      paddingLeft: () => 2,
+      paddingRight: () => 2,
+      paddingTop: () => 1,
+      paddingBottom: () => 1
+    }
+  };
+}
+
 export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, obtenerNombreCliente, clientesPersonalizados = [], escala = 100, options = {}) => {
   function identificacion(clienteId, nombre) {
     const fillColor = colorFichaCliente(clienteId, nombre, clientesPersonalizados);
@@ -142,12 +182,6 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
       }
     ],
     styles: {
-      header: {
-        fontSize: 25 * scaleFactor,
-        bold: true,
-        alignment: 'center',
-        margin: [0, 0, 0, 0]
-      },
       tableHeader: {
         bold: true,
         fontSize: 19 * scaleFactor,
@@ -178,6 +212,9 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
   };
 
   // Crear encabezados de la tabla
+  const anchoMedida = Math.min(100, 395 / Math.max(1, medidasCrudos.length));
+  const letraBarco = Math.max(8, 13 * scaleFactor);
+  const letraPrecio = Math.max(10, 16 * scaleFactor);
   const tableHeaders = [
     { text: 'Cliente', style: 'tableHeader' },
     ...medidasCrudos.map(medida => {
@@ -189,7 +226,11 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
       // Usar el textoAlternativo si existe
       const textoMostrado = crudoConAlt ? crudoConAlt.textoAlternativo : medida;
 
-      return { text: textoMostrado, style: 'tableHeader' };
+      return {
+        text: textoMostrado,
+        style: 'tableHeader',
+        fontSize: Math.min(19 * scaleFactor, anchoMedida / 3.3)
+      };
     })
   ];
 
@@ -198,6 +239,11 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
   const clienteIds = new Set(embarque.crudos.map(c => c.clienteId));
   const totalesPorMedida = medidasCrudos.map(() => 0);
   let crudosRefrigerados = 0;
+  // En carta, 20 renglones a tamaño completo dejan espacio para encabezados y márgenes.
+  // pdfmake descarta el excedente de un bloque indivisible de más de una hoja.
+  const maxLineasJuntas = 20;
+  const caracteresPorLinea = Math.max(1, Math.floor((anchoMedida - 4) / letraBarco));
+  let filasCortas = true;
 
   clienteIds.forEach(clienteId => {
     const nombreCliente = obtenerNombreCliente(clienteId);
@@ -217,23 +263,10 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
         c.medida.replace('c/c', '').trim() === medida
       );
 
-      if (crudosCliente.length > 0) {
-        let todasLasTaras = [];
-        let mostrarPrecio = false;
-        let precio = null;
-
-        crudosCliente.forEach(crudo => {
-          if (crudo.taras && Array.isArray(crudo.taras)) {
-            todasLasTaras = todasLasTaras.concat(crudo.taras.filter(tara => tara));
-          }
-          // Guardar el precio si existe
-          if (crudo.precio) {
-            mostrarPrecio = true;
-            precio = crudo.precio;
-          }
-        });
-
-        const tarasOrdenadas = ordenarTaras(todasLasTaras);
+      const contenido = [];
+      let lineasCelda = 0;
+      for (const { barco, precio, taras } of agruparPartidas(crudosCliente)) {
+        const tarasOrdenadas = ordenarTaras(taras);
         // Contar antes de juntar clientes para distinguir las taras de Refri.
         for (const tara of tarasOrdenadas) {
           const cantidad = typeof tara === 'number' ? tara : parseInt(String(tara).split('-')[0], 10) || 0;
@@ -241,25 +274,30 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
           if (clienteRefri) crudosRefrigerados += cantidad;
         }
 
-        // Crear un stack con las taras y, si existe, el precio
-        const contenido = [{ text: tarasOrdenadas.join('\n'), style: 'dataCell' }];
-
-        if (mostrarPrecio) {
-          contenido.push({
-            text: `$${Number(precio).toLocaleString('en-US')}`,
+        const partida = [];
+        if (tarasOrdenadas.length) partida.push({ text: tarasOrdenadas.join('\n') });
+        if (precio !== null) {
+          partida.push({
+            text: '$' + precio.toLocaleString('en-US'),
             color: 'red',
             bold: true,
-            fontSize: 16
+            fontSize: letraPrecio
           });
         }
-
-        row.push({
-          stack: contenido,
-          style: 'dataCell'
-        });
-      } else {
-        row.push({ text: '', style: 'dataCell' });
+        if (barco) partida.push(etiquetaBarco(barco, letraBarco));
+        if (partida.length) {
+          const lineasBarco = barco ? Math.ceil(barco.length / caracteresPorLinea) + 1 : 0;
+          const lineasPartida = tarasOrdenadas.length + Number(precio !== null) + lineasBarco;
+          lineasCelda += lineasPartida;
+          if (lineasCelda > maxLineasJuntas) filasCortas = false;
+          contenido.push({
+            stack: partida,
+            unbreakable: lineasPartida <= maxLineasJuntas,
+            margin: [0, contenido.length ? 4 * scaleFactor : 0, 0, 0]
+          });
+        }
       }
+      row.push({ stack: contenido, style: 'dataCell' });
     });
 
     tableData.push(row);
@@ -322,10 +360,8 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
   docDefinition.content.push({
     table: {
       headerRows: 1,
-      widths: [60, ...medidasCrudos.map(() => {
-        const baseWidth = Math.min(100, (515 - 120) / medidasCrudos.length);
-        return baseWidth;
-      })],
+      dontBreakRows: filasCortas,
+      widths: [60, ...medidasCrudos.map(() => anchoMedida)],
       body: [tableHeaders, ...tableData]
     },
     layout: {
@@ -406,106 +442,6 @@ export const generarResumenEmbarquePDF = async (embarque, productosPorCliente, o
       }
     ],
     margin: [0, 15, 0, 15]
-  });
-
-  // Agregar espacio después de la primera tabla
-  docDefinition.content.push(
-    { text: '\n\n' },
-    { text: 'Desglose por Medida', style: 'header', margin: [0, 0, 0, 10] }
-  );
-
-  // Crear tabla de desglose por medida
-  const desgloseHeaders = [
-    { text: 'Medida', style: 'tableHeader' },
-    { text: 'Cliente', style: 'tableHeader' },
-    { text: 'Barco', style: 'tableHeader' }
-  ];
-
-  const desglosePorMedida = [];
-
-  // Organizar datos por medida
-  medidasCrudos.forEach(medida => {
-    const crudosDeMedida = embarque.crudos.filter(c =>
-      c.medida.replace('c/c', '').trim() === medida
-    );
-
-    // Agregar la primera fila con la medida
-    if (crudosDeMedida.length > 0) {
-      const primerCrudo = crudosDeMedida[0];
-      const nombreCliente = obtenerNombreCliente(primerCrudo.clienteId);
-      const nombreMostrado = nombreCliente === 'Joselito' ? '8A' : nombreCliente;
-
-      // Usar textoAlternativo si está disponible
-      const medidaMostrada = primerCrudo.textoAlternativo || medida;
-
-      desglosePorMedida.push([
-        {
-          text: medidaMostrada,
-          style: 'dataCell',
-          rowSpan: crudosDeMedida.length,
-          alignment: 'center',
-          verticalAlignment: 'middle'
-        },
-        {
-          text: nombreMostrado,
-          style: 'clienteCell',
-          ...identificacion(primerCrudo.clienteId, nombreCliente)
-        },
-        { text: primerCrudo.barco || '-', style: 'dataCell' }
-      ]);
-
-      // Agregar el resto de los crudos de la misma medida sin repetir la medida
-      for (let i = 1; i < crudosDeMedida.length; i++) {
-        const crudo = crudosDeMedida[i];
-        const nombreCliente = obtenerNombreCliente(crudo.clienteId);
-        const nombreMostrado = nombreCliente === 'Joselito' ? '8A' : nombreCliente;
-
-        desglosePorMedida.push([
-          '', // Celda vacía porque está usando rowSpan
-          {
-            text: nombreMostrado,
-            style: 'clienteCell',
-            ...identificacion(crudo.clienteId, nombreCliente)
-          },
-          { text: crudo.barco || '-', style: 'dataCell' }
-        ]);
-      }
-    }
-  });
-
-  // Agregar tabla de desglose al documento
-  docDefinition.content.push({
-    table: {
-      headerRows: 1,
-      widths: ['*', 100, '*'],
-      body: [desgloseHeaders, ...desglosePorMedida]
-    },
-    layout: {
-      hLineWidth: function(i, node) { return 1; },
-      vLineWidth: function(i, node) { return 1; },
-      hLineColor: function(i, node) { return '#000000'; },
-      vLineColor: function(i, node) { return '#000000'; },
-      paddingLeft: function(i) { return 4; },
-      paddingRight: function(i) { return 4; },
-      paddingTop: function(i) { return 4; },
-      paddingBottom: function(i) { return 4; },
-      fillColor: function(i, node) {
-        return null;
-      },
-      defaultBorder: true,
-      vLineAlignment: function(i, node) { return 'center'; }
-    }
-  });
-
-  // Modificar el estilo de las celdas de medida
-  desglosePorMedida.forEach(row => {
-    if (row[0].text) {  // Solo para las celdas que tienen texto (no las vacías del rowSpan)
-      row[0] = {
-        ...row[0],
-        alignment: 'center',
-        margin: [0, 10, 0, 10],  // Agregar margen para mejor centrado vertical
-      };
-    }
   });
 
   // Agregar el contenido del resumen de productos limpios

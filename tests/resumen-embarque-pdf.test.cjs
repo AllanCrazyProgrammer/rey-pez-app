@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadSource } = require('../scripts/helpers/embarques-source.cjs');
 
-async function resumen({ productos, crudos = [], clientes = [], escala = 100 }) {
+async function resumen({ productos, crudos = [], clientes = [], escala = 100 }, revisarPagina) {
   let data;
   const { generarResumenEmbarquePDF } = loadSource('src/utils/pdf/resumenEmbarque.js', {
     '@/stores/ui': { useUIStore: () => ({ showPdfPreview(bytes) { data = bytes; } }) }
@@ -23,6 +23,7 @@ async function resumen({ productos, crudos = [], clientes = [], escala = 100 }) 
     for (let i = 1; i <= pdf.numPages; i++) {
       const pagina = await pdf.getPage(i);
       const { items } = await pagina.getTextContent();
+      revisarPagina?.(items);
       paginas.push(items.map(item => item.str).join(' ').replace(/\s+/g, ' '));
     }
     return paginas;
@@ -45,10 +46,67 @@ test('descuenta solo las líneas marcadas del cliente mixto y conserva los detal
   assert.match(principal, /TOTAL 6 KG 95/);
   assert.match(principal, /TOTAL CRUDOS: 6 TOTAL LIMPIOS: 7/);
   assert.match(principal, /TARAS REFRIGERADAS: 3 GRAN TOTAL: 10\b/);
-  assert.match(principal, /Desglose por Medida .*Otilio Mar/);
+  assert.match(principal, /Otilio 4-19 1-7 1-12 Mar TOTAL/);
+  assert.doesNotMatch(principal, /Desglose por Medida/);
   assert.match(limpios, /Local 7T 140\.0Kg/);
   assert.match(limpios, /51\/60 refri/);
   assert.match(limpios, /41\/50/);
+});
+
+test('cada barco aparece debajo de su precio en la medida del cliente, sin una tabla ni una página adicionales', async () => {
+  const paginas = await resumen({
+    crudos: [
+      { clienteId: '3', medida: 'Med c/c', taras: ['3-19', '1-7'], precio: 110, barco: ' Pacífico ' },
+      { clienteId: '3', medida: 'Med c/c', taras: ['2-19'], precio: '118.50', barco: 'Mar Azul' },
+      { clienteId: '2', medida: 'Med c/c', taras: ['1-19'], precio: 0, barco: 'Coral' }
+    ],
+    clientes: [{ id: '2', nombre: 'Catarro' }],
+    productos: {}
+  }, items => {
+    const centro = item => item.transform[4] + item.width / 2;
+    for (const [importe, nombre] of [['$110', 'Pacífico'], ['$0', 'Coral']]) {
+      const precio = items.find(item => item.str === importe);
+      const barco = items.find(item => item.str === nombre);
+      assert.ok(precio && barco);
+      assert.ok(barco.transform[5] < precio.transform[5], nombre + ' debe quedar debajo de su precio');
+      assert.ok(Math.abs(centro(precio) - centro(barco)) < 1, nombre + ' debe quedar centrado');
+    }
+  });
+  assert.equal(paginas.length, 1);
+  assert.match(paginas[0], /Otilio 3-19 1-7 \$110 Pacífico 2-19 \$118\.5 Mar Azul Catarro 1-19 \$0 Coral/);
+  assert.match(paginas[0], /TOTAL 7 KG 121/);
+  assert.doesNotMatch(paginas[0], /Desglose por Medida|Medida Cliente Barco/);
+});
+
+test('sin precio el barco sigue a las taras y sin barco queda solo el precio', async () => {
+  const [principal] = await resumen({
+    escala: 85,
+    crudos: [
+      { clienteId: '3', medida: 'Med', taras: ['2-19'], barco: 'Rey del Mar', precio: '' },
+      { clienteId: '3', medida: 'Gde', taras: ['4-19'], barco: '   ', precio: 145 }
+    ],
+    productos: {}
+  });
+  assert.match(principal, /Otilio 2-19 Rey del Mar 4-19 \$145 TOTAL 2 4 KG 38 76/);
+  assert.doesNotMatch(principal, /Desglose por Medida|\$0|NaN/);
+});
+
+test('al pasar de página el cliente acompaña a sus precios y barcos', async () => {
+  const clientes = Array.from({ length: 15 }, (_, i) => ({ id: String(i + 1), nombre: 'C' + (i + 1) }));
+  const paginas = await resumen({
+    clientes,
+    crudos: clientes.flatMap(({ id }) => [
+      { clienteId: id, medida: 'Med', taras: ['1-19'], precio: 100 + Number(id), barco: 'Mar ' + id },
+      { clienteId: id, medida: 'Gde', taras: ['2-19', '1-7'], precio: 200 + Number(id), barco: 'Golfo ' + id }
+    ]),
+    productos: {}
+  });
+  assert.ok(paginas.length > 1);
+  for (const { id, nombre } of clientes) {
+    const linea = nombre + ' 1-19 $' + (100 + Number(id)) + ' Mar ' + id +
+      ' 2-19 1-7 $' + (200 + Number(id)) + ' Golfo ' + id;
+    assert.ok(paginas.some(pagina => pagina.includes(linea)), linea);
+  }
 });
 
 test('reconoce Refri por nombre guardado o ficha, sin duplicar las taras también marcadas', async () => {

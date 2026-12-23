@@ -76,6 +76,9 @@ export function generarResumenLimpios(productosPorCliente, _clienteColors, escal
     }
   });
 
+  // Sin producto limpio, el salto inicial dejaría una página en blanco al final del resumen.
+  if (!clientesPredefinidos.length && !clientesExtra.length) return [];
+
   // Procesar clientes personalizados en tríos
   for (let i = 0; i < clientesExtra.length; i += 3) {
     const columnas = [];
