@@ -19,9 +19,15 @@ function ejemplo(nombre, detalle) {
   const plantilla = sfc.template.content.trim();
   const clase = detalle ? 'tabla-saldo' : 'cuenta-item';
   let nodo;
+  let tarjeta = '';
   const { ast } = compiler.compile(plantilla, {
     outputSourceRange: true,
-    modules: [{ postTransformNode(el) { if (el.attrsMap.class === clase) nodo = el; } }]
+    modules: [{ postTransformNode(el) {
+      if (el.attrsMap.class === clase) nodo = el;
+      if (detalle && nombre === 'Veronica' && el.attrsMap.class === 'guardar-container') {
+        tarjeta = plantilla.slice(el.start, el.end);
+      }
+    } }]
   });
   assert.ok(nodo, archivo + ' debe incluir ' + clase);
   const bloque = plantilla.slice(nodo.start, nodo.end);
@@ -31,19 +37,20 @@ function ejemplo(nombre, detalle) {
   const contenido = detalle ? '<div class="resumen-cuenta">' + bloque + '</div>' : '<ul class="cuentas-list">' + bloque + '</ul>';
   return {
     css: sfc.styles.map(s => s.content).join('\n'),
-    template: '<div class="rp-hoja ' + clases + '" style="' + estilo + '">' + contenido + '</div>'
+    template: '<div class="rp-hoja ' + clases + '" style="' + estilo + '">' + contenido + tarjeta + '</div>'
   };
 }
 
 for (const { id: tema } of TEMAS) {
-  test('Lorena y Catarro conservan el contraste de importes y distinguen fletes y abonos con el tema ' + tema,
+  test('Contraste de importes, fletes y abonos de ambas cuentas y observaciones de Lorena en ' + tema,
     () => comprobarContraste(tema));
 }
 
 test('Lorena y Catarro conservan la legibilidad en Minimalista oscuro', () => comprobarContraste('minimalista', 'oscuro'));
 
 async function comprobarContraste(tema, modo) {
-  const browser = await chromium.launch({ channel: 'chrome' });
+  const executablePath = process.env.CHROME_PATH || ['/usr/bin/chromium', '/usr/bin/google-chrome'].find(fs.existsSync);
+  const browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' });
   try {
     for (const nombre of ['Veronica', 'Catarro']) {
       for (const detalle of [false, true]) {
@@ -60,17 +67,22 @@ async function comprobarContraste(tema, modo) {
           new Vue({
             el: '#ejemplo', template,
             data: {
-              clienteId: nombre.toLowerCase(), cobros, abonos,
+              clienteId: nombre.toLowerCase(), cobros, abonos, observacion: 'Confirmar la entrega del viernes.',
               cuentasPaginadas: [{ id: 'nota', fecha: '2026-12-12', saldoHoy: 86043, totalNota: 373034, pendienteNota: 79143, cobros, abonos }],
               correcciones: [], sinSaldoAnteriorCatarro: false, saldoAnteriorAFavor: false,
               totalGeneralVenta: 86043, subtotalSinFlete: 84143, saldoAcumuladoAnterior: 293891,
               etiquetaTotalHoy: 'Total', totalSinAbono: 378034, mostrarSaldoFinal: true,
               etiquetaSaldoFinal: 'Saldo pendiente', nuevoSaldoAcumulado: 373034
             },
-            methods: { formatNumber: n => n.toFixed(2), formatDate: s => s, descripcionFlete: s => s }
+            methods: {
+              formatNumber: n => n.toFixed(2), formatDate: s => s, descripcionFlete: s => s,
+              agregarObservacion() {}, editarObservacion() {}, eliminarObservacion() {}
+            }
           });
         }, { template, nombre });
-        const seleccion = detalle ? '.tabla-saldo td' : '.cuenta-summary span, .cuenta-summary strong, .flete-detail > *, .abono-detail > *';
+        const seleccion = detalle
+          ? '.tabla-saldo td, .observacion-titulo, .observacion-texto'
+          : '.cuenta-summary span, .cuenta-summary strong, .flete-detail > *, .abono-detail > *';
         for (const width of [320, 1360]) {
           await page.setViewportSize({ width, height: 900 });
           await page.locator(detalle ? 'tr.abono' : '.cuenta-item').hover({ timeout: 3000 });
@@ -86,7 +98,8 @@ async function comprobarContraste(tema, modo) {
               return { texto: el.innerText, fondo, contraste: (Math.max(a, b) + .05) / (Math.min(a, b) + .05) };
             });
           });
-          assert.equal(valores.length, detalle ? 14 : 10, nombre + JSON.stringify(valores));
+          const esperados = (detalle ? 14 : 10) + (detalle && nombre === 'Veronica' ? 2 : 0);
+          assert.equal(valores.length, esperados, nombre + JSON.stringify(valores));
           for (const v of valores) assert.ok(v.contraste >= (tema === 'minimalista' ? 7 : 4.5), nombre + ' ' + width + ' ' + JSON.stringify(v));
           const fondo = tipo => valores.find(v => v.texto.includes(tipo)).fondo;
           assert.notEqual(fondo('Flete'), fondo('Abono'));

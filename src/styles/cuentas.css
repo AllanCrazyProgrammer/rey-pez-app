@@ -123,6 +123,11 @@
     outline-offset: 2px;
   }
 
+  #app .cuenta-lorena-ui .observacion-existente {
+    background-color: var(--rp-panel);
+    color: var(--rp-texto);
+  }
+
   /* El resumen conserva el fondo y la tinta de la fila, incluso al pasar el puntero. */
   #app .rp-hoja.cuenta-moderna-ui .resumen-cuenta .tabla-saldo tr > td {
     background: inherit;
