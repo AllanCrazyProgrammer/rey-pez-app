@@ -10,6 +10,7 @@ const component = compiler.parseComponent(fs.readFileSync(path.join(__dirname, '
 function loadComponent(docs = [], utils = {}, firestore) {
   const module = { exports: {} }
   const requireMock = name => {
+    if (name.endsWith('/embarquesAnteriores')) return require('../functions/lib/embarquesAnteriores')
     if (name === 'firebase/firestore') return firestore || {collection: () => ({}), getDocs: async () => ({docs: docs.map(data => ({id:data.id,data:()=>data}))})}
     if (name === '@/utils/dateUtils') return { normalizarFechaValor: value => typeof value === 'string' ? value.slice(0,10) : null }
     if (name === '@/utils/kilosRefrigerados') return { desglosarRefriEmbarques: rows => rows.flatMap(row => row.filas || []), ...utils }
@@ -43,14 +44,20 @@ test('esquema antiguo compatible y esquema doble no se suma dos veces',async()=>
  assert.equal(rows([{...old,...shipment([product()])}]).length,1)
  assert.equal(rows([shipment([product(),product()]),shipment([product()])]).length,1)
 })
-test('solo acepta embarques del día anterior, ignora borradores, hoy y futuros',async()=>{
+test('agrupa los embarques de la última fecha anterior, ignora borradores, hoy y futuros',async()=>{
  const options=loadComponent([{id:'viejo',fecha:'2026-10-11'},{id:'anterior',fecha:'2026-10-12'},{id:'otro',fecha:'2026-10-12'},{id:'borrador',fecha:'2026-10-12',borrador:true},{id:'hoy',fecha:'2026-10-13'},{id:'futuro',fecha:'2026-10-14'}])
- const result=await options.methods.obtenerEmbarquesDelDiaAnterior.call({fecha:'2026-10-13'})
+ const result=await options.methods.obtenerEmbarquesAnteriores.call({fecha:'2026-10-13'})
  assert.equal(result.fecha,'2026-10-12');assert.deepEqual(result.embarques.map(x=>x.id),['anterior','otro'])
 })
-test('si ayer solo hubo borrador no usa el embarque de anteayer',async()=>{
- const options=loadComponent([{id:'viejo',fecha:'2026-10-11'},{id:'borrador',fecha:'2026-10-12',borrador:true}])
- const result=await options.methods.obtenerEmbarquesDelDiaAnterior.call({fecha:'2026-10-13'})
+test('omite borradores y días sin embarque aunque cambie el año',async()=>{
+ const options=loadComponent([{id:'ultimo',fecha:'2025-12-29'},{id:'viejo',fecha:'2025-12-20'},{id:'borrador',fecha:'2026-01-02',borrador:true}])
+ const result=await options.methods.obtenerEmbarquesAnteriores.call({fecha:'2026-01-03'})
+ assert.equal(result.fecha,'2025-12-29')
+ assert.deepEqual(result.embarques.map(e=>e.id),['ultimo'])
+})
+test('sin embarques anteriores no toma los del pedido ni los posteriores',async()=>{
+ const options=loadComponent([{fecha:'2026-10-13'},{fecha:'2026-10-14'}])
+ const result=await options.methods.obtenerEmbarquesAnteriores.call({fecha:'2026-10-13'})
  assert.deepEqual(result,{fecha:null,embarques:[]})
 })
 test('no busca sobrantes viejos si el último embarque no tiene Refri',async()=>{
@@ -60,15 +67,15 @@ test('no busca sobrantes viejos si el último embarque no tiene Refri',async()=>
 })
 test('cambio de fecha no conserva resultado anterior ni acepta respuestas atrasadas',async()=>{
  const options=loadComponent();let resolveFirst
- const state={...options.methods,refriAnteriorSolicitud:0,refriAnterior:{filas:[{kilos:999}]},obtenerEmbarquesDelDiaAnterior:()=>new Promise(resolve=>{resolveFirst=resolve})}
+ const state={...options.methods,refriAnteriorSolicitud:0,refriAnterior:{filas:[{kilos:999}]},obtenerEmbarquesAnteriores:()=>new Promise(resolve=>{resolveFirst=resolve})}
  const first=options.methods.cargarRefriAnterior.call(state);assert.deepEqual(state.refriAnterior.filas,[])
- state.obtenerEmbarquesDelDiaAnterior=async()=>({fecha:'2026-10-12',embarques:[{filas:[{kilos:10}]}]})
+ state.obtenerEmbarquesAnteriores=async()=>({fecha:'2026-10-12',embarques:[{filas:[{kilos:10}]}]})
  await options.methods.cargarRefriAnterior.call(state)
  resolveFirst({fecha:'2026-10-10',embarques:[{filas:[{kilos:99}]}]});await first
  assert.equal(state.refriAnterior.fecha,'2026-10-12');assert.equal(state.refriAnterior.filas[0].kilos,10)
 })
 test('fallo de lectura se informa sin mostrar cantidades antiguas',async()=>{
- const state={refriAnteriorSolicitud:0,refriAnterior:{filas:[{kilos:999}]},obtenerEmbarquesDelDiaAnterior:async()=>{throw Error('offline')}}
+ const state={refriAnteriorSolicitud:0,refriAnterior:{filas:[{kilos:999}]},obtenerEmbarquesAnteriores:async()=>{throw Error('offline')}}
  await loadComponent().methods.cargarRefriAnterior.call(state)
  assert.deepEqual(state.refriAnterior.filas,[]);assert.match(state.refriAnterior.error,/No se pudo/)
 })
@@ -120,7 +127,7 @@ test('el acomodo conserva las fuentes, el rendimiento y la medida de origen de c
     },
     rendimientosResumen: {}, rendimientosResumenMaquilas: { m: 1.4 },
     calcularTotalesPorMedida: () => [{ medida }, { medida: '51/60 Maq' }],
-    obtenerEmbarquesDelDiaAnterior: async () => ({ fecha: '2026-10-11', embarques: [embarque] }),
+    obtenerEmbarquesAnteriores: async () => ({ fecha: '2026-10-11', embarques: [embarque] }),
     persistirKilosRefrigerados: async () => {},
     $set: (obj, key, val) => { obj[key] = val },
     $delete: (obj, key) => { delete obj[key] },
@@ -227,4 +234,35 @@ test('el resumen incluye solo las sacadas del día local del pedido y descarta c
   assert.equal(state.resumenSacadaPedido.totalSalidas, 0)
   assert.deepEqual(state.resumenSacadaPedido.salidasClientes, [])
   assert.deepEqual(state.resumenSacadaPedido.salidasMaquilas, [])
+})
+
+test('al aparecer otro embarque reemplaza el Refri aplicado y conserva las capturas', async () => {
+  const state = {
+    ...loadComponent([], await helpers).methods, editando: true, pedidoId: 'pedido',
+    desgloseRefrigerados: {}, kilosRefrigerados: { '51/60': 10.56, '41/50': 30 },
+    refriAnterior: { fecha: '2026-12-16', filas: [{ medida: '51/60', kilos: 100 }, { medida: '36/40', kilos: 20 }] },
+    persistirKilosRefrigerados: async () => {}
+  }
+  await state.aplicarRefriAnteriorAutomaticamente()
+  state.refriAnterior = { fecha: '2026-12-19', filas: [{ medida: '51/60', kilos: 50 }] }
+  await state.aplicarRefriAnteriorAutomaticamente()
+  assert.deepEqual(state.kilosRefrigerados, { '51/60': 60.6, '41/50': 30 })
+  state.refriAnterior = { fecha: '2026-12-21', filas: [] }
+  await state.aplicarRefriAnteriorAutomaticamente()
+  assert.deepEqual(state.kilosRefrigerados, { '51/60': 10.56, '41/50': 30 })
+  assert.equal(state.refriAnteriorAplicado, null)
+})
+
+test('el asistente usa el último embarque válido aunque hayan pasado varios días', async () => {
+  const { crearHandlersRefriAnterior } = require('../functions/lib/pedidosLimpioRefriAnterior')
+  const docs = ['2026-12-10', '2026-12-16', '2026-12-20'].map(fecha => ({
+    id: fecha, data: () => shipment([product()], { id: fecha, fecha, borrador: fecha === '2026-12-20' })
+  }))
+  const db = { collection: nombre => nombre === 'embarques' ? { get: async () => ({ docs }) } : {
+    where() { return this }, limit() { return this }, get: async () => ({ empty: true })
+  } }
+  const { handleGetRefriAnterior } = crearHandlersRefriAnterior({ db })
+  const result = await handleGetRefriAnterior({ query: { fecha: '2026-12-21' } }, { json: data => data })
+  assert.equal(result.fecha, '2026-12-16')
+  assert.equal(result.totalKilos, 100)
 })

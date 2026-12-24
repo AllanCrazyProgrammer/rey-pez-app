@@ -675,6 +675,7 @@ import { colorParaEtiqueta } from '@/utils/coloresEtiquetas'
 import { fondoMedidaPorNombre } from '@/utils/coloresMedidas'
 import { resumirTotalesPedidoLimpio } from '@/utils/resumenTotalesPedidoLimpio'
 import { formatearAgua, aguaEsPersonalizada } from '@/utils/factorAgua'
+import { embarquesAnteriores } from '../../../functions/lib/embarquesAnteriores'
 import { normalizarFechaValor } from '@/utils/dateUtils'
 import {
   desglosarKilosRefriPorMedida,
@@ -942,7 +943,7 @@ export default {
       const solicitud = ++this.refriAnteriorSolicitud
       this.refriAnterior = { fecha: null, filas: [], error: '', cargando: true }
       try {
-        const anterior = await this.obtenerEmbarquesDelDiaAnterior()
+        const anterior = await this.obtenerEmbarquesAnteriores()
         if (solicitud !== this.refriAnteriorSolicitud) return
         this.refriAnterior = { fecha: anterior.fecha, filas: desglosarRefriEmbarques(anterior.embarques), error: '' }
         // Si hay refri del embarque anterior, sumarlo a los refrigerados del
@@ -959,23 +960,13 @@ export default {
     // filas del refri tal como vienen del embarque), así funciona aunque el
     // pedido no tenga líneas. Solo corre en un pedido existente y una sola vez
     // por cada embarque anterior (marcador refriAnteriorAplicado en el doc).
-    // Si el marcador viene de un embarque que ya no es el del día anterior al
-    // pedido, se limpia sin tocar los kilos del mapa (esos ya se corrigieron
-    // por fuera o el acomodo los recalcula).
     async aplicarRefriAnteriorAutomaticamente() {
       if (!this.editando || !this.pedidoId) return
       await this._cargaOrigen
       if (this.errorOrigen || this.refriAnterior.cargando || this.refriAnterior.error) return
-      if (this.refriAnteriorAplicado && this.refriAnteriorAplicado.fecha !== this.refriAnterior?.fecha) {
-        try {
-          await updateDoc(doc(db, 'pedidos', this.pedidoId), { refriAnteriorAplicado: null })
-        } catch (error) {
-          console.error('Error al limpiar refriAnteriorAplicado:', error)
-          return
-        }
-        this.refriAnteriorAplicado = null
-      }
-      if (!this.refriAnterior?.fecha || !Array.isArray(this.refriAnterior.filas) || !this.refriAnterior.filas.length) return
+      const anterior = this.refriAnteriorAplicado
+      if (anterior && anterior.fecha === this.refriAnterior.fecha) return
+      if (!anterior && !this.refriAnterior.filas?.length) return
       const kilosPorMedida = {}
       const filasPorMedida = {}
       this.refriAnterior.filas.forEach((fila) => {
@@ -987,24 +978,41 @@ export default {
         if (!filasPorMedida[medida]) filasPorMedida[medida] = []
         filasPorMedida[medida].push(fila)
       })
-      if (!Object.keys(kilosPorMedida).length) return
-      if (this.refriAnteriorAplicado && this.refriAnteriorAplicado.fecha === this.refriAnterior.fecha) return
       const nuevosKilos = { ...this.kilosRefrigerados }
+      const desglose = { ...this.desgloseRefrigerados }
+      // Si apareció un embarque intermedio, sustituir solo el Refri que
+      // sigue documentado en el total. Conservar las capturas independientes.
+      if (anterior) {
+        for (const [clave, detalle] of Object.entries(desglose)) {
+          if (detalle?.refri?.fecha !== anterior.fecha || detalle.total !== nuevosKilos[clave]) continue
+          const base = Number((detalle.total - detalle.refri.kilos - (detalle.redondeo || 0)).toFixed(6))
+          if (base > 0) {
+            nuevosKilos[clave] = base
+            desglose[clave] = { ...detalle, total: base }
+            delete desglose[clave].refri
+            delete desglose[clave].redondeo
+          } else {
+            delete nuevosKilos[clave]
+            delete desglose[clave]
+          }
+        }
+      }
       Object.entries(kilosPorMedida).forEach(([clave, kilos]) => {
         const base = Number(nuevosKilos[clave]) || 0
         const total = Math.round((base + kilos) * 10) / 10
         nuevosKilos[clave] = total
-        const guardado = this.desgloseRefrigerados[clave]
+        const guardado = desglose[clave]
         const previo = guardado?.total === base && !guardado.refri ? guardado : { sinDetalle: base }
-        this.$set(this.desgloseRefrigerados, clave, {
+        desglose[clave] = {
           ...previo,
           total,
           refri: { fecha: this.refriAnterior.fecha, kilos, filas: filasPorMedida[clave] },
           redondeo: Number((total - base - kilos).toFixed(6))
-        })
+        }
       })
       this.kilosRefrigerados = nuevosKilos
-      const marcador = { fecha: this.refriAnterior.fecha, kilosPorMedida }
+      this.desgloseRefrigerados = desglose
+      const marcador = Object.keys(kilosPorMedida).length ? { fecha: this.refriAnterior.fecha, kilosPorMedida } : null
       this.refriAnteriorAplicado = marcador
       try {
         await this.persistirKilosRefrigerados({ refriAnteriorAplicado: marcador })
@@ -1206,35 +1214,12 @@ export default {
         resumen.error = 'No se pudo cargar el resumen de sacadas para la fecha del pedido.';
       }
     },
-    async obtenerEmbarquesDelDiaAnterior() {
+    async obtenerEmbarquesAnteriores() {
       const fechaPedido = normalizarFechaValor(this.fecha)
       if (!fechaPedido) return { fecha: null, embarques: [] }
 
-      // El refri anterior solo vale si viene del embarque del día anterior al
-      // pedido (regla de Allan 2026-11-14). Antes se tomaba el embarque más
-      // reciente anterior a la fecha: si el pedido se abría antes de que
-      // existiera el embarque de ayer, se colaba el refri de un embarque más
-      // viejo (el pedido del 14/11 agarró el refri del 12/11 porque el
-      // embarque del 13/11 aún no existía) y nada lo quitaba después.
-      const [anio, mes, dia] = fechaPedido.split('-').map(Number)
-      const fechaDiaAnterior = new Date(Date.UTC(anio, mes - 1, dia - 1))
-        .toISOString().slice(0, 10)
-
       const snapshot = await getDocs(collection(db, 'embarques'))
-      const embarquesDiaAnterior = snapshot.docs
-        .map((documento) => ({ id: documento.id, ...documento.data() }))
-        .map((embarque) => ({
-          embarque,
-          fecha: normalizarFechaValor(embarque.fecha)
-        }))
-        .filter(({ embarque, fecha }) => fecha === fechaDiaAnterior && embarque.borrador !== true)
-
-      if (!embarquesDiaAnterior.length) return { fecha: null, embarques: [] }
-
-      return {
-        fecha: fechaDiaAnterior,
-        embarques: embarquesDiaAnterior.map((item) => item.embarque)
-      }
+      return embarquesAnteriores(snapshot.docs, fechaPedido, normalizarFechaValor)
     },
     async acomodarKilosRefrigeradosAutomaticamente() {
       const medidasPedido = this.calcularTotalesPorMedida().filter(medida => !medida.soloRefri)
@@ -1269,7 +1254,7 @@ export default {
           rendimientosMaquilas: this.rendimientosResumenMaquilas,
           medidasPedido
         })
-        const embarqueAnterior = await this.obtenerEmbarquesDelDiaAnterior()
+        const embarqueAnterior = await this.obtenerEmbarquesAnteriores()
         this.refriAnterior = { fecha: embarqueAnterior.fecha, filas: desglosarRefriEmbarques(embarqueAnterior.embarques), error: '' }
         const desgloseAnterior = desglosarKilosRefriPorMedida(
           embarqueAnterior.embarques,
