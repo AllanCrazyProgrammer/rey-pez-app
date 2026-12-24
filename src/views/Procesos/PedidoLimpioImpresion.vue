@@ -403,10 +403,10 @@
               <button
                 type="button"
                 class="resumen-tab-button"
-                :class="{ activo: activeResumenTab === 'sacada-hoy' }"
-                @click="activeResumenTab = 'sacada-hoy'"
+                :class="{ activo: activeResumenTab === 'sacada-pedido' }"
+                @click="activeResumenTab = 'sacada-pedido'"
               >
-                Resumen del Día (hoy)
+                Resumen del Día ({{ fecha.split('-').reverse().join('/') }})
               </button>
               <button
                 type="button"
@@ -420,7 +420,7 @@
             <button
               type="button"
               class="resumen-refrigerados-btn"
-              :disabled="acomodandoKilosRefrigerados || resumenSacadaHoy.loading"
+              :disabled="acomodandoKilosRefrigerados || resumenSacadaPedido.loading"
               :aria-busy="acomodandoKilosRefrigerados ? 'true' : 'false'"
               @click="acomodarKilosRefrigeradosAutomaticamente"
             >
@@ -504,15 +504,15 @@
           </div>
         </div>
         <div v-else class="resumen-dia-panel">
-          <p v-if="resumenSacadaHoy.loading" class="resumen-dia-estado">
+          <p v-if="resumenSacadaPedido.loading" class="resumen-dia-estado">
             Cargando resumen del día...
           </p>
-          <p v-else-if="resumenSacadaHoy.error" class="resumen-dia-estado error">
-            {{ resumenSacadaHoy.error }}
+          <p v-else-if="resumenSacadaPedido.error" class="resumen-dia-estado error">
+            {{ resumenSacadaPedido.error }}
           </p>
-          <template v-else-if="resumenSacadaHoy.disponible">
-            <p class="resumen-dia-total">Total Entradas: {{ formatDecimal(resumenSacadaHoy.totalEntradas) }} kg</p>
-            <p class="resumen-dia-total">Total Salidas: {{ formatDecimal(resumenSacadaHoy.totalSalidas) }} kg</p>
+          <template v-else-if="resumenSacadaPedido.disponible">
+            <p class="resumen-dia-total">Total Entradas: {{ formatDecimal(resumenSacadaPedido.totalEntradas) }} kg</p>
+            <p class="resumen-dia-total">Total Salidas: {{ formatDecimal(resumenSacadaPedido.totalSalidas) }} kg</p>
           
             <h4>Salidas clientes:</h4>
             <table class="resumen-dia-table">
@@ -525,10 +525,10 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-if="!resumenSacadaHoy.salidasClientes.length">
-                  <td colspan="4">Sin salidas de clientes registradas hoy.</td>
+                <tr v-if="!resumenSacadaPedido.salidasClientes.length">
+                  <td colspan="4">Sin salidas de clientes registradas para esta fecha.</td>
                 </tr>
-                <tr v-for="item in resumenSacadaHoy.salidasClientes" :key="item.key">
+                <tr v-for="item in resumenSacadaPedido.salidasClientes" :key="item.key">
                   <td>{{ item.medida }} (<span v-color-cliente.proveedor="item.proveedor">{{ item.proveedor }}</span>)</td>
                   <td>{{ formatDecimal(item.total) }}</td>
                   <td>
@@ -563,10 +563,10 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-if="!resumenSacadaHoy.salidasMaquilas.length">
-                  <td colspan="5">Sin salidas de maquila registradas hoy.</td>
+                <tr v-if="!resumenSacadaPedido.salidasMaquilas.length">
+                  <td colspan="5">Sin salidas de maquila registradas para esta fecha.</td>
                 </tr>
-                <tr v-for="fila in resumenSacadaHoy.salidasMaquilas" :key="fila.key">
+                <tr v-for="fila in resumenSacadaPedido.salidasMaquilas" :key="fila.key">
                   <td><span v-color-cliente.proveedor="fila.maquila">{{ fila.maquila }}</span></td>
                   <td>{{ fila.medida }}</td>
                   <td>{{ formatDecimal(fila.total) }}</td>
@@ -591,7 +591,7 @@
             </table>
           </template>
           <p v-else class="resumen-dia-estado">
-            No hay sacadas registradas para el día de hoy.
+            No hay sacadas registradas para la fecha del pedido.
           </p>
         </div>
       </div>
@@ -697,6 +697,19 @@ import { doc, getDoc, updateDoc, collection, getDocs, query, where } from 'fireb
 import { formatearUnDecimal } from '@/utils/formatters';
 
 const PDF_PREVIEW_MODAL_ID = 'pedido-limpio-pdf-preview'
+
+function crearResumenSacada(fecha = null) {
+  return {
+    fecha,
+    loading: Boolean(fecha),
+    disponible: false,
+    totalEntradas: 0,
+    totalSalidas: 0,
+    salidasClientes: [],
+    salidasMaquilas: [],
+    error: ''
+  }
+}
 
 export default {
   name: 'PedidoLimpioImpresion',
@@ -810,15 +823,7 @@ export default {
       editando: false,
       pedidoId: null,
       activeResumenTab: 'medida',
-      resumenSacadaHoy: {
-        loading: false,
-        disponible: false,
-        totalEntradas: 0,
-        totalSalidas: 0,
-        salidasClientes: [],
-        salidasMaquilas: [],
-        error: ''
-      },
+      resumenSacadaPedido: crearResumenSacada(),
       rendimientosResumen: {},
       rendimientosResumenMaquilas: {},
       isListaMedidasModalOpen: false,
@@ -895,7 +900,7 @@ export default {
     
     // Aplicar estados guardados a los pedidos
     this.aplicarEstadosCompletado();
-    this.cargarResumenSacadaHoy();
+    this.cargarResumenSacadaPedido();
     this._cargaMedidasCatalogo = this.cargarMedidasCatalogo();
     this._cargaOrigen = this.cargarOrigenRefrigerados();
     this.cargarRefriAnterior();
@@ -1123,16 +1128,15 @@ export default {
       }
     },
     formatDecimal: formatearUnDecimal,
-    async cargarResumenSacadaHoy() {
-      this.resumenSacadaHoy.loading = true;
-      this.resumenSacadaHoy.error = '';
+    async cargarResumenSacadaPedido() {
+      const fecha = normalizarFechaValor(this.fecha);
+      const resumen = crearResumenSacada(fecha);
+      this.resumenSacadaPedido = resumen;
+      if (!fecha) return;
 
       try {
-        const ahora = new Date();
-        const inicio = new Date(ahora);
-        inicio.setHours(0, 0, 0, 0);
-        const fin = new Date(ahora);
-        fin.setHours(23, 59, 59, 999);
+        const inicio = new Date(`${fecha}T00:00:00`);
+        const fin = new Date(`${fecha}T23:59:59.999`);
 
         const q = query(
           collection(db, 'sacadas'),
@@ -1142,16 +1146,9 @@ export default {
 
         const snap = await getDocs(q);
 
+        if (this.resumenSacadaPedido !== resumen) return;
         if (snap.empty) {
-          this.resumenSacadaHoy = {
-            ...this.resumenSacadaHoy,
-            loading: false,
-            disponible: false,
-            totalEntradas: 0,
-            totalSalidas: 0,
-            salidasClientes: [],
-            salidasMaquilas: []
-          };
+          resumen.loading = false;
           return;
         }
 
@@ -1195,9 +1192,8 @@ export default {
             });
         });
 
-        this.resumenSacadaHoy = {
-          ...this.resumenSacadaHoy,
-          fecha: moment(ahora).format('YYYY-MM-DD'),
+        this.resumenSacadaPedido = {
+          ...resumen,
           loading: false,
           disponible: true,
           totalEntradas,
@@ -1206,12 +1202,8 @@ export default {
           salidasMaquilas: Array.from(maquilasMap.values()).sort((a, b) => a.maquila.localeCompare(b.maquila))
         };
       } catch (error) {
-        this.resumenSacadaHoy = {
-          ...this.resumenSacadaHoy,
-          loading: false,
-          disponible: false,
-          error: 'No se pudo cargar el resumen de sacadas del día de hoy.'
-        };
+        resumen.loading = false;
+        resumen.error = 'No se pudo cargar el resumen de sacadas para la fecha del pedido.';
       }
     },
     async obtenerEmbarquesDelDiaAnterior() {
@@ -1260,19 +1252,19 @@ export default {
         // El acomodo automático usa 1.2 cuando una salida del Resumen del Día
         // todavía no tiene rendimiento. Los valores capturados por el usuario
         // se respetan y no se reemplazan.
-        (this.resumenSacadaHoy.salidasClientes || []).forEach((fila) => {
+        (this.resumenSacadaPedido.salidasClientes || []).forEach((fila) => {
           if (!(Number(this.rendimientosResumen[fila.key]) > 0)) {
             this.$set(this.rendimientosResumen, fila.key, 1.2)
           }
         })
-        ;(this.resumenSacadaHoy.salidasMaquilas || []).forEach((fila) => {
+        ;(this.resumenSacadaPedido.salidasMaquilas || []).forEach((fila) => {
           if (!(Number(this.rendimientosResumenMaquilas[fila.key]) > 0)) {
             this.$set(this.rendimientosResumenMaquilas, fila.key, 1.2)
           }
         })
         const resumenDia = sumarLimpiosResumenDiaPorMedida({
-          salidasClientes: this.resumenSacadaHoy.salidasClientes,
-          salidasMaquilas: this.resumenSacadaHoy.salidasMaquilas,
+          salidasClientes: this.resumenSacadaPedido.salidasClientes,
+          salidasMaquilas: this.resumenSacadaPedido.salidasMaquilas,
           rendimientosClientes: this.rendimientosResumen,
           rendimientosMaquilas: this.rendimientosResumenMaquilas,
           medidasPedido
@@ -1310,7 +1302,7 @@ export default {
         Object.entries(nuevosKilos).forEach(([medida, total]) => {
           desglose[medida] = {
             total,
-            resumen: fuenteRefrigerados(resumenDia, medida, this.resumenSacadaHoy.fecha),
+            resumen: fuenteRefrigerados(resumenDia, medida, this.resumenSacadaPedido.fecha),
             refri: fuenteRefrigerados(desgloseAnterior, medida, embarqueAnterior.fecha)
           }
         })
@@ -2352,7 +2344,10 @@ export default {
     }
   },
   watch: {
-    fecha() { this.cargarRefriAnterior() },
+    fecha() {
+      this.cargarRefriAnterior()
+      this.cargarResumenSacadaPedido()
+    },
     // Observar cambios en las props para actualizar los estados locales
     rendimientosGuardados: {
       handler(newVal) {

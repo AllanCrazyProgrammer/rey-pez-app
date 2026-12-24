@@ -7,10 +7,10 @@ const { transformSync } = require('@babel/core')
 const source = fs.readFileSync(path.join(__dirname, '../src/utils/kilosRefrigerados.js'), 'utf8')
 const helpers = import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))
 const component = compiler.parseComponent(fs.readFileSync(path.join(__dirname, '../src/views/Procesos/PedidoLimpioImpresion.vue'), 'utf8'))
-function loadComponent(docs = [], utils = {}) {
+function loadComponent(docs = [], utils = {}, firestore) {
   const module = { exports: {} }
   const requireMock = name => {
-    if (name === 'firebase/firestore') return {collection: () => ({}), getDocs: async () => ({docs: docs.map(data => ({id:data.id,data:()=>data}))})}
+    if (name === 'firebase/firestore') return firestore || {collection: () => ({}), getDocs: async () => ({docs: docs.map(data => ({id:data.id,data:()=>data}))})}
     if (name === '@/utils/dateUtils') return { normalizarFechaValor: value => typeof value === 'string' ? value.slice(0,10) : null }
     if (name === '@/utils/kilosRefrigerados') return { desglosarRefriEmbarques: rows => rows.flatMap(row => row.filas || []), ...utils }
     return {}
@@ -113,7 +113,7 @@ test('el acomodo conserva las fuentes, el rendimiento y la medida de origen de c
   const state = {
     ...methods,
     kilosRefrigerados: { '99/100': 30 }, desgloseRefrigerados: { '99/100': { manual: 30, total: 30 } },
-    resumenSacadaHoy: {
+    resumenSacadaPedido: {
       fecha: '2026-10-12',
       salidasClientes: [{ medida, key: 'p', proveedor: 'Proveedor', total: 200 }],
       salidasMaquilas: [{ medida, key: 'm', maquila: 'Maquila', total: 140 }]
@@ -129,7 +129,7 @@ test('el acomodo conserva las fuentes, el rendimiento y la medida de origen de c
   await state.acomodarKilosRefrigeradosAutomaticamente()
   assert.deepEqual(state.kilosRefrigerados, { '51/60': 260.7, '51/60 Maq': 125, '99/100': 30 })
   state.rendimientosResumen.p = 2
-  state.resumenSacadaHoy.salidasClientes[0].total = 900
+  state.resumenSacadaPedido.salidasClientes[0].total = 900
   const guardado = state.obtenerOrigenRefrigerados(medida)
   assert.equal(guardado.resumen.fecha, '2026-10-12')
   assert.equal(guardado.resumen.kilos, 166.7)
@@ -187,4 +187,44 @@ test('el desglose del asistente y el marcador del embarque cuentan el refri una 
     assert.deepEqual(estado.lineasDesglose.map(fila => fila.kilos), [1129.56, 617])
     assert.deepEqual(fuentes.call(estado), { redondeo: 0.04 })
   }
+})
+
+test('el resumen incluye solo las sacadas del día local del pedido y descarta consultas atrasadas', async () => {
+  const consultas = []
+  const options = loadComponent([], {}, {
+    collection: (_, nombre) => nombre,
+    where: (...args) => args,
+    query: (...args) => args,
+    getDocs: filtros => new Promise(resolve => consultas.push({ filtros, resolve }))
+  })
+  const state = { ...options.methods, fecha: '2024-02-29', cargarRefriAnterior() {} }
+  const primera = state.cargarResumenSacadaPedido()
+  assert.deepEqual(consultas[0].filtros, [
+    'sacadas',
+    ['fecha', '>=', new Date(2024, 1, 29)],
+    ['fecha', '<=', new Date(2024, 1, 29, 23, 59, 59, 999)]
+  ])
+  const datos = { docs: [{ data: () => ({ salidas: [
+    { tipo: 'proveedor', medida: '36/40', kilos: 50 },
+    { tipo: 'maquila', medida: '41/50', kilos: 20 }
+  ] }) }] }
+  consultas[0].resolve(datos)
+  await primera
+  assert.equal(state.resumenSacadaPedido.fecha, state.fecha)
+  assert.equal(state.resumenSacadaPedido.totalSalidas, 70)
+  assert.equal(state.resumenSacadaPedido.salidasClientes[0].total, 50)
+  assert.equal(state.resumenSacadaPedido.salidasMaquilas[0].total, 20)
+
+  const atrasada = state.cargarResumenSacadaPedido()
+  state.fecha = '2024-03-01'
+  options.watch.fecha.call(state)
+  assert.deepEqual(consultas[2].filtros[1], ['fecha', '>=', new Date(2024, 2, 1)])
+  consultas[2].resolve({ empty: true })
+  consultas[1].resolve(datos)
+  await atrasada
+  assert.equal(state.resumenSacadaPedido.fecha, state.fecha)
+  assert.equal(state.resumenSacadaPedido.loading, false)
+  assert.equal(state.resumenSacadaPedido.totalSalidas, 0)
+  assert.deepEqual(state.resumenSacadaPedido.salidasClientes, [])
+  assert.deepEqual(state.resumenSacadaPedido.salidasMaquilas, [])
 })
