@@ -10,7 +10,7 @@
         </template>
       </PortadaPuerto>
       <div class="acciones-inicio">
-        <router-link v-if="android && sesion" class="rp-boton" to="/menu-rapido">
+        <router-link v-if="menuRapido && sesion" class="rp-boton" to="/menu-rapido">
           <i class="fas fa-bolt" aria-hidden="true"></i> Menú rápido
         </router-link>
         <button type="button" class="rp-boton" aria-haspopup="dialog" @click="abrirCalculadora">
@@ -50,6 +50,7 @@ import { animarPuerto } from './Embarques/components/animarPuerto';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/firebase';
 import { useAuthStore } from '@/stores/auth';
+import { menuRapido } from '@/utils/appIphone';
 import { fechaISOEnMexico } from '@/utils/fechaAbonoCatarro';
 import PortadaPuerto from '@/components/layout/PortadaPuerto.vue';
 import ResumenInicio from '@/components/Home/ResumenInicio.vue';
@@ -59,7 +60,7 @@ export default {
   name: 'home',
   components: { PortadaPuerto, ResumenInicio, Datos },
   data: () => ({
-    hoy: fechaISOEnMexico(), android: process.env.VUE_APP_TARGET === 'android',
+    hoy: fechaISOEnMexico(), menuRapido,
     verificando: true, uid: null, calculadoraUsada: false
   }),
   computed: {

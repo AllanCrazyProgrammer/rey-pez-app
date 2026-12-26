@@ -3,17 +3,32 @@
   <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <link rel="icon" href="<%= BASE_URL %>favicon.ico">
-    <title><%= htmlWebpackPlugin.options.title %></title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Rey Pez</title>
+    <link rel="icon" type="image/png" sizes="192x192" href="<%= BASE_URL %>icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="<%= BASE_URL %>apple-touch-icon.png">
     <link rel="manifest" href="<%= BASE_URL %>manifest.webmanifest">
-    <meta name="theme-color" content="#123e50">
+    <meta name="theme-color" content="#10162e">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Rey Pez">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="format-detection" content="telephone=no">
+    <style>
+      .arranque-rey-pez { margin: 0; min-height: 100dvh; background: #0b1024; color: white; display: grid; place-content: center; justify-items: center; gap: 14px; font: 700 21px system-ui, sans-serif; }
+      .arranque-rey-pez img { border-radius: 22%; }
+    </style>
   </head>
   <body>
     <noscript>
-      <strong>We're sorry but <%= htmlWebpackPlugin.options.title %> doesn't work properly without JavaScript enabled. Please enable it to continue.</strong>
+      <strong>Activa JavaScript para usar Rey Pez.</strong>
     </noscript>
-    <div id="app"></div>
+    <div id="app">
+      <div class="arranque-rey-pez" role="status">
+        <img src="<%= BASE_URL %>apple-touch-icon.png" width="84" height="84" alt="">
+        Rey Pez
+      </div>
+    </div>
     <!-- built files will be auto injected -->
   </body>
 </html>

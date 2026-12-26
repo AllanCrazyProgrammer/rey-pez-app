@@ -1,1 +1,15 @@
-{"name":"Rey Pez · Embarques","short_name":"Rey Pez","lang":"es","start_url":"/embarques","scope":"/","display":"standalone","background_color":"#edf8fb","theme_color":"#123e50","icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png"}]}
+{
+  "id": "/embarques",
+  "name": "Rey Pez",
+  "short_name": "Rey Pez",
+  "lang": "es-MX",
+  "start_url": "/login",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1024",
+  "theme_color": "#10162e",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

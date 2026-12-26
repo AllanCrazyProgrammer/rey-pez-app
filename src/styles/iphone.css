@@ -1,0 +1,100 @@
+/* Las barras de Safari cambian de tamaño. Al abrir desde Inicio también
+   quedan libres la cámara y el indicador de inicio en ambas orientaciones. */
+@media screen {
+  :root.iphone {
+    --iphone-arriba: env(safe-area-inset-top, 0px);
+    --iphone-abajo: env(safe-area-inset-bottom, 0px);
+    --iphone-izquierda: env(safe-area-inset-left, 0px);
+    --iphone-derecha: env(safe-area-inset-right, 0px);
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-block: calc(12px + var(--iphone-arriba)) calc(16px + var(--iphone-abajo));
+  }
+  .iphone body { background: var(--rp-fondo); }
+  .iphone #app {
+    min-height: 100dvh;
+    padding-inline: var(--iphone-izquierda) var(--iphone-derecha);
+  }
+  .iphone #app .predator-nav-wrapper { padding-top: var(--iphone-arriba); }
+  .iphone-instalada #app .content-wrapper:not(:has(> .login-container)) {
+    padding-bottom: var(--iphone-abajo);
+  }
+  .iphone-instalada body::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    height: var(--iphone-arriba);
+    pointer-events: none;
+    z-index: 30000;
+    background: #10162e;
+  }
+  .iphone #app .login-container { grid-template-columns: minmax(0, 1fr); }
+  .iphone-instalada #app .login-container {
+    padding-block: calc(20px + var(--iphone-arriba)) calc(20px + var(--iphone-abajo));
+  }
+  .iphone-instalada #app .login-box { padding: clamp(18px, 6vw, 26px); border-radius: 18px; }
+  .iphone #app .login-box input { min-width: 0; }
+  .iphone #app .login-box .login-button { min-height: 50px; }
+
+  /* Evitar que iOS amplíe automáticamente la vista al editar un campo.
+     Se conserva el zoom manual en todo el sitio. */
+  .iphone #app :is(input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"]), textarea, select) {
+    font-size: max(16px, 1rem);
+  }
+  .iphone #app :is(input[type="date"],input[type="time"],select) {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+  }
+  .iphone #app .filtros select {
+    appearance: none;
+    padding-right: 28px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+                      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: calc(100% - 15px) center, calc(100% - 10px) center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
+  .iphone #app dialog {
+    max-width: calc(100vw - var(--iphone-izquierda) - var(--iphone-derecha) - 20px);
+    max-height: min(92dvh, calc(100dvh - var(--iphone-arriba) - var(--iphone-abajo) - 20px));
+    inset: var(--iphone-arriba) var(--iphone-derecha) var(--iphone-abajo) var(--iphone-izquierda);
+  }
+  .iphone #app :is(.toast-container, .web-update) {
+    right: calc(14px + var(--iphone-derecha));
+    bottom: calc(14px + var(--iphone-abajo));
+    max-width: calc(100vw - var(--iphone-izquierda) - var(--iphone-derecha) - 28px);
+  }
+  .iphone #app .web-update button { min-height: 44px; }
+  .iphone #app .tabla-pedidos :is(.numero-input, .nombre-cliente) { min-height: 44px; }
+}
+
+@media screen and (max-width: 768px) {
+  .iphone #app .sidebar-clientes { padding-inline: max(10px, var(--iphone-izquierda)) max(10px, var(--iphone-derecha)); }
+  .iphone #app .sidebar-clientes .cliente-boton-contenido { white-space: nowrap; }
+}
+
+@media screen and (orientation: landscape) and (min-width: 650px) and (max-height: 500px) {
+  .iphone-instalada #app .login-container { padding-block: 12px calc(12px + var(--iphone-abajo)); }
+  .iphone-instalada #app .login-box {
+    width: min(100%, 670px);
+    display: grid;
+    grid-template-columns: minmax(190px, .8fr) minmax(0, 1.15fr);
+    grid-template-rows: 1fr auto 1fr;
+    align-items: center;
+    column-gap: 24px;
+    padding: 18px 22px;
+  }
+  .iphone-instalada #app .login-box .escudo { align-self: end; font-size: 1.26rem; }
+  .iphone-instalada #app .login-box .nota-iphone { align-self: start; margin: 0; }
+  .iphone-instalada #app .login-box form { grid-column: 2; grid-row: 1 / 4; min-width: 0; }
+  .iphone-instalada #app .login-box input { margin-bottom: 10px; }
+  .iphone-instalada #app .login-button { margin: 4px 0 6px; }
+  .iphone #app .nav-menu.mobile-open {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(570px, 93%);
+    max-height: calc(100dvh - 74px - var(--iphone-abajo));
+    padding: 8px;
+    gap: 4px;
+  }
+  .iphone #app .nav-menu.mobile-open .acceso { font-size: .94rem; white-space: normal; }
+}

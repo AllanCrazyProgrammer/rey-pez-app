@@ -1,11 +1,11 @@
 <template>
   <div id="app" :class="{ 'con-efectos': efectosActivos, 'app--pesadas': !mostrarFooter, 'app--embarques': esEmbarques }">
-    <Navbar v-if="!esArcade" @open-offline-options="abrirOpcionesOffline" @abrir-temas="$refs.temas.abrir()" />
+    <Navbar v-if="!sinNavegacion" @open-offline-options="abrirOpcionesOffline" @abrir-temas="$refs.temas.abrir()" />
     <div class="content-wrapper" :class="{ 'content-wrapper--pesadas': !mostrarFooter, 'content-wrapper--arcade': esArcade, 'rey-puerto': !esArcade && !usaMarcoEmbarques }">
       <router-view ref="activeView" :class="{ 'rp-hoja': usaHojaPuerto }"
         @open-offline-options="abrirOpcionesOffline" @abrir-temas="$refs.temas.abrir()" />
     </div>
-    <Footer v-if="mostrarFooter && !esArcade" />
+    <Footer v-if="mostrarFooter && !sinNavegacion && !appIphone" />
     <ConfiguracionTema ref="temas" />
     <EfectoPulsacion v-if="efectosActivos && !esArcade" />
 
@@ -50,6 +50,7 @@ import EfectoPulsacion from './components/layout/EfectoPulsacion.vue';
 import { CLAVES_TEMA, useTemaStore } from './stores/tema';
 import { useAuthStore } from './stores/auth';
 import { useUIStore } from './stores/ui';
+import { appIphone } from './utils/appIphone';
 
 export default {
   name: "app",
@@ -93,6 +94,11 @@ export default {
     }
   },
   computed: {
+    appIphone() { return appIphone; },
+    sinNavegacion() {
+      return this.esArcade || this.$route.name === 'InstalarIphone' ||
+        (this.appIphone && (!this.$route.name || this.$route.name === 'Login'));
+    },
     efectosActivos() { return useTemaStore().efectosActivos; },
     // En la APK manda la fuente de Android (mismo canal que usaba Inventarios); en escritorio
     // la de Electron; en web no hay fuente instalada y se usa el aviso de WebUpdateNotice.
@@ -104,7 +110,7 @@ export default {
     // Las portadas nuevas y las hojas de impresión tienen su propia composición.
     usaHojaPuerto() {
       return !this.usaMarcoEmbarques && !this.esArcade && ![
-        'home', 'Login', 'MenuRapido', 'ProcesosMenu', 'PedidosMenu', 'SacadasMenu',
+        'home', 'Login', 'InstalarIphone', 'MiCuenta', 'MenuRapido', 'ProcesosMenu', 'PedidosMenu', 'SacadasMenu',
         'Existencias', 'ExistenciasCrudos', 'CuentasMexico', 'BarcosMenu',
         'PedidoCrudosImpresion', 'PedidoLimpioImpresion'
       ].includes(this.$route.name);
@@ -194,6 +200,7 @@ export default {
 <style src="./styles/aplicacion.css"></style>
 <style src="./styles/modulos.css"></style>
 <style src="./styles/cuentas.css"></style>
+<style src="./styles/iphone.css"></style>
 <style>
 /* Los controles flotantes de captura evitan repintar desenfoques al desplazarse. */
 .app--embarques .nuevo-embarque-container *,

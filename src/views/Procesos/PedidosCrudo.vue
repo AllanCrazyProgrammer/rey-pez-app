@@ -24,7 +24,7 @@
       </button>
     </div>
 
-    <p class="ayuda-hilos">Haz clic derecho en el nombre del cliente para asignar hilos por medida.</p>
+    <p class="ayuda-hilos">Selecciona el nombre del cliente para asignar hilos por medida.</p>
     <div class="tabla-pedidos">
       <table>
         <thead>
@@ -55,7 +55,7 @@
             </th>
             <td v-for="columna in columnas" :key="columna">
               <input 
-                type="number" 
+                type="number" inputmode="decimal"
                 v-model.number="pedidos[cliente][columna.toLowerCase()]" 
                 class="numero-input"
                 :aria-label="cliente + ', ' + formatearMedidaPedidoCrudo(columna)"

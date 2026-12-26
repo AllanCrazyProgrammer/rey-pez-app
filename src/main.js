@@ -4,6 +4,7 @@ import router from "./router";
 import { Capacitor } from "@capacitor/core";
 import { createPinia, PiniaVuePlugin } from "pinia";
 import { useAuthStore } from "./stores/auth";
+import { appIphone, esIphone } from './utils/appIphone';
 
 // Helper de autenticación para desarrollo
 if (process.env.NODE_ENV === 'development') {
@@ -61,6 +62,8 @@ const browserPlatform = navigator.userAgentData?.platform || navigator.platform 
 const esWindows = desktopPlatform === 'win32' || /windows|win32|win64/i.test(browserPlatform);
 document.documentElement.classList.toggle('platform-windows', esWindows);
 document.documentElement.classList.toggle('desktop-app', Boolean(window.desktop));
+document.documentElement.classList.toggle('iphone', esIphone || appIphone);
+document.documentElement.classList.toggle('iphone-instalada', appIphone);
 
 [ModalPlugin, ToastPlugin, LayoutPlugin, ButtonPlugin, FormGroupPlugin, FormInputPlugin, FormTextareaPlugin]
   .forEach(plugin => Vue.use(plugin));

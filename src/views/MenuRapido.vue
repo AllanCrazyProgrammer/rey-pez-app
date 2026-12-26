@@ -85,6 +85,7 @@ import PortadaPuerto from '@/components/layout/PortadaPuerto.vue';
 import moment from 'moment';
 import { getFirestore, collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
 import { obtenerFechaActualISO } from '@/utils/dateUtils';
+import { menuRapido } from '@/utils/appIphone';
 
 export default {
   components: { PortadaPuerto },
@@ -107,8 +108,7 @@ export default {
     }
   },
   created() {
-    // Este menú es solo para la APK de Android: en web/escritorio se vuelve al inicio.
-    if (process.env.VUE_APP_TARGET !== 'android') {
+    if (!menuRapido) {
       this.$router.replace('/');
       return;
     }

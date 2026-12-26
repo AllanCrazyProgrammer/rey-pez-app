@@ -70,11 +70,15 @@ export const useAuthStore = defineStore('auth', {
       return false
     },
 
-    logout() {
+    limpiarSesionLocal() {
       this.user = null
       this.isAuthenticated = false
       this.userId = null
       localStorage.removeItem('user')
+    },
+
+    logout() {
+      this.limpiarSesionLocal()
       // Cerrar también la sesión de Firebase Auth si se llegó a cargar (sin bloquear).
       import('@/firebaseAuth').then(m => m.cerrarSesionFirebase()).catch(() => {})
     },

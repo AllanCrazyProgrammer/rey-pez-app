@@ -1,5 +1,7 @@
 import Vue from 'vue';
 import Router from 'vue-router';
+import { appIphone } from '@/utils/appIphone';
+import { auth } from '@/firebase';
 const Home = () => import('./views/Home.vue');
 const MenuRapido = () => import('./views/MenuRapido.vue');
 const NoteMenu = () => import('./views/NoteMenu.vue');
@@ -111,6 +113,17 @@ const routes = [
     component: Login
   },
   {
+    path: '/iphone',
+    name: 'InstalarIphone',
+    component: () => import('./views/InstalarIphone.vue'),
+    meta: { public: true }
+  },
+  {
+    path: '/mi-cuenta',
+    name: 'MiCuenta',
+    component: () => import('./views/MiCuenta.vue')
+  },
+  {
     path: '/noteMenu',
     name: 'NoteMenu',
     component: NoteMenu,
@@ -122,7 +135,7 @@ const routes = [
     meta: { public: true },
   },
   {
-    // Accesos adicionales disponibles desde Inicio en Android.
+    // Accesos adicionales de las aplicaciones móviles.
     path: '/menu-rapido',
     name: 'MenuRapido',
     component: MenuRapido
@@ -579,13 +592,32 @@ const routes = [
 const router = new Router({
   // En la APK no hay servidor que resuelva rutas, igual que en escritorio: modo hash.
   mode: ['electron', 'android'].includes(process.env.VUE_APP_TARGET) ? 'hash' : 'history',
+  // El teclado puede dejar la ventana desplazada al pasar del acceso al panel.
+  scrollBehavior: appIphone ? (to, from, guardada) => {
+    if (guardada) return guardada;
+    if (from.name === 'NuevoEmbarque' && to.name === 'EditarEmbarque') return;
+    if (to.name !== from.name) return { x: 0, y: 0 };
+  } : undefined,
   base: process.env.BASE_URL,
   routes
 });
 
 // Navigation guard
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to, from, next) => {
   try {
+    if (appIphone) {
+      // También cubre los íconos que guardan la URL de instalación. Validar
+      // antes de montar vistas con caché privada, incluso al volver atrás.
+      await auth.authStateReady();
+      const sesion = JSON.parse(localStorage.getItem('user') || 'null');
+      const correo = auth.currentUser?.email;
+      const valida = correo && sesion?.firebase && sesion.userId && sesion.username === correo.split('@')[0];
+      if (!valida) return next(to.name === 'Login' ? undefined : { path: '/login', replace: true });
+      return next(['Login', 'InstalarIphone'].includes(to.name) ? { path: '/', replace: true } : undefined);
+    }
+
+    if (to.name === 'MiCuenta') return next('/');
+
     // MODO DESARROLLO: Comentar/descomentar las siguientes líneas para bypassing temporal
     if (process.env.NODE_ENV === 'development') {
       next();
@@ -637,7 +669,7 @@ router.beforeEach((to, from, next) => {
   } catch (error) {
     console.error('Error en navigation guard:', error);
     // En caso de error, conservar accesibles login y las rutas públicas.
-    if (to.path === '/login' || to.matched.some(route => route.meta.public)) {
+    if (to.path === '/login' || (!appIphone && to.matched.some(route => route.meta.public))) {
       next();
     } else {
       next('/login');

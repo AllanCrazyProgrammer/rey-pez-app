@@ -29,6 +29,14 @@
           aria-label="Conexión y respaldos" aria-haspopup="dialog" @click="abrirRespaldos">
           <i class="fas fa-cloud" aria-hidden="true"></i> Respaldos
         </button>
+        <router-link v-if="appIphone" to="/mi-cuenta" class="acceso solo-movil" :class="{ actual: $route.name === 'MiCuenta' }"
+          @click.native="cerrar">
+          <i class="fas fa-circle-user" aria-hidden="true"></i> Mi cuenta
+        </router-link>
+        <router-link v-else-if="esIphone" to="/iphone" class="acceso solo-movil"
+          @click.native="cerrar">
+          <i class="fas fa-mobile-screen" aria-hidden="true"></i> Instalar en iPhone
+        </router-link>
       </div>
       <BotonTemas @abrir-temas="abrirTemas" />
     </nav>
@@ -38,6 +46,7 @@
 <script>
 import BotonTemas from './BotonTemas.vue';
 import { useUIStore } from '@/stores/ui';
+import { appIphone, esIphone } from '@/utils/appIphone';
 
 const inventarios = [
   { ruta: '/existencias', texto: 'Limpios', icono: 'fa-boxes-stacked' },
@@ -58,7 +67,7 @@ const enlaces = [
 export default {
   name: 'Navbar',
   components: { BotonTemas },
-  data: () => ({ abierto: false, enlaces }),
+  data: () => ({ abierto: false, enlaces, appIphone, esIphone }),
   computed: {
     seccion() {
       const ruta = this.$route.path;
@@ -213,7 +222,7 @@ details[open] summary i { transform: rotate(180deg); }
     border: 1px solid #495982;
     border-radius: 0 0 10px 10px;
     padding: 12px;
-    max-height: calc(100dvh - 78px - env(safe-area-inset-top));
+    max-height: calc(100dvh - 78px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
     box-shadow: 0 5px #070a1a;
