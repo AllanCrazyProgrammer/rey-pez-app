@@ -64,6 +64,7 @@
 
         <div class="pesadas-rapida-kilos-row">
           <div class="pesadas-rapida-kilos">
+            <BotonBascula v-if="esNativo && !bascula.conectada" />
             <label class="pesadas-rapida-label" for="pesadas-rapida-kilos">Kilos en la báscula</label>
             <div class="pesadas-rapida-kilos-campo">
               <input id="pesadas-rapida-kilos" ref="kilos" v-model="kilosTexto" type="text" inputmode="decimal"
@@ -185,6 +186,7 @@ import { calcularNetoPesada, CLAVE_TRASTE_LOCAL, excedeLimiteMedidaLimpio, forma
 import { elementosPesadas, fechaPesadasValida, formatoPesada, resumenPesadas } from '@/utils/pesadas';
 import { claveTrasteDia, trastesDelDia } from '@/utils/pesadasGranel';
 import { ES_DESPIQUE } from '@/config/variante';
+import BotonBascula from '@/components/Bascula/BotonBascula.vue';
 import { useBasculaStore } from '@/stores/bascula';
 import { Capacitor } from '@capacitor/core';
 import { enterRegistraBascula, redondearKilos } from '@/utils/basculaFlotante';
@@ -195,9 +197,9 @@ import './pesadas.css';
 
 export default {
   name: 'PesadasRapida',
-  components: { BModal },
+  components: { BModal, BotonBascula },
   props: { fecha: { type: String, required: true } },
-  data: () => ({ datosGuardados: {}, estado: { pending: false, saving: false, error: '', storageError: false },
+  data: () => ({ esNativo: Capacitor.isNativePlatform(), datosGuardados: {}, estado: { pending: false, saving: false, error: '', storageError: false },
     cargando: true, errorCarga: '', online: navigator.onLine, desdeCache: true, servidorPendiente: false,
     despicadoras: [], nombre: '', seleccionada: null, kilosTexto: '', traste: null, trasteManual: '',
     trasteManualActivo: false, medidaId: '', seleccionMedidaInicialHecha: false, editandoColumna: null, mostrarSugerencias: false, indiceActivo: -1,

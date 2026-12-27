@@ -1,6 +1,7 @@
 require_relative '../../node_modules/@capacitor/ios/scripts/pods_helpers'
 
-platform :ios, '13.0'
+ios_minimo = '15.0'
+platform :ios, ios_minimo
 use_frameworks!
 
 # workaround to avoid Xcode caching of Pods that requires
@@ -11,7 +12,10 @@ install! 'cocoapods', :disable_input_output_paths => true
 def capacitor_pods
   pod 'Capacitor', :path => '../../node_modules/@capacitor/ios'
   pod 'CapacitorCordova', :path => '../../node_modules/@capacitor/ios'
-
+  pod 'CapacitorCommunityBluetoothLe', :path => '../../node_modules/@capacitor-community/bluetooth-le'
+  pod 'CapacitorCommunityFileOpener', :path => '../../node_modules/@capacitor-community/file-opener'
+  pod 'CapacitorApp', :path => '../../node_modules/@capacitor/app'
+  pod 'CapacitorFilesystem', :path => '../../node_modules/@capacitor/filesystem'
 end
 
 target 'App' do
@@ -21,4 +25,13 @@ end
 
 post_install do |installer|
   assertDeploymentTarget(installer)
+  # Xcode exige iOS 15 también en las dependencias de Capacitor 6.
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      actual = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+      if actual && Gem::Version.new(actual) < Gem::Version.new(ios_minimo)
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = ios_minimo
+      end
+    end
+  end
 end

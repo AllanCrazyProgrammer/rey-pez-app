@@ -1,36 +1,28 @@
 <template>
   <div class="bascula-diag">
     <h2>Báscula Bluetooth</h2>
-    <p class="ayuda">
-      Enciende la báscula y conéctala de una de estas dos formas. Pon algo encima y revisa que el
-      peso coincida con su pantalla.
+    <p class="ayuda">Enciende la báscula, pon algo encima y comprueba que el peso coincida con su pantalla.</p>
+    <p v-if="soportado" class="ayuda">
+      Para Bluetooth LE, toca <strong>Conectar por BLE</strong> y elige tu báscula
+      {{ nativo ? 'en la lista de la app. Permite el acceso a Bluetooth si se solicita.' : 'en la lista del navegador.' }}
     </p>
-    <ul class="ayuda">
-      <li>
-        <strong>Puerto serie</strong> (la NVK-K02): primero empareja la báscula en Ajustes del
-        Sistema → Bluetooth (PIN 1234); luego toca el botón y elige el puerto que se llama como ella,
-        por ejemplo <code>cu.NVK-K02</code>.
-      </li>
-      <li>
-        <strong>Bluetooth BLE</strong>: no la emparejes en Ajustes; toca el botón y elígela en la
-        lista de Chrome.
-      </li>
-    </ul>
-
+    <p v-if="serialSoportado" class="ayuda">
+      Para el <strong>puerto serie</strong> de la NVK-K02, empareja la báscula en Ajustes del Sistema → Bluetooth
+      (PIN 1234) y elige su puerto, por ejemplo <code>cu.NVK-K02</code>.
+    </p>
     <p v-if="!soportado && !serialSoportado" class="error">
-      Este navegador no soporta Bluetooth ni puertos serie. Abre esta página en <strong>Chrome</strong>
-      (Android o computadora), en la app de escritorio (Mac) o en la APK de Android.
-      No funciona en iPhone.
+      Este navegador no admite la báscula. Para Bluetooth LE usa la app de Rey Pez para iOS o Android,
+      la app de escritorio en Mac o Chrome en Android o computadora.
     </p>
 
     <div class="acciones">
-      <button :disabled="!serialSoportado || conectando" @click="conectarSerie">
+      <button v-if="serialSoportado" :disabled="conectando" @click="conectarSerie">
         {{ conectando ? 'Conectando…' : (conectado && modo === 'serie' ? 'Reconectar por puerto serie' : 'Conectar por puerto serie') }}
       </button>
       <button :disabled="!soportado || conectando" @click="conectar">
         {{ conectando ? 'Conectando…' : (conectado && modo === 'ble' ? 'Reconectar por BLE' : 'Conectar por BLE') }}
       </button>
-      <button v-if="conectado && modo === 'ble'" class="secundario" @click="leer">Leer una vez</button>
+      <button v-if="!nativo && conectado && modo === 'ble'" class="secundario" @click="leer">Leer una vez</button>
       <button v-if="conectado" class="secundario" @click="desconectar">Desconectar</button>
       <button v-if="servicios.length || log.length" class="secundario" @click="copiarLog">Copiar log</button>
     </div>
@@ -93,6 +85,7 @@ export default {
   name: 'BasculaDiagnostico',
   data() {
     return {
+      nativo: capacitorDisponible(),
       soportado: bluetoothDisponible() || capacitorDisponible(),
       serialSoportado: serialDisponible(),
       conectando: false,
@@ -121,7 +114,6 @@ export default {
       this.conectando = true;
       try {
         await this.desconectar();
-        // APK de Android: BLE nativo (el WebView no trae Web Bluetooth).
         if (capacitorDisponible()) {
           const conexion = await conectarBasculaCapacitor(
             datos => this.recibir(datos, true),
@@ -150,7 +142,7 @@ export default {
         if (!suscritas) await this.leer();
       } catch (e) {
         // NotFoundError = el usuario cerró la lista sin elegir.
-        if (e.name !== 'NotFoundError') this.error = e.message;
+        if (e.name !== 'NotFoundError' && !/cancel/i.test(e.message || '')) this.error = e.message;
         if (!this.device) this.conectado = false;
       } finally {
         this.conectando = false;
@@ -178,7 +170,7 @@ export default {
       }
     },
     async leer() {
-      if (this.capacitor) return; // En la APK no hay lectura única por característica web.
+      if (this.nativo) return;
       const lecturas = await leerTodo(this.servicios);
       lecturas.forEach(l => this.agregarLog(l));
     },
@@ -198,6 +190,7 @@ export default {
     },
     alDesconectar() {
       this.conectado = false;
+      this.ultimoPeso = null;
       this.error = 'La báscula se desconectó.';
     },
     alCortarSerie(falla) {
@@ -226,6 +219,7 @@ export default {
         if (this.device.gatt.connected) this.device.gatt.disconnect();
       }
       this.device = null;
+      this.ultimoPeso = null;
       this.conectado = false;
       this.lector = crearLectorPeso();
     },

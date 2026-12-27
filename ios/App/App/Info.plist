@@ -3,9 +3,19 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>es</string>
 	<key>CFBundleDisplayName</key>
-        <string>Rey Pez App</string>
+	<string>Rey Pez</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Rey Pez usa Bluetooth para conectar tu báscula y leer los kilos en Embarques y Pesadas.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Toma fotos para adjuntarlas a las bitácoras de equipos y al diario de procesos.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>El micrófono permite dictar observaciones en Rey Pez.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Convierte las observaciones que dictas en texto para revisarlas antes de guardar.</string>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -24,12 +34,25 @@
 	<true/>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
-	<key>UIMainStoryboardFile</key>
-	<string>Main</string>
-	<key>UIRequiredDeviceCapabilities</key>
-	<array>
-		<string>armv7</string>
-	</array>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Rey Pez</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

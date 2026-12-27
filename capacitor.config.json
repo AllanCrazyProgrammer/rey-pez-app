@@ -2,7 +2,23 @@
   "appId": "com.reypez.app",
   "appName": "Rey Pez App",
   "webDir": "dist",
+  "ios": {
+    "includePlugins": [
+      "@capacitor-community/bluetooth-le",
+      "@capacitor-community/file-opener",
+      "@capacitor/app",
+      "@capacitor/filesystem"
+    ]
+  },
   "plugins": {
+    "BluetoothLe": {
+      "displayStrings": {
+        "scanning": "Buscando báscula…",
+        "cancel": "Cancelar",
+        "availableDevices": "Elige tu báscula",
+        "noDeviceFound": "Sin dispositivos. Acerca la báscula y vuelve a intentar."
+      }
+    },
     "CapacitorUpdater": {
       "autoUpdate": false,
       "statsUrl": "",

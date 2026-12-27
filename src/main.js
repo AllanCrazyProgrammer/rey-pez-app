@@ -92,7 +92,7 @@ const app = new Vue({
 
 // En la APK (no en web ni escritorio): avisar al actualizador que esta versión arrancó y buscar
 // versiones nuevas. La importación es diferida para no meter el plugin de Capacitor en la web.
-if (Capacitor.isNativePlatform()) {
+if (Capacitor.getPlatform() === 'android') {
   import('./mobile/arranqueActualizacion')
     .then(m => m.iniciarActualizacionesAndroid())
     .catch(error => console.warn('No se pudo iniciar el actualizador:', error));

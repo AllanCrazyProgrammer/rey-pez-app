@@ -7,6 +7,8 @@ const config = process.env.VUE_APP_VARIANTE === 'despique'
   ? { ...base, appId: 'com.reypez.despique', appName: 'Despique', webDir: 'despique-dist', android: { path: 'android-despique' } }
   : process.env.VUE_APP_TARGET === 'android'
     ? { ...base, appName: 'ReyPez', webDir: 'android-dist' }
-    : base;
+    : process.env.VUE_APP_TARGET === 'ios'
+      ? { ...base, appName: 'Rey Pez', webDir: 'ios-dist' }
+      : base;
 
 module.exports = config;

@@ -3,7 +3,10 @@
     <dialog ref="preview" class="pdf-preview" aria-labelledby="pdf-preview-title" @cancel.prevent="cerrar">
       <header>
         <h2 id="pdf-preview-title">{{ pdf ? pdf.name : 'Vista previa del PDF' }}</h2>
-        <a v-if="pdf" :href="pdf.url" :download="pdf.name">Guardar PDF</a>
+        <button v-if="pdf && iosNativo" type="button" :disabled="abriendo" @click="abrirParaImprimir">
+          {{ abriendo ? 'Abriendo…' : 'Compartir o imprimir' }}
+        </button>
+        <a v-else-if="pdf" :href="pdf.url" :download="pdf.name">Guardar PDF</a>
         <button v-if="pdf && esEscritorio" type="button" :disabled="abriendo" @click="abrirParaImprimir">
           {{ abriendo ? 'Abriendo...' : 'Abrir para imprimir' }}
         </button>
@@ -20,11 +23,12 @@
 </template>
 
 <script>
+import { iosNativo } from '@/utils/appIphone';
 import { useUIStore } from '@/stores/ui';
 
 export default {
   data() {
-    return { esEscritorio: Boolean(window.desktop), abriendo: false };
+    return { iosNativo, esEscritorio: Boolean(window.desktop), abriendo: false };
   },
   computed: {
     pdf() { return useUIStore().pdfPreview; },
@@ -56,7 +60,12 @@ export default {
         // sin depender del visor integrado ni de una conexión a internet.
         const response = await fetch(pdf.url);
         const bytes = new Uint8Array(await response.arrayBuffer());
-        await window.desktop.savePdf(bytes, pdf.name);
+        if (this.iosNativo) {
+          const { abrirPdfIos } = await import('@/utils/pdf/abrirPdfIos');
+          await abrirPdfIos(bytes, pdf.name);
+        } else {
+          await window.desktop.savePdf(bytes, pdf.name);
+        }
       } catch (error) {
         useUIStore().showPdfAlert(error.message || 'No se pudo abrir el PDF para imprimir.');
       } finally {

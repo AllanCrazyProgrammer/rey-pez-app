@@ -15,7 +15,7 @@ import { useUIStore } from '@/stores/ui';
 // Dos transportes, mismo parser y mismo estado:
 // - Web / escritorio (Electron, Mac): Web Bluetooth (navigator.bluetooth). En Electron los
 //   selectores los resuelve electron/main.js (select-bluetooth-device).
-// - APK de Android: BLE nativo con BleClient, porque el WebView no trae Web Bluetooth.
+// - Apps iOS y Android: BLE nativo con BleClient.
 //
 // Los objetos del navegador / nativos (dispositivo, lector) van fuera del estado:
 // no deben volverse reactivos.
@@ -61,7 +61,7 @@ export const useBasculaStore = defineStore('bascula', {
     // o que llega algo que el parser no entiende.
     paquetes: 0,
     ultimoCrudo: '',
-    // APK: servicios/características que se escuchan al conectar y una lectura directa.
+    // Apps móviles: servicios/características que se escuchan al conectar y una lectura directa.
     diagnostico: '',
   }),
 
@@ -73,7 +73,7 @@ export const useBasculaStore = defineStore('bascula', {
   actions: {
     // Conecta la báscula. Si ya se había conectado antes y se perdió el enlace (se apagó, se salió
     // del alcance), se reconecta directo; si no, abre el selector (Chrome en web/escritorio,
-    // selector nativo de Android en la APK).
+    // selector nativo en iOS y Android).
     async conectar() {
       if (this.conectando || !this.soportada) return;
       this.conectando = true;
@@ -104,7 +104,7 @@ export const useBasculaStore = defineStore('bascula', {
         ui.notify(`Báscula conectada: ${this.nombre}`, 'success');
       } catch (e) {
         // NotFoundError = el usuario cerró la lista sin elegir.
-        // En Android, cancelar el selector también llega como error y no se muestra.
+        // En iOS y Android, cancelar el selector también llega como error y no se muestra.
         if (e.name !== 'NotFoundError' && !/cancel/i.test(e.message || '')) {
           ui.notify(`No se pudo conectar la báscula: ${e.message}`, 'error', 6000);
         }
@@ -115,42 +115,35 @@ export const useBasculaStore = defineStore('bascula', {
     },
 
     async conectarCapacitor() {
-      lector = crearLectorPeso();
-      this.paquetes = 0;
-      this.ultimoCrudo = '';
       const alRecibir = datos => this.alRecibir(datos);
+      const reiniciarLectura = () => {
+        lector = crearLectorPeso();
+        this.paquetes = 0;
+        this.ultimoCrudo = '';
+        this.diagnostico = '';
+        this.kilos = null;
+        this.estable = null;
+        this.trama = '';
+        this.ultimaLecturaMs = 0;
+      };
+      // Algunas básculas envían el primer peso antes de resolver la suscripción.
+      reiniciarLectura();
       if (deviceIdCapacitor) {
         try {
-          const { resumen } = await abrirEnlaceCapacitor(deviceIdCapacitor, alRecibir, avisarPerdida);
-          this.diagnostico = resumen;
-          conexionCapacitor = {
-            deviceId: deviceIdCapacitor,
-            desconectar: async () => {
-              const { BleClient } = await import('@capacitor-community/bluetooth-le');
-              await BleClient.disconnect(deviceIdCapacitor);
-            },
-          };
-          this.transporte = 'capacitor';
-          this.conectada = true;
-          this.kilos = null;
-          this.estable = null;
-          this.trama = '';
-          return;
+          conexionCapacitor = await abrirEnlaceCapacitor(deviceIdCapacitor, alRecibir, avisarPerdida);
         } catch (e) {
-          // La báscula ya no responde: se olvida el id y se abre el selector.
           deviceIdCapacitor = '';
           conexionCapacitor = null;
+          reiniciarLectura();
         }
       }
-      const conexion = await conectarBasculaCapacitor(alRecibir, avisarPerdida);
-      conexionCapacitor = conexion;
-      deviceIdCapacitor = conexion.deviceId;
-      this.diagnostico = conexion.resumen || '';
+      if (!deviceIdCapacitor) {
+        conexionCapacitor = await conectarBasculaCapacitor(alRecibir, avisarPerdida);
+        deviceIdCapacitor = conexionCapacitor.deviceId;
+        this.nombre = conexionCapacitor.nombre;
+      }
+      this.diagnostico = conexionCapacitor.resumen || '';
       this.transporte = 'capacitor';
-      this.nombre = conexion.nombre;
-      this.kilos = null;
-      this.estable = null;
-      this.trama = '';
       this.conectada = true;
     },
 
@@ -193,6 +186,7 @@ export const useBasculaStore = defineStore('bascula', {
     // Se apagó la báscula o se salió del alcance. Se conserva el dispositivo para reconectar.
     alPerderEnlace() {
       if (!this.conectada) return;
+      conexionCapacitor = null;
       this.conectada = false;
       this.kilos = null;
       this.estable = null;

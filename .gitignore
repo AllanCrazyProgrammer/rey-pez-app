@@ -47,6 +47,7 @@ out/
 # Bundled desktop frontend
 desktop-dist/
 android-dist/
+ios-dist/
 android/.gradle/
 android/local.properties
 android/**/build/

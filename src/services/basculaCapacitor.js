@@ -1,10 +1,5 @@
-// Báscula NVK NK-K9 por BLE nativo en la APK de Android (Capacitor).
-// El WebView de Android no trae Web Bluetooth, por eso aquí no se usa
-// navigator.bluetooth: se usa el plugin @capacitor-community/bluetooth-le
-// (BleClient), que habla BLE nativo. El parser de pesos es el mismo de
-// siempre (src/utils/bascula.js, crearLectorPeso): este archivo solo entrega
-// los bytes/tramas tal como llegan, igual que el transporte web.
-// Solo BLE, no Bluetooth clásico / serie.
+// BLE nativo de iOS y Android. La NVK se interpreta con el mismo lector de
+// tramas que en la web. Bluetooth clásico por puerto serie es otra conexión.
 import { BleClient, dataViewToNumbers, numberToUUID } from '@capacitor-community/bluetooth-le';
 import { Capacitor } from '@capacitor/core';
 import { SERVICIOS_CONOCIDOS } from '@/services/bascula';
@@ -13,7 +8,7 @@ import { bytesAHex, bytesATexto } from '@/utils/bascula';
 export function capacitorDisponible() {
   return typeof Capacitor !== 'undefined'
     && Capacitor.isNativePlatform()
-    && Capacitor.getPlatform() === 'android';
+    && ['ios', 'android'].includes(Capacitor.getPlatform());
 }
 
 // Los servicios que ya usa la vía web, en UUID de 128 bits, que es lo que
@@ -59,17 +54,15 @@ function propsIncluyen(props, ...nombres) {
   return nombres.some(nombre => props.includes(nombre));
 }
 
-// Android entrega todos los servicios, también los genéricos del sistema (1800 Generic Access,
-// 1801 Generic Attribute). Chrome no los deja ver, y ahí la báscula funciona: se escuchan solo los
-// servicios conocidos de básculas, como en web. Si la báscula no trae ninguno conocido, se escucha
-// todo menos los genéricos.
-const SERVICIOS_GENERICOS = ['00001800-0000-1000-8000-00805f9b34fb', '00001801-0000-1000-8000-00805f9b34fb'];
+// Batería e información del dispositivo no son lecturas de kilos. Tampoco
+// deben ocultar un servicio de peso propio del fabricante.
+const SERVICIOS_SISTEMA = [0x1800, 0x1801, 0x180a, 0x180f].map(id => numberToUUID(id));
 
 export function serviciosAEscuchar(servicios) {
   const conocidos = serviciosCapacitor();
-  const deBascula = servicios.filter(s => conocidos.includes(String(s.uuid).toLowerCase()));
-  if (deBascula.length) return deBascula;
-  return servicios.filter(s => !SERVICIOS_GENERICOS.includes(String(s.uuid).toLowerCase()));
+  const candidatos = servicios.filter(s => !SERVICIOS_SISTEMA.includes(String(s.uuid).toLowerCase()));
+  const deBascula = candidatos.filter(s => conocidos.includes(String(s.uuid).toLowerCase()));
+  return deBascula.length ? deBascula : candidatos;
 }
 
 // UUID corto para mostrar: 0000ffe1-0000-1000-8000-00805f9b34fb -> ffe1.
@@ -94,8 +87,17 @@ export function resumenDiagnostico({ servicios = [], escuchadas = [], fallas = [
 }
 
 export async function abrirEnlaceCapacitor(deviceId, onDatos, onDesconectar, ble = BleClient) {
-  await ble.connect(deviceId, () => onDesconectar && onDesconectar(deviceId));
+  let activo = true;
+  const desconectar = async () => {
+    activo = false;
+    try { await ble.disconnect(deviceId); } catch (_ignorado) { /* ya estaba desconectada */ }
+  };
   try {
+    await ble.connect(deviceId, () => {
+      if (!activo) return;
+      activo = false;
+      if (onDesconectar) onDesconectar(deviceId);
+    });
     const servicios = serviciosDesdeBle(await ble.getServices(deviceId));
     const aEscuchar = serviciosAEscuchar(servicios);
     const escuchadas = [];
@@ -105,7 +107,7 @@ export async function abrirEnlaceCapacitor(deviceId, onDatos, onDesconectar, ble
         if (!propsIncluyen(caracteristica.props, 'notify', 'indicate')) continue;
         try {
           await ble.startNotifications(deviceId, servicio.uuid, caracteristica.uuid, value => {
-            onDatos({ uuid: caracteristica.uuid, ...datosDesdeDataView(value) });
+            if (activo) onDatos({ uuid: caracteristica.uuid, ...datosDesdeDataView(value) });
           });
           escuchadas.push(caracteristica.uuid);
         } catch (e) {
@@ -116,8 +118,11 @@ export async function abrirEnlaceCapacitor(deviceId, onDatos, onDesconectar, ble
     }
     if (!escuchadas.length) throw new Error('la báscula no manda el peso por Bluetooth');
     // Una lectura directa de lo que se pueda leer: dice si el peso está ahí aunque no lleguen avisos.
+    // En iOS CoreBluetooth entrega lecturas y notificaciones por el mismo
+    // callback. Evitar que una consulta de diagnóstico se registre como peso.
     const lecturas = [];
-    for (const servicio of aEscuchar) {
+    const aLeer = Capacitor.getPlatform() === 'ios' ? [] : aEscuchar;
+    for (const servicio of aLeer) {
       for (const caracteristica of servicio.caracteristicas) {
         if (!propsIncluyen(caracteristica.props, 'read') || lecturas.length >= 4) continue;
         try {
@@ -128,35 +133,39 @@ export async function abrirEnlaceCapacitor(deviceId, onDatos, onDesconectar, ble
         }
       }
     }
+    if (!activo) throw new Error('Se perdió la conexión con la báscula.');
     const resumen = resumenDiagnostico({ servicios, escuchadas, fallas, lecturas });
     console.info('[bascula] conectada:', resumen);
-    return { servicios, suscritas: escuchadas.length, escuchadas, fallas, lecturas, resumen };
+    return { servicios, suscritas: escuchadas.length, escuchadas, fallas, lecturas, resumen, desconectar };
   } catch (e) {
-    try { await ble.disconnect(deviceId); } catch (_ignorado) { /* ya estaba desconectada */ }
+    await desconectar();
     throw e;
   }
 }
 
-// Conecta por primera vez: abre el selector nativo de Android y devuelve
-// { deviceId, nombre, servicios, desconectar() }. onDatos recibe
-// { uuid, bytes, hex, texto }; onDesconectar se llama si se pierde el enlace.
+// Solo se solicita permiso cuando el usuario toca Conectar báscula.
 export async function conectarBasculaCapacitor(onDatos, onDesconectar, ble = BleClient) {
-  if (!capacitorDisponible()) {
-    throw new Error('La báscula por BLE nativo solo está disponible dentro de la APK de Android.');
+  if (!capacitorDisponible()) throw new Error('Abre la app de Rey Pez para iOS o Android.');
+  const ios = Capacitor.getPlatform() === 'ios';
+  try {
+    if (ios) await ble.initialize();
+    else await ble.initialize({ androidNeverForLocation: true });
+  } catch (error) {
+    if (ios && /permission denied|unauthorized/i.test(error.message)) {
+      throw new Error('Permite el acceso de Rey Pez en Configuración → Privacidad y seguridad → Bluetooth.');
+    }
+    if (ios && /unsupported/i.test(error.message)) {
+      throw new Error('Bluetooth LE no está disponible en este dispositivo. Usa un iPhone físico.');
+    }
+    throw error;
   }
-  await ble.initialize({ androidNeverForLocation: true });
   if (!(await ble.isEnabled())) {
+    if (ios) throw new Error('Activa Bluetooth en Configuración y vuelve a tocar Conectar báscula.');
     await ble.requestEnable();
   }
-  const device = await ble.requestDevice({ services: serviciosCapacitor() });
-  const { servicios, resumen } = await abrirEnlaceCapacitor(device.deviceId, onDatos, onDesconectar, ble);
-  return {
-    deviceId: device.deviceId,
-    nombre: device.name || 'Báscula',
-    servicios,
-    resumen,
-    async desconectar() {
-      try { await ble.disconnect(device.deviceId); } catch (_ignorado) { /* ya estaba desconectada */ }
-    },
-  };
+  // En iOS un filtro por servicios oculta los indicadores que no anuncian
+  // su UUID. Inspeccionamos los servicios al elegir el dispositivo.
+  const device = await ble.requestDevice(ios ? {} : { services: serviciosCapacitor() });
+  const enlace = await abrirEnlaceCapacitor(device.deviceId, onDatos, onDesconectar, ble);
+  return { deviceId: device.deviceId, nombre: device.name || 'Báscula', ...enlace };
 }

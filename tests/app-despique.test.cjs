@@ -67,7 +67,7 @@ test('pesar rápido: medida de limpio con más de 30 kg pide confirmar antes de 
   assert.match(rapida, /<b-modal v-model="alertaKilosVisible" title="Pesada mayor a 30 kg" hide-footer>/);
   assert.match(rapida, /@click="confirmarRegistroKilos">Confirmar<\/button>/);
   assert.match(rapida, /@click="alertaKilos = null">Corregir<\/button>/);
-  assert.match(rapida, /components: \{ BModal \}/);
+  assert.match(rapida, /components: \{ BModal, BotonBascula \}/);
   assert.match(rapida, /import \{ BModal \} from 'bootstrap-vue'/);
 });
 
@@ -141,7 +141,7 @@ test('despique no muestra pagos en el resumen ni en el pie de la hoja', () => {
 
 test('despique: botón Conectar báscula en la hoja del día y aviso con Omitir al empezar Pesar rápido', () => {
   const dia = leer('src/views/Pesadas/PesadasDia.vue');
-  assert.match(dia, /<BotonBascula v-if="esDespique" \/>/);
+  assert.match(dia, /<BotonBascula v-if="esDespique \|\| esNativo" \/>/);
   const rapida = leer('src/views/Pesadas/PesadasRapida.vue');
   assert.match(rapida, /ES_DESPIQUE && bascula\.soportada && !bascula\.conectada/);
   assert.match(rapida, /@click="avisoBascula = false">Omitir<\/button>/);

@@ -15,11 +15,13 @@ class IgnorarAvisoStyleVueLoader {
   }
 }
 const isAndroid = process.env.VUE_APP_TARGET === 'android';
+const isIOS = process.env.VUE_APP_TARGET === 'ios';
+const empaquetada = isElectron || isAndroid || isIOS;
 // App de despique (docs/APP_DESPIQUE.md): entrada propia con solo Pesadas, en su propia carpeta.
 const isDespique = process.env.VUE_APP_VARIANTE === 'despique';
 
 module.exports = {
-  outputDir: isDespique ? 'despique-dist' : isElectron ? 'desktop-dist' : isAndroid ? 'android-dist' : 'dist',
+  outputDir: isDespique ? 'despique-dist' : isElectron ? 'desktop-dist' : isAndroid ? 'android-dist' : isIOS ? 'ios-dist' : 'dist',
   // chunks 'all': los nombres de chunks propios (npm.*) no entran con el filtro por defecto de pages.
   ...(isDespique ? { pages: { index: { entry: 'src/despique/main.js', template: 'public/despique.html', title: 'Despique Rey Pez', chunks: 'all' } } } : {}),
   // Android (APK) usa la app completa: la entrada es src/main.js con el router en hash, igual que
@@ -44,7 +46,7 @@ module.exports = {
     // Habilitar HMR
     hot: true
   },
-  publicPath: isElectron || isAndroid ? './' : '/',
+  publicPath: empaquetada ? './' : '/',
   // Transpilación para soporte de navegadores
   // jsPDF 4 (y html2pdf.js 0.14, que lo usa) traen sintaxis ES2022 (campos de
   // clase); Babel los transpila igual que la app para los navegadores de .browserslistrc.
@@ -59,7 +61,7 @@ module.exports = {
       new IgnorarAvisoStyleVueLoader(),
       // moment trae ~130 idiomas (~60 KB comprimidos en el arranque); la app solo usa español.
       new ContextReplacementPlugin(/moment[/\\]locale$/, /^\.\/es$/),
-      ...(process.env.NODE_ENV === 'production' && !isElectron && !isAndroid && !isDespique ? [new OfflinePlugin()] : [])
+      ...(process.env.NODE_ENV === 'production' && !empaquetada && !isDespique ? [new OfflinePlugin()] : [])
     ],
     optimization: {
       splitChunks: {

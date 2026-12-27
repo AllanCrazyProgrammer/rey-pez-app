@@ -1,0 +1,43 @@
+name: Rey Pez iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'ios/**'
+      - 'capacitor.config.*'
+      - 'scripts/preparar-ios.sh'
+      - 'src/services/basculaCapacitor.js'
+      - 'src/stores/bascula.js'
+      - 'tests/ios-nativo.test.cjs'
+      - '.github/workflows/ios.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Probar captura, reconexión y PDF
+        run: node --test tests/ios-nativo.test.cjs tests/bascula*.test.cjs tests/app-despique.test.cjs scripts/test-pdf-delivery.cjs
+      - name: Preparar app y complementos
+        run: npm run ios:sync
+      - name: Verificar compilación para iPhone sin firma
+        run: |
+          xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/App.app"
+          test -s "$app/public/index.html"
+          test -s "$app/Frameworks/CapacitorCommunityBluetoothLe.framework/CapacitorCommunityBluetoothLe"
+          plutil -extract NSBluetoothAlwaysUsageDescription raw "$app/Info.plist"

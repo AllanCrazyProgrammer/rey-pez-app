@@ -590,8 +590,8 @@ const routes = [
 ];
 
 const router = new Router({
-  // En la APK no hay servidor que resuelva rutas, igual que en escritorio: modo hash.
-  mode: ['electron', 'android'].includes(process.env.VUE_APP_TARGET) ? 'hash' : 'history',
+  // Las apps instaladas resuelven las rutas localmente desde el mismo index.html.
+  mode: ['electron', 'android', 'ios'].includes(process.env.VUE_APP_TARGET) ? 'hash' : 'history',
   // El teclado puede dejar la ventana desplazada al pasar del acceso al panel.
   scrollBehavior: appIphone ? (to, from, guardada) => {
     if (guardada) return guardada;

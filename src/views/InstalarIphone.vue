@@ -27,6 +27,7 @@
             <span>Toca <b>Agregar</b>. Abre <b>Rey Pez</b> desde Inicio y entra con tu cuenta.</span>
           </li>
         </ol>
+        <p class="nota-ble">Este acceso instala la versión web. Para conectar la báscula por Bluetooth necesitas la app de iOS instalada con Xcode.</p>
         <details>
           <summary>¿No ves “Agregar a Inicio”?</summary>
           <p>En el menú Compartir, baja hasta <b>Editar acciones</b> y añade <b>Agregar a Inicio</b>.
@@ -60,6 +61,7 @@ export default {
 </script>
 
 <style scoped>
+.nota-ble { font-size: .92rem; line-height: 1.4; margin: 0 0 12px; }
 .instalacion {
   display: grid;
   flex: 1;

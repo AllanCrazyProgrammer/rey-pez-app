@@ -25,8 +25,8 @@
             <button class="pesadas-button" type="button" :disabled="!pasos.adelante" title="Rehacer" @click="rehacer">↷ Rehacer</button>
           </span>
           <button class="pesadas-button" @click="busquedaAbierta = true">Buscar despicadora</button>
-          <!-- Despique: conectar la báscula aquí; sigue conectada al pasar a Pesar rápido. -->
-          <BotonBascula v-if="esDespique" />
+          <!-- La báscula sigue conectada al pasar a Pesar rápido. -->
+          <BotonBascula v-if="esDespique || esNativo" />
           <router-link class="pesadas-button primary" :to="`/pesadas/${fecha}/rapida`">⚡ Pesar rápido</router-link>
           <button class="pesadas-button" @click="granelVisible = true">Pesada a granel</button>
           <button v-if="!esDespique" class="pesadas-button primary" @click="agregarPersona()">+ Despicadora</button><button v-if="!esDespique" class="pesadas-button" :disabled="!puedeImprimir" @click="abrirResumen">Resumen / imprimir</button><button v-if="estado.error || errorCarga" class="pesadas-button" @click="reintentar">Reintentar guardado</button>
@@ -129,7 +129,7 @@ export default {
   name: 'PesadasDia',
   components: { PesadasTabla, PesadasResumen, BModal, Cuentas, BotonBascula },
   props: { fecha: { type: String, required: true } },
-  data: () => ({ esDespique: ES_DESPIQUE, puedePantallaCompleta: !Capacitor.isNativePlatform(), pantallaCompleta: false, datosGuardados: {}, granelAbierto: '', granelVisible: false, errorCrudo: '', pasos: { atras: 0, adelante: 0 }, estado: { pending: false, saving: false, error: '', storageError: false },
+  data: () => ({ esDespique: ES_DESPIQUE, esNativo: Capacitor.isNativePlatform(), puedePantallaCompleta: !Capacitor.isNativePlatform(), pantallaCompleta: false, datosGuardados: {}, granelAbierto: '', granelVisible: false, errorCrudo: '', pasos: { atras: 0, adelante: 0 }, estado: { pending: false, saving: false, error: '', storageError: false },
     cargando: true, errorCarga: '', online: navigator.onLine, desdeCache: true, servidorPendiente: false,
     borradores: {}, errores: {}, preview: null, busquedaAbierta: false, terminoBusqueda: '', cuentasAbiertas: false, cuentasDatos: '', restaurando: false, filaInicialId: 'inicial' }),
   computed: {

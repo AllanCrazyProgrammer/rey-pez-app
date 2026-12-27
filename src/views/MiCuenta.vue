@@ -11,8 +11,18 @@
       </button>
       <p v-if="aviso" role="alert">{{ aviso }}</p>
     </section>
+    <section v-if="iosNativo">
+      <h2><i class="fas fa-weight-scale" aria-hidden="true"></i> Báscula Bluetooth</h2>
+      <p>Compara el peso con la pantalla de la báscula. Esta prueba no guarda pesadas.</p>
+      <BotonBascula />
+      <div v-if="bascula.conectada" class="lectura">
+        <strong>{{ peso }}</strong>
+        <span>{{ bascula.nombre }} · Toca el botón para desconectar</span>
+      </div>
+    </section>
     <section>
       <h2><i class="fas fa-mobile-screen" aria-hidden="true"></i> Instalar en otro iPhone</h2>
+      <p v-if="iosNativo">El enlace instala la versión web, sin conexión Bluetooth.</p>
       <p>Comparte la guía de instalación. Cada persona necesita su propia cuenta autorizada.</p>
       <EnlaceIphone permitir-compartir />
     </section>
@@ -20,6 +30,9 @@
 </template>
 
 <script>
+import BotonBascula from '@/components/Bascula/BotonBascula.vue';
+import { useBasculaStore } from '@/stores/bascula';
+import { iosNativo } from '@/utils/appIphone';
 import { useAuthStore } from '@/stores/auth';
 import { cerrarSesionFirebase } from '@/firebaseAuth';
 import EmbarquesSync, { estadoOffline } from '@/services/EmbarquesSync';
@@ -28,9 +41,19 @@ import EnlaceIphone from '@/components/layout/EnlaceIphone.vue';
 
 export default {
   name: 'MiCuenta',
-  components: { EnlaceIphone },
-  data: () => ({ cerrando: false, aviso: '' }),
+  components: { EnlaceIphone, BotonBascula },
+  data: () => ({ iosNativo, cerrando: false, aviso: '', ahora: Date.now() }),
+  mounted() {
+    if (iosNativo) this._reloj = setInterval(() => { this.ahora = Date.now(); }, 500);
+  },
+  beforeDestroy() { clearInterval(this._reloj); },
   computed: {
+    bascula() { return useBasculaStore(); },
+    peso() {
+      const { kilos, ultimaLecturaMs } = this.bascula;
+      if (kilos === null || this.ahora - ultimaLecturaMs >= 4000) return 'Esperando peso…';
+      return kilos.toFixed(2) + ' kg';
+    },
     usuario() { return useAuthStore().currentUser?.username; }
   },
   methods: {
@@ -53,6 +76,7 @@ export default {
           this.aviso = 'Hay cambios sin subir. Conéctate a internet y vuelve a intentarlo.';
           return;
         }
+        if (iosNativo) this.bascula.olvidar();
         useAuthStore().limpiarSesionLocal();
         await this.$router.replace('/login');
       } catch {
@@ -75,5 +99,7 @@ h2 { font-size: 1.12rem; font-weight: 750; overflow-wrap: anywhere; }
 section { margin-bottom: 16px; border: 1px solid var(--rp-borde); background: var(--rp-panel); padding: 20px; border-radius: 14px; }
 p { color: var(--rp-suave); margin: 12px 0 18px; }
 button { width: 100%; }
+.lectura { display: grid; gap: 4px; margin-top: 14px; text-align: center; color: var(--rp-suave); }
+.lectura strong { font-size: 1.6rem; font-variant-numeric: tabular-nums; color: var(--rp-menta); }
 [role="alert"] { color: var(--rp-rojo); margin-bottom: 0; }
 </style>

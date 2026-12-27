@@ -152,7 +152,7 @@ export default {
     // En la APK, cargar la fuente de actualizaciones de Android para el aviso (el arranque del
     // actualizador en sí lo hace main.js). La importación es diferida para no meter el plugin
     // de Capacitor en la web ni en escritorio.
-    if (this.esNativo) {
+    if (Capacitor.getPlatform() === 'android') {
       import('./mobile/arranqueActualizacion')
         .then(m => {
           this.fuenteAndroid = m.fuenteActualizacionAndroid;

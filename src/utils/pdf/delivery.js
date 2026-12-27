@@ -14,6 +14,10 @@ export function obtenerBufferPdf(pdf) {
 }
 
 export async function entregarPdf(pdf, filename, webAction = 'download', buffer = null, notePeriod = null) {
+  if (window.Capacitor?.getPlatform?.() === 'ios') {
+    const { abrirPdfIos } = await import('./abrirPdfIos');
+    return abrirPdfIos(buffer || await obtenerBufferPdf(pdf), filename);
+  }
   if (window.desktop) {
     if (!window.desktop.savePdf) throw new Error('Cierra y actualiza ReyPez para guardar el PDF.');
     const bytes = buffer || await obtenerBufferPdf(pdf);
