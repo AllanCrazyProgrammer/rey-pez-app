@@ -68,6 +68,25 @@ test('reutiliza las conversiones de agua, rendimiento, taras y Sellado', () => {
   })), { venta: 63, maquila: 89, total: 152, tieneMaquila: true })
 })
 
+test('Otilio muestra 500 kg por 20 taras de Kileado en el cliente, la medida y el resumen', () => {
+  const filas = [item(20, { medida: '61/70', esTara: true, nota: 'Kileado' })]
+  const props = { pedidoOtilio: filas, kilosRefrigerados: {} }
+  assert.equal(component.methods.calcularTotalKilosCliente(filas, 'otilio'), 500)
+  assert.deepEqual(component.methods.calcularTotalesPorMedida.call(props), [{ medida: '61/70', total: 500 }])
+  assert.deepEqual(component.computed.totalesResumen.call(props), { venta: 500, maquila: 0, total: 500, tieneMaquila: false })
+})
+
+test('las ventanas de embarques aplican 25 kg a Kileado y conservan el agua y el rendimiento', () => {
+  const dia = load('src/views/Embarques/components/PedidoDelDiaModal.vue').default.methods
+  const cliente = load('src/views/Embarques/components/modals/PedidoClienteModal.vue').default.computed
+  for (const [tipo, esperado] of [['S/H20', 500], ['C/H20', 420], ['1.4', 560], ['1.5', 600]]) {
+    const otilio = [item(20, { tipo, esTara: true, nota: 'Kileado', agua: 0.7 })]
+    const pedidoLimpio = pedido({ otilio })
+    assert.equal(dia.calcularKilosPedido(pedidoLimpio), String(esperado), tipo)
+    assert.equal(cliente.calcularKilosPedidoLimpio.call({ pedidoLimpio, itemsPedidoLimpio: otilio }), String(esperado), tipo)
+  }
+})
+
 test('conserva decimales y el total coincide con la suma de las dos cantidades mostradas', () => {
   const data = pedido({ otilio: [item(0.1), item(0.2), item(0.145)], ozuna: [item(0.145, { esMaquila: true })] })
   const result = resumen(data)

@@ -1,4 +1,4 @@
-import { factorAgua } from '@/utils/factorAgua'
+import { factorAgua, kilosPorTara } from '@/utils/factorAgua'
 
 const FACTORES_POR_TIPO = {
   '1.4': 1.4,
@@ -43,8 +43,8 @@ function factorPorTipo(item) {
 export function kilosPorTaraCliente(item, clienteId = 'temporal') {
   // Con agua: 30 fijo — cada tara de agua lleva 30 bolsas.
   if (String(item?.tipo || '').trim() === 'C/H20') return 30
-  const nota = String(item?.nota || '').trim().toLowerCase()
-  return nota === 'sellado' || CLIENTES_TARA_25.has(normalizarCliente(clienteId)) ? 25 : 30
+  const kilosCliente = CLIENTES_TARA_25.has(normalizarCliente(clienteId)) ? 25 : 30
+  return kilosPorTara(item, kilosCliente)
 }
 
 export function calcularKilosItemPedidoLimpio(item, clienteId = 'temporal') {

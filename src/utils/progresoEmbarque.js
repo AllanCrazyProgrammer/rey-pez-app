@@ -3,9 +3,9 @@
 //
 // Pedido (denominador): lo que se pidió ese día, del índice de referencia
 // que ya carga NuevoEmbarque (embarquePedidoMixin):
-// - Limpios: porMedida trae { kilos, taras } por medida. Los kilos van
-//   directos; las líneas pedidas solo en taras (esTara) valen 20 kg c/u,
-//   que es la caja de limpio.
+// - Limpios: sumar los kilos directos y las taras. Kileado trae kilosTaras
+//   calculados por fila en el pedido. Las demás taras conservan los 20 kg
+//   por caja de limpio que se usan para el avance.
 // - Crudos: por cliente y medida trae { taras }. El crudo se mide en taras:
 //   1 tara = 19 kg, como en la página de pedidos (pedidosCrudoTotales.js:
 //   kilos = taras × 19; ej. 20 taras = 380 kg). El embarque, en cambio,
@@ -56,7 +56,8 @@ export function kilosPedidoLimpio(pedidoReferenciaPorCliente = {}) {
   let kilos = 0;
   Object.values(pedidoReferenciaPorCliente || {}).forEach((referenciaCliente) => {
     Object.values(referenciaCliente?.porMedida || {}).forEach((referencia) => {
-      kilos += numero(referencia?.kilos) + numero(referencia?.taras) * KILOS_POR_TARA_LIMPIO;
+      const kilosTaras = referencia?.kilosTaras ?? numero(referencia?.taras) * KILOS_POR_TARA_LIMPIO;
+      kilos += numero(referencia?.kilos) + numero(kilosTaras);
     });
   });
   return kilos;

@@ -1498,11 +1498,11 @@ curl -X POST https://asistente-<hash>-uc.a.run.app/pedidos/limpio \
 El sistema calcula los totales automáticamente según las reglas de la UI:
 
 - **Unidad "taras":**
-  - Tipo `S/H20` o vacío: `kilos = cantidad * 30` (Otilio/Catarro/Ozuna/temporales) o `cantidad * 25` (Joselito/Lorena)
+  - Tipo `S/H20` o vacío: `kilos = cantidad * 30` (Otilio/Catarro/temporales) o `cantidad * 25` (Joselito/Lorena/Ozuna)
+  - Con `Sellado` o `Kileado`, las taras de 30 kg cuentan como 25 kg para cualquier cliente. Por ejemplo, 20 taras de `S/H20` con `Kileado` suman 500 kg.
   - Tipo `C/H20`: `kilos = cantidad * 30 * 0.65` (factor de agua por defecto)
   - Tipo `1.4`: `kilos = cantidad * 20 * 1.4`
   - Tipo `1.5`: `kilos = cantidad * 20 * 1.5`
-  - Nota `Sellado`: usa 25 kg por tara en lugar de 30
 
 - **Unidad "kg":**
   - Tipo `S/H20` o vacío: `kilos = cantidad * 1`

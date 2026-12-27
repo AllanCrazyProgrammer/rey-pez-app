@@ -229,8 +229,7 @@
 
 <script>
 import { getFirestore, collection, getDocs, query, where, doc, updateDoc } from 'firebase/firestore';
-import { kilosPorTaraCliente } from '@/utils/calculosPedidoLimpio';
-import { factorAgua } from '@/utils/factorAgua';
+import { calcularKilosItemPedidoLimpio } from '@/utils/calculosPedidoLimpio';
 
 export default {
   name: 'PedidoDelDiaModal',
@@ -495,19 +494,12 @@ export default {
       let kilosTaras = 0;
       let kilos135 = 0;
       let kilos13y2 = 0;
-      let kilosTaras135 = 0;
       let kilos7y3 = 0;
 
       items.forEach(item => {
         if (item.kilos) {
           if (item.esTara) {
-            if (item.tipo === 'C/H20') {
-              kilosConH2O += Number(item.kilos) * kilosPorTaraCliente(item, clienteId) * factorAgua(item);
-            } else if (item.tipo === '1.35 y .15' || item.tipo === '1.3 y .2') {
-              kilosTaras135 += Number(item.kilos) * kilosPorTaraCliente(item, clienteId);
-            } else {
-              kilosTaras += Number(item.kilos) * kilosPorTaraCliente(item, clienteId);
-            }
+            kilosTaras += calcularKilosItemPedidoLimpio(item, clienteId);
           } else if (item.tipo === 'S/H20') {
             kilosSinH2O += Number(item.kilos);
           } else if (item.tipo === 'C/H20') {
@@ -522,7 +514,7 @@ export default {
         }
       });
 
-      return kilosSinH2O + kilosTaras + kilosTaras135 + kilosConH2O + kilos135 + kilos13y2 + kilos7y3;
+      return kilosSinH2O + kilosTaras + kilosConH2O + kilos135 + kilos13y2 + kilos7y3;
     },
     calcularTarasCliente(items) {
       let tarasDirectas = 0;

@@ -1,22 +1,10 @@
 // Progreso del embarque frente al pedido del día (src/utils/progresoEmbarque.js).
-// Fija el denominador: kilos pedidos en limpios (kilos directos + taras × 20)
+// Fija el denominador: kilos pedidos en limpios (kilos directos + peso de taras)
 // y en crudos (taras × 19, sin duplicar la medida normalizada).
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const { transformSync } = require('@babel/core')
-
-const root = path.resolve(__dirname, '..')
-function cargarModulo(file) {
-  const code = transformSync(fs.readFileSync(path.join(root, file), 'utf8'), {
-    configFile: false, babelrc: false, plugins: ['@babel/plugin-transform-modules-commonjs']
-  }).code
-  const module = { exports: {} }
-  new Function('require', 'module', 'exports', code)(() => ({}), module, module.exports)
-  return module.exports
-}
-const u = cargarModulo('src/utils/progresoEmbarque.js')
+const { loadSource } = require('../scripts/helpers/embarques-source.cjs')
+const u = loadSource('src/utils/progresoEmbarque.js')
 
 // Índice limpio con la forma de construirIndicePedidoReferencia: por cliente,
 // porMedida { kilos, taras }.
@@ -30,6 +18,25 @@ test('kilosPedidoLimpio: kilos directos + taras sueltas × 20 kg', () => {
   assert.equal(u.kilosPedidoLimpio(pedidoLimpio), 930)
   assert.equal(u.kilosPedidoLimpio({}), 0)
   assert.equal(u.kilosPedidoLimpio(), 0)
+})
+
+test('20 taras de Kileado requieren 500 kg y conservan la referencia de 20 T', () => {
+  const { embarquePedidoMixin } = loadSource('src/views/Embarques/mixins/embarquePedidoMixin.js')
+  const indice = otilio => embarquePedidoMixin.methods.construirIndicePedidoReferencia([{ tipo: 'limpio', otilio }])
+  const fila = { medida: '61/70', tipo: 'S/H20', nota: 'Kileado', kilos: 20, esTara: true }
+  const pedido = indice([fila])
+  assert.deepEqual(pedido['3'].porClave['61/70 kileado__s/h20__'], { kilos: 0, taras: 20 })
+  const avance = u.calcularProgresoEmbarque({ limpio: { kilos: 400 } }, pedido)
+  assert.equal(avance.pedidoLimpio, 500)
+  assert.equal(avance.porcentaje, 80)
+  assert.equal(avance.faltante, 100)
+  assert.equal(avance.completo, false)
+
+  const mezcla = indice([fila, { ...fila, tipo: 'C/H20', agua: 0.7 }, { ...fila, tipo: '1.4' },
+    { ...fila, tipo: '1.5' }, { ...fila, esTara: false }, { ...fila, nota: '' }])
+  assert.equal(u.kilosPedidoLimpio(mezcla), 500 + 420 + 560 + 600 + 20 + 400)
+  // Una etiqueta con el mismo texto no equivale a seleccionar el empaque.
+  assert.equal(u.kilosPedidoLimpio(indice([fila, { ...fila, nota: '', etiqueta: 'Kileado' }])), 900)
 })
 
 test('kilosPedidoCrudo: taras × 19 kg sin duplicar la medida normalizada', () => {

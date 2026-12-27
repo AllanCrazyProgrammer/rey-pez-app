@@ -38,10 +38,19 @@ for (const [impl, f] of [['funcion', back], ['ui', front]]) {
     { kilos: 40, medida: 'macuil', tipo: 'S/H20' },
     { kilos: 10, medida: '36/40', tipo: 'S/H20', esTara: true }
   ];
+  const kileado = { kilos: 20, medida: '61/70', tipo: 'S/H20', esTara: true, nota: 'Kileado' };
   for (const cliente of ['ozuna', 'joselito', 'lorena', 'otilio', 'catarro', 'temporal']) {
     const kilosEsperados = ['ozuna', 'joselito', 'lorena'].includes(cliente) ? 290 : 340;
     assert.equal(f(bloque, cliente).kilosTotal, kilosEsperados, `${impl} bloque ${cliente}`);
     assert.equal(f([{ ...bloque[1], kilos: 1, nota: 'sellado' }], cliente).kilosTotal, 25, `${impl} ${cliente} sellado`);
+    const totales = f([kileado], cliente);
+    assert.equal(totales.kilosTotal, 500, `${impl} ${cliente} 20 taras de Kileado`);
+    assert.equal(totales.tarasTotal, 20, `${impl} ${cliente} conserva el número de taras`);
+  }
+  assert.equal(f([{ ...kileado, nota: '  KILEADO  ' }, ...bloque], 'otilio').kilosTotal, 840, `${impl} solo cambia la fila de Kileado`);
+  assert.equal(f([{ ...kileado, esTara: false }], 'otilio').kilosTotal, 20, `${impl} Kileado en kilos directos`);
+  for (const [tipo, esperado] of [['', 500], ['C/H20', 390], ['1.4', 560], ['1.5', 600]]) {
+    assert.equal(f([{ ...kileado, tipo }], 'otilio').kilosTotal, esperado, `${impl} Kileado con tipo ${tipo || 'vacío'}`);
   }
   assert.equal(f([{ ...bloque[1], esMaquila: true }], 'ozuna').kilosTotal, 250, `${impl} Ozuna Maq`);
   assert.equal(f([{ ...bloque[1], tipo: '1.4' }], 'otilio').kilosTotal, 280, `${impl} Otilio base 20`);
@@ -52,6 +61,6 @@ for (const [impl, f] of [['funcion', back], ['ui', front]]) {
   for (const cliente of ['ozuna', 'joselito', 'lorena', 'otilio', 'catarro']) {
     assert.equal(f([{ kilos: 10, medida: '71/90', tipo: 'C/H20', esTara: true }], cliente).kilosTotal, 195, `${impl} ${cliente} con agua 30 fijo`);
   }
-  console.log(`✓ ${impl}: ${casos.length + 18} casos`);
+  console.log(`✓ ${impl}: conversión de kilos y taras por cliente y empaque`);
 }
 console.log('OK');

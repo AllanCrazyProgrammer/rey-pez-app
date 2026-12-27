@@ -98,8 +98,7 @@
 
 <script>
 import { getFirestore, collection, getDocs, query, where, doc, updateDoc } from 'firebase/firestore';
-import { kilosPorTaraCliente } from '@/utils/calculosPedidoLimpio';
-import { factorAgua } from '@/utils/factorAgua';
+import { calcularKilosItemPedidoLimpio } from '@/utils/calculosPedidoLimpio';
 
 export default {
   name: 'PedidoClienteModal',
@@ -214,13 +213,7 @@ export default {
       this.itemsPedidoLimpio.forEach(item => {
         if (item.kilos) {
           if (item.esTara) {
-            if (item.tipo === 'C/H20') {
-              totalKilos += Number(item.kilos) * kilosPorTaraCliente(item, clienteId) * factorAgua(item);
-            } else if (item.tipo === '1.35 y .15' || item.tipo === '1.3 y .2') {
-              totalKilos += Number(item.kilos) * kilosPorTaraCliente(item, clienteId);
-            } else {
-              totalKilos += Number(item.kilos) * kilosPorTaraCliente(item, clienteId);
-            }
+            totalKilos += calcularKilosItemPedidoLimpio(item, clienteId);
           } else if (item.tipo === 'S/H20') {
             totalKilos += Number(item.kilos);
           } else if (item.tipo === 'C/H20') {

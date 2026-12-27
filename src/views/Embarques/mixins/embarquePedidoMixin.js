@@ -3,6 +3,8 @@ import { nuevoIdEdicion } from '@/utils/embarqueColaboracion';
 import { getFirestore, collection, onSnapshot, query, where, doc, runTransaction, FieldPath, deleteField } from 'firebase/firestore';
 import { crearNuevoProducto } from '@/constants/embarque';
 import { normalizarMedidaCrudoEmbarque } from '@/utils/medidasPedidoCrudo';
+import { calcularKilosItemPedidoLimpio } from '@/utils/calculosPedidoLimpio';
+import { KILOS_POR_TARA_LIMPIO } from '@/utils/progresoEmbarque';
 import { idClientePedido, medidaSinAnotaciones, nombrePedidoOriginal } from '@/utils/embarquePedidoEstado';
 
 export const embarquePedidoMixin = {
@@ -120,9 +122,12 @@ export const embarquePedidoMixin = {
         return referencias[clienteId];
       };
 
-      const agregarReferencia = (clienteId, medida, tipoData, cantidad, esTara, etiqueta = '', nota = '', proveedor = '') => {
-        const medidaBase = this.normalizarTexto(medida);
-        if (!medidaBase || !clienteId) return;
+      const agregarReferencia = (clienteId, item) => {
+        const medidaBase = this.normalizarTexto(item?.medida);
+        const cantidad = this.normalizarCantidadPedido(item?.kilos);
+        if (!medidaBase || !clienteId || cantidad <= 0) return;
+        const { esTara, etiqueta, nota, proveedor } = item;
+        const tipoData = this.normalizarTipoPedido(item.tipo);
 
         const etiquetaNormalizada = this.normalizarTexto(etiqueta);
         const proveedorNormalizado = this.normalizarTexto(proveedor);
@@ -159,6 +164,12 @@ export const embarquePedidoMixin = {
         if (esTara) {
           referenciaClave.taras += cantidad;
           referenciaMedida.taras += cantidad;
+          // La tarjeta sigue mostrando taras. Para el avance, sumar los kilos
+          // de cada fila de Kileado antes de agrupar distintos tipos y netos.
+          const kilosTaras = notaSufijo === 'kileado'
+            ? calcularKilosItemPedidoLimpio({ ...item, kilos: cantidad })
+            : cantidad * KILOS_POR_TARA_LIMPIO;
+          referenciaMedida.kilosTaras = (referenciaMedida.kilosTaras || 0) + kilosTaras;
         } else {
           referenciaClave.kilos += cantidad;
           referenciaMedida.kilos += cantidad;
@@ -178,14 +189,7 @@ export const embarquePedidoMixin = {
             const clienteId = this.resolverClienteIdPedido(claveCliente);
             if (!clienteId) return;
 
-            itemsCliente.forEach(item => {
-              if (!item) return;
-              const medida = (item.medida || '').toString().trim();
-              if (!medida) return;
-              const cantidad = this.normalizarCantidadPedido(item.kilos);
-              if (cantidad <= 0) return;
-              agregarReferencia(clienteId, medida, this.normalizarTipoPedido(item.tipo), cantidad, item.esTara, item.etiqueta, item.nota, item.proveedor);
-            });
+            itemsCliente.forEach(item => agregarReferencia(clienteId, item));
           });
 
           if (pedido?.clientesTemporales && typeof pedido.clientesTemporales === 'object') {
@@ -193,14 +197,7 @@ export const embarquePedidoMixin = {
               if (!cliente || !cliente.nombre || !Array.isArray(cliente.pedidos)) return;
               const clienteId = this.resolverClienteIdPedido(cliente.nombre);
               if (!clienteId) return;
-              cliente.pedidos.forEach(item => {
-                if (!item) return;
-                const medida = (item.medida || '').toString().trim();
-                if (!medida) return;
-                const cantidad = this.normalizarCantidadPedido(item.kilos);
-                if (cantidad <= 0) return;
-                agregarReferencia(clienteId, medida, this.normalizarTipoPedido(item.tipo), cantidad, item.esTara, item.etiqueta, item.nota, item.proveedor);
-              });
+              cliente.pedidos.forEach(item => agregarReferencia(clienteId, item));
             });
           }
         });
