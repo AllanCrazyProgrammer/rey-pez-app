@@ -59,3 +59,20 @@ test('ProductoItem.vue escucha focusout en taras y kilos', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src/views/Embarques/components/ProductoItem.vue'), 'utf8');
   for (const c of ['tara', 'kilo']) assert.match(src, new RegExp(`@focusout="handlePesadaSiguienteNativo\\(\\$event, '${c}'\\)"`));
 });
+
+test('Kilos pide el teclado decimal y normaliza la coma antes de v-model.number', () => {
+  const archivo = 'src/views/Embarques/components/ProductoItem.vue';
+  const src = fs.readFileSync(path.join(__dirname, '..', archivo), 'utf8');
+  const campo = src.match(/<input[^>]*class="form-control kilo-input"[^>]*>/)[0];
+  assert.match(campo, /inputmode="decimal"/);
+  assert.match(campo, /@input\.capture="normalizarDecimalKilos\(\$event.target\)"/);
+  const { methods } = require('./helpers/embarques-source.cjs').vueOptions(archivo, ['methods']);
+  for (const value of ['88.5', '88,5']) {
+    const input = { value, setRangeText(text, start, end, mode) {
+      assert.equal(mode, 'end');
+      this.value = this.value.slice(0, start) + text + this.value.slice(end);
+    } };
+    methods.normalizarDecimalKilos(input);
+    assert.equal(input.value, '88.5');
+  }
+});

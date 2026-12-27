@@ -287,7 +287,8 @@
             <div class="columna">
                 <h5>Kilos</h5>
                 <div v-for="(kilo, kiloIndex) in producto.kilos" :key="producto.pesadasIds[kiloIndex]" class="input-group">
-                    <input v-model.number="producto.kilos[kiloIndex]" v-campo-colaborativo="presenciaCampo('kilos', producto.pesadasIds[kiloIndex])" type="tel" class="form-control kilo-input"
+                    <input v-model.number="producto.kilos[kiloIndex]" v-campo-colaborativo="presenciaCampo('kilos', producto.pesadasIds[kiloIndex])" type="text" inputmode="decimal" class="form-control kilo-input"
+                        @input.capture="normalizarDecimalKilos($event.target)"
                         ref="kiloInputs" :aria-invalid="totalesPesadas.invalidos.kilos.includes(kiloIndex)"
                         placeholder="Kilos" :aria-label="'Kilos ' + (kiloIndex + 1)" :size="String(producto.kilos[kiloIndex] || '').length || 1"
                         @focus="$event.target.select()"
@@ -632,6 +633,11 @@ export default {
     },
 
     methods: {
+        normalizarDecimalKilos(campo) {
+            // Algunos teclados escriben coma. Convertirla antes de que v-model.number corte la fracción.
+            const coma = campo.value.indexOf(',');
+            if (coma !== -1) campo.setRangeText('.', coma, coma + 1, 'end');
+        },
         presenciaCampo(campo, filaId) {
             return { campo: { tipo: 'producto', productoId: this.producto.id, campo, ...(filaId ? { filaId } : {}) }, editores: this.editoresColaboracion };
         },
