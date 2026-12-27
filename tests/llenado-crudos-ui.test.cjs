@@ -252,9 +252,21 @@ test('captura numérica táctil con separador para teclados sin guion', async t 
   await campo.fill('3');
   await pagina.getByRole('button', { name: '−19' }).tap();
   assert.equal(await campo.inputValue(), '3-19');
-  await campo.fill('1');
-  await pagina.getByRole('button', { name: 'Insertar guion' }).tap();
-  assert.equal(await campo.inputValue(), '1-');
+  await campo.fill('50');
+  await campo.selectText();
+  const guion = pagina.getByRole('button', { name: 'Insertar guion' });
+  // Simular el teclado abierto y el desplazamiento de Safari.
+  await pagina.evaluate(() => {
+    Object.defineProperties(window.visualViewport, { height: { value: 300 }, offsetTop: { value: 75 } });
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  const caja = await guion.boundingBox();
+  assert.ok(caja.y + caja.height <= 375 && caja.y > 300);
+  await guion.tap();
+  await pagina.keyboard.type('19');
+  assert.equal(await campo.inputValue(), '50-19');
+  await campo.blur();
+  assert.equal(await guion.count(), 0);
 });
 
 test('mantener pulsado un cliente abre sus hilos una vez, tocar selecciona y deslizar no abre', async t => {

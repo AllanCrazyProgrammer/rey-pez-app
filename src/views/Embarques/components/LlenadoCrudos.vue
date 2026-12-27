@@ -36,7 +36,8 @@
             <i class="fas fa-redo" aria-hidden="true"></i>
           </button>
         </div>
-        <div v-if="campoNumerico && !embarqueBloqueado" class="herramientas teclado-taras">
+        <div v-if="campoNumerico && !embarqueBloqueado" class="herramientas teclado-taras"
+            :style="{ bottom: margenTeclado + 'px' }" @pointerdown.prevent>
           <button type="button" aria-label="Insertar guion" @mousedown.prevent @click="insertarSeparador('-')">−</button>
           <button type="button" @mousedown.prevent @click="insertarSeparador('-19')">−19</button>
         </div>
@@ -414,16 +415,23 @@ export default {
     editoresColaboracion: Array
   },
   data() {
-    return { medidaConteo: '', clienteConteo: null, partidaConteo: '', campoNumerico: null,
+    return { medidaConteo: '', clienteConteo: null, partidaConteo: '', campoNumerico: null, margenTeclado: 6,
       edicionHilos: null, guardandoHilos: false, errorHilos: '',
       columnaEditar: null, seleccionTalla: '', personalizada: '', agregados: [],
       menuTallas: false, tallaNueva: '', alturaLista: 300,
       baja: null, abierto: false, clienteId: null, itemId: null, verTodos: false, edicionBarco: null, inicioPulsacion: null };
   },
   beforeDestroy() {
+    this.dejarDeSeguirTeclado();
     this.cancelarPulsacionCliente();
   },
   watch: {
+    campoNumerico(campo) {
+      if (!campo) return this.dejarDeSeguirTeclado();
+      this.posicionarTeclado();
+      window.visualViewport?.addEventListener('resize', this.posicionarTeclado);
+      window.visualViewport?.addEventListener('scroll', this.posicionarTeclado);
+    },
     fechaEmbarque() { this.descartarHilos(); },
     embarqueBloqueado(bloqueado) { if (bloqueado) this.descartarHilos(); }
   },
@@ -598,6 +606,15 @@ export default {
       const valor = cantidad ? cantidad + '-' + KILOS_POR_TARA_CRUDO : '';
       this.escribirCampo(fila, celda, this.itemConteo, 'taras', valor);
     },
+    posicionarTeclado() {
+      // En iOS el teclado reduce la zona visible y Safari puede desplazarla al enfocar.
+      const vista = window.visualViewport;
+      if (vista) this.margenTeclado = Math.max(0, window.innerHeight - vista.height - vista.offsetTop) + 6;
+    },
+    dejarDeSeguirTeclado() {
+      window.visualViewport?.removeEventListener('resize', this.posicionarTeclado);
+      window.visualViewport?.removeEventListener('scroll', this.posicionarTeclado);
+    },
     enfocarNumero(fila, item, campo) {
       this.seleccionarCelda(fila, item);
       this.campoNumerico = campo;
@@ -649,6 +666,7 @@ export default {
       this.$nextTick(() => this.$refs.dialogo.showModal());
     },
     cerrar() {
+      this.campoNumerico = null;
       this.descartarHilos();
       this.menuTallas = false;
       this.$refs.dialogo.close();
@@ -973,7 +991,22 @@ button.estado-pedido:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .contador .pasos button:last-child:enabled { background: #08755b; color: white; }
 .contador .pasos button:disabled { opacity: .42; }
 .contador header button { font-size: 1.7rem; }
-@media (hover: hover) and (pointer: fine) { .resumen .teclado-taras { display: none; } }
+.resumen .teclado-taras {
+  position: fixed;
+  left: calc(env(safe-area-inset-left) + 6px);
+  z-index: 5;
+  flex-wrap: nowrap;
+  touch-action: manipulation;
+}
+.resumen .teclado-taras button {
+  min-width: 48px;
+  min-height: 46px;
+  padding: 4px;
+  font-size: 20px;
+  box-shadow: 0 2px 6px #0006;
+}
+.resumen .teclado-taras button:first-child { font-size: 28px; }
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) { .resumen .teclado-taras { display: none; } }
 .pendientes-crudos::backdrop { background: #0009; }
 .pendientes-crudos header, .lista-pendientes button {
   display: grid;
