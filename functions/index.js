@@ -9,6 +9,9 @@ exports.asistente = asistente;
 // Respaldo diario de Firestore a Cloud Storage (apagado hasta definir RESPALDO_BUCKET).
 exports.respaldoDiarioFirestore = require('./respaldo').respaldoDiarioFirestore;
 
+// Conector de solo lectura para Claude: pedido de crudos de hoy (docs/CONECTOR_CLAUDE.md).
+exports.conector = require('./conector').conector;
+
 // La API key vive como secreto de Firebase (nunca en el código ni en el navegador):
 //   firebase functions:secrets:set ANTHROPIC_API_KEY
 const anthropicApiKey = defineSecret('ANTHROPIC_API_KEY');
