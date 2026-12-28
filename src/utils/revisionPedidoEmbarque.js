@@ -40,7 +40,9 @@ function lineasLimpio(productos, indice, confirmado) {
       grupos.set(clave, { clave, medida: medida || 'Sin medida', tipo, kilos: 0, taras: 0 });
     }
     const grupo = grupos.get(clave);
-    if (!grupo.productoId || hayValoresInvalidos) grupo.productoId = producto.id;
+    // Abrir la pesada antes que una tarjeta vacía del esqueleto.
+    const primeraPesada = !grupo.aviso && !grupo.kilos && !grupo.taras && (totalKilos || totalTaras);
+    if (!grupo.productoId || hayValoresInvalidos || primeraPesada) grupo.productoId = producto.id;
     if (hayValoresInvalidos) grupo.aviso = 'Revisar valores no numéricos';
     grupo.kilos += totalKilos;
     grupo.taras += totalTaras;

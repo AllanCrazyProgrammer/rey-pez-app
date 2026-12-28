@@ -68,15 +68,18 @@ export function normalizarMedidaReferencia(valor) {
 }
 
 export function medidaSinAnotaciones(valor) {
-  return String(valor || '').replace(/\([^()]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  return String(valor || '').replace(/\([^()]*\)/g, ' ')
+    .replace(/\s+hacer\s+\d+(?:[.,]\d+)?\s*(?:kg|kilos?|t|taras?)?\s*$/i, '')
+    .replace(/\s+/g, ' ').trim();
 }
 
-function clavePorNombre(producto, nombre) {
+function datosPorNombre(producto, nombre) {
   const { medida, tipoDetectado } = normalizarMedidaReferencia(nombre);
   if (!medida) return null;
   const tipo = String(producto.tipo || tipoDetectado || '').trim().toLowerCase().replace(/h2o$/, 'h20');
   const personalizado = tipo === 'otro' ? String(producto.tipoPersonalizado || '').trim().toLowerCase() : '';
-  return `${medida}__${tipo}__${personalizado}`;
+  const sufijo = `__${tipo}__${personalizado}`;
+  return { nombre, medida, tipo, sufijo, clave: medida + sufijo, sinNota: medidaSinAnotaciones(medida) };
 }
 
 // La medida de captura puede cambiar de verdad. Un cambio del texto del PDF,
@@ -95,33 +98,38 @@ function resolverPedidoProducto(producto, indice) {
   const acortado = producto.pedidoReferencia && pdf && String(medida || '').toLowerCase()
     .startsWith(String(pdf).trim().toLowerCase() + ' ');
   const nombres = origen ? [origen] : acortado ? [medida, pdf] : [pdf, medida];
-  for (const nombre of new Set(nombres)) {
-    const clave = clavePorNombre(producto, nombre);
-    if (!clave) continue;
+  const opciones = [...new Set(nombres)].map(n => datosPorNombre(producto, n)).filter(Boolean);
+  let porTalla;
+  for (const { nombre, clave, medida, tipo, sufijo, sinNota } of opciones) {
     if (!indice) return { nombre, clave, referencia: producto.pedidoReferencia || null };
-    const normalizada = normalizarMedidaReferencia(nombre);
-    const conTipo = producto.tipo || normalizada.tipoDetectado;
-    // El esqueleto convierte «.7 y .3» a C/H20 con neto 0.7. Conservar
-    // su variante si el cliente pidió también C/H20 de la misma medida.
-    if (clave.endsWith('__c/h20__') && numeroPedido(producto.camaronNeto) === 0.7) {
-      for (const tipo of ['.7 y .3', '0.7 y 0.3']) {
-        const variante = normalizada.medida + '__otro__' + tipo;
-        const referencia = indice.porClave?.[variante];
-        if (referencia) return { nombre, clave: variante, referencia };
-      }
+    if (!tipo) {
+      const referencia = indice.porMedida?.[medida];
+      if (referencia) return { nombre, clave, referencia };
+      continue;
     }
-    const referencia = conTipo ? indice.porClave?.[clave] : indice.porMedida?.[normalizada.medida];
-    if (referencia) return { nombre, clave, referencia };
-    // Solo usar una equivalencia sin anotaciones si identifica una única variante.
-    if (conTipo) {
-      const sinNota = clavePorNombre(producto, medidaSinAnotaciones(nombre));
-      const original = indice.porClaveSinAnotaciones?.[sinNota];
+
+    // El esqueleto representa «.7 y .3» como C/H20 con neto 0.7. Buscar
+    // primero esa presentación, aunque solo ella tenga etiqueta en el pedido.
+    const esEspecial = tipo === 'c/h20' && numeroPedido(producto.camaronNeto) === 0.7;
+    const variantes = esEspecial ? ['__otro__.7 y .3', '__otro__0.7 y 0.3', sufijo] : [sufijo];
+    for (const variante of variantes) {
+      const exacta = medida + variante;
+      const original = indice.porClave?.[exacta] ? exacta : indice.porClaveSinAnotaciones?.[sinNota + variante];
       if (original && indice.porClave?.[original]) {
         return { nombre, clave: original, referencia: indice.porClave[original] };
       }
+
+      // Una captura sin etiqueta puede cubrir «51/60 ahumada hacer 180».
+      // Respetar cualquier variante indicada en la captura o en el PDF.
+      const unica = indice.porTallaTipo?.[sinNota + variante];
+      if (!unica || opciones.some(o => o.sinNota.startsWith(sinNota + ' '))) continue;
+      const coincidencia = { nombre, clave: unica, referencia: indice.porClave[unica] };
+      if (variante !== sufijo) return coincidencia;
+      if (!porTalla) porTalla = coincidencia;
     }
   }
-  return { nombre: null, clave: clavePorNombre(producto, origen || pdf || medida),
+  if (porTalla) return porTalla;
+  return { nombre: null, clave: opciones[0]?.clave || null,
     referencia: indice ? null : producto.pedidoReferencia || null };
 }
 

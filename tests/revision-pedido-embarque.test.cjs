@@ -38,6 +38,72 @@ const producto = (id, medida, kilos, mas = {}) => ({ id, medida, tipo: 's/h20', 
 const crudo = pedidos => ({ tipo: 'crudo', pedidos });
 const limpio = clientes => ({ tipo: 'limpio', ...clientes });
 
+test('Ozuna: reconoce las pesadas por talla y tipo y abre la tarjeta con kilos', t => {
+  const vm = editor(t, { 4: [
+    producto('vacia', '51/60 ahumada hacer 180', 0),
+    producto('31', '31/35', 501),
+    producto('51', '51/60', 65, { tipo: 's/h2o' })
+  ] });
+  vm.emitir([limpio({ ozuna: [
+    pedido('31/35 hacer 100', 600),
+    pedido('51/60', 600, { tipo: '.7 y .3' }),
+    pedido('51/60', 300, { etiqueta: 'ahumada', proveedor: 'hacer 180' })
+  ] })]);
+  assert.deepEqual(vm.revisionPedido.map(f => [f.medida, f.tipo, f.cargado, f.pedido, f.diferencia, f.productoId]), [
+    ['31/35 hacer 100', 'S/H20', 501, 600, -99, '31'],
+    ['51/60', '.7 y .3', 0, 600, -600, undefined],
+    ['51/60 ahumada hacer 180', 'S/H20', 65, 300, -235, '51']
+  ]);
+  assert.equal(vm.resumenPedido.excedentes.length, 0);
+  assert.equal(revision.totalDiferencias(vm.resumenPedido.faltantes), 'Limpio 934 kg');
+  Vue.set(vm.productosPorCliente[4][0].kilos, 0, 235);
+  assert.equal(vm.revisionPedido[2].estado, 'exacto');
+  assert.equal(vm.resumenPedido.cubiertas, 1);
+});
+
+test('una talla sin etiqueta requiere un solo destino del mismo cliente y tipo', t => {
+  const vm = editor(t, { 4: [
+    producto('simple', '51/60', 65),
+    producto('otra', '51/60 selecta', 25),
+    producto('agua', '51/60', 40, { tipo: 'c/h20' })
+  ] });
+  const ahumada = pedido('51/60 ahumada hacer 180', 300);
+  const selecta = pedido('51/60 selecta hacer 50 kg', 100);
+  vm.emitir([limpio({ ozuna: [ahumada, selecta] })]);
+  assert.deepEqual(vm.revisionPedido.map(f => [f.cargado, f.estado]), [
+    [0, 'falta'], [25, 'falta'], [65, 'extra'], [40, 'extra']
+  ]);
+  vm.emitir([limpio({ ozuna: [ahumada], catarro: [selecta] })]);
+  assert.deepEqual(vm.revisionPedido.map(f => [f.cliente.id, f.cargado, f.estado]), [
+    ['2', 0, 'falta'], ['4', 65, 'falta'], ['4', 25, 'extra'], ['4', 40, 'extra']
+  ]);
+  vm.emitir([limpio({ ozuna: [ahumada, pedido('51/60', 65)] })]);
+  assert.deepEqual(vm.revisionPedido.map(f => f.cargado), [0, 65, 25, 40]);
+});
+
+test('la equivalencia conserva tipos personalizados, etiquetas explícitas y los límites de la talla', t => {
+  const vm = editor(t, { 4: [
+    producto('pdf', '51/60', 15, { nombreAlternativoPDF: '51/60 selecta' }),
+    producto('otraTalla', '51/6', 10),
+    producto('neto', '51/60', 30, { tipo: 'c/h20', camaronNeto: 0.7 }),
+    producto('especial', '51/60', 40, { tipo: 'otro', tipoPersonalizado: '1.3 y .2' }),
+    producto('sinTipo', '41/50', 20, { tipo: '' })
+  ] });
+  vm.emitir([limpio({ ozuna: [
+    pedido('51/60 ahumada', 300),
+    pedido('51/60 ahumada', 20, { tipo: '.7 y .3' }),
+    pedido('51/60 ahumada', 10, { tipo: '.7 y .3' }),
+    pedido('51/60 ahumada', 40, { tipo: '1.3 y .2' }),
+    pedido('51/60', 50, { tipo: 'C/H20' }),
+    pedido('41/50 ahumada', 60)
+  ] })]);
+  assert.deepEqual(vm.revisionPedido.map(f => [f.productoId, f.cargado, f.estado]), [
+    [undefined, 0, 'falta'], ['neto', 30, 'exacto'], ['especial', 40, 'exacto'],
+    [undefined, 0, 'falta'], [undefined, 0, 'falta'],
+    ['pdf', 15, 'extra'], ['otraTalla', 10, 'extra'], ['sinTipo', 20, 'extra']
+  ]);
+});
+
 test('el peso global puede alcanzar 100 % con una medida faltante para otro cliente', t => {
   const vm = editor(t, { 1: [producto('a', '51/60', 120)], 2: [producto('b', '51/60', 80)] });
   vm.emitir([limpio({ joselito: [pedido('51/60', 100)], catarro: [pedido('51/60', 100)] })]);

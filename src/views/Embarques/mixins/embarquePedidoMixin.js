@@ -9,6 +9,13 @@ import { idClientePedido, medidaSinAnotaciones, nombrePedidoOriginal } from '@/u
 
 const clientesLimpios = ['joselito', 'catarro', 'otilio', 'ozuna', 'lorena', 'veronica'];
 
+// Las partidas repetidas de la misma variante se suman. Dos variantes
+// distintas con el mismo alias requieren un nombre más preciso.
+function registrarEquivalencia(indice, alias, clave) {
+  if (indice[alias] === undefined) indice[alias] = clave;
+  else if (indice[alias] !== clave) indice[alias] = null;
+}
+
 function* partidasDeLimpio(pedidos) {
   for (const pedido of pedidos) {
     if (String(pedido?.tipo || '').trim().toLowerCase() !== 'limpio') continue;
@@ -176,7 +183,9 @@ export const embarquePedidoMixin = {
       const referencias = {};
 
       const asegurarCliente = (clienteId) => {
-        if (!referencias[clienteId]) referencias[clienteId] = { porClave: {}, porMedida: {}, porClaveSinAnotaciones: {}, detallePorClave: {} };
+        if (!referencias[clienteId]) referencias[clienteId] = {
+          porClave: {}, porMedida: {}, porClaveSinAnotaciones: {}, porTallaTipo: {}, detallePorClave: {}
+        };
         return referencias[clienteId];
       };
 
@@ -206,7 +215,8 @@ export const embarquePedidoMixin = {
 
         const tipoNormalizado = this.normalizarTexto(tipoData?.tipo);
         const tipoPersonalizado = this.normalizarTexto(tipoData?.tipoPersonalizado);
-        const clave = `${medidaNormalizada}__${tipoNormalizado}__${tipoPersonalizado}`;
+        const sufijoTipo = `__${tipoNormalizado}__${tipoPersonalizado}`;
+        const clave = medidaNormalizada + sufijoTipo;
 
         const referenciaCliente = asegurarCliente(clienteId);
         // Conservar el texto del pedido para revisar incluso las medidas sin tarjeta.
@@ -214,12 +224,11 @@ export const embarquePedidoMixin = {
           medida: [medida, etiqueta, proveedor, notaSufijo].map(v => String(v || '').trim()).filter(Boolean).join(' '),
           tipo: tipoData.tipoPersonalizado || tipoNormalizado.toUpperCase()
         };
-        const claveSinNota = `${medidaSinAnotaciones(medidaNormalizada)}__${tipoNormalizado}__${tipoPersonalizado}`;
-        const equivalencias = referenciaCliente.porClaveSinAnotaciones;
-        if (!Object.prototype.hasOwnProperty.call(equivalencias, claveSinNota)) {
-          equivalencias[claveSinNota] = clave;
-        } else if (equivalencias[claveSinNota] !== clave) {
-          equivalencias[claveSinNota] = null; // Hay varias variantes: exigir coincidencia exacta.
+        const sinNota = medidaSinAnotaciones(medidaNormalizada);
+        registrarEquivalencia(referenciaCliente.porClaveSinAnotaciones, sinNota + sufijoTipo, clave);
+        const talla = sinNota.match(/^\d+\/\d+(?=\s|$)/)?.[0];
+        if (talla && tipoNormalizado) {
+          registrarEquivalencia(referenciaCliente.porTallaTipo, talla + sufijoTipo, clave);
         }
         const referenciaClave = referenciaCliente.porClave[clave] || { kilos: 0, taras: 0 };
         const referenciaMedida = referenciaCliente.porMedida[medidaNormalizada] || { kilos: 0, taras: 0 };
