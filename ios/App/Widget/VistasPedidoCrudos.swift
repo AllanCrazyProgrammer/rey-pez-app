@@ -170,7 +170,8 @@ private struct VistaChica: View {
         VStack(alignment: .leading, spacing: 1) {
             Totales(pedido: pedido)
             Spacer(minLength: 2)
-            let filas = ajustar(pedido.medidas, a: 3)
+            // Aquí caben pocas: primero las de más taras.
+            let filas = ajustar(pedido.medidas.sorted { $0.taras > $1.taras }, a: sinConexion ? 2 : 3)
             ForEach(filas.indices, id: \.self) { Renglon(fila: filas[$0]) }
             if sinConexion { Actualizado(pedido: pedido, sinConexion: true) }
         }
@@ -187,21 +188,28 @@ private struct VistaMediana: View {
                 Spacer(minLength: 2)
                 Actualizado(pedido: pedido, sinConexion: sinConexion)
             }
-            .frame(width: 104, alignment: .leading)
-            VStack(spacing: 3) {
-                let filas = ajustar(pedido.medidas, a: 6)
-                ForEach(filas.indices, id: \.self) { Renglon(fila: filas[$0]) }
-            }
-            .padding(.top, 6)
+            .frame(width: 112, alignment: .leading)
+            // Dos columnas de cuatro medidas, de arriba hacia abajo.
+            let filas = ajustar(pedido.medidas, a: 8)
+            columna(Array(filas.prefix(4)))
+            columna(Array(filas.dropFirst(4)))
         }
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func columna(_ filas: [FilaPedido]) -> some View {
+        VStack(spacing: 5) {
+            ForEach(filas.indices, id: \.self) { Renglon(fila: filas[$0]) }
+        }
+        .padding(.top, 10)
+        .frame(maxWidth: .infinity)
     }
 }
 
 private struct VistaGrande: View {
     let pedido: PedidoCrudos
     let sinConexion: Bool
-    private let limite = 6
+    private let limite = 5
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

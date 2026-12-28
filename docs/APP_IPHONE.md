@@ -33,7 +33,7 @@ Muestra en la pantalla de inicio el pedido de crudos de hoy. El chico y el media
 
 El widget consulta Firestore por su cuenta, solo para leer, más o menos cada 30 minutos (iOS decide el momento exacto). También se actualiza al salir de la app. Sin internet conserva el último pedido de hoy con su hora. A medianoche deja de mostrar el del día anterior. Al cerrar sesión, o si se inhabilita la cuenta, se borran la sesión y los datos del widget.
 
-La app y el widget comparten el App Group `group.com.reypez.app` y la sesión se guarda en el Llavero del teléfono. Con la firma automática, Xcode registra ese grupo y el identificador `com.reypez.app.widget` la primera vez. Si marca un error de firma, revisa que los destinos **App** y **Widget** tengan el mismo equipo. Al subir la versión, cambia `MARKETING_VERSION` en los dos destinos.
+La app y el widget comparten el App Group `group.com.reypez.app` y la sesión se guarda en el Llavero del teléfono. Con la firma automática, Xcode registra ese grupo y el identificador `com.reypez.app.widget` la primera vez. Si marca un error de firma, revisa que los destinos **App** y **ReyPezWidget** tengan el mismo equipo. Al subir la versión, cambia `MARKETING_VERSION` en los dos destinos.
 
 El código está en `ios/App/Widget` y `src/services/widgetIos.js`. `PedidoCrudos.swift` repite en Swift la regla de `agregarCrudos` (`src/utils/inicio.js`): si cambia una, cambia la otra. `node --test tests/widget-ios.test.cjs` compara las dos (necesita `swiftc`). La imagen de ejemplo se genera con `scripts/ios/vista-previa-widget.swift`.
 

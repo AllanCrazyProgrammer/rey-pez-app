@@ -56,7 +56,7 @@ jobs:
           test -s "$app/public/index.html"
           test -s "$app/Frameworks/CapacitorCommunityBluetoothLe.framework/CapacitorCommunityBluetoothLe"
           plutil -extract NSBluetoothAlwaysUsageDescription raw "$app/Info.plist"
-          widget="$app/PlugIns/Widget.appex"
-          test -x "$widget/Widget"
+          widget="$app/PlugIns/ReyPezWidget.appex"
+          test -x "$widget/ReyPezWidget"
           test "$(plutil -extract CFBundleIdentifier raw "$widget/Info.plist")" = com.reypez.app.widget
           test "$(plutil -extract CFBundleShortVersionString raw "$widget/Info.plist")" = "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")"

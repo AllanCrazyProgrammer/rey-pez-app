@@ -77,7 +77,7 @@ Prueba local con datos de ejemplo y sin la base real: `npm run despique:local` (
 
 ## Widget del iPhone (pedido de crudos del día)
 
-Destino `Widget` del proyecto de Xcode (`ios/App/Widget`), con sesión compartida por
+Destino `ReyPezWidget` del proyecto de Xcode (`ios/App/Widget`), con sesión compartida por
 `src/services/widgetIos.js`. `PedidoCrudos.swift` repite la regla `agregarCrudos` de
 `src/utils/inicio.js`: si cambia una, cambia la otra. Pruebas: `node --test tests/widget-ios.test.cjs`
 (las de Swift requieren `swiftc`; en CI corren en `ios.yml`). Detalles: `docs/APP_IPHONE.md`.
