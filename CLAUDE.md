@@ -82,12 +82,13 @@ Destino `ReyPezWidget` del proyecto de Xcode (`ios/App/Widget`), con sesión com
 `src/utils/inicio.js`: si cambia una, cambia la otra. Pruebas: `node --test tests/widget-ios.test.cjs`
 (las de Swift requieren `swiftc`; en CI corren en `ios.yml`). Detalles: `docs/APP_IPHONE.md`.
 
-## Conector para Claude (pedido de crudos de hoy)
+## Conector para Claude (pedidos de crudos y limpio de hoy)
 
 Función `conector` (`functions/conector.js`, servidor MCP de solo lectura con clave propia
 `CONECTOR_CLAVE`). `functions/lib/resumenCrudos.js` también repite `agregarCrudos`: si cambia la
-regla, cambia las tres copias. Pruebas: `node --test tests/conector-resumen.test.cjs` y
-`node scripts/test-conector.cjs` (emuladores). Activación: `docs/CONECTOR_CLAUDE.md`.
+regla, cambia las tres copias. `functions/lib/resumenLimpios.js` repite `agregarLimpios` y
+`calculosPedidoLimpio.js`. Pruebas: `node --test tests/conector-resumen.test.cjs
+tests/conector-limpios.test.cjs` y `node scripts/test-conector.cjs` (emuladores). Activación: `docs/CONECTOR_CLAUDE.md`.
 
 ## Módulo de Barcos
 

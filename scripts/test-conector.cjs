@@ -67,12 +67,12 @@ async function probar(clave) {
   const cliente = new Client({ name: 'prueba', version: '1' });
   await cliente.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { Authorization: `Bearer ${clave}` } } }));
   const { tools } = await cliente.listTools();
-  assert.deepEqual(tools.map(t => [t.name, t.annotations.readOnlyHint]), [['pedido_crudos_hoy', true]]);
-  console.log('✓ Una sola herramienta, marcada de solo lectura');
+  assert.deepEqual(tools.map(t => [t.name, t.annotations.readOnlyHint]), [['pedido_crudos_hoy', true], ['pedido_limpio_hoy', true]]);
+  console.log('✓ Dos herramientas, marcadas de solo lectura');
 
   // callTool valida la respuesta contra outputSchema.
-  const leer = async () => {
-    const r = await cliente.callTool({ name: 'pedido_crudos_hoy', arguments: {} });
+  const leer = async (name = 'pedido_crudos_hoy') => {
+    const r = await cliente.callTool({ name, arguments: {} });
     assert.ok(!r.isError, JSON.stringify(r));
     assert.deepEqual(JSON.parse(r.content[0].text), r.structuredContent);
     return r.structuredContent;
@@ -80,21 +80,26 @@ async function probar(clave) {
   const vacio = await leer();
   assert.equal(vacio.pedidos, 0);
   assert.deepEqual(vacio.clientes, []);
+  assert.equal((await leer('pedido_limpio_hoy')).pedidos, 0);
 
   const hoy = fechaMexico(new Date());
   const ayer = fechaMexico(new Date(Date.now() - 864e5));
   const columnas = ['Med', 'Gde'];
   const ref = await pedidos.add({ fecha: hoy, tipo: 'crudo', columnas, pedidos: { Ozuna: { med: 5, gde: 2 }, Otilio: { gde: 1 } } });
   await pedidos.add({ fecha: ayer, tipo: 'crudo', columnas, pedidos: { Ozuna: { med: 50 } } });
-  await pedidos.add({ fecha: hoy, tipo: 'limpio', ozuna: [] });
+  await pedidos.add({ fecha: hoy, tipo: 'limpio', ozuna: [{ medida: '41/50', kilos: 100, nota: 'x' }],
+    clientesTemporales: { a: { nombre: 'Mar', pedidos: [{ medida: '51/60', kilos: 2, esTara: true, tipo: 'C/H20' }] } } });
   const antes = JSON.stringify((await pedidos.get()).docs.map(d => [d.id, d.data()]));
   const pedido = await leer();
   assert.equal(pedido.fecha, hoy);
   assert.equal(pedido.taras, 8);
   assert.equal(pedido.kilos, 152);
   assert.deepEqual(pedido.clientes.map(c => [c.cliente, c.taras]), [['Ozuna', 7], ['Otilio', 1]]);
+  const limpio = await leer('pedido_limpio_hoy');
+  assert.deepEqual([limpio.fecha, limpio.kilos, limpio.taras], [hoy, 139, 6]);
+  assert.deepEqual(limpio.clientes.map(c => [c.cliente, c.kilos]), [['Ozuna', 100], ['Mar', 39]]);
   assert.equal(JSON.stringify((await pedidos.get()).docs.map(d => [d.id, d.data()])), antes);
-  console.log('✓ Entrega solo el pedido de crudos de hoy y no cambia la base');
+  console.log('✓ Entrega cada pedido de hoy por separado y no cambia la base');
 
   await ref.update({ 'pedidos.Ozuna.med': 6 });
   assert.equal((await leer()).taras, 9);

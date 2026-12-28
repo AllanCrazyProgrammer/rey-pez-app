@@ -1,8 +1,11 @@
 # Conector de Rey Pez para Claude
 
-La función `conector` (`functions/conector.js`) permite que Claude lea el pedido de crudos de hoy directamente de Firestore. La usa el widget de iPhone hecho en la app de Claude. Es un servidor MCP con una sola herramienta, `pedido_crudos_hoy`, de **solo lectura**: no recibe fechas ni otros datos y no puede cambiar nada.
+La función `conector` (`functions/conector.js`) permite que Claude lea los pedidos de hoy directamente de Firestore. La usan los widgets de iPhone hechos en la app de Claude. Es un servidor MCP con herramientas de **solo lectura**: no reciben fechas ni otros datos y no pueden cambiar nada.
 
-Entrega taras, kilos (19 por tara), medidas y clientes con las reglas del panel de inicio. El día es el de México.
+- `pedido_crudos_hoy`: taras, kilos (19 por tara), medidas y clientes.
+- `pedido_limpio_hoy`: kilos, taras, medidas y clientes, con agua, tipos y redondeos como en Pedidos.
+
+Los totales siguen las reglas del panel de inicio. El día es el de México.
 
 ## Activarlo (una sola vez, en la Mac)
 
@@ -31,6 +34,18 @@ En https://claude.ai/customize/connectors, desde la computadora: **Add → Add c
 
 La clave no se escribe en un chat, en el código ni en el widget.
 
+## Publicar una versión nueva
+
+Al agregar o cambiar herramientas basta con publicar otra vez; la dirección y la clave siguen igual:
+
+```sh
+git pull
+npm ci --prefix functions
+npx firebase deploy --only functions:conector
+```
+
+Si Claude no muestra la herramienta nueva, abrir **Rey Pez** en https://claude.ai/customize/connectors y desconectar y volver a conectar.
+
 ## Cambiar la clave o apagarlo
 
 - Cambiarla: repetir los comandos de `secrets:set` y `deploy`, y poner la nueva en el conector de Claude. La anterior deja de servir al terminar el despliegue.
@@ -40,5 +55,5 @@ La clave no se escribe en un chat, en el código ni en el widget.
 
 ## Pruebas
 
-- `node --test tests/conector-resumen.test.cjs` compara los totales con el panel de inicio.
+- `node --test tests/conector-resumen.test.cjs tests/conector-limpios.test.cjs` compara los totales con el panel de inicio.
 - `node scripts/test-conector.cjs` corre la función en los emuladores con el cliente oficial de MCP (requiere `npm ci --prefix functions` y Java 21). No toca la base real.
