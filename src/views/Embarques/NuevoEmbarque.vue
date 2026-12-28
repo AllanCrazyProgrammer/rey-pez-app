@@ -49,20 +49,26 @@
         @abrir-rendimientos="irARendimientos"
         @abrir-multi-notas="abrirModalNotasMultiple"
         @abrir-crudos="$refs.llenadoCrudos.abrir(clienteActivo)"
+        :faltantes-pedido="pedidoReferenciaCargando ? 0 : resumenPedido.faltantes.length"
+        :excedentes-pedido="pedidoReferenciaCargando ? 0 : resumenPedido.excedentes.length"
+        @revisar-pedido="mostrarRevisionPedido = true"
         @ver-pedido-dia="mostrarModalPedidoDia = true"
       />
 
       <!-- Peso de la báscula Bluetooth junto al campo de kilos enfocado (se cuelga del body). -->
       <bascula-peso-flotante />
 
-      <!-- Barra de progreso: kilos pesados en el embarque frente al pedido
-           del día (limpios + crudos), de 0 a 100 %. -->
+      <!-- Comparar por medida y cliente, o consultar el avance global por peso. -->
       <progreso-embarque
         v-show="panelAbierto" id="embarque-avance"
         :pesado="resumenEmbarqueTotal"
         :pedido-limpio="pedidoReferenciaPorCliente"
         :pedido-crudo="pedidoCrudosEmbarque"
+        :pedidos-sin-cliente="pedidosSinCliente"
         :cargando="pedidoReferenciaCargando"
+        :revision="resumenPedido"
+        :confirmado="pedidoReferenciaConfirmado && redDisponible && !errorPedidoReferencia"
+        @revisar-pedido="mostrarRevisionPedido = true"
       />
 
       <!-- Slider de escala para el resumen PDF -->
@@ -130,6 +136,7 @@
       <!-- Formulario Principal -->
       <form @submit.prevent="guardarEmbarque" @keydown.enter.prevent>
         <ClienteProductos :editores-colaboracion="editoresEmbarque"
+          ref="gruposCliente"
           v-for="(clienteProductos, clienteId) in productosPorCliente" 
           :key="clienteId"
           :cliente-id="clienteId"
@@ -212,6 +219,18 @@
       @update:crudos="actualizarCrudosCliente"
       @agregar-crudo-item="agregarCrudoItem"
       @mostrar-modal-precio="abrirModalPrecio"
+    />
+    <RevisionPedido v-if="mostrarRevisionPedido"
+      :filas="revisionPedido"
+      :fecha="embarque.fecha"
+      :camion="embarque.camionNumero"
+      :confirmado="pedidoReferenciaConfirmado && redDisponible"
+      :cargando="pedidoReferenciaCargando"
+      :error="errorPedidoReferencia"
+      @reintentar="cargarPedidoReferenciaDelDia()"
+      @localizar="localizarMedidaPedido"
+      @ver-pedido="mostrarModalPedidoDia = true"
+      @cerrar="mostrarRevisionPedido = false"
     />
     <PedidoDelDiaModal
       :mostrar="mostrarModalPedidoDia"
@@ -331,6 +350,8 @@ import Sidebar from '@/components/layout/Sidebar.vue'
 import HeaderEmbarque from '../Embarques/components/HeaderEmbarque.vue'
 import BasculaPesoFlotante from './components/BasculaPesoFlotante.vue'
 import ProgresoEmbarque from './components/ProgresoEmbarque.vue'
+import RevisionPedido from './components/RevisionPedido.vue';
+import { revisarPedidoEmbarque, resumenRevision } from '@/utils/revisionPedidoEmbarque';
 import pdfGenerationMixin from './mixins/pdfGenerationMixin';
 import calculosMixin from './mixins/calculosMixin';
 import { embarqueUndoMixin } from './mixins/embarqueUndoMixin';
@@ -409,6 +430,7 @@ export default {
     HeaderEmbarque,
     BasculaPesoFlotante,
     ProgresoEmbarque,
+    RevisionPedido,
     ClienteProductos,
     LlenadoCrudos,
     // Registrar los componentes modales
@@ -436,6 +458,7 @@ export default {
   data() {
     return {
       panelAbierto: false,
+      mostrarRevisionPedido: false,
       clientesJuntarMedidas: {},
       clientesReglaOtilio: {},
       clientesIncluirPrecios: {},
@@ -595,6 +618,11 @@ export default {
     resumenEmbarqueTotal() {
       return resumenEmbarque(this.productosPorCliente, this.clienteCrudos);
     },
+    revisionPedido() {
+      return revisarPedidoEmbarque(this.productosPorCliente, this.pedidoReferenciaPorCliente,
+        this.clientesParaCrudos, this.pedidoReferenciaConfirmado, this.pedidosSinCliente);
+    },
+    resumenPedido() { return resumenRevision(this.revisionPedido); },
     productosPorCliente() {
       
       const productosPorCliente = {};
@@ -736,6 +764,15 @@ export default {
   },
   
   methods: {
+    localizarMedidaPedido(fila) {
+      const id = fila.cliente.id;
+      if (fila.clase === 'crudo') {
+        this.$refs.llenadoCrudos.abrir(id, fila.clave);
+        return;
+      }
+      this.clienteActivo = id;
+      this.$refs.gruposCliente?.find(grupo => grupo.clienteId === id)?.localizarProducto(fila.productoId);
+    },
     formatearKilosResumen(kilos) { return formatearKilosResumen(kilos); },
     async guardarAntesDeExportar() {
       await this.$nextTick();
@@ -1531,6 +1568,7 @@ export default {
   watch: {
     embarqueId(nuevoId) {
       this.panelAbierto = false;
+      this.mostrarRevisionPedido = false;
       EmbarquesSync.editorId = nuevoId;
       // Presencia colaborativa: registrar/retirar a este usuario como editor
       if (nuevoId) {

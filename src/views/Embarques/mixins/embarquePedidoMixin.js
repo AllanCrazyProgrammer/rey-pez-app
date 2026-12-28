@@ -7,18 +7,53 @@ import { calcularKilosItemPedidoLimpio } from '@/utils/calculosPedidoLimpio';
 import { KILOS_POR_TARA_LIMPIO } from '@/utils/progresoEmbarque';
 import { idClientePedido, medidaSinAnotaciones, nombrePedidoOriginal } from '@/utils/embarquePedidoEstado';
 
+const clientesLimpios = ['joselito', 'catarro', 'otilio', 'ozuna', 'lorena', 'veronica'];
+
+function* partidasDeLimpio(pedidos) {
+  for (const pedido of pedidos) {
+    if (String(pedido?.tipo || '').trim().toLowerCase() !== 'limpio') continue;
+    const clientes = clientesLimpios.map(nombre => [nombre, pedido[nombre]]);
+    for (const [id, cliente] of Object.entries(pedido.clientesTemporales || {})) {
+      clientes.push([cliente?.nombre || id, Array.isArray(cliente) ? cliente : cliente?.pedidos]);
+    }
+    for (const [nombre, items] of clientes) {
+      if (!Array.isArray(items)) continue;
+      for (const item of items) {
+        if (String(item?.medida || '').trim()) yield { nombre, item };
+      }
+    }
+  }
+}
+
+// En pedidos mixtos antiguos una talla de crudo puede venir en la lista de limpios.
+function esCrudoEnTaras(item) {
+  return item.esTara && String(item.tipo || '').trim().toLowerCase() === 'crudo';
+}
+
 export const embarquePedidoMixin = {
   data() {
     return {
       pedidoReferenciaPorCliente: {},
       pedidoReferenciaCrudosPorCliente: {},
       pedidosCrudosDia: [],
+      pedidosSinCliente: [],
       pedidosConHilos: null,
       pedidoReferenciaFecha: '',
       pedidoReferenciaCargando: false,
       pedidoReferenciaConfirmado: false,
       errorPedidoReferencia: false,
     };
+  },
+
+  watch: {
+    clientesPersonalizados: {
+      deep: true,
+      handler() {
+        // Al agregar una ficha, asociar al instante el pedido que ya se recibió.
+        const pedidos = this._escuchaPedidos?.pedidos;
+        if (pedidos) this.indexarPedidosDia(pedidos);
+      }
+    }
   },
 
   beforeDestroy() {
@@ -113,12 +148,35 @@ export const embarquePedidoMixin = {
       return idClientePedido(nombreCliente, this.clientesPersonalizados || []);
     },
 
-    construirIndicePedidoReferencia(pedidos = []) {
+    indexarPedidosDia(pedidos) {
+      // Un cliente temporal puede no tener todavía ficha en este camión.
+      // Mostrarlo en la revisión sin crear clientes ni columnas en la captura.
+      const sinCliente = new Map();
+      const identificar = nombre => {
+        const id = this.resolverClienteIdPedido(nombre);
+        if (id || !this.normalizarTexto(nombre)) return id;
+        const clave = 'sin-ficha:' + this.normalizarTexto(nombre);
+        sinCliente.set(clave, String(nombre).trim());
+        return clave;
+      };
+      const limpios = this.construirIndicePedidoReferencia(pedidos, identificar);
+      const crudos = this.construirIndicePedidoReferenciaCrudos(pedidos, identificar);
+      const pendientes = [];
+      for (const [id, nombre] of sinCliente) {
+        pendientes.push({ id, nombre, limpio: limpios[id], crudo: crudos[id] });
+        delete limpios[id];
+        delete crudos[id];
+      }
+      this.pedidosSinCliente = pendientes;
+      this.pedidoReferenciaPorCliente = limpios;
+      this.pedidoReferenciaCrudosPorCliente = crudos;
+    },
+
+    construirIndicePedidoReferencia(pedidos = [], identificar = nombre => this.resolverClienteIdPedido(nombre)) {
       const referencias = {};
-      const clientesLimpios = ['joselito', 'catarro', 'otilio', 'ozuna', 'lorena', 'veronica'];
 
       const asegurarCliente = (clienteId) => {
-        if (!referencias[clienteId]) referencias[clienteId] = { porClave: {}, porMedida: {}, porClaveSinAnotaciones: {} };
+        if (!referencias[clienteId]) referencias[clienteId] = { porClave: {}, porMedida: {}, porClaveSinAnotaciones: {}, detallePorClave: {} };
         return referencias[clienteId];
       };
 
@@ -126,7 +184,7 @@ export const embarquePedidoMixin = {
         const medidaBase = this.normalizarTexto(item?.medida);
         const cantidad = this.normalizarCantidadPedido(item?.kilos);
         if (!medidaBase || !clienteId || cantidad <= 0) return;
-        const { esTara, etiqueta, nota, proveedor } = item;
+        const { medida, esTara, etiqueta, nota, proveedor } = item;
         const tipoData = this.normalizarTipoPedido(item.tipo);
 
         const etiquetaNormalizada = this.normalizarTexto(etiqueta);
@@ -151,6 +209,11 @@ export const embarquePedidoMixin = {
         const clave = `${medidaNormalizada}__${tipoNormalizado}__${tipoPersonalizado}`;
 
         const referenciaCliente = asegurarCliente(clienteId);
+        // Conservar el texto del pedido para revisar incluso las medidas sin tarjeta.
+        referenciaCliente.detallePorClave[clave] = {
+          medida: [medida, etiqueta, proveedor, notaSufijo].map(v => String(v || '').trim()).filter(Boolean).join(' '),
+          tipo: tipoData.tipoPersonalizado || tipoNormalizado.toUpperCase()
+        };
         const claveSinNota = `${medidaSinAnotaciones(medidaNormalizada)}__${tipoNormalizado}__${tipoPersonalizado}`;
         const equivalencias = referenciaCliente.porClaveSinAnotaciones;
         if (!Object.prototype.hasOwnProperty.call(equivalencias, claveSinNota)) {
@@ -179,33 +242,14 @@ export const embarquePedidoMixin = {
         referenciaCliente.porMedida[medidaNormalizada] = referenciaMedida;
       };
 
-      pedidos
-        .filter(pedido => this.normalizarTexto(pedido?.tipo) === 'limpio')
-        .forEach(pedido => {
-          clientesLimpios.forEach(claveCliente => {
-            const itemsCliente = Array.isArray(pedido?.[claveCliente]) ? pedido[claveCliente] : [];
-            if (!itemsCliente.length) return;
-
-            const clienteId = this.resolverClienteIdPedido(claveCliente);
-            if (!clienteId) return;
-
-            itemsCliente.forEach(item => agregarReferencia(clienteId, item));
-          });
-
-          if (pedido?.clientesTemporales && typeof pedido.clientesTemporales === 'object') {
-            Object.values(pedido.clientesTemporales).forEach(cliente => {
-              if (!cliente || !cliente.nombre || !Array.isArray(cliente.pedidos)) return;
-              const clienteId = this.resolverClienteIdPedido(cliente.nombre);
-              if (!clienteId) return;
-              cliente.pedidos.forEach(item => agregarReferencia(clienteId, item));
-            });
-          }
-        });
+      for (const { nombre, item } of partidasDeLimpio(pedidos)) {
+        if (!esCrudoEnTaras(item)) agregarReferencia(identificar(nombre), item);
+      }
 
       return referencias;
     },
 
-    construirIndicePedidoReferenciaCrudos(pedidos = []) {
+    construirIndicePedidoReferenciaCrudos(pedidos = [], identificar = nombre => this.resolverClienteIdPedido(nombre)) {
       // Conservar las claves de referencia históricas que no llevan c/c.
       const referenciasSinCabeza = {
         linea: 'Linea', acamaya: 'Acamaya', rechazo: 'Rechazo', 'cam s/c': 'Cam s/c'
@@ -214,32 +258,31 @@ export const embarquePedidoMixin = {
       const referencias = {};
       const referenciasAnteriores = {};
 
-      pedidos
-        .filter(pedido => this.normalizarTexto(pedido?.tipo) === 'crudo')
-        .forEach(pedido => {
-          if (!pedido.pedidos || typeof pedido.pedidos !== 'object') return;
-          Object.entries(pedido.pedidos).forEach(([nombreCliente, medidasCliente]) => {
-            const clienteId = this.resolverClienteIdPedido(nombreCliente);
-            if (!clienteId || !medidasCliente || typeof medidasCliente !== 'object') return;
-            if (!referencias[clienteId]) referencias[clienteId] = {};
-            if (!referenciasAnteriores[clienteId]) referenciasAnteriores[clienteId] = {};
-            Object.entries(medidasCliente).forEach(([medida, cantidad]) => {
-              const cantidadNum = this.normalizarCantidadPedido(cantidad);
-              if (cantidadNum <= 0) return;
-              const medidaKey = this.normalizarTexto(medida);
-              const tallaNormalizada = referenciasSinCabeza[medidaKey] || normalizarMedidaCrudoEmbarque(medida);
-              if (!referencias[clienteId][medida]) {
-                referencias[clienteId][medida] = { taras: 0 };
-              }
-              referencias[clienteId][medida].taras += cantidadNum;
-              // Mantener las referencias de embarques generados con los nombres anteriores.
-              if (!referenciasAnteriores[clienteId][tallaNormalizada]) {
-                referenciasAnteriores[clienteId][tallaNormalizada] = { taras: 0 };
-              }
-              referenciasAnteriores[clienteId][tallaNormalizada].taras += cantidadNum;
-            });
-          });
-        });
+      const agregar = (nombre, medida, cantidad) => {
+        const taras = this.normalizarCantidadPedido(cantidad);
+        if (taras <= 0) return;
+        const id = identificar(nombre);
+        if (!id) return;
+        if (!referencias[id]) referencias[id] = {};
+        if (!referenciasAnteriores[id]) referenciasAnteriores[id] = {};
+        const talla = referenciasSinCabeza[this.normalizarTexto(medida)] || normalizarMedidaCrudoEmbarque(medida);
+        if (!referencias[id][medida]) referencias[id][medida] = { taras: 0 };
+        referencias[id][medida].taras += taras;
+        // Mantener las referencias de embarques generados con los nombres anteriores.
+        if (!referenciasAnteriores[id][talla]) referenciasAnteriores[id][talla] = { taras: 0 };
+        referenciasAnteriores[id][talla].taras += taras;
+      };
+
+      for (const pedido of pedidos) {
+        if (this.normalizarTexto(pedido?.tipo) !== 'crudo') continue;
+        for (const [nombre, medidas] of Object.entries(pedido.pedidos || {})) {
+          if (!medidas || typeof medidas !== 'object') continue;
+          for (const [medida, cantidad] of Object.entries(medidas)) agregar(nombre, medida, cantidad);
+        }
+      }
+      for (const { nombre, item } of partidasDeLimpio(pedidos)) {
+        if (esCrudoEnTaras(item)) agregar(nombre, item.medida, item.kilos);
+      }
 
       Object.keys(referencias).forEach(clienteId => {
         referencias[clienteId] = { ...referencias[clienteId], ...referenciasAnteriores[clienteId] };
@@ -266,6 +309,7 @@ export const embarquePedidoMixin = {
         this.pedidoReferenciaPorCliente = {};
         this.pedidoReferenciaCrudosPorCliente = {};
         this.pedidosCrudosDia = [];
+        this.pedidosSinCliente = [];
         this.pedidosConHilos = null;
         this.pedidoReferenciaConfirmado = false;
       }
@@ -294,8 +338,8 @@ export const embarquePedidoMixin = {
           // Una caché inicial vacía no confirma que la nota deba salir sin hilos.
           const conHilos = pedidos.filter(pedido => Object.keys(pedido.hilosPorPedido || {}).length);
           this.pedidosConHilos = snapshot.metadata.fromCache && !conHilos.length ? null : conHilos;
-          this.pedidoReferenciaPorCliente = this.construirIndicePedidoReferencia(pedidos);
-          this.pedidoReferenciaCrudosPorCliente = this.construirIndicePedidoReferenciaCrudos(pedidos);
+          escucha.pedidos = pedidos;
+          this.indexarPedidosDia(pedidos);
           this.pedidoReferenciaConfirmado = !snapshot.metadata.fromCache;
         }, fallo);
       } catch (error) {

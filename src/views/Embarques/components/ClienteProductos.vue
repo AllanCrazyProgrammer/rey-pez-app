@@ -1,5 +1,5 @@
 <template>
-    <section class="cliente-grupo" :aria-label="nombreCliente || 'Cliente desconocido'"
+    <section class="cliente-grupo" tabindex="-1" :aria-label="nombreCliente || 'Cliente desconocido'"
         :class="{ 'menu-cliente-abierto': menuClienteAbierto }"
         v-show="clienteActivo === clienteId || clienteActivo === null"
         @keydown.enter="$event.target.tagName === 'BUTTON' && $event.stopPropagation()">
@@ -172,7 +172,7 @@
             <!-- Key por id estable (no por índice): si otro editor inserta un
                  producto y la lista se recorre, el key por índice re-enlazaba
                  el input con foco a OTRO producto y lo tecleado "desaparecía". -->
-            <ProductoItem ref="tarjetasProducto" :class="{ 'fuera-medida-movil': medidaMovilSeleccionada && medidaMovilSeleccionada.productoId !== producto.id }" :editores-colaboracion="editoresColaboracion" v-for="(producto, index) in productos" :key="producto.id || ('idx-' + index)" :producto="producto"
+            <ProductoItem ref="tarjetasProducto" tabindex="-1" :class="{ 'fuera-medida-movil': medidaMovilSeleccionada && medidaMovilSeleccionada.productoId !== producto.id }" :editores-colaboracion="editoresColaboracion" v-for="(producto, index) in productos" :key="producto.id || ('idx-' + index)" :producto="producto"
                 :embarque-bloqueado="embarqueBloqueado" :medidas-usadas="medidasUsadas" :medidas-configuracion="medidasConfiguracion" :nombre-cliente="nombreCliente"
                 :pedido-referencia-cliente="pedidoReferenciaPorCliente[clienteId] || null"
                 :totales-agrupados-por-clave="totalesAgrupadosPorClave"
@@ -208,7 +208,7 @@
         </div>
 
         <div class="botones-agregar">
-            <button type="button" @click="$emit('agregar-producto', clienteId, abrirSelectorMedida)"
+            <button ref="agregar" type="button" @click="$emit('agregar-producto', clienteId, abrirSelectorMedida)"
                 class="btn btn-primary btn-sm agregar-producto" :disabled="embarqueBloqueado">
                 <i class="fas fa-plus" aria-hidden="true"></i> Agregar producto
             </button>
@@ -458,6 +458,16 @@ export default {
             this.$emit('update:productos', this.productos.map(p =>
                 p.id === producto.id ? producto : p
             ));
+        },
+
+        localizarProducto(id) {
+            const tarjeta = id && this.$refs.tarjetasProducto?.find(item => item.producto.id === id);
+            this.medidaMovilActiva = tarjeta ? 'producto:' + id : null;
+            this.$nextTick(() => {
+                const destino = tarjeta?.$el || (this.embarqueBloqueado ? this.$el : this.$refs.agregar);
+                destino.focus({ preventScroll: true });
+                destino.scrollIntoView({ block: 'center', inline: 'nearest' });
+            });
         },
 
         abrirSelectorMedida(id) {

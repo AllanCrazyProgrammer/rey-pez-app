@@ -101,6 +101,15 @@ function resolverPedidoProducto(producto, indice) {
     if (!indice) return { nombre, clave, referencia: producto.pedidoReferencia || null };
     const normalizada = normalizarMedidaReferencia(nombre);
     const conTipo = producto.tipo || normalizada.tipoDetectado;
+    // El esqueleto convierte «.7 y .3» a C/H20 con neto 0.7. Conservar
+    // su variante si el cliente pidió también C/H20 de la misma medida.
+    if (clave.endsWith('__c/h20__') && numeroPedido(producto.camaronNeto) === 0.7) {
+      for (const tipo of ['.7 y .3', '0.7 y 0.3']) {
+        const variante = normalizada.medida + '__otro__' + tipo;
+        const referencia = indice.porClave?.[variante];
+        if (referencia) return { nombre, clave: variante, referencia };
+      }
+    }
     const referencia = conTipo ? indice.porClave?.[clave] : indice.porMedida?.[normalizada.medida];
     if (referencia) return { nombre, clave, referencia };
     // Solo usar una equivalencia sin anotaciones si identifica una única variante.

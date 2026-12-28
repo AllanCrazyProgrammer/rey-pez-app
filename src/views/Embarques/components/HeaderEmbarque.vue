@@ -25,10 +25,22 @@
         </div>
       </div>
 
-      <button type="button" class="btn-llenar-crudos" aria-haspopup="dialog" @click="$emit('abrir-crudos')">
-        <i class="fas fa-table" aria-hidden="true"></i>
-        {{ embarqueBloqueado ? 'Ver crudos' : 'Llenar crudos' }}
-      </button>
+      <div class="acciones-pedido">
+        <button type="button" class="btn-revisar" aria-haspopup="dialog" @click="$emit('revisar-pedido')">
+          <i class="fas fa-list-check" aria-hidden="true"></i>
+          Revisar pedido
+          <span v-if="faltantesPedido" class="cantidad-pendiente">
+            {{ faltantesPedido }}<span class="visually-hidden"> {{ faltantesPedido === 1 ? 'medida pendiente' : 'medidas pendientes' }}</span>
+          </span>
+          <span v-else-if="excedentesPedido" class="cantidad-pendiente cantidad-extra">
+            +{{ excedentesPedido }}<span class="visually-hidden"> {{ excedentesPedido === 1 ? 'excedente' : 'excedentes' }}</span>
+          </span>
+        </button>
+        <button type="button" class="btn-llenar-crudos" aria-haspopup="dialog" @click="$emit('abrir-crudos')">
+          <i class="fas fa-table" aria-hidden="true"></i>
+          {{ embarqueBloqueado ? 'Ver crudos' : 'Llenar crudos' }}
+        </button>
+      </div>
       <button type="button" class="panel-toggle" :aria-expanded="expandido ? 'true' : 'false'"
         aria-controls="embarque-herramientas embarque-datos embarque-acciones embarque-avance embarque-totales embarque-historial"
         @click="$emit('alternar-panel')">
@@ -193,6 +205,8 @@ export default {
   },
   props: {
     expandido: Boolean,
+    faltantesPedido: { type: Number, default: 0 },
+    excedentesPedido: { type: Number, default: 0 },
     editoresColaboracion: { type: Array, default: () => [] },
     nombreSonidos: { type: String, default: 'Terminal y sonar' },
     sonidosActivados: {
@@ -577,6 +591,20 @@ time.selector-icono { text-transform: uppercase; font-size: .75rem; font-weight:
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+.acciones-pedido, .btn-revisar { display: inline-flex; gap: 8px; }
+.cantidad-pendiente {
+  min-width: 22px;
+  padding: 2px 5px;
+  color: var(--tara-parcial, #231800);
+  background: var(--tara-parcial-fondo, #ffcf63);
+  font-size: .8rem;
+  font-weight: 800;
+  border-radius: 6px;
+}
+.cantidad-extra {
+  color: var(--tara-pendiente, #ffa3b1);
+  background: var(--tara-pendiente-fondo, #491c2a);
+}
 .header-embarque .btn-llenar-crudos {
   display: inline-flex;
   background: #372957;
@@ -608,6 +636,13 @@ time.selector-icono { text-transform: uppercase; font-size: .75rem; font-weight:
 }
 @media (max-width: 1099px) {
   .datos-operacion { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 769px) and (max-width: 990px) {
+  /* En tableta, reservar la primera fila al título y al estado del camión. */
+  .header-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .titulo-embarque, .botones { grid-column: 1 / -1; margin-right: 0; }
+  .resumen-embarque { flex: 1; justify-content: flex-end; }
+  .acciones-pedido button { flex: 1; }
 }
 @media (max-width: 768px) {
   .header-hero { padding: 10px; }
@@ -642,13 +677,15 @@ time.selector-icono { text-transform: uppercase; font-size: .75rem; font-weight:
   .header-hero { display: grid; grid-template-columns: auto 1fr auto; }
   .titulo-embarque h1 { grid-column: 1 / 3; }
   .header-embarque .panel-toggle { grid-area: 1 / 3; }
-  .header-embarque .btn-llenar-crudos { grid-column: 1 / -1; grid-row: 3; }
+  .acciones-pedido { grid-column: 1 / -1; grid-row: 3; gap: 6px; }
+  .acciones-pedido button { flex: 1 1 auto; gap: 4px; }
   .estado-operacion { grid-area: 2 / 1; justify-self: start; }
   .resumen-embarque { grid-area: 2 / 2 / 3 / -1; gap: 3px 9px; }
   .botones { grid-column: 1 / -1; }
 }
 @media (max-width: 359px) {
   .titulo-embarque h1 span { max-width: 8em; }
+  .acciones-pedido button i { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .header-embarque ::v-deep button { transition: none; }

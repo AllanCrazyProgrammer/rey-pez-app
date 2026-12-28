@@ -632,13 +632,13 @@ export default {
       return [...this.$refs.tablaScroll.querySelectorAll('tbody tr')].find(tr => tr.dataset.cliente === id);
     },
     irAFaltante(id, talla) {
-      this.$refs.pendientes.close();
+      this.$refs.pendientes?.close();
       const fila = this.filaTabla(id);
       const celda = fila && [...fila.cells].find(td => td.dataset.talla === talla);
       if (!celda) return;
       this.seleccionar(id);
       const campos = [...celda.querySelectorAll('.taras-celda')];
-      const destino = campos.find(campo => !campo.value) || campos[0] || celda;
+      const destino = campos.find(campo => !campo.value) || campos[0] || celda.querySelector('.ver-celda') || celda;
       destino.focus({ preventScroll: true });
       celda.scrollIntoView({ block: 'center', inline: 'center' });
     },
@@ -657,13 +657,16 @@ export default {
         editores: this.editoresColaboracion
       };
     },
-    abrir(id) {
+    abrir(id, talla) {
       const filas = this.tabla.filas;
       const inicial = this.clientes[id] || filas.find(f => f.resumen.size) || filas[0];
       this.verTodos = !filas.some(f => f.resumen.size);
       this.abierto = true;
       this.seleccionar(inicial?.id);
-      this.$nextTick(() => this.$refs.dialogo.showModal());
+      this.$nextTick(() => {
+        this.$refs.dialogo.showModal();
+        if (talla != null) this.irAFaltante(id, talla);
+      });
     },
     cerrar() {
       this.campoNumerico = null;

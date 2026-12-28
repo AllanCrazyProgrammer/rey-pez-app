@@ -1,28 +1,32 @@
 <template>
   <section
     class="progreso-embarque"
-    :class="{ 'progreso-embarque--completo': progreso.completo, 'progreso-embarque--sin-pedido': !progreso.tienePedido }"
+    :class="{ 'progreso-embarque--completo': completo, 'progreso-embarque--sin-pedido': !avance.total }"
     aria-labelledby="avance-embarque"
   >
-    <h2 class="progreso-embarque__nombre" id="avance-embarque">
-      <i class="fas" :class="progreso.completo ? 'fa-check-circle' : 'fa-balance-scale'" aria-hidden="true"></i>
-      Avance del pedido
-    </h2>
+    <div class="control-avance">
+      <h2 class="progreso-embarque__nombre" id="avance-embarque">Avance del pedido</h2>
+      <div class="modos" role="group" aria-label="Calcular avance por">
+        <button type="button" :aria-pressed="porMedida ? 'true' : 'false'" @click="porMedida = true">Medidas</button>
+        <button type="button" :aria-pressed="!porMedida ? 'true' : 'false'" @click="porMedida = false">Peso</button>
+      </div>
+    </div>
     <p class="progreso-embarque__detalle">
       <span class="progreso-embarque__limpio">
-        Limpio {{ formatear(progreso.pesadoLimpio) }} / {{ formatear(progreso.pedidoLimpio) }} kg
+        Limpio {{ formatear(avance.limpio) }} / {{ formatear(avance.pedidoLimpio) }}{{ porMedida ? '' : ' kg' }}
       </span>
       <span class="progreso-embarque__crudo">
-        Crudo {{ formatear(progreso.pesadoCrudo) }} / {{ formatear(progreso.pedidoCrudo) }} kg
+        Crudo {{ formatear(avance.crudo) }} / {{ formatear(avance.pedidoCrudo) }}{{ porMedida ? '' : ' kg' }}
       </span>
     </p>
     <div class="progreso-embarque__porcentaje" aria-hidden="true">
-      {{ progreso.porcentaje }}<span>%</span>
+      {{ avance.porcentaje }}<span>%</span>
     </div>
     <div
       class="progreso-embarque__pista"
       role="progressbar"
-      :aria-valuenow="progreso.porcentaje"
+      :aria-valuenow="avance.porcentaje"
+      :aria-valuetext="avance.porcentaje + (porMedida ? ' % de las medidas' : ' % del peso total')"
       aria-valuemin="0"
       aria-valuemax="100"
       aria-labelledby="avance-embarque"
@@ -33,12 +37,22 @@
     </div>
     <p class="progreso-embarque__estado" id="estado-embarque" role="status">
       <template v-if="cargando">Cargando el pedido del día…</template>
-      <template v-else-if="!progreso.tienePedido">El avance se activará cuando haya un pedido del día.</template>
-      <template v-else-if="progreso.completo">¡Embarque completo! Todo lo pedido ya está pesado.</template>
-      <template v-else>
-        Pesado {{ formatear(progreso.pesadoTotal) }} de {{ formatear(progreso.pedidoTotal) }} kg
-        · <strong>Faltan {{ formatear(progreso.faltante) }} kg</strong>
+      <template v-else-if="!confirmado">Pedido del día sin confirmar.</template>
+      <template v-else-if="!avance.total">Sin cantidades pedidas para este día.</template>
+      <template v-else-if="porMedida">
+        {{ revision.cubiertas }} de {{ revision.pedidas }} {{ revision.pedidas === 1 ? 'medida cubierta' : 'medidas cubiertas' }}
       </template>
+      <template v-else>
+        Peso total {{ formatear(progreso.pesadoTotal) }} de {{ formatear(progreso.pedidoTotal) }} kg
+        <template v-if="progreso.faltante"> · Faltan {{ formatear(progreso.faltante) }} kg de peso total</template>
+      </template>
+      <button v-if="!cargando && (revision.faltantes.length || revision.excedentes.length)" type="button" aria-haspopup="dialog"
+          class="ver-faltantes" @click="$emit('revisar-pedido')">
+        <template v-if="revision.faltantes.length">
+          Ver {{ revision.faltantes.length }} {{ revision.faltantes.length === 1 ? 'medida pendiente' : 'medidas pendientes' }}
+        </template>
+        <template v-else>Ver {{ revision.excedentes.length }} {{ revision.excedentes.length === 1 ? 'excedente' : 'excedentes' }}</template>
+      </button>
     </p>
   </section>
 </template>
@@ -57,19 +71,39 @@ export default {
     pedidoLimpio: { type: Object, default: () => ({}) },
     // Índice de pedidos crudos del día (pedidoReferenciaCrudosPorCliente).
     pedidoCrudo: { type: Object, default: () => ({}) },
+    pedidosSinCliente: { type: Array, default: () => [] },
     cargando: { type: Boolean, default: false },
+    confirmado: Boolean,
+    revision: { type: Object, required: true },
   },
+  data() { return { porMedida: true }; },
   computed: {
+    completo() {
+      return this.confirmado && !this.cargando && this.avance.total > 0 &&
+        !this.revision.faltantes.length && (this.porMedida || this.progreso.completo);
+    },
+    avance() {
+      if (this.cargando) return { limpio: 0, crudo: 0, pedidoLimpio: 0, pedidoCrudo: 0, total: 0, porcentaje: 0 };
+      if (this.porMedida) return this.revision.avance;
+      const { pesadoLimpio, pesadoCrudo, pedidoLimpio, pedidoCrudo, pedidoTotal, porcentaje } = this.progreso;
+      return { limpio: pesadoLimpio, crudo: pesadoCrudo, pedidoLimpio, pedidoCrudo, total: pedidoTotal, porcentaje };
+    },
     progreso() {
-      return calcularProgresoEmbarque(this.pesado, this.pedidoLimpio, this.pedidoCrudo);
+      // Incluir el mismo pedido del día en ambos modos, sin crear fichas en el editor.
+      const limpio = { ...this.pedidoLimpio }, crudo = { ...this.pedidoCrudo };
+      for (const pedido of this.pedidosSinCliente) {
+        if (pedido.limpio) limpio[pedido.id] = pedido.limpio;
+        if (pedido.crudo) crudo[pedido.id] = pedido.crudo;
+      }
+      return calcularProgresoEmbarque(this.pesado, limpio, crudo);
     },
     // Anchos del relleno de dos tonos, en % del pedido total. Si lo pesado
     // supera lo pedido, se reescala para que la barra nunca pase del 100 %.
     anchos() {
-      const total = this.progreso.pedidoTotal;
+      const total = this.avance.total;
       if (!(total > 0)) return { limpio: 0, crudo: 0 };
-      const limpio = (this.progreso.pesadoLimpio / total) * 100;
-      const crudo = (this.progreso.pesadoCrudo / total) * 100;
+      const limpio = (this.avance.limpio / total) * 100;
+      const crudo = (this.avance.crudo / total) * 100;
       const suma = limpio + crudo;
       if (suma <= 100) return { limpio, crudo };
       const factor = 100 / suma;
@@ -102,14 +136,34 @@ export default {
   color: var(--texto);
   font-variant-numeric: tabular-nums;
 }
-.progreso-embarque__nombre {
+.control-avance {
   grid-area: titulo;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.modos { display: flex; gap: 3px; padding: 3px; background: var(--bg-profundo); border-radius: 7px; }
+.modos button {
+  padding: 6px 10px;
+  font-size: .88rem;
+  font-weight: bold;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--texto-suave);
+}
+.modos [aria-pressed="true"] {
+  background: var(--rp-principal, #71efda);
+  color: var(--rp-sobre-principal, #0b1730);
+}
+.modos button:focus-visible { outline: 2px solid var(--texto); }
+.progreso-embarque__nombre {
   margin: 0;
   font: italic 900 1rem/1.2 system-ui, sans-serif;
   text-transform: uppercase;
   letter-spacing: -.02em;
 }
-.progreso-embarque__nombre i { margin-right: 4px; color: var(--oro); }
 .progreso-embarque__detalle,
 .progreso-embarque__estado {
   margin: 0;
@@ -168,7 +222,15 @@ export default {
 .progreso-embarque__relleno--limpio { background: #43edce; }
 .progreso-embarque__relleno--crudo { background: var(--violeta); }
 .progreso-embarque__estado { grid-area: estado; color: var(--texto-suave); }
-.progreso-embarque__estado strong { color: var(--texto); }
+.ver-faltantes {
+  border: none;
+  padding: 4px 6px;
+  color: var(--tara-parcial, var(--oro));
+  background: none;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .progreso-embarque--completo { border-color: #43edce; }
 .progreso-embarque--completo .progreso-embarque__estado { color: #69efd8; }
 .progreso-embarque--sin-pedido .progreso-embarque__porcentaje { color: var(--texto-suave); }
@@ -185,6 +247,7 @@ export default {
     gap: 6px;
   }
   .progreso-embarque__detalle { justify-content: space-between; }
+  .modos button { min-height: 40px; }
   .progreso-embarque__porcentaje { font-size: 1.4rem; }
   .progreso-embarque__estado,
   .progreso-embarque__detalle { font-size: .83rem; }
