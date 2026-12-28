@@ -28,6 +28,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
+    // Al salir de la app, el widget muestra el pedido recién capturado sin esperar su turno.
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        WidgetPlugin.actualizar()
+    }
+
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity) { _ in }
     }

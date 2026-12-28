@@ -9,6 +9,14 @@ import { nanoid } from 'nanoid'
 //   entra al build, y las sesiones viejas sin cuenta de Firebase deben iniciar sesión otra vez.
 const LOGIN_LOCAL = process.env.VUE_APP_LOGIN_LOCAL !== 'off'
 
+// Da o quita la sesión al widget del iPhone. Condición literal: fuera de iOS no entra al build.
+function actualizarWidget() {
+  if (process.env.VUE_APP_TARGET === 'ios') {
+    import('@/services/widgetIos').then(m => m.sincronizarWidget())
+      .catch(error => console.warn('No se pudo actualizar el widget:', error))
+  }
+}
+
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     user: null,
@@ -51,6 +59,7 @@ export const useAuthStore = defineStore('auth', {
 
       // Guardar en localStorage para persistencia (lo usan las guardas de ruta)
       localStorage.setItem('user', JSON.stringify({ ...this.user, userId, firebase: conFirebase }))
+      actualizarWidget()
       return true
     },
 
@@ -75,6 +84,7 @@ export const useAuthStore = defineStore('auth', {
       this.isAuthenticated = false
       this.userId = null
       localStorage.removeItem('user')
+      actualizarWidget()
     },
 
     logout() {
@@ -110,6 +120,7 @@ export const useAuthStore = defineStore('auth', {
             
             // Reiniciar seguimiento de presencia
             handleUserPresence(this.userId, parsedUser.username)
+            actualizarWidget()
           } else {
             console.warn('Datos de usuario incompletos en localStorage')
             this.logout()

@@ -23,6 +23,20 @@ El despliegue de Firebase actualiza la web y los paquetes de escritorio y Androi
 
 Se admiten básculas Bluetooth LE que notifican tramas de peso compatibles con el lector de Rey Pez, como las tramas NVK. Una báscula que solo ofrece Bluetooth clásico por puerto serie requiere otra conexión. La prueba de radio se hace con el iPhone físico y la app en primer plano. La vista previa de reportes de embarque permite abrir el visor de iOS para compartir o imprimir.
 
+### Widget del pedido de crudos
+
+Muestra en la pantalla de inicio el pedido de crudos de hoy. El chico y el mediano enseñan taras, kilos y medidas. El grande detalla cada cliente. Los totales son los mismos del panel de inicio (19 kg por tara) y las medidas sin etiqueta son con cabeza.
+
+1. Instala la versión nueva desde Xcode y abre Rey Pez con tu sesión iniciada. Si ya la tenías abierta, basta con volver a abrirla.
+2. Mantén presionada la pantalla de inicio, toca **Editar → Agregar widget**, busca **Rey Pez** y elige el tamaño.
+3. Al tocarlo se abre el pedido de hoy. Si hay varios pedidos de crudos, o ninguno, abre la lista. Si estabas capturando un pedido, no te saca de él.
+
+El widget consulta Firestore por su cuenta, solo para leer, más o menos cada 30 minutos (iOS decide el momento exacto). También se actualiza al salir de la app. Sin internet conserva el último pedido de hoy con su hora. A medianoche deja de mostrar el del día anterior. Al cerrar sesión, o si se inhabilita la cuenta, se borran la sesión y los datos del widget.
+
+La app y el widget comparten el App Group `group.com.reypez.app` y la sesión se guarda en el Llavero del teléfono. Con la firma automática, Xcode registra ese grupo y el identificador `com.reypez.app.widget` la primera vez. Si marca un error de firma, revisa que los destinos **App** y **Widget** tengan el mismo equipo. Al subir la versión, cambia `MARKETING_VERSION` en los dos destinos.
+
+El código está en `ios/App/Widget` y `src/services/widgetIos.js`. `PedidoCrudos.swift` repite en Swift la regla de `agregarCrudos` (`src/utils/inicio.js`): si cambia una, cambia la otra. `node --test tests/widget-ios.test.cjs` compara las dos (necesita `swiftc`). La imagen de ejemplo se genera con `scripts/ios/vista-previa-widget.swift`.
+
 ### Verificación
 
 Con `npm run ios:sync` se crea el paquete local en `ios-dist`, se copia al proyecto y se comprueba el registro de los complementos. Para probar sin báscula usa `node --test tests/ios-nativo.test.cjs tests/bascula*.test.cjs`. La prueba con periférico simulado cubre permisos, lectura inicial, desconexión y reconexión.

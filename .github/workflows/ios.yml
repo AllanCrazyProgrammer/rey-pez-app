@@ -8,8 +8,12 @@ on:
       - 'capacitor.config.*'
       - 'scripts/preparar-ios.sh'
       - 'src/services/basculaCapacitor.js'
+      - 'src/services/widgetIos.js'
       - 'src/stores/bascula.js'
+      - 'src/utils/inicio.js'
+      - 'scripts/ios/**'
       - 'tests/ios-nativo.test.cjs'
+      - 'tests/widget-ios.test.cjs'
       - '.github/workflows/ios.yml'
 
 permissions:
@@ -28,8 +32,19 @@ jobs:
       - run: npm ci
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-      - name: Probar captura, reconexión y PDF
-        run: node --test tests/ios-nativo.test.cjs tests/bascula*.test.cjs tests/app-despique.test.cjs scripts/test-pdf-delivery.cjs
+      - name: Probar captura, reconexión, widget y PDF
+        run: node --test tests/ios-nativo.test.cjs tests/widget-ios.test.cjs tests/bascula*.test.cjs tests/app-despique.test.cjs scripts/test-pdf-delivery.cjs
+      - name: Dibujar el widget con datos de ejemplo
+        run: |
+          swiftc -parse-as-library -target "$(uname -m)-apple-macos13.0" -o "$RUNNER_TEMP/vista" \
+            scripts/ios/vista-previa-widget.swift \
+            ios/App/Widget/{PedidoCrudos,SesionWidget,ConsultaPedido,VistasPedidoCrudos}.swift
+          "$RUNNER_TEMP/vista" "$RUNNER_TEMP/widget.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: widget
+          path: ${{ runner.temp }}/widget.png
+          retention-days: 7
       - name: Preparar app y complementos
         run: npm run ios:sync
       - name: Verificar compilación para iPhone sin firma
@@ -41,3 +56,7 @@ jobs:
           test -s "$app/public/index.html"
           test -s "$app/Frameworks/CapacitorCommunityBluetoothLe.framework/CapacitorCommunityBluetoothLe"
           plutil -extract NSBluetoothAlwaysUsageDescription raw "$app/Info.plist"
+          widget="$app/PlugIns/Widget.appex"
+          test -x "$widget/Widget"
+          test "$(plutil -extract CFBundleIdentifier raw "$widget/Info.plist")" = com.reypez.app.widget
+          test "$(plutil -extract CFBundleShortVersionString raw "$widget/Info.plist")" = "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")"

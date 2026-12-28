@@ -97,3 +97,10 @@ if (Capacitor.getPlatform() === 'android') {
     .then(m => m.iniciarActualizacionesAndroid())
     .catch(error => console.warn('No se pudo iniciar el actualizador:', error));
 }
+
+// Tocar el widget del iPhone abre el pedido de crudos del día.
+if (process.env.VUE_APP_TARGET === 'ios') {
+  import('./services/widgetIos')
+    .then(m => m.escucharWidget(router))
+    .catch(error => console.warn('No se pudo escuchar el widget:', error));
+}
