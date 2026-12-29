@@ -44,6 +44,10 @@ function lineasLimpio(productos, indice, confirmado) {
     const primeraPesada = !grupo.aviso && !grupo.kilos && !grupo.taras && (totalKilos || totalTaras);
     if (!grupo.productoId || hayValoresInvalidos || primeraPesada) grupo.productoId = producto.id;
     if (hayValoresInvalidos) grupo.aviso = 'Revisar valores no numéricos';
+    // La marca verde «Reportado» cierra la tarjeta. Si se dividió la medida,
+    // exigir la marca en cada pesada, sin contar tarjetas vacías del esqueleto.
+    if (producto.completadoManual) grupo.marcado = true;
+    else if (totalKilos || totalTaras || hayValoresInvalidos) grupo.pendiente = true;
     grupo.kilos += totalKilos;
     grupo.taras += totalTaras;
     // Sin pedido en caché, las tarjetas del esqueleto pueden conservar la
@@ -57,7 +61,7 @@ function lineasLimpio(productos, indice, confirmado) {
   }
 
   const filas = [];
-  for (const { clave, medida, tipo, referencia, kilos, taras, productoId, aviso } of grupos.values()) {
+  for (const { clave, medida, tipo, referencia, kilos, taras, productoId, aviso, marcado, pendiente } of grupos.values()) {
     // Mismo criterio que estadoPedido en la tarjeta: kilos si se indicaron,
     // taras cuando se pidieron solo taras. No convertir una unidad en otra.
     const kg = numeroPedido(referencia?.kilos);
@@ -65,7 +69,10 @@ function lineasLimpio(productos, indice, confirmado) {
     const porKilos = kg > 0 || (!t && kilos > 0);
     if (!kg && !t && kilos <= 0 && taras <= 0) continue;
     const fila = { clase: 'limpio', clave, medida, tipo: tipo || '', productoId, aviso, tarasReferencia: kg && t ? t : 0 };
-    filas.push(comparar(fila, porKilos ? kg : t, porKilos ? kilos : taras, porKilos ? 'kg' : 'taras'));
+    const resultado = comparar(fila, porKilos ? kg : t, porKilos ? kilos : taras, porKilos ? 'kg' : 'taras');
+    // Conservar el peso real, los excedentes y las capturas sin pedido.
+    if (resultado.estado === 'falta' && marcado && !pendiente) resultado.estado = 'reportado';
+    filas.push(resultado);
   }
   return filas;
 }
@@ -156,6 +163,7 @@ export function avanceRevision(fila) {
 }
 
 export function diferenciaRevision(fila) {
+  if (fila.estado === 'reportado') return 'Completado';
   const cantidad = Math.abs(fila.diferencia);
   const texto = cantidadRevision(cantidad, fila.unidad);
   if (fila.estado === 'falta') return (cantidad === 1 ? 'Falta ' : 'Faltan ') + texto;

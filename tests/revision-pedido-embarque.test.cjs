@@ -104,6 +104,60 @@ test('la equivalencia conserva tipos personalizados, etiquetas explícitas y los
   ]);
 });
 
+test('Ozuna: Reportado cierra los dos faltantes sin cambiar los kilos y se puede deshacer', t => {
+  const especial = producto('especial', '51/60 maquila', 594, {
+    tipo: 'c/h20', camaronNeto: 0.7, nombreAlternativoPDF: '51/60', taras: [25], reporteTaras: [25]
+  });
+  const ahumada = producto('ahumada', '51/60', 267, { taras: [11], reporteTaras: [11] });
+  const vm = editor(t, { 4: [especial, ahumada] });
+  vm.emitir([limpio({ ozuna: [
+    pedido('51/60', 600, { tipo: '.7 y .3' }),
+    pedido('51/60 ahumada hacer 180', 300)
+  ] })]);
+  // «Pendiente · Reportado» sigue pendiente hasta marcar como completo.
+  assert.equal(revision.totalDiferencias(vm.resumenPedido.faltantes), 'Limpio 39 kg');
+  Vue.set(especial, 'completadoManual', true);
+  assert.equal(revision.totalDiferencias(vm.resumenPedido.faltantes), 'Limpio 33 kg');
+  Vue.set(ahumada, 'completadoManual', true);
+  assert.equal(vm.resumenPedido.avance.porcentaje, 100);
+  assert.equal(vm.resumenPedido.cubiertas, 2);
+  assert.equal(vm.resumenPedido.faltantes.length, 0);
+  assert.equal(vm.resumenPedido.excedentes.length, 0);
+  assert.deepEqual(vm.revisionPedido.map(f => [f.cargado, f.pedido, revision.diferenciaRevision(f)]), [
+    [594, 600, 'Completado'], [267, 300, 'Completado']
+  ]);
+  const texto = revision.textoRevision(revision.agruparPorCliente(vm.revisionPedido), 'Todas', '28/12/2026', 1);
+  assert.match(texto, /Completado \(594 de 600 kg\)/);
+  assert.doesNotMatch(texto, /Faltan/);
+  especial.completadoManual = false;
+  assert.deepEqual(vm.resumenPedido.faltantes.map(f => f.diferencia), [-6]);
+  assert.equal(vm.resumenPedido.avance.porcentaje, 50);
+});
+
+test('en una medida dividida cuentan todas las tarjetas con pesada y se ignoran las vacías', t => {
+  const a = producto('a', '31/35', 105, { taras: [4], completadoManual: true });
+  const b = producto('b', '31/35', 120, { taras: [5], completadoManual: false });
+  const vm = editor(t, { 4: [producto('vacia', '31/35', 0), a, b] });
+  vm.emitir([limpio({ ozuna: [pedido('31/35', 10, { esTara: true })] })]);
+  assert.equal(revision.totalDiferencias(vm.resumenPedido.faltantes), 'Limpio 1 tara');
+  b.completadoManual = true;
+  assert.equal(vm.resumenPedido.cubiertas, 1);
+  assert.equal(revision.avanceRevision(vm.revisionPedido[0]), '9 de 10 taras');
+  a.completadoManual = false;
+  assert.equal(vm.resumenPedido.cubiertas, 0);
+});
+
+test('marcar como completo no oculta excedentes ni inventa un pedido', t => {
+  const vm = editor(t, { 4: [
+    producto('extra', '31/35', 18, { completadoManual: true }),
+    producto('exceso', '51/60', 115, { completadoManual: true })
+  ] });
+  vm.emitir([limpio({ ozuna: [pedido('51/60', 100)], catarro: [pedido('51/60', 100)] })]);
+  assert.deepEqual(vm.resumenPedido.excedentes.map(f => f.estado), ['exceso', 'extra']);
+  assert.equal(vm.resumenPedido.faltantes.length, 1);
+  assert.equal(vm.resumenPedido.faltantes[0].cliente.id, '2');
+});
+
 test('el peso global puede alcanzar 100 % con una medida faltante para otro cliente', t => {
   const vm = editor(t, { 1: [producto('a', '51/60', 120)], 2: [producto('b', '51/60', 80)] });
   vm.emitir([limpio({ joselito: [pedido('51/60', 100)], catarro: [pedido('51/60', 100)] })]);

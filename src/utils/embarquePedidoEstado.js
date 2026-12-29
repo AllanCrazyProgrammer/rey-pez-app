@@ -39,7 +39,7 @@ export function estadoMedidaProducto(producto, individuales, agrupados, referenc
   const pedido = estadoPedido(referencia, agrupados);
   // Marcado manual como completo (desde el menú del chip): el chip se muestra
   // en verde como si el pedido estuviera cubierto y reportado, sin tocar los
-  // kilos ni el pedido. Solo afecta al chip; el resto del embarque no cambia.
+  // kilos ni el pedido. Revisar pedido también reconoce esta marca.
   if (producto.completadoManual) {
     return { ...pedido, sinPesar: individuales.totalTaras === 0, pedidoCubierto: true, cubierto: true, etiqueta: 'Reportado', completadoManual: true };
   }
