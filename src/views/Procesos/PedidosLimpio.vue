@@ -760,7 +760,7 @@
       @actualizar-completados="actualizarCompletados"
       @actualizar-kilos-refrigerados="actualizarKilosRefrigerados"
       @actualizar-desglose-refrigerados="kilosRefrigeradosDesglose = $event"
-      @medida-renombrada="sincronizarMedidaRenombrada"
+      @medida-renombrada="aplicarDatosPedido"
       @volver="mostrarImpresion = false"
     />
 
@@ -1170,32 +1170,32 @@ export default {
         console.error('Error al cargar las medidas:', error);
       }
     },
+    aplicarDatosPedido(data) {
+      this.fecha = data.fecha;
+      this.pedidoOtilio = data.otilio || [];
+      this.pedidoCatarro = data.catarro || [];
+      this.pedidoJoselito = data.joselito || [];
+      this.pedidoOzuna = data.ozuna || [];
+      this.pedidoLorena = data.lorena || [];
+      this.clientesTemporales = this.normalizarClientesTemporales(data.clientesTemporales || {});
+      this.etiquetasPedido = Array.isArray(data.etiquetas) ? [...data.etiquetas] : [];
+      this.etiquetasColoresPedido = data.etiquetasColores && typeof data.etiquetasColores === 'object'
+        ? { ...data.etiquetasColores }
+        : {};
+      this.migrarEtiquetasLegado();
+      this.inicializarAguaPedidos();
+      this.rendimientosGuardados = data.rendimientos || {};
+      this.divisoresGuardados = data.divisores || {};
+      this.completadosGuardados = data.completados || {};
+      this.kilosRefrigeradosGuardados = data.kilosRefrigerados || {};
+      this.kilosRefrigeradosDesglose = data.kilosRefrigeradosDesglose || {};
+    },
     async cargarPedido(id) {
       try {
         const docRef = doc(db, 'pedidos', id);
         const docSnap = await getDoc(docRef);
         
-        if (docSnap.exists()) {
-          const data = docSnap.data();
-          this.fecha = data.fecha;
-          this.pedidoOtilio = data.otilio || [];
-          this.pedidoCatarro = data.catarro || [];
-          this.pedidoJoselito = data.joselito || [];
-          this.pedidoOzuna = data.ozuna || [];
-          this.pedidoLorena = data.lorena || [];
-          this.clientesTemporales = this.normalizarClientesTemporales(data.clientesTemporales || {});
-          this.etiquetasPedido = Array.isArray(data.etiquetas) ? [...data.etiquetas] : [];
-          this.etiquetasColoresPedido = data.etiquetasColores && typeof data.etiquetasColores === 'object'
-            ? { ...data.etiquetasColores }
-            : {};
-          this.migrarEtiquetasLegado();
-          this.inicializarAguaPedidos();
-          this.rendimientosGuardados = data.rendimientos || {};
-          this.divisoresGuardados = data.divisores || {};
-          this.completadosGuardados = data.completados || {};
-          this.kilosRefrigeradosGuardados = data.kilosRefrigerados || {};
-          this.kilosRefrigeradosDesglose = data.kilosRefrigeradosDesglose || {};
-        }
+        if (docSnap.exists()) this.aplicarDatosPedido(docSnap.data())
       } catch (error) {
         console.error('Error al cargar el pedido:', error);
         alert('Error al cargar el pedido');
@@ -1648,14 +1648,6 @@ export default {
       if (this.clienteActivo === clienteId) {
         this.clienteActivo = 'otilio';
       }
-    },
-    sincronizarMedidaRenombrada(cambios) {
-      // El resumen ya guardó el cambio completo en una sola transacción.
-      if (cambios.rendimientos) this.rendimientosGuardados = cambios.rendimientos
-      if (cambios.divisores) this.divisoresGuardados = cambios.divisores
-      if (cambios.completados) this.completadosGuardados = cambios.completados
-      if (cambios.kilosRefrigerados) this.kilosRefrigeradosGuardados = cambios.kilosRefrigerados
-      if (cambios.kilosRefrigeradosDesglose) this.kilosRefrigeradosDesglose = cambios.kilosRefrigeradosDesglose
     },
     actualizarRendimientos(nuevosRendimientos) {
       this.rendimientosGuardados = { ...nuevosRendimientos };

@@ -7,20 +7,19 @@
       tabindex="0"
       :aria-label="'Kilos refrigerados de ' + medida.medida"
       aria-keyshortcuts="F2 Shift+F10"
+      title="Clic derecho o pulsación larga para cambiar el nombre"
       @click="$emit('abrir-refri')"
+      @contextmenu.prevent.stop="pedirCambioNombre"
+      @touchstart.passive="iniciarPulsacion"
+      @touchmove.passive="moverPulsacion"
+      @touchend="terminarPulsacion"
+      @touchcancel="cancelarPulsacion"
       @keydown.enter="$emit('abrir-refri')"
       @keydown.space.prevent="$emit('abrir-refri')"
       @keydown.f2.prevent="$emit('renombrar')"
       @keydown.shift.f10.prevent="$emit('renombrar')"
     >
-      <h3
-        title="Clic derecho o pulsación larga para cambiar el nombre"
-        @contextmenu.prevent.stop="pedirCambioNombre"
-        @touchstart.passive="iniciarPulsacion"
-        @touchmove.passive="moverPulsacion"
-        @touchend="terminarPulsacion"
-        @touchcancel="cancelarPulsacion"
-      >{{ medida.medida }}<span class="refri-icono" aria-hidden="true"> ❄️</span></h3>
+      <h3>{{ medida.medida }}<span class="refri-icono" aria-hidden="true"> ❄️</span></h3>
       <span v-if="medida.soloRefri" class="solo-refri-etiqueta">Solo refrigerado</span>
     </header>
 
@@ -184,6 +183,10 @@ export default {
 }
 
 .tarjeta-franja {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
   margin: 0;
   padding: 8px 8px 7px;
   background: #343a40;
@@ -202,10 +205,6 @@ export default {
 }
 
 .tarjeta-franja h3 {
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-  touch-action: manipulation;
   margin: 0;
   font-size: 13px;
   line-height: 1.25;

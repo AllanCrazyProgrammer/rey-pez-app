@@ -182,7 +182,7 @@ test('solo renombra las filas de la tarjeta elegida y mantiene el preparado por 
   })
 })
 
-test('evita nombres vacíos, colisiones y guardados sobre una medida que cambió', () => {
+test('evita nombres vacíos, uniones sin confirmar y guardados sobre una medida que cambió', () => {
   const datos = pedido({ otilio: [item(10)], kilosRefrigerados: { '51 muela': 944 }, rendimientos: { '51 muela': 1.1, '61/70': 1.3 } })
   const grupo = agrupar(datos).find(t => t.soloRefri)
   for (const nombre of [' ', '( )', '__proto__', '51/60', '61/70']) assert.throws(() => renombrar(datos, grupo, nombre))
@@ -191,7 +191,202 @@ test('evita nombres vacíos, colisiones y guardados sobre una medida que cambió
   assert.deepEqual(renombrar(datos, grupo, '51 Muela').kilosRefrigerados, { '51 Muela': 944 })
 })
 
-test('el nombre distingue el clic y el toque de la pulsación larga y del menú contextual', t => {
+function propuesta(datos, grupo, nombre, opciones) {
+  let union
+  assert.throws(() => renombrar(datos, grupo, nombre, opciones), error => {
+    union = error.union
+    return !!union
+  })
+  return union
+}
+
+test('junta dos medidas solo refrigeradas, muestra la suma y no vuelve a aplicar el embarque al recargar', async () => {
+  const fecha = '2026-12-29'
+  const filas = [{ medida: '31 muela', kilos: 1450 }, { medida: '51 muela', kilos: 944 }]
+  const kilos = { '31 muela': 1450, '51 muela': 944, '41/50': 1356 }
+  const datos = pedido({
+    kilosRefrigerados: kilos,
+    refriAnteriorAplicado: { fecha, kilosPorMedida: kilos },
+    rendimientos: { '31 muela': '1.2', '51 muela': '1.15' },
+    divisores: { '31 muela': 20, '51 muela': 22 }
+  })
+  const antes = structuredClone(datos)
+  const grupo = agrupar(datos).find(t => t.medida === '51 muela')
+  const nombre = '  31  MUÉLA  '
+  const confirmacion = propuesta(datos, grupo, nombre)
+  assert.deepEqual(datos, antes)
+  assert.equal(confirmacion.nombre, '31 muela')
+  assert.equal(confirmacion.refrigerados, 2394)
+  assert.deepEqual(component.computed.sumasMedidas.call({ unionMedidas: confirmacion }), [
+    { etiqueta: 'Refrigerados', origen: '944', destino: '1,450', total: '2,394' }
+  ])
+  const anterior = { fecha, filas }
+  const cambios = renombrar(datos, grupo, nombre, { confirmacion, anterior })
+  assert.deepEqual(datos, antes)
+  assert.deepEqual(cambios.kilosRefrigerados, { '31 muela': 2394, '41/50': 1356 })
+  assert.deepEqual(cambios.refriAnteriorAplicado, { fecha, kilosPorMedida: cambios.kilosRefrigerados })
+  assert.deepEqual(cambios.desgloseRefrigerados, { '31 muela': { total: 2394, refri: { fecha, kilos: 2394, filas } } })
+  assert.deepEqual(cambios.rendimientos, { '31 muela': '1.2' })
+  assert.deepEqual(cambios.divisores, { '31 muela': 20 })
+  const vista = { ...component.methods, ...cambios, editando: true, pedidoId: 'p', refriAnterior: anterior }
+  await vista.aplicarRefriAnteriorAutomaticamente()
+  assert.equal(vista.obtenerKilosRefrigerados('31 muela'), 2394)
+  assert.deepEqual(vista.calcularTotalesPorMedida().map(m => m.medida), ['31 muela', '41/50'])
+})
+
+test('suma las filas de clientes sin perder taras, notas, estados ni mezclar el pedido con refrigerados', () => {
+  const datos = pedido({
+    otilio: [item(2, { medida: '21/25', esTara: true, nota: 'Kileado' }), item(5, { medida: '31/40' }), item(50)],
+    clientesTemporales: { t: { nombre: 'Temporal', pedidos: [item(20, { medida: '21/25' })] } },
+    ozuna: [item(9, { medida: '21/25', esMaquila: true })],
+    catarro: [item(30), item(99, { medida: '21/25', esSelecta: true })],
+    completados: { otilio: { 0: true, 1: false, 2: true } },
+    kilosRefrigerados: { '21/25': 10.1, '51/60': 20.2, '21/25 Selecta': 6 },
+    rendimientos: { '21/25': '1.1', '51/60': '' }, divisores: { '21/25': 22 }
+  })
+  const grupo = agrupar(datos).find(t => t.medida === '21/25')
+  const confirmacion = propuesta(datos, grupo, '51/60')
+  assert.equal(confirmacion.pedido, 150)
+  assert.equal(confirmacion.refrigerados, 30.3)
+  const unidos = { ...datos, ...renombrar(datos, grupo, '51/60', { confirmacion }) }
+  assert.deepEqual(unidos.otilio.map(i => i.medida), ['31/40', '51/60', '51/60'])
+  assert.equal(unidos.otilio[1].nota, 'Kileado')
+  assert.equal(unidos.otilio[1].esTara, true)
+  assert.deepEqual(unidos.completados.otilio, { 0: false, 1: true, 2: true })
+  assert.equal(unidos.clientesTemporales.t.pedidos[0].medida, '51/60')
+  assert.deepEqual(unidos.catarro, datos.catarro)
+  assert.deepEqual(unidos.ozuna, datos.ozuna)
+  assert.deepEqual(unidos.rendimientos, { '51/60': '1.1' })
+  assert.deepEqual(unidos.divisores, { '51/60': 22 })
+  assert.deepEqual(unidos.kilosRefrigerados, { '51/60': 30.3, '21/25 Selecta': 6 })
+  assert.deepEqual(resumen(unidos), resumen(datos))
+  const tarjetas = component.methods.calcularTotalesPorMedida.call({
+    pedidoOtilio: unidos.otilio, pedidoCatarro: unidos.catarro, pedidoOzuna: unidos.ozuna,
+    clientesTemporales: unidos.clientesTemporales, kilosRefrigerados: unidos.kilosRefrigerados
+  })
+  assert.deepEqual(tarjetas.find(t => t.medida === '51/60'), { medida: '51/60', total: 150 })
+  assert.ok(!tarjetas.some(t => t.medida === '21/25'))
+})
+
+test('puede juntar una medida de pedido con otra solo refrigerada en ambos sentidos', () => {
+  const datos = pedido({ otilio: [item(80)], kilosRefrigerados: { '51 muela': 12.345678 } })
+  for (const [origen, destino] of [['51/60', '51 muela'], ['51 muela', '51/60']]) {
+    const grupo = agrupar(datos).find(t => t.medida === origen)
+    const confirmacion = propuesta(datos, grupo, destino)
+    assert.equal(confirmacion.pedido, 80)
+    assert.equal(confirmacion.refrigerados, 12.345678)
+    const resultado = { ...datos, ...renombrar(datos, grupo, destino, { confirmacion }) }
+    assert.deepEqual(resultado.kilosRefrigerados, { [destino]: 12.345678 })
+    assert.deepEqual(resultado.otilio, [item(80, { medida: destino })])
+    assert.equal(agrupar(resultado).length, 1)
+  }
+})
+
+test('suma los ajustes y desgloses de ambas medidas con sus fuentes sin duplicar conceptos', () => {
+  const fecha = '2026-12-30'
+  const filaA = { medida: 'A', total: 12, rendimiento: 1.2 }
+  const filaB = { medida: 'B', total: 22, rendimiento: 1.1 }
+  const lineaA = { concepto: 'Ajustado', kilos: 8 }
+  const lineaB = { concepto: 'Segundo', kilos: 21 }
+  const datos = pedido({
+    kilosRefrigerados: { A: 8, B: 21, C: 4 },
+    kilosRefrigeradosDesglose: { a: [lineaA], B: [lineaB] },
+    desgloseRefrigerados: {
+      A: { total: 8, resumen: { fecha, kilos: 10, filas: [filaA] }, manual: -2 },
+      B: { total: 21, resumen: { fecha, kilos: 20, filas: [filaB] }, manual: 1 },
+      C: { total: 4, manual: 4 }
+    }
+  })
+  const grupo = agrupar(datos)[0]
+  const confirmacion = propuesta(datos, grupo, 'b')
+  const cambios = renombrar(datos, grupo, 'b', { confirmacion })
+  assert.deepEqual(cambios.kilosRefrigeradosDesglose, { B: [lineaB, lineaA] })
+  assert.deepEqual(cambios.desgloseRefrigerados, {
+    B: { total: 29, resumen: { fecha, kilos: 30, filas: [filaB, filaA] }, manual: -1 },
+    C: { total: 4, manual: 4 }
+  })
+})
+
+test('unir medidas con la misma etiqueta o maquila respeta las demás variantes', () => {
+  const datos = pedido({
+    ozuna: ['21/25', '51/60'].flatMap(medida => [
+      item(10, { medida, esMaquila: true, etiqueta: 'Selecta' }), item(20, { medida })
+    ])
+  })
+  const grupo = agrupar(datos).find(t => t.medida === '21/25 Maq Selecta')
+  const confirmacion = propuesta(datos, grupo, '51/60')
+  const cambios = renombrar(datos, grupo, '51/60', { confirmacion })
+  assert.equal(confirmacion.pedido, 20)
+  assert.equal(confirmacion.nombre, '51/60 Maq Selecta')
+  assert.deepEqual(agrupar({ ...datos, ...cambios }).map(t => t.medida), ['21/25', '51/60', '51/60 Maq Selecta'])
+  assert.deepEqual(resumen({ ...datos, ...cambios }), resumen(datos))
+})
+
+test('la confirmación solo autoriza la suma revisada y no se puede volver a aplicar', () => {
+  const datos = pedido({ kilosRefrigerados: { A: 12, B: 15, C: 5 } })
+  const grupo = agrupar(datos)[0]
+  const confirmacion = propuesta(datos, grupo, 'B')
+  const actual = pedido({ kilosRefrigerados: { A: 12, B: 30, C: 5 } })
+  const actualizada = propuesta(actual, grupo, 'B', { confirmacion })
+  assert.equal(actualizada.refrigerados, 42)
+  assert.equal(propuesta(datos, grupo, 'C', { confirmacion }).refrigerados, 17)
+  assert.throws(() => renombrar(pedido({ kilosRefrigerados: { A: 12 } }), grupo, 'B', { confirmacion }), /cambió/)
+  const cambios = renombrar(actual, grupo, 'B', { confirmacion: actualizada })
+  assert.deepEqual(cambios.kilosRefrigerados, { B: 42, C: 5 })
+  assert.throws(() => renombrar({ ...actual, ...cambios }, grupo, 'B', { confirmacion: actualizada }), /cambió/)
+})
+
+test('al juntar varias veces se conserva cada captura con su fecha y los ajustes se cuentan una sola vez', () => {
+  const datos = pedido({ kilosRefrigerados: { A: 0.1, B: 0.2, C: 1.25 } })
+  const captura = { fecha: 10, kilos: 0.1 }
+  const capturaDestino = { fecha: 20, kilos: 0.2 }
+  const grupo = agrupar(datos)[0]
+  const confirmacion = propuesta(datos, grupo, 'B')
+  const unidos = { ...datos, ...renombrar(datos, grupo, 'B', { confirmacion, captura, capturaDestino }) }
+  const siguiente = agrupar(unidos)[1]
+  const tercera = { fecha: 30, kilos: 1.25 }
+  const cambios = renombrar(unidos, siguiente, 'B', { confirmacion: propuesta(unidos, siguiente, 'B'), captura: tercera })
+  assert.deepEqual(cambios.kilosRefrigerados, { B: 1.55 })
+  const asistente = cambios.desgloseRefrigerados.B.asistente
+  assert.equal(asistente.kilos, 1.55)
+  const modal = load('src/components/Existencias/KilosRefrigeradosModal.vue').default
+  assert.deepEqual(modal.methods.partes(asistente), [capturaDestino, captura, tercera])
+})
+
+test('al juntar un saldo con conceptos y otro manual, el modal conserva ambos sin generar diferencias', () => {
+  const datos = pedido({
+    kilosRefrigerados: { A: 10, B: 18 },
+    kilosRefrigeradosDesglose: { A: [{ concepto: 'Lote A', kilos: 10 }] },
+    desgloseRefrigerados: { B: { total: 18, manual: 18 } }
+  })
+  const grupo = agrupar(datos)[0]
+  const resultado = renombrar(datos, grupo, 'B', { confirmacion: propuesta(datos, grupo, 'B') })
+  const modal = load('src/components/Existencias/KilosRefrigeradosModal.vue').default.computed
+  const vista = {
+    origen: resultado.desgloseRefrigerados.B, desglose: resultado.kilosRefrigeradosDesglose.B,
+    kilosRefrigeradosIniciales: resultado.kilosRefrigerados.B
+  }
+  vista.fuentesAdicionales = modal.fuentesAdicionales.call(vista)
+  vista.lineasDesglose = modal.lineasDesglose.call(vista)
+  assert.deepEqual(vista.lineasDesglose, [{ concepto: 'Lote A', kilos: 10 }])
+  assert.deepEqual(modal.fuentes.call(vista), { total: 28, manual: 18 })
+})
+
+test('la vista independiente usa las filas más recientes de otro cliente tras reconfirmar', () => {
+  const datos = pedido({ otilio: [item(130)], catarro: [item(60, { medida: '31/40' })] })
+  const original = agrupar(datos).find(t => t.medida === '51/60')
+  const reciente = { ...datos, catarro: [item(90, { medida: '31/40' })] }
+  const confirmacion = propuesta(reciente, original, '31/40', { confirmacion: propuesta(datos, original, '31/40') })
+  const actualizado = { ...reciente, ...renombrar(reciente, original, '31/40', { confirmacion }) }
+  const vista = {
+    ...component.methods, $listeners: {}, pedidoOtilio: datos.otilio, pedidoCatarro: datos.catarro,
+    clientesTemporales: {}, kilosRefrigerados: {}
+  }
+  vista.mostrarPedidoActualizado(actualizado)
+  assert.deepEqual(vista.calcularTotalesPorMedida(), [{ medida: '31/40', total: 220 }])
+})
+
+test('el encabezado completo distingue el toque de la pulsación larga y del menú contextual', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const ruta = 'src/views/Procesos/components/TarjetaMedidaResumen.vue'
   const componente = load(ruta).default
@@ -205,7 +400,7 @@ test('el nombre distingue el clic y el toque de la pulsación larga y del menú 
   vm.$on('renombrar', () => eventos.push('nombre'))
   vm.$on('abrir-refri', () => eventos.push('kilos'))
   const franja = vm._render().children[0]
-  const nombre = franja.children[0].data.on
+  const nombre = franja.data.on
   const dedo = x => ({ touches: [{ clientX: x, clientY: 40 }] })
   const inicio = () => nombre['&touchstart'](dedo(20))
   const menu = () => nombre.contextmenu({ preventDefault() {}, stopPropagation() {} })

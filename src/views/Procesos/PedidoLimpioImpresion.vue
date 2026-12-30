@@ -636,7 +636,32 @@
       @click.self="cerrarCambioNombreMedida"
       @contextmenu.self.prevent
     >
-      <form @submit.prevent="guardarNombreMedida">
+      <form v-if="unionMedidas" key="juntar" @submit.prevent="guardarNombreMedida">
+        <h3 id="titulo-nombre-medida" ref="tituloUnion" tabindex="-1">¿Juntar las medidas?</h3>
+        <p id="alcance-nombre-medida">
+          Los kilos de <strong>{{ unionMedidas.origen.medida }}</strong> se sumarán a
+          <strong>{{ unionMedidas.nombre }}</strong>. Quedará una sola tarjeta en este pedido.
+        </p>
+        <dl class="sumas-medidas">
+          <div v-for="suma in sumasMedidas" :key="suma.etiqueta">
+            <dt>{{ suma.etiqueta }}</dt>
+            <dd>{{ suma.origen }} + {{ suma.destino }} = <strong>{{ suma.total }} kg</strong></dd>
+          </div>
+        </dl>
+        <small v-if="unionMedidas.rendimiento || unionMedidas.divisor">
+          <template v-if="unionMedidas.rendimiento">Rendimiento de {{ unionMedidas.rendimiento }}</template>
+          <template v-if="unionMedidas.rendimiento && unionMedidas.divisor"> · </template>
+          <template v-if="unionMedidas.divisor">Máster de {{ unionMedidas.divisor }} kg</template>
+        </small>
+        <p v-if="edicionMedida.error" role="alert">{{ edicionMedida.error }}</p>
+        <footer>
+          <button type="button" class="rp-boton" :disabled="edicionMedida.guardando" @click="volverAlNombreMedida">Volver</button>
+          <button type="submit" class="rp-boton rp-principal" :disabled="!puedeGuardarNombreMedida">
+            {{ edicionMedida.preparando || edicionMedida.guardando ? 'Juntando…' : 'Juntar medidas' }}
+          </button>
+        </footer>
+      </form>
+      <form v-else key="renombrar" @submit.prevent="guardarNombreMedida">
         <h3 id="titulo-nombre-medida">Cambiar nombre de la medida</h3>
         <p id="alcance-nombre-medida">
           <template v-if="edicionMedida.grupo.soloRefri">Se conservarán los {{ formatDecimal(obtenerKilosRefrigerados(edicionMedida.grupo.medida)) }} kg refrigerados de este pedido.</template>
@@ -720,7 +745,7 @@ import TarjetaMedidaResumen from './components/TarjetaMedidaResumen.vue'
 import { colorParaEtiqueta } from '@/utils/coloresEtiquetas'
 import { fondoMedidaPorNombre } from '@/utils/coloresMedidas'
 import { resumirTotalesPedidoLimpio } from '@/utils/resumenTotalesPedidoLimpio'
-import { pedidoDeVista, agruparMedidasPedidoLimpio, cambiosNombreMedida, ErrorNombreMedida } from '@/utils/medidasPedidoLimpio'
+import { pedidoDeVista, agruparMedidasPedidoLimpio, kilosGrupoMedida, cambiosNombreMedida, ErrorNombreMedida } from '@/utils/medidasPedidoLimpio'
 import { formatearAgua, aguaEsPersonalizada } from '@/utils/factorAgua'
 import { embarquesAnteriores } from '../../../functions/lib/embarquesAnteriores'
 import { normalizarFechaValor } from '@/utils/dateUtils'
@@ -734,10 +759,7 @@ import {
   combinarKilosRefrigerados,
   normalizarClaveMedida
 } from '@/utils/kilosRefrigerados'
-import {
-  calcularKilosItemPedidoLimpio,
-  calcularTotalesClientePedidoLimpio
-} from '@/utils/calculosPedidoLimpio'
+import { calcularTotalesClientePedidoLimpio } from '@/utils/calculosPedidoLimpio'
 import { colorCliente, tintaCliente } from '@/constants/coloresClientes'
 import { db } from '@/firebase'
 import { useUIStore } from '@/stores/ui'
@@ -904,6 +926,21 @@ export default {
     },
     medidasResumen() {
       return this.calcularTotalesPorMedida(true)
+    },
+    unionMedidas() {
+      return this.edicionMedida?.union
+    },
+    sumasMedidas() {
+      const union = this.unionMedidas
+      if (!union) return []
+      const kg = n => n.toLocaleString('es-MX', { maximumFractionDigits: 6 })
+      const suma = (campo, etiqueta) => ({
+        etiqueta, origen: kg(union.origen[campo]), destino: kg(union.destino[campo]), total: kg(union[campo])
+      })
+      const sumas = []
+      if (union.origen.filas || union.destino.filas) sumas.push(suma('pedido', 'Pedido'))
+      if (union.refrigerados) sumas.push(suma('refrigerados', 'Refrigerados'))
+      return sumas
     },
     puedeGuardarNombreMedida() {
       const edicion = this.edicionMedida
@@ -2130,14 +2167,14 @@ export default {
     calcularTotalesPorMedida(incluirGrupo = false) {
       return agruparMedidasPedidoLimpio(pedidoDeVista(this)).map(grupo => ({
         medida: grupo.medida,
-        total: Math.round(grupo.filas.reduce((suma, { item, clienteId }) => suma + calcularKilosItemPedidoLimpio(item, clienteId), 0)),
+        total: Math.round(kilosGrupoMedida(grupo)),
         ...(incluirGrupo ? { grupo } : {}),
         ...(grupo.soloRefri ? { soloRefri: true } : {})
       }))
     },
     abrirCambioNombreMedida(grupo) {
       if (this.edicionMedida || this.modalKilosVisible) return
-      this.edicionMedida = { grupo, nombre: grupo.base, error: '', preparando: false, guardando: false }
+      this.edicionMedida = { grupo, nombre: grupo.base, union: null, error: '', preparando: false, guardando: false }
       this.$nextTick(() => {
         this.$refs.dialogoNombre.showModal()
         this.$refs.nuevoNombreMedida.select()
@@ -2148,62 +2185,100 @@ export default {
       this.$refs.dialogoNombre.close()
       this.edicionMedida = null
     },
+    volverAlNombreMedida() {
+      this.edicionMedida = { ...this.edicionMedida, union: null, error: '', preparando: false }
+      this.$nextTick(() => this.$refs.nuevoNombreMedida?.select())
+    },
     async guardarNombreMedida() {
       if (!this.puedeGuardarNombreMedida) return
       const edicion = this.edicionMedida
       const nombre = edicion.nombre.trim()
+      const confirmacion = edicion.union
       if (this.acomodandoKilosRefrigerados || this.guardandoMedidaRefri) {
         edicion.error = 'Espera a que termine el guardado de refrigerados.'
         return
       }
       edicion.preparando = true
       edicion.error = ''
-      let cambios
+      let actualizado
       try {
         const medida = edicion.grupo.medida
         await this._cargaRefriAnterior
         await this.prepararOrigenRefrigerados(medida)
+        if (confirmacion) await this.prepararOrigenRefrigerados(confirmacion.destino.medida)
         if (this.edicionMedida !== edicion || this._isDestroyed) return
         const captura = this.capturasRefrigerados?.[normalizarClaveMedida(medida)]
+        const capturaDestino = confirmacion && this.capturasRefrigerados?.[normalizarClaveMedida(confirmacion.destino.medida)]
         edicion.preparando = false
         edicion.guardando = true
         const ref = doc(db, 'pedidos', this.pedidoId)
-        cambios = await runTransaction(db, async transaccion => {
+        actualizado = await runTransaction(db, async transaccion => {
           const snap = await transaccion.get(ref)
           const datos = snap.data()
           if (!datos || datos.tipo !== 'limpio') {
             throw new ErrorNombreMedida('El pedido ya no está disponible.')
           }
-          const campos = cambiosNombreMedida(datos, edicion.grupo, nombre, { anterior: this.refriAnterior, captura })
+          const campos = cambiosNombreMedida(datos, edicion.grupo, nombre, {
+            anterior: this.refriAnterior, captura, capturaDestino, confirmacion
+          })
           transaccion.update(ref, campos)
-          return campos
+          return { ...datos, ...campos }
         })
       } catch (error) {
         edicion.preparando = false
         edicion.guardando = false
-        edicion.error = error instanceof ErrorNombreMedida ? error.message : 'No se pudo guardar el nombre. Revisa la conexión e intenta de nuevo.'
-        this.$nextTick(() => this.$refs.nuevoNombreMedida?.focus())
+        if (error instanceof ErrorNombreMedida) {
+          edicion.union = error.union
+          edicion.error = error.union && !confirmacion ? '' : error.message
+        } else {
+          edicion.error = 'No se pudo guardar. Revisa la conexión e intenta de nuevo.'
+        }
+        this.$nextTick(() => (this.$refs.tituloUnion || this.$refs.nuevoNombreMedida)?.focus())
         return
       }
       if (this._isDestroyed) return
-      // La vista puede abrirse como ruta independiente o desde el editor.
-      // Actualizar ambas solo después de confirmar el guardado.
-      const pedido = pedidoDeVista(this)
-      for (const { item, clienteId } of edicion.grupo.filas) {
-        if (clienteId === 'temporal') item.medida = nombre
-      }
-      for (const [campo, valor] of Object.entries(cambios)) {
-        if (Array.isArray(pedido[campo])) pedido[campo].splice(0, pedido[campo].length, ...valor)
-        else if (campo === 'kilosRefrigeradosDesglose') this.conceptosAsistente = valor
-        else if (campo !== 'clientesTemporales') this[campo] = valor
-      }
-      this.aplicarEstadosCompletado()
-      this.$emit('medida-renombrada', cambios)
+      this.mostrarPedidoActualizado(actualizado)
       await this.$nextTick()
       edicion.guardando = false
       this.cerrarCambioNombreMedida()
-      const tarjeta = this.$refs.tarjetasResumen?.find(t => t.medida.medida === nombre + edicion.grupo.sufijo)
+      const final = confirmacion?.nombre || nombre + edicion.grupo.sufijo
+      const tarjeta = this.$refs.tarjetasResumen?.find(t => t.medida.medida === final)
       tarjeta?.$refs.franja.focus()
+    },
+    mostrarPedidoActualizado(pedido) {
+      // Usar también las filas de destino leídas por la transacción. Pueden
+      // haber cambiado en otro dispositivo mientras se confirmaba la suma.
+      this.refriAnteriorAplicado = pedido.refriAnteriorAplicado || null
+      this.desgloseRefrigerados = pedido.desgloseRefrigerados || {}
+      this.conceptosAsistente = pedido.kilosRefrigeradosDesglose || {}
+      const temporales = pedido.clientesTemporales || {}
+      for (const [id, cliente] of Object.entries(temporales)) {
+        const filas = Array.isArray(cliente) ? cliente : cliente?.pedidos || []
+        // Los checks de clientes temporales solo existen en la vista previa.
+        const locales = this.clientesTemporales[id]?.pedidos || []
+        filas.forEach((fila, i) => {
+          if (locales[i]?.completado !== undefined) fila.completado = locales[i].completado
+        })
+      }
+      if (this.$listeners['medida-renombrada']) {
+        this.$emit('medida-renombrada', pedido)
+        return
+      }
+      // Al imprimir desde el historial, las filas llegan como parámetros de la ruta.
+      for (const [campo, filas] of Object.entries(pedidoDeVista(this))) {
+        if (Array.isArray(filas)) filas.splice(0, filas.length, ...(pedido[campo] || []))
+      }
+      for (const id of Object.keys(this.clientesTemporales)) {
+        if (!temporales[id]) this.$delete(this.clientesTemporales, id)
+      }
+      for (const [id, cliente] of Object.entries(temporales)) {
+        if (cliente) this.$set(this.clientesTemporales, id, Array.isArray(cliente) ? { id, nombre: id, pedidos: cliente } : cliente)
+      }
+      this.rendimientos = pedido.rendimientos || {}
+      this.divisores = pedido.divisores || {}
+      this.completados = pedido.completados || {}
+      this.kilosRefrigerados = pedido.kilosRefrigerados || {}
+      this.aplicarEstadosCompletado()
     },
     asignarRendimientoMedida(medida, valor) {
       this.$set(this.rendimientos, medida.medida, valor)
@@ -2528,6 +2603,17 @@ export default {
   margin: 0;
 }
 .dialogo-nombre-medida p { color: var(--rp-suave); margin: 8px 0 18px; }
+.sumas-medidas {
+  padding: 12px 16px;
+  margin: 0;
+  border-radius: 10px;
+  background: var(--rp-alto);
+  font-variant-numeric: tabular-nums;
+}
+.sumas-medidas div + div { border-top: 1px solid var(--rp-linea); margin-top: 10px; padding-top: 10px; }
+.sumas-medidas dt { font-size: .9rem; color: var(--rp-suave); }
+.sumas-medidas dd { margin: 2px 0 0; font-size: 1.05rem; }
+.sumas-medidas strong { font-size: 1.15rem; white-space: nowrap; }
 .dialogo-nombre-medida label { font-weight: 700; margin-bottom: 6px; }
 .dialogo-nombre-medida input {
   width: 100%;
