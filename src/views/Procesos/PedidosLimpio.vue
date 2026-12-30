@@ -760,6 +760,7 @@
       @actualizar-completados="actualizarCompletados"
       @actualizar-kilos-refrigerados="actualizarKilosRefrigerados"
       @actualizar-desglose-refrigerados="kilosRefrigeradosDesglose = $event"
+      @medida-renombrada="sincronizarMedidaRenombrada"
       @volver="mostrarImpresion = false"
     />
 
@@ -878,6 +879,8 @@ import NuevoClienteModal from '@/components/Clientes/NuevoClienteModal.vue'
 import EtiquetasMedida from '@/components/Medidas/EtiquetasMedida.vue'
 import { COLORES_ETIQUETAS, colorPorIndice } from '@/utils/coloresEtiquetas'
 import { AGUA_DEFAULT } from '@/utils/factorAgua'
+import { extraerFilasPedidoLimpio } from '@/utils/analisisPedidosLimpio'
+import { ordenarPedidosPorMedida, pedidoDeVista } from '@/utils/medidasPedidoLimpio'
 import {
   calcularTotalesClientePedidoLimpio,
   calcularTotalesPedidoLimpio
@@ -1034,6 +1037,14 @@ export default {
         })
       }
 
+      // Los nombres personalizados se pueden volver a seleccionar en este
+      // pedido sin darlos de alta en el catálogo general.
+      const nombres = new Set(medidas.map(m => m.nombre))
+      for (const { item } of extraerFilasPedidoLimpio(pedidoDeVista(this))) {
+        if (!item?.medida || nombres.has(item.medida)) continue
+        nombres.add(item.medida)
+        medidas.push({ id: 'pedido-' + item.medida, nombre: item.medida })
+      }
       return medidas
     },
     // Cálculos para Otilio
@@ -1513,25 +1524,7 @@ export default {
       item.nota = nota;
       this.itemSeleccionadoNotas = null;
     },
-    ordenarPedidosPorMedida(pedidos) {
-      // Creamos una copia del array para no mutar el original directamente
-      const pedidosOrdenados = [...pedidos];
-      
-      // Separamos los pedidos con medida y tipo de los que no los tienen
-      const pedidosCompletos = pedidosOrdenados.filter(p => p.medida && p.tipo);
-      const pedidosIncompletos = pedidosOrdenados.filter(p => !p.medida || !p.tipo);
-      
-      // Ordenamos solo los pedidos completos
-      pedidosCompletos.sort((a, b) => {
-        if (a.medida === b.medida) {
-          return a.tipo.localeCompare(b.tipo);
-        }
-        return a.medida.localeCompare(b.medida);
-      });
-      
-      // Retornamos primero los incompletos y luego los ordenados
-      return [...pedidosIncompletos, ...pedidosCompletos];
-    },
+    ordenarPedidosPorMedida,
     isClienteTemporal(clienteId) {
       return !CLIENTES_FIJOS.includes(clienteId);
     },
@@ -1655,6 +1648,14 @@ export default {
       if (this.clienteActivo === clienteId) {
         this.clienteActivo = 'otilio';
       }
+    },
+    sincronizarMedidaRenombrada(cambios) {
+      // El resumen ya guardó el cambio completo en una sola transacción.
+      if (cambios.rendimientos) this.rendimientosGuardados = cambios.rendimientos
+      if (cambios.divisores) this.divisoresGuardados = cambios.divisores
+      if (cambios.completados) this.completadosGuardados = cambios.completados
+      if (cambios.kilosRefrigerados) this.kilosRefrigeradosGuardados = cambios.kilosRefrigerados
+      if (cambios.kilosRefrigeradosDesglose) this.kilosRefrigeradosDesglose = cambios.kilosRefrigeradosDesglose
     },
     actualizarRendimientos(nuevosRendimientos) {
       this.rendimientosGuardados = { ...nuevosRendimientos };

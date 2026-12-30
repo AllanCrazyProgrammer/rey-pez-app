@@ -1,15 +1,26 @@
 <template>
   <article class="tarjeta-medida">
     <header
+      ref="franja"
       class="tarjeta-franja"
       role="button"
       tabindex="0"
       :aria-label="'Kilos refrigerados de ' + medida.medida"
+      aria-keyshortcuts="F2 Shift+F10"
       @click="$emit('abrir-refri')"
       @keydown.enter="$emit('abrir-refri')"
       @keydown.space.prevent="$emit('abrir-refri')"
+      @keydown.f2.prevent="$emit('renombrar')"
+      @keydown.shift.f10.prevent="$emit('renombrar')"
     >
-      <h3>{{ medida.medida }}<span class="refri-icono" aria-hidden="true"> ❄️</span></h3>
+      <h3
+        title="Clic derecho o pulsación larga para cambiar el nombre"
+        @contextmenu.prevent.stop="pedirCambioNombre"
+        @touchstart.passive="iniciarPulsacion"
+        @touchmove.passive="moverPulsacion"
+        @touchend="terminarPulsacion"
+        @touchcancel="cancelarPulsacion"
+      >{{ medida.medida }}<span class="refri-icono" aria-hidden="true"> ❄️</span></h3>
       <span v-if="medida.soloRefri" class="solo-refri-etiqueta">Solo refrigerado</span>
     </header>
 
@@ -117,8 +128,43 @@ export default {
       return Math.round(Math.max(0, this.faltantes) * this.rendimiento)
     }
   },
+  beforeDestroy() {
+    this.cancelarPulsacion()
+  },
   methods: {
-    formatDecimal: formatearUnDecimal
+    formatDecimal: formatearUnDecimal,
+    iniciarPulsacion(evento) {
+      this.cancelarPulsacion()
+      if (evento.touches.length !== 1) return
+      const { clientX, clientY } = evento.touches[0]
+      this._pulsacion = { clientX, clientY, timer: setTimeout(this.pedirCambioNombre, 550) }
+    },
+    moverPulsacion(evento) {
+      const inicio = this._pulsacion
+      if (!inicio || inicio.abierta) return
+      const toque = evento.touches[0]
+      if (evento.touches.length !== 1 || Math.hypot(toque.clientX - inicio.clientX, toque.clientY - inicio.clientY) > 10) {
+        this.cancelarPulsacion()
+      }
+    },
+    pedirCambioNombre() {
+      // Android también puede enviar contextmenu durante la pulsación.
+      if (this._pulsacion) {
+        if (this._pulsacion.abierta) return
+        clearTimeout(this._pulsacion.timer)
+        this._pulsacion.abierta = true
+      }
+      this.$emit('renombrar')
+    },
+    terminarPulsacion(evento) {
+      // Impedir que el clic sintetizado abra los kilos al levantar el dedo.
+      if (this._pulsacion?.abierta && evento.cancelable) evento.preventDefault()
+      this.cancelarPulsacion()
+    },
+    cancelarPulsacion() {
+      if (this._pulsacion) clearTimeout(this._pulsacion.timer)
+      this._pulsacion = null
+    }
   }
 }
 </script>
@@ -156,6 +202,10 @@ export default {
 }
 
 .tarjeta-franja h3 {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
   margin: 0;
   font-size: 13px;
   line-height: 1.25;

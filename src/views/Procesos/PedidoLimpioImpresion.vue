@@ -480,8 +480,9 @@
         />
         <div v-if="activeResumenTab === 'medida'" class="medidas-grid" aria-label="Resumen por medida">
           <TarjetaMedidaResumen
-            v-for="(medida, index) in calcularTotalesPorMedida()"
-            :key="medida.medida + '-' + index"
+            v-for="medida in medidasResumen"
+            :key="medida.grupo.clave"
+            ref="tarjetasResumen"
             :medida="medida"
             :rendimiento="rendimientos[medida.medida]"
             :divisor="divisores[medida.medida]"
@@ -489,10 +490,11 @@
             :faltantes="obtenerKilosFaltantes(medida)"
             :es-granja="esMedidaGranja(medida.medida)"
             @abrir-refri="abrirModalKilosRefrigerados(medida)"
+            @renombrar="abrirCambioNombreMedida(medida.grupo)"
             @input-rendimiento="asignarRendimientoMedida(medida, $event)"
             @toggle-divisor="toggleDivisor(medida, $event)"
           />
-          <p v-if="!calcularTotalesPorMedida().length" class="medidas-vacio">Sin medidas en este pedido.</p>
+          <p v-if="!medidasResumen.length" class="medidas-vacio">Sin medidas en este pedido.</p>
           <div class="medidas-total-general" :class="{ 'con-maquila': totalesResumen.tieneMaquila }" aria-label="Totales de pedidos limpios sin Robalo">
             <div v-for="total in totalesResumenVisibles" :key="total.nombre" class="medidas-total-item">
               <span class="medidas-total-label">{{ total.nombre }}</span>
@@ -624,6 +626,50 @@
       <p v-if="refriAnterior.error" class="refri-anterior-error" role="status">{{ refriAnterior.error }}</p>
     </div>
 
+    <dialog
+      v-if="edicionMedida"
+      ref="dialogoNombre"
+      class="dialogo-nombre-medida"
+      aria-labelledby="titulo-nombre-medida"
+      aria-describedby="alcance-nombre-medida"
+      @cancel.prevent="cerrarCambioNombreMedida"
+      @click.self="cerrarCambioNombreMedida"
+      @contextmenu.self.prevent
+    >
+      <form @submit.prevent="guardarNombreMedida">
+        <h3 id="titulo-nombre-medida">Cambiar nombre de la medida</h3>
+        <p id="alcance-nombre-medida">
+          <template v-if="edicionMedida.grupo.soloRefri">Se conservarán los {{ formatDecimal(obtenerKilosRefrigerados(edicionMedida.grupo.medida)) }} kg refrigerados de este pedido.</template>
+          <template v-else-if="edicionMedida.grupo.filas.length === 1">El cambio se aplicará solo a esta fila del pedido.</template>
+          <template v-else>El cambio se aplicará a las {{ edicionMedida.grupo.filas.length }} filas de esta medida en el pedido.</template>
+        </p>
+        <label for="nuevo-nombre-medida">Nuevo nombre</label>
+        <input
+          id="nuevo-nombre-medida"
+          ref="nuevoNombreMedida"
+          v-model="edicionMedida.nombre"
+          type="text"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          enterkeyhint="done"
+          required
+          autofocus
+          :disabled="edicionMedida.preparando || edicionMedida.guardando"
+          @input="edicionMedida.error = ''"
+        >
+        <small v-if="edicionMedida.grupo.sufijo">Se conserva «{{ edicionMedida.grupo.sufijo.trim() }}» al final del nombre.</small>
+        <p v-if="edicionMedida.error" role="alert">{{ edicionMedida.error }}</p>
+        <footer>
+          <button type="button" class="rp-boton" :disabled="edicionMedida.guardando" @click="cerrarCambioNombreMedida">Cancelar</button>
+          <button type="submit" class="rp-boton rp-principal" :disabled="!puedeGuardarNombreMedida">
+            {{ edicionMedida.preparando || edicionMedida.guardando ? 'Guardando…' : 'Guardar' }}
+          </button>
+        </footer>
+      </form>
+    </dialog>
+
     <ImagenCajasModal
       v-if="mostrarImagenCajas"
       :iniciales="filasImagenCajas"
@@ -674,6 +720,7 @@ import TarjetaMedidaResumen from './components/TarjetaMedidaResumen.vue'
 import { colorParaEtiqueta } from '@/utils/coloresEtiquetas'
 import { fondoMedidaPorNombre } from '@/utils/coloresMedidas'
 import { resumirTotalesPedidoLimpio } from '@/utils/resumenTotalesPedidoLimpio'
+import { pedidoDeVista, agruparMedidasPedidoLimpio, cambiosNombreMedida, ErrorNombreMedida } from '@/utils/medidasPedidoLimpio'
 import { formatearAgua, aguaEsPersonalizada } from '@/utils/factorAgua'
 import { embarquesAnteriores } from '../../../functions/lib/embarquesAnteriores'
 import { normalizarFechaValor } from '@/utils/dateUtils'
@@ -694,7 +741,7 @@ import {
 import { colorCliente, tintaCliente } from '@/constants/coloresClientes'
 import { db } from '@/firebase'
 import { useUIStore } from '@/stores/ui'
-import { doc, getDoc, updateDoc, collection, getDocs, query, where } from 'firebase/firestore'
+import { doc, getDoc, updateDoc, collection, getDocs, query, where, runTransaction } from 'firebase/firestore'
 import { formatearUnDecimal } from '@/utils/formatters';
 
 const PDF_PREVIEW_MODAL_ID = 'pedido-limpio-pdf-preview'
@@ -812,6 +859,7 @@ export default {
       bodyOverflowAntesPreview: '',
       completados: this.completadosGuardados || {},
       kilosRefrigerados: this.kilosRefrigeradosGuardados || {},
+      edicionMedida: null,
       mostrarFormularioRefri: false,
       nuevaMedidaRefri: '',
       nuevosKilosRefri: '',
@@ -854,16 +902,17 @@ export default {
     puedeAbrirPdf() {
       return this.esAppNativa && Capacitor.isPluginAvailable('FileOpener');
     },
+    medidasResumen() {
+      return this.calcularTotalesPorMedida(true)
+    },
+    puedeGuardarNombreMedida() {
+      const edicion = this.edicionMedida
+      if (!edicion || edicion.preparando || edicion.guardando) return false
+      const nombre = edicion.nombre.trim()
+      return !!normalizarClaveMedida(nombre) && nombre !== edicion.grupo.base
+    },
     totalesResumen() {
-      return resumirTotalesPedidoLimpio({
-        tipo: 'limpio',
-        otilio: this.pedidoOtilio,
-        catarro: this.pedidoCatarro,
-        joselito: this.pedidoJoselito,
-        lorena: this.pedidoLorena,
-        ozuna: this.pedidoOzuna,
-        clientesTemporales: this.clientesTemporales
-      })
+      return resumirTotalesPedidoLimpio(pedidoDeVista(this))
     },
     totalesResumenVisibles() {
       const totales = [{ nombre: 'Venta', kilos: this.totalesResumen.venta }]
@@ -904,7 +953,7 @@ export default {
     this.cargarResumenSacadaPedido();
     this._cargaMedidasCatalogo = this.cargarMedidasCatalogo();
     this._cargaOrigen = this.cargarOrigenRefrigerados();
-    this.cargarRefriAnterior();
+    this._cargaRefriAnterior = this.cargarRefriAnterior();
   },
   methods: {
     async cargarOrigenRefrigerados() {
@@ -949,7 +998,7 @@ export default {
         // Si hay refri del embarque anterior, sumarlo a los refrigerados del
         // pedido (no solo mostrarlo aparte). Es idempotente: el marcador
         // refriAnteriorAplicado evita sumarlo dos veces.
-        this.aplicarRefriAnteriorAutomaticamente()
+        await this.aplicarRefriAnteriorAutomaticamente()
       } catch (error) {
         if (solicitud !== this.refriAnteriorSolicitud) return
         this.refriAnterior = { fecha: null, filas: [], error: 'No se pudo consultar el Refri del embarque anterior.' }
@@ -1499,6 +1548,8 @@ export default {
       }
     },
     actualizarCompletado(cliente, index, valor) {
+      // La transacción ya trasladó las marcas al reordenar las filas.
+      if (this.edicionMedida?.guardando) return
       if (!this.completados[cliente]) {
         this.$set(this.completados, cliente, {});
       }
@@ -2076,86 +2127,83 @@ export default {
         kilosTotal: totales.kilosTotal.toString()
       }
     },
-    calcularTotalesPorMedida() {
-      const medidasMap = new Map();
-      
-      const procesarPedido = (pedido, clienteId = 'temporal') => {
-        if (!pedido || !Array.isArray(pedido)) return;
-        pedido.forEach(item => {
-          if (!item.medida) return;
-          
-          const medida = item.medida;
-          // Sufijos adicionales para diferenciar como medidas separadas en el resumen
-          // Para Ozuna, si es maquila (esMaquila es true), agregamos el sufijo "Maq"
-          // Si se marcó Selecta (S) u Honduras (H) se trata como otra medida
-          let sufijoClave = '';
-          let sufijoEtiqueta = '';
-          if (clienteId === 'ozuna' && item.esMaquila) {
-            sufijoClave += '-maq';
-            sufijoEtiqueta += ' Maq';
-          }
-          // Etiqueta personalizada (con respaldo a los antiguos campos esSelecta/esHonduras)
-          const etiqueta = item.etiqueta
-            || (item.esSelecta ? 'Selecta' : (item.esHonduras ? 'Honduras' : ''));
-          if (etiqueta) {
-            sufijoClave += '-' + etiqueta.toLowerCase().trim().replace(/\s+/g, '-');
-            sufijoEtiqueta += ' ' + etiqueta;
-          }
-          const key = medida.toLowerCase().trim() + sufijoClave;
-
-          if (!medidasMap.has(key)) {
-            medidasMap.set(key, {
-              medida: medida + sufijoEtiqueta,
-              medidaBase: medida,
-              total: 0
-            });
-          }
-          
-          const registro = medidasMap.get(key);
-          registro.total += calcularKilosItemPedidoLimpio(item, clienteId)
-        });
-      };
-
-      // Procesar todos los pedidos regulares
-      procesarPedido(this.pedidoOtilio, 'otilio');
-      procesarPedido(this.pedidoCatarro, 'catarro');
-      procesarPedido(this.pedidoJoselito, 'joselito');
-      procesarPedido(this.pedidoLorena, 'lorena');
-      procesarPedido(this.pedidoOzuna, 'ozuna'); // Indicamos que es pedido de Ozuna
-      
-      // Procesar clientes temporales
-      if (this.clientesTemporales && typeof this.clientesTemporales === 'object') {
-        Object.values(this.clientesTemporales).forEach(cliente => {
-          if (cliente && cliente.pedidos && Array.isArray(cliente.pedidos)) {
-            procesarPedido(cliente.pedidos);
-          }
-        });
-      }
-
-      const clavesPedido = new Set(Array.from(medidasMap.values(), item => normalizarClaveMedida(item.medida)))
-      Object.entries(this.kilosRefrigerados).forEach(([medida, kilos]) => {
-        if (Number(kilos) > 0 && !clavesPedido.has(normalizarClaveMedida(medida))) {
-          medidasMap.set('refri:' + medida, { medida, total: 0, soloRefri: true })
-        }
+    calcularTotalesPorMedida(incluirGrupo = false) {
+      return agruparMedidasPedidoLimpio(pedidoDeVista(this)).map(grupo => ({
+        medida: grupo.medida,
+        total: Math.round(grupo.filas.reduce((suma, { item, clienteId }) => suma + calcularKilosItemPedidoLimpio(item, clienteId), 0)),
+        ...(incluirGrupo ? { grupo } : {}),
+        ...(grupo.soloRefri ? { soloRefri: true } : {})
+      }))
+    },
+    abrirCambioNombreMedida(grupo) {
+      if (this.edicionMedida || this.modalKilosVisible) return
+      this.edicionMedida = { grupo, nombre: grupo.base, error: '', preparando: false, guardando: false }
+      this.$nextTick(() => {
+        this.$refs.dialogoNombre.showModal()
+        this.$refs.nuevoNombreMedida.select()
       })
-
-      // Convertir el mapa a un array ordenado
-      return Array.from(medidasMap.values())
-        .sort((a, b) => {
-          // Ordenamos por medida base (sin los sufijos Maq/etiqueta)
-          const medidaA = a.medidaBase || a.medida;
-          const medidaB = b.medidaBase || b.medida;
-          if (medidaA === medidaB) {
-            // Si las medidas base son iguales, ponemos primero la que no tiene sufijo
-            return a.medida.length - b.medida.length;
+    },
+    cerrarCambioNombreMedida() {
+      if (this.edicionMedida?.guardando) return
+      this.$refs.dialogoNombre.close()
+      this.edicionMedida = null
+    },
+    async guardarNombreMedida() {
+      if (!this.puedeGuardarNombreMedida) return
+      const edicion = this.edicionMedida
+      const nombre = edicion.nombre.trim()
+      if (this.acomodandoKilosRefrigerados || this.guardandoMedidaRefri) {
+        edicion.error = 'Espera a que termine el guardado de refrigerados.'
+        return
+      }
+      edicion.preparando = true
+      edicion.error = ''
+      let cambios
+      try {
+        const medida = edicion.grupo.medida
+        await this._cargaRefriAnterior
+        await this.prepararOrigenRefrigerados(medida)
+        if (this.edicionMedida !== edicion || this._isDestroyed) return
+        const captura = this.capturasRefrigerados?.[normalizarClaveMedida(medida)]
+        edicion.preparando = false
+        edicion.guardando = true
+        const ref = doc(db, 'pedidos', this.pedidoId)
+        cambios = await runTransaction(db, async transaccion => {
+          const snap = await transaccion.get(ref)
+          const datos = snap.data()
+          if (!datos || datos.tipo !== 'limpio') {
+            throw new ErrorNombreMedida('El pedido ya no está disponible.')
           }
-          return medidaA.localeCompare(medidaB);
+          const campos = cambiosNombreMedida(datos, edicion.grupo, nombre, { anterior: this.refriAnterior, captura })
+          transaccion.update(ref, campos)
+          return campos
         })
-        .map(value => ({
-          medida: value.medida,
-          total: Math.round(value.total),
-          ...(value.soloRefri ? { soloRefri: true } : {})
-        }));
+      } catch (error) {
+        edicion.preparando = false
+        edicion.guardando = false
+        edicion.error = error instanceof ErrorNombreMedida ? error.message : 'No se pudo guardar el nombre. Revisa la conexión e intenta de nuevo.'
+        this.$nextTick(() => this.$refs.nuevoNombreMedida?.focus())
+        return
+      }
+      if (this._isDestroyed) return
+      // La vista puede abrirse como ruta independiente o desde el editor.
+      // Actualizar ambas solo después de confirmar el guardado.
+      const pedido = pedidoDeVista(this)
+      for (const { item, clienteId } of edicion.grupo.filas) {
+        if (clienteId === 'temporal') item.medida = nombre
+      }
+      for (const [campo, valor] of Object.entries(cambios)) {
+        if (Array.isArray(pedido[campo])) pedido[campo].splice(0, pedido[campo].length, ...valor)
+        else if (campo === 'kilosRefrigeradosDesglose') this.conceptosAsistente = valor
+        else if (campo !== 'clientesTemporales') this[campo] = valor
+      }
+      this.aplicarEstadosCompletado()
+      this.$emit('medida-renombrada', cambios)
+      await this.$nextTick()
+      edicion.guardando = false
+      this.cerrarCambioNombreMedida()
+      const tarjeta = this.$refs.tarjetasResumen?.find(t => t.medida.medida === nombre + edicion.grupo.sufijo)
+      tarjeta?.$refs.franja.focus()
     },
     asignarRendimientoMedida(medida, valor) {
       this.$set(this.rendimientos, medida.medida, valor)
@@ -2206,11 +2254,15 @@ export default {
       return /^\d/.test(medida);
     },
     async abrirModalKilosRefrigerados(medida) {
+      if (this.edicionMedida) return
       this.medidaSeleccionada = medida.medida;
       this.totalKilosSeleccionados = medida.total;
       this.modalKilosVisible = true;
+      await this.prepararOrigenRefrigerados(medida.medida)
+    },
+    async prepararOrigenRefrigerados(medida) {
       await this._cargaOrigen
-      if (this.origenSeleccionado.sinDetalle && !this.obtenerDesgloseRefrigerados(this.medidaSeleccionada).length) {
+      if (this.obtenerOrigenRefrigerados(medida).sinDetalle && !this.obtenerDesgloseRefrigerados(medida).length) {
         await this.cargarCapturasRefrigerados()
       }
     },
@@ -2330,7 +2382,7 @@ export default {
   },
   watch: {
     fecha() {
-      this.cargarRefriAnterior()
+      this._cargaRefriAnterior = this.cargarRefriAnterior()
       this.cargarResumenSacadaPedido()
     },
     // Observar cambios en las props para actualizar los estados locales
@@ -2453,6 +2505,46 @@ export default {
 .impresion-container h4 {
   word-wrap: break-word;
   overflow-wrap: break-word;
+}
+
+.dialogo-nombre-medida {
+  width: min(420px, calc(100vw - 32px));
+  margin: auto;
+  padding: 0;
+  color: var(--rp-texto);
+  background: var(--rp-panel);
+  border: 1px solid var(--rp-borde);
+  border-radius: 16px;
+  box-shadow: 0 14px 50px #0005;
+  overflow-wrap: anywhere;
+}
+
+.dialogo-nombre-medida::backdrop { background: #060b19a6; }
+.dialogo-nombre-medida form { padding: clamp(16px, 5vw, 24px); }
+.dialogo-nombre-medida h3 {
+  color: inherit;
+  font-size: 1.25rem;
+  text-align: left;
+  margin: 0;
+}
+.dialogo-nombre-medida p { color: var(--rp-suave); margin: 8px 0 18px; }
+.dialogo-nombre-medida label { font-weight: 700; margin-bottom: 6px; }
+.dialogo-nombre-medida input {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--rp-linea);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--rp-alto);
+  font-size: 18px;
+}
+.dialogo-nombre-medida small { display: block; margin-top: 8px; color: var(--rp-suave); }
+.dialogo-nombre-medida [role="alert"] { color: var(--rp-rojo); }
+.dialogo-nombre-medida footer { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap; margin-top: 22px; }
+.dialogo-nombre-medida button:disabled { opacity: .6; cursor: default; }
+@media print {
+  .dialogo-nombre-medida { display: none; }
 }
 
 .scale-control {

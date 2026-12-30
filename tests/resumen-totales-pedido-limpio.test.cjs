@@ -13,7 +13,7 @@ function load(file) {
   let source = fs.readFileSync(path.join(root, file), 'utf8')
   if (file.endsWith('.vue')) source = compiler.parseComponent(source).script.content
   const module = { exports: {} }
-  const requireMock = name => /^@\/utils\/(resumenTotalesPedidoLimpio|analisisPedidosLimpio|calculosPedidoLimpio|factorAgua|kilosRefrigerados)$/.test(name)
+  const requireMock = name => /^@\/utils\/(resumenTotalesPedidoLimpio|analisisPedidosLimpio|calculosPedidoLimpio|factorAgua|kilosRefrigerados|medidasPedidoLimpio)$/.test(name)
     ? load(`src/${name.slice(2)}.js`)
     : {}
   const code = transformSync(source, { configFile: false, babelrc: false, plugins: ['@babel/plugin-transform-modules-commonjs'] }).code
@@ -23,6 +23,7 @@ function load(file) {
 }
 
 const { resumirTotalesPedidoLimpio: resumen } = load('src/utils/resumenTotalesPedidoLimpio.js')
+const { agruparMedidasPedidoLimpio: agrupar, cambiosNombreMedida: renombrar } = load('src/utils/medidasPedidoLimpio.js')
 const componentPath = 'src/views/Procesos/PedidoLimpioImpresion.vue'
 const component = load(componentPath).default
 const parsed = compiler.parseComponent(fs.readFileSync(path.join(root, componentPath), 'utf8'))
@@ -114,6 +115,121 @@ test('mantiene la tarjeta Robalo y las claves de rendimiento del resumen por med
     { medida: '51/60', total: 100 }, { medida: '51/60 Maq Honduras', total: 50 }, { medida: 'Robalo', total: 500 }
   ])
   assert.deepEqual(component.computed.totalesResumen.call(props), { venta: 100, maquila: 50, total: 150, tieneMaquila: true })
+})
+
+test('renombrar Solo refrigerado conserva los kilos, sus fuentes y el marcador sin duplicar el refri', async () => {
+  const fila = { medida: '51 muela', kilos: 944 }
+  const fecha = '2026-12-29'
+  const detalle = { total: 944, refri: { fecha, kilos: 944, filas: [fila] } }
+  const datos = pedido({
+    kilosRefrigerados: { '51 muela': 944, '31 muela': 1450 },
+    desgloseRefrigerados: { '51 muela': detalle },
+    kilosRefrigeradosDesglose: { '51 MUELA': [{ concepto: 'Refri', kilos: 944 }] },
+    refriAnteriorAplicado: { fecha, kilosPorMedida: { '51 muela': 944 } },
+    rendimientos: { '51 muela': '1.25' }, divisores: { '51 muela': 22 }
+  })
+  const antes = structuredClone(datos)
+  const cambios = renombrar(datos, agrupar(datos)[1], '  51/60  ')
+  assert.deepEqual(datos, antes)
+  assert.deepEqual(cambios.kilosRefrigerados, { '51/60': 944, '31 muela': 1450 })
+  assert.deepEqual(cambios.desgloseRefrigerados, { '51/60': detalle })
+  assert.deepEqual(cambios.kilosRefrigeradosDesglose, { '51/60': datos.kilosRefrigeradosDesglose['51 MUELA'] })
+  assert.deepEqual(cambios.rendimientos, { '51/60': '1.25' })
+  assert.deepEqual(cambios.divisores, { '51/60': 22 })
+  assert.deepEqual(cambios.refriAnteriorAplicado, { fecha, kilosPorMedida: { '51/60': 944 } })
+  const vista = { ...component.methods, ...cambios, editando: true, pedidoId: 'p', refriAnterior: { fecha, filas: [fila] } }
+  await vista.aplicarRefriAnteriorAutomaticamente()
+  assert.deepEqual(vista.calcularTotalesPorMedida().map(t => t.medida), ['31 muela', '51/60'])
+  assert.equal(vista.obtenerKilosRefrigerados('51/60'), 944)
+})
+
+test('conserva el origen verificable en pedidos anteriores al desglose guardado', () => {
+  const fecha = '2026-12-29'
+  const fila = { medida: '51 muela', kilos: 944 }
+  const datos = pedido({
+    kilosRefrigerados: { '51 muela': 974 },
+    refriAnteriorAplicado: { fecha, kilosPorMedida: { '51 muela': 944 } }
+  })
+  const captura = { fecha: 10, kilos: 30 }
+  const cambios = renombrar(datos, agrupar(datos)[0], '51/60', { anterior: { fecha, filas: [fila] }, captura })
+  assert.deepEqual(cambios.desgloseRefrigerados['51/60'], {
+    total: 974, asistente: captura, refri: { fecha, kilos: 944, filas: [fila] }, redondeo: 0
+  })
+})
+
+test('solo renombra las filas de la tarjeta elegida y mantiene el preparado por fila al ordenar', () => {
+  const datos = pedido({
+    otilio: [item(10, { medida: '36/40' }), item(20, { nota: 'Kileado' }), item(30, { esSelecta: true })],
+    ozuna: [item(40, { esMaquila: true, etiqueta: 'Selecta' })],
+    clientesTemporales: { uno: { nombre: 'Uno', pedidos: [item(50)] }, dos: [item(60)] },
+    completados: { otilio: { 0: true, 1: false, 2: true } },
+    kilosRefrigerados: { '51/60': 9, '51/60 Maq Selecta': 8 }
+  })
+  const original = agrupar(datos).find(t => t.medida === '51/60')
+  const cambios = renombrar(datos, original, '22.5 especial')
+  assert.deepEqual(cambios.otilio, [item(20, { medida: '22.5 especial', nota: 'Kileado' }), datos.otilio[0], datos.otilio[2]])
+  assert.deepEqual(cambios.completados.otilio, { 0: false, 1: true, 2: true })
+  assert.equal(cambios.clientesTemporales.uno.pedidos[0].medida, '22.5 especial')
+  assert.equal(cambios.clientesTemporales.dos[0].medida, '22.5 especial')
+  assert.ok(!('ozuna' in cambios))
+  assert.deepEqual(cambios.kilosRefrigerados, { '22.5 especial': 9, '51/60 Maq Selecta': 8 })
+  assert.deepEqual(resumen({ ...datos, ...cambios }), resumen(datos))
+  const maquila = agrupar(datos).find(t => t.medida === '51/60 Maq Selecta')
+  assert.equal(maquila.base, '51/60')
+  assert.deepEqual(renombrar(datos, maquila, '61/70'), {
+    ozuna: [item(40, { medida: '61/70', esMaquila: true, etiqueta: 'Selecta' })],
+    kilosRefrigerados: { '51/60': 9, '61/70 Maq Selecta': 8 }
+  })
+})
+
+test('evita nombres vacíos, colisiones y guardados sobre una medida que cambió', () => {
+  const datos = pedido({ otilio: [item(10)], kilosRefrigerados: { '51 muela': 944 }, rendimientos: { '51 muela': 1.1, '61/70': 1.3 } })
+  const grupo = agrupar(datos).find(t => t.soloRefri)
+  for (const nombre of [' ', '( )', '__proto__', '51/60', '61/70']) assert.throws(() => renombrar(datos, grupo, nombre))
+  assert.throws(() => renombrar(datos, agrupar(datos).find(t => !t.soloRefri), '51  MUÉLA'), /otra medida/)
+  assert.throws(() => renombrar(pedido({}), grupo, '41/50'), /cambió/)
+  assert.deepEqual(renombrar(datos, grupo, '51 Muela').kilosRefrigerados, { '51 Muela': 944 })
+})
+
+test('el nombre distingue el clic y el toque de la pulsación larga y del menú contextual', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const ruta = 'src/views/Procesos/components/TarjetaMedidaResumen.vue'
+  const componente = load(ruta).default
+  const plantilla = compiler.parseComponent(fs.readFileSync(path.join(root, ruta), 'utf8')).template.content
+  const vm = new Vue({
+    ...componente, ...compiler.compileToFunctions(plantilla),
+    methods: { ...componente.methods, formatDecimal: String },
+    propsData: { medida: { medida: '51 muela', total: 0, soloRefri: true }, kilosRefri: 944 }
+  })
+  const eventos = []
+  vm.$on('renombrar', () => eventos.push('nombre'))
+  vm.$on('abrir-refri', () => eventos.push('kilos'))
+  const franja = vm._render().children[0]
+  const nombre = franja.children[0].data.on
+  const dedo = x => ({ touches: [{ clientX: x, clientY: 40 }] })
+  const inicio = () => nombre['&touchstart'](dedo(20))
+  const menu = () => nombre.contextmenu({ preventDefault() {}, stopPropagation() {} })
+  inicio()
+  t.mock.timers.tick(100)
+  nombre.touchend({ cancelable: true, preventDefault: () => assert.fail('toque corto') })
+  franja.data.on.click()
+  menu()
+  inicio()
+  t.mock.timers.tick(600)
+  menu() // Algunos móviles envían los dos eventos.
+  let cancelado = false
+  nombre.touchend({ cancelable: true, preventDefault: () => { cancelado = true } })
+  assert.ok(cancelado)
+  inicio()
+  nombre['&touchmove'](dedo(45))
+  t.mock.timers.tick(600)
+  inicio()
+  nombre.touchcancel()
+  t.mock.timers.tick(600)
+  inicio()
+  vm.$destroy()
+  t.mock.timers.tick(600)
+  assert.deepEqual(eventos, ['kilos', 'nombre', 'nombre'])
 })
 
 test('la fila renderiza Venta y Total, y añade Maquila reactivamente solo cuando hay kilos', () => {
