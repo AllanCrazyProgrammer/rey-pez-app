@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, '..');
 const out = process.env.PREVIEW_OUTPUT || '/tmp/reypez-hilos-preview';
 fs.mkdirSync(out, { recursive: true });
 const files = {
+  '@/utils/barcosEntrada': 'src/utils/barcosEntrada.js',
   '@/utils/coloresHilo': 'src/utils/coloresHilo.js',
   '@/components/Barcos/SelectorColoresHilo.vue': 'src/components/Barcos/SelectorColoresHilo.vue',
   view: 'src/views/Barcos/EntradaProductoBarco.vue'
@@ -30,6 +31,8 @@ const factories = {}, cache = {
   '@/firebase': { db: {} },
   '@/utils/formatters': { formatNumber: (n, d = 2) => Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: d, maximumFractionDigits: d }) },
   '@/components/layout/BackButton.vue': { __esModule: true, default: { template: '<span></span>' } },
+  '@/components/Bascula/BotonBascula.vue': { __esModule: true, default: { template: '<span></span>' } },
+  '@/views/Embarques/components/BasculaPesoFlotante.vue': { __esModule: true, default: { template: '<span></span>' } },
   'firebase/firestore': {
     collection: () => 'test', doc: (db, col, id) => id, query() {}, where() {}, orderBy() {},
     async getDocs() { return { docs: [...records].map(([id, data]) => ({ id, data: () => JSON.parse(JSON.stringify(data)) })) }; },
@@ -122,16 +125,31 @@ async function testDOM() {
   await page.setContent('<html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;font-family:Arial,sans-serif}*{box-sizing:border-box}' + css + '</style><div id="app"></div></html>');
   await page.addScriptTag({ content: fs.readFileSync(path.join(root, 'node_modules/vue/dist/vue.js'), 'utf8') });
   await page.addScriptTag({ content: runtime });
+  const campos = page.locator('.tabla-medida tbody input');
+  assert.deepEqual(await campos.evaluateAll(inputs => inputs.map(el => [el.type, el.inputMode])), [
+    ['text', 'decimal'], ['text', 'decimal']
+  ]);
+  for (const separador of ['.', ',']) {
+    await campos.nth(0).fill('');
+    await campos.nth(0).pressSequentially('1' + separador + '5');
+    await campos.nth(1).fill('');
+    await campos.nth(1).pressSequentially('30' + separador + '25');
+    await campos.nth(1).blur();
+    assert.equal(await page.locator('.neto-cell').innerText(), '25.75');
+    assert.deepEqual(await page.evaluate(() => app.prepararMedidasParaGuardar()[0].filas), [{ taras: 1.5, kilos: 30.25 }]);
+  }
   const open = async () => { if (!(await page.locator('.colores-hilo').count())) await page.getByRole('button', { name: 'Color', exact: true }).click(); };
   await open();
   const color = name => page.getByRole('button', { name, exact: false }).filter({ has: page.locator('.muestra-hilo') });
   await color('Rojo').click();
+  await page.locator('.medida-input').evaluate(el => Promise.all(el.getAnimations().map(anim => anim.finished)));
   assert.equal(await page.locator('.medida-input').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(254, 202, 202)');
   await page.getByLabel('Combinar dos colores').check(); await color('Azul').click();
   assert.match(await page.locator('.medida-input').evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient/);
   await page.locator('.medida-card').screenshot({ path: path.join(out, 'hilos-dos-colores-movil.png') });
   await page.evaluate(async () => { await Promise.all([app.guardarDescarga(), app.guardarDescarga()]); app.editarDescarga({ id: app.editandoId, ...fixture.records.get(app.editandoId) }); });
   assert.equal(await page.evaluate(() => fixture.adds), 1);
+  assert.deepEqual(await campos.evaluateAll(inputs => inputs.map(el => el.value)), ['1.5', '30.25']);
   await open();
   assert(await page.getByLabel('Combinar dos colores').isChecked());
   assert.match(await page.locator('.estado-hilos').innerText(), /Rojo \+ Azul/);
@@ -169,5 +187,5 @@ async function testDOM() {
   assert.equal(await page.locator('.colores-hilo').count(), 0);
   assert.deepEqual(errors, []);
   await browser.close();
-  console.log('PASS: mobile/desktop UI, real Vue reactivity, dual/single/none, isolated save/reopen, repeat save, same-index delete, per-measure separation; no Firebase/network writes.');
+  console.log('PASS: decimal keyboard and dot/comma entry for Taras and Kilos, mobile/desktop UI, real Vue reactivity, dual/single/none, isolated save/reopen, repeat save, same-index delete, per-measure separation; no Firebase/network writes.');
 })().catch(error => { console.error(error); process.exit(1); });

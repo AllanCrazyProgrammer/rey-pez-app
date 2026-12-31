@@ -266,9 +266,9 @@
                   <input
                     v-model.number="fila.taras"
                     ref="tarasInputs"
-                    type="number"
-                    step="any"
-                    min="0"
+                    type="text"
+                    inputmode="decimal"
+                    @input.capture="normalizarDecimal($event.target, fila.taras)"
                     placeholder="0"
                     class="celda-input"
                   >
@@ -276,7 +276,9 @@
                 <td>
                   <input
                     v-model.number="fila.kilos"
-                    type="tel"
+                    type="text"
+                    inputmode="decimal"
+                    @input.capture="normalizarDecimal($event.target, fila.kilos)"
                     placeholder="0.00"
                     data-bascula-kilos
                     data-bascula-decimales="0"
@@ -493,6 +495,15 @@ export default {
     estiloColoresHilo,
     normalizarColoresHilo,
     descripcionColoresHilo,
+    normalizarDecimal(campo, anterior) {
+      // El teclado puede enviar una coma. Convertirla antes de que v-model.number lea la fracción.
+      if (!/^\d*([.,]\d*)?$/.test(campo.value)) {
+        campo.value = anterior ?? '';
+        return;
+      }
+      const coma = campo.value.indexOf(',');
+      if (coma !== -1) campo.setRangeText('.', coma, coma + 1, 'end');
+    },
     formatearFecha(fechaISO) {
       if (!fechaISO) return '';
       const fecha = new Date(fechaISO + 'T00:00:00');
